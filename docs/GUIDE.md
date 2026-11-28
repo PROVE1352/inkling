@@ -127,6 +127,9 @@ editor is in Settings → Sidebar.
 - **Pin to top** in a page's ⋯ menu keeps it first among the pages next to it, for everyone in the workspace; a small
   pin shows next to its title, and **Unpin** undoes it. Pinned pages keep the order you drag them in, and new pages go
   below them. You need to be able to edit the page.
+- **Add divider above** in the same menu draws a thin line above the page, and you can type a label for the group
+  below it or leave it empty. The divider stays with the page when you move it, and everyone in the workspace sees
+  it. Double-click it, or use **Rename divider** and **Remove divider**, to change it.
 - **Sort subpages by title** in the ⋯ menu keeps a page's subpages in title order, with numbers in order ("2" before
   "10") and pinned pages still on top. Dragging to reorder inside it is off while it is on; dragging pages in or out
   still works. For the top level, Workspace settings → General → **Sidebar order** has **Sort the shared section by

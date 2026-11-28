@@ -2043,3 +2043,15 @@ OAuth 라우트는 OAuth 오류 형식(`{ error, error_description }`)으로 답
   토큰은 빼고) 계정마다 24시간에 5개까지이고, 지운 것도 셉니다. 넘으면 429 `AGENT_WORKSPACE_LIMIT`입니다. 워크스페이스의
   `created_via`에 클라이언트 이름이 남고, 소유자에게 `agent_workspace` 알림이 갑니다. 일부 워크스페이스나 하위 트리로
   범위를 좁힌 연결은 예전처럼 403 `OUT_OF_RANGE`입니다(docs/adr/2596-*).
+
+<a id="v0270-changes"></a>
+## v0.27.0 변경 사항
+
+사이드바 구분선입니다(docs/adr/2598-*). 마이그레이션 0066이 있습니다.
+
+- **새 경로, 브라우저 세션 전용**(토큰으로 부르면 403입니다): `PUT /api/pages/:id/divider { on: boolean, label?: string | null }`
+  → `{ page }`. 그 페이지를 고칠 수 있는 사람만 됩니다. 게스트는 403, 워크스페이스 밖의 사람은 404입니다. 이름은 앞뒤 공백을
+  떼고, 비어 있으면 선만 그립니다. 40자를 넘으면 400으로 거절합니다. `on: false`면 이름도 같이 지웁니다. 고정과 마찬가지로
+  페이지의 `updatedAt`만 올리고, 변경 피드나 버전, 검색 색인은 건드리지 않습니다.
+- **DTO**: `PageMetaDTO`에 `dividerBefore?: true`와 `dividerLabel?: string`이 생겼습니다. 켜져 있을 때만 실립니다.
+- **MCP**: 바뀐 것이 없습니다.

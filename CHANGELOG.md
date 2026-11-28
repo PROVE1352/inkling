@@ -7,6 +7,18 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-11-28
+
+### Added
+- **Sidebar dividers.** "Add divider above" in a page row's ⋯ or right-click menu draws a thin line above that page,
+  with an optional label (up to 40 characters) to name the group below it; "Rename divider" and "Remove divider"
+  are in the same menu, and double-clicking the divider edits its label. A divider belongs to the page, so it moves
+  with the page and every member sees it. It needs edit rights on the page; guests cannot set one. It is not a
+  change to the page: no version, no activity entry, and `list_pages` and the other MCP tools answer as before
+  (docs/adr/2598-*).
+- One database migration (0066, two columns on `pages`; 67 applied migrations). One new route for a signed-in
+  browser only, `PUT /api/pages/:id/divider`. No new setting and no new dependency.
+
 ## [0.26.1] - 2026-11-27
 
 ### Fixed

@@ -2196,3 +2196,15 @@ notice:
   `AGENT_WORKSPACE_LIMIT`. The workspace keeps the client's name in `created_via`, and the owner gets an
   `agent_workspace` notification. A connection limited to some workspaces or a subtree still gets 403 `OUT_OF_RANGE`
   (docs/adr/2596-*).
+
+## v0.27.0 changes
+
+Sidebar dividers (docs/adr/2598-*); migration 0066.
+
+- **New route, browser session only** (a token gets 403): `PUT /api/pages/:id/divider { on: boolean, label?: string | null }`
+  → `{ page }`. For people who may edit the page; guests get 403, people outside the workspace 404. The label is
+  trimmed, an empty one means a plain line, and one longer than 40 characters is refused with 400. `on: false`
+  clears the label too. It bumps the page's `updatedAt` like a pin does and writes nothing else: no change-feed row,
+  no version, no reindex.
+- **DTOs**: `PageMetaDTO` adds `dividerBefore?: true` and `dividerLabel?: string`, present only when set.
+- **MCP**: unchanged.

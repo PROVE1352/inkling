@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import {
   setAgentDefaultParentSchema,
   setChildSortSchema,
+  setDividerSchema,
   setPinnedSchema,
   setRootSortSchema,
 } from '@inkling/shared'
@@ -20,11 +21,13 @@ import { findVisiblePage, pageColumns, toPageDTO, visibleTo } from '../pageDto'
 import { capabilitiesFor, loadPolicy, recordAudit, requireManager } from '../workspaceAdmin'
 
 /**
- * Sidebar order (docs/adr/2590-*, 2591-*, 2592-*). Browser sessions only: how the tree is arranged is
+ * Sidebar order (docs/adr/2590-*, 2591-*, 2592-*) and dividers (docs/adr/2598-*). Browser sessions only: how the tree is arranged is
  * the people's decision; a token (MCP connection or API token) gets 403.
  *
  *   PUT /pages/:id/pin          { pinned }     people who may edit the page (not guests) → { page }
  *   PUT /pages/:id/child-sort   { childSort }  people who may edit the page (not guests) → { page }
+ *   PUT /pages/:id/divider      { on, label? } people who may edit the page (not guests) → { page }
+ *        a line above the page's row, with an optional label (trimmed, ≤ 40 characters, '' = none)
  *   PUT /workspaces/:id/root-sort { section, childSort }
  *        shared = the workspace's top level, any member (as anyone may drag it);
  *        private = the caller's own private section → { rootSort }
@@ -32,7 +35,8 @@ import { capabilitiesFor, loadPolicy, recordAudit, requireManager } from '../wor
  *        owners and admins → { settings, role, can }; audited as settings.updated
  *
  * Pin and order changes bump the page's updated_at like a drag does, so the tree's ETag moves and
- * other members' sidebars pick it up on their next poll.
+ * other members' sidebars pick it up on their next poll. A divider is not a body change: no
+ * page_changes row, no version, no reindex (only the page row is written).
  */
 
 async function requireSessionUser(req: FastifyRequest): Promise<void> {
@@ -57,7 +61,7 @@ export async function rootSortFor(workspaceId: string, userId: string): Promise<
 /** One page switch (pin / child order) under the write gate and the page's edit rights. */
 async function setPageFlag(
   req: FastifyRequest,
-  set: Partial<{ pinned: boolean; childSort: 'manual' | 'title' }>,
+  set: Partial<{ pinned: boolean; childSort: 'manual' | 'title'; dividerBefore: boolean; dividerLabel: string | null }>,
 ): Promise<{ page: ReturnType<typeof toPageDTO> }> {
   const user = getUser(req)
   const id = idParam(req.params)
@@ -96,6 +100,12 @@ export async function registerSidebarOrderRoutes(app: FastifyInstance): Promise<
   app.put('/pages/:id/child-sort', { preHandler: requireSessionUser }, async (req) => {
     const body = setChildSortSchema.parse(req.body)
     return setPageFlag(req, { childSort: body.childSort })
+  })
+
+  app.put('/pages/:id/divider', { preHandler: requireSessionUser }, async (req) => {
+    const body = setDividerSchema.parse(req.body)
+    // off clears the label too, so a later "on" starts as a plain line
+    return setPageFlag(req, { dividerBefore: body.on, dividerLabel: body.on ? body.label : null })
   })
 
   app.put('/workspaces/:id/root-sort', { preHandler: requireSessionUser }, async (req) => {

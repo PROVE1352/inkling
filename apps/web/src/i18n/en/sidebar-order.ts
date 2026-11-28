@@ -8,6 +8,13 @@ export default {
   'tree.pinned': 'Pinned',
   'tree.orderFailed': "Couldn't change the order",
 
+  // dividers above a page's row (docs/adr/2598-*)
+  'rowMenu.dividerAdd': 'Add divider above',
+  'rowMenu.dividerRename': 'Rename divider',
+  'rowMenu.dividerRemove': 'Remove divider',
+  'tree.dividerPlaceholder': 'Label (optional)',
+  'tree.divider': 'Divider',
+
   'sidebarOrder.group': 'Sidebar order',
   'sidebarOrder.sharedTitle': 'Sort the shared section by title',
   'sidebarOrder.sharedDesc': 'Top-level shared pages in title order for everyone, numbers counted as numbers ("2" before "10"). Pinned pages stay on top.',

@@ -517,6 +517,10 @@ export interface PageMetaDTO {
   pinned?: true
   /** Present ('title') only when the page's children are sorted by title (docs/adr/2591-*). */
   childSort?: 'title'
+  /** Present (true) only when a sidebar divider is drawn above this page, for the whole workspace (docs/adr/2598-*). */
+  dividerBefore?: true
+  /** The divider's label, present only with dividerBefore and only when it has one (docs/adr/2598-*). */
+  dividerLabel?: string
 }
 
 export interface FileDTO {

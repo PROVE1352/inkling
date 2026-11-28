@@ -13,7 +13,7 @@ import {
 } from '../api'
 import { toast } from '../lib/toast'
 import { useWorkspaces, ApiError } from '../api'
-import { useChildSort, usePinPage, useSetAgentDefaultParent } from '../sidebarOrderApi'
+import { useChildSort, usePinPage, useSetAgentDefaultParent, useSetDivider } from '../sidebarOrderApi'
 import { t } from '../i18n'
 import { PageIconGlyph } from './PageIconGlyph'
 import { type TreeNode, useTreeNav, useTreeRow } from './PageTree'
@@ -98,6 +98,33 @@ export const PageTreeItem = memo(function PageTreeItem({
   const setAgentDefault = useSetAgentDefaultParent(wsId)
   const isAgentDefault = ws?.agentDefaultParentId === page.id
   const failed = (err: unknown) => toast({ message: err instanceof ApiError ? err.message : t('tree.orderFailed') })
+  // Divider above this row (docs/adr/2598-*): a page attribute, so it follows the page wherever it goes.
+  const setDivider = useSetDivider(wsId)
+  const [dividerEdit, setDividerEdit] = useState<null | 'add' | 'rename'>(null)
+  const dividerEditRef = useRef<null | 'add' | 'rename'>(null)
+  const [dividerDraft, setDividerDraft] = useState('')
+  const dividerInputRef = useRef<HTMLInputElement>(null)
+  const openDividerEdit = (mode: 'add' | 'rename') => {
+    setDividerDraft(mode === 'rename' ? (page.dividerLabel ?? '') : '')
+    dividerEditRef.current = mode
+    setDividerEdit(mode)
+  }
+  // the field opens focused with the old label selected, so typing replaces it
+  useEffect(() => {
+    if (dividerEdit) dividerInputRef.current?.select()
+  }, [dividerEdit])
+  const closeDividerEdit = () => {
+    dividerEditRef.current = null
+    setDividerEdit(null)
+  }
+  // Enter and blur save (an empty label is a plain line), Escape leaves everything as it was.
+  const saveDivider = () => {
+    if (!dividerEditRef.current) return
+    closeDividerEdit()
+    const label = dividerDraft.trim()
+    if (page.dividerBefore && label === (page.dividerLabel ?? '')) return
+    setDivider.mutate({ id: page.id, on: true, label: label || null }, { onError: failed })
+  }
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
@@ -296,6 +323,9 @@ export const PageTreeItem = memo(function PageTreeItem({
       : () => childSort.mutate({ id: page.id, childSort: page.childSort === 'title' ? 'manual' : 'title' }, { onError: failed }),
     onToggleAgentDefault:
       guest || !ws?.can?.manage ? undefined : () => setAgentDefault.mutate(isAgentDefault ? null : page.id, { onError: failed }),
+    onDividerAdd: guest ? undefined : () => openDividerEdit('add'),
+    onDividerRename: guest ? undefined : () => openDividerEdit('rename'),
+    onDividerRemove: guest ? undefined : () => setDivider.mutate({ id: page.id, on: false }, { onError: failed }),
     isAgentDefault,
     guest,
   }
@@ -310,6 +340,46 @@ export const PageTreeItem = memo(function PageTreeItem({
 
   return (
     <div>
+      {(page.dividerBefore || dividerEdit) && (
+        // A thin line in the border color with an optional small label above it, indented to the row's depth.
+        <div
+          role="separator"
+          aria-label={page.dividerLabel || t('tree.divider')}
+          className="pb-0.5 pr-1 pt-1.5"
+          style={{ paddingLeft: 8 + depth * 14 }}
+          onDoubleClick={guest || dividerEdit ? undefined : () => openDividerEdit('rename')}
+        >
+          {dividerEdit ? (
+            <input
+              ref={dividerInputRef}
+              value={dividerDraft}
+              autoFocus
+              maxLength={40}
+              placeholder={t('tree.dividerPlaceholder')}
+              aria-label={t('tree.dividerPlaceholder')}
+              onChange={(e) => setDividerDraft(e.target.value)}
+              onBlur={saveDivider}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  saveDivider()
+                } else if (e.key === 'Escape') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  closeDividerEdit()
+                }
+              }}
+              className="mb-0.5 block w-full min-w-0 rounded border border-accent bg-app px-1 text-[11px] leading-4 text-ink placeholder:text-sub/70 focus-visible:outline-none"
+            />
+          ) : page.dividerLabel ? (
+            <div className="truncate px-0.5 pb-0.5 text-[11px] leading-4 text-sub/70" title={page.dividerLabel}>
+              {page.dividerLabel}
+            </div>
+          ) : null}
+          <div className="h-px bg-line" />
+        </div>
+      )}
       <div
         ref={setRowRef}
         data-row-id={page.id}

@@ -140,6 +140,8 @@ const TRIAL_ALLOWED: Record<string, keyof typeof WHY> = {
   'PUT /workspaces/:id/root-sort': 'WORKSPACE',
   'PUT /pages/:id/pin': 'CONTENT',
   'PUT /pages/:id/child-sort': 'CONTENT',
+  // sidebar dividers (docs/adr/2598-*)
+  'PUT /pages/:id/divider': 'CONTENT',
   'PUT /workspaces/:id/agent-policy': 'WORKSPACE',
   'POST /workspaces/:id/agents/blocks': 'WORKSPACE',
   'DELETE /workspaces/:id/agents/blocks/:blockId': 'WORKSPACE',

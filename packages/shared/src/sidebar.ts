@@ -162,6 +162,26 @@ export function orderPageTree<T extends SiblingLike>(pages: readonly T[], rootSo
 
 /** PUT /pages/:id/pin (browser only, people who may edit the page). */
 export const setPinnedSchema = z.object({ pinned: z.boolean() }).strict()
+/** Longest sidebar divider label after trimming (docs/adr/2598-*); longer ones are refused, not cut. */
+export const DIVIDER_LABEL_MAX = 40
+/**
+ * PUT /pages/:id/divider (browser only, people who may edit the page). label is trimmed; an empty
+ * label means a plain line (null). on:false clears the label too.
+ */
+export const setDividerSchema = z
+  .object({
+    on: z.boolean(),
+    label: z
+      .string()
+      .nullable()
+      .optional()
+      .transform((v) => {
+        const t = (v ?? '').trim()
+        return t === '' ? null : t
+      })
+      .refine((v) => v === null || [...v].length <= DIVIDER_LABEL_MAX, { message: `A divider label is at most ${DIVIDER_LABEL_MAX} characters` }),
+  })
+  .strict()
 /** PUT /pages/:id/child-sort (browser only, people who may edit the page). */
 export const setChildSortSchema = z.object({ childSort: childSortSchema }).strict()
 /** PUT /workspaces/:id/root-sort (browser only): shared = any member, private = the caller's own. */

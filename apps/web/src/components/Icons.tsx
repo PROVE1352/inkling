@@ -572,3 +572,10 @@ export const SortTitleIcon = (p: IconProps) => (
     <path d="M4 10 6.5 4 9 10M4.8 8h3.4M4 14h5l-5 6h5M17 4v16M14 17l3 3 3-3" />
   </Svg>
 )
+
+/** A sidebar divider above a row (docs/adr/2598-*): a line between two short bars. */
+export const DividerIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 12h16M7 5h10M7 19h10" />
+  </Svg>
+)

@@ -9,6 +9,13 @@ export default {
   'tree.pinned': '고정됨',
   'tree.orderFailed': '순서를 바꾸지 못했습니다',
 
+  // 페이지 줄 위의 구분선(docs/adr/2598-*)
+  'rowMenu.dividerAdd': '위에 구분선 추가',
+  'rowMenu.dividerRename': '구분선 이름 바꾸기',
+  'rowMenu.dividerRemove': '구분선 지우기',
+  'tree.dividerPlaceholder': '이름 (비워도 됨)',
+  'tree.divider': '구분선',
+
   'sidebarOrder.group': '사이드바 순서',
   'sidebarOrder.sharedTitle': '공유 섹션을 제목순으로',
   'sidebarOrder.sharedDesc': '공유 섹션 맨 위 단계를 모두에게 제목순으로 보여 줍니다. 숫자는 숫자로 셉니다("2"가 "10" 앞). 고정한 페이지는 맨 위에 남습니다.',

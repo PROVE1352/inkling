@@ -7,6 +7,7 @@ import {
   CanvasIcon,
   CopyIcon,
   DatabaseIcon,
+  DividerIcon,
   DownloadIcon,
   EditIcon,
   FolderPlusIcon,
@@ -46,6 +47,9 @@ export function PageRowMenu({
   onTogglePin,
   onToggleChildSort,
   onToggleAgentDefault,
+  onDividerAdd,
+  onDividerRename,
+  onDividerRemove,
   isAgentDefault = false,
   guest = false,
 }: {
@@ -74,6 +78,13 @@ export function PageRowMenu({
   onToggleChildSort?: () => void
   /** Owners and admins: agents' new pages go under this page (docs/adr/2592-*). Item hidden when absent. */
   onToggleAgentDefault?: () => void
+  /**
+   * Divider above this row (docs/adr/2598-*): add (no divider yet) or rename/remove (there is one).
+   * Items hidden when absent.
+   */
+  onDividerAdd?: () => void
+  onDividerRename?: () => void
+  onDividerRemove?: () => void
   /** This page is where agents' new pages go. */
   isAgentDefault?: boolean
   /**
@@ -129,6 +140,23 @@ export function PageRowMenu({
         <EditIcon size={15} /> {t('common.rename')}
         <MenuShortcut id="tree.rename" />
       </button>
+      {page.dividerBefore
+        ? onDividerRename &&
+          onDividerRemove && (
+            <>
+              <button type="button" onClick={run(onDividerRename)} className={item}>
+                <DividerIcon size={15} /> {t('rowMenu.dividerRename')}
+              </button>
+              <button type="button" onClick={run(onDividerRemove)} className={item}>
+                <DividerIcon size={15} /> {t('rowMenu.dividerRemove')}
+              </button>
+            </>
+          )
+        : onDividerAdd && (
+            <button type="button" onClick={run(onDividerAdd)} className={item}>
+              <DividerIcon size={15} /> {t('rowMenu.dividerAdd')}
+            </button>
+          )}
       <button type="button" onClick={run(() => onAddChild('doc'))} className={item}>
         <PlusIcon size={15} /> {t('rowMenu.subpage')}
       </button>

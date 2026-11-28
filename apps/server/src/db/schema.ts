@@ -459,6 +459,13 @@ export const pages = pgTable('pages', {
   pinned: boolean('pinned').notNull().default(false),
   /** How this page's children are ordered: 'manual' (drag order, default) or 'title' (numeric-aware, docs/adr/2591-*). */
   childSort: text('child_sort', { enum: ['manual', 'title'] }).notNull().default('manual'),
+  /**
+   * A sidebar divider drawn above this page's row (docs/adr/2598-*), for the whole workspace. A page
+   * attribute, not a new kind of row: it moves with the page and is not copied by duplicate/template.
+   */
+  dividerBefore: boolean('divider_before').notNull().default(false),
+  /** The divider's label (trimmed, 1–40 characters) or null for a plain line. Null whenever dividerBefore is false. */
+  dividerLabel: text('divider_label'),
 }, (t) => [
   // Declared here (docs/adr/0755-*) so `drizzle-kit push` no longer drops them: they were
   // created by hand-written migrations 0007/0009 and a push against production removed them.

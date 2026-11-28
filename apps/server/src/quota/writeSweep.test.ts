@@ -80,6 +80,8 @@ const ROUTES: Record<string, Entry> = {
   'PUT /workspaces/:id/root-sort': { open: SETTING },
   'PUT /pages/:id/pin': { open: SETTING },
   'PUT /pages/:id/child-sort': { open: SETTING },
+  // sidebar dividers (docs/adr/2598-*): a flag and a label of at most 40 characters in place
+  'PUT /pages/:id/divider': { open: SETTING + ' (a label of at most 40 characters)' },
   'PUT /workspaces/:id/settings/two-factor': { open: SETTING },
   'PUT /workspaces/:id/agent-policy': { open: SETTING + ' (level and auto-accept rules)' },
   'PUT /pages/:id/agent-rules': { open: SETTING },

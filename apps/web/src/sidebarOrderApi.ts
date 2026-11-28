@@ -3,7 +3,8 @@ import type { ChildSort, PageMetaDTO, RootSortDTO, WorkspaceDTO, WorkspaceSettin
 import { api, qk } from './api'
 
 // Sidebar order (docs/adr/2590-*, 2591-*, 2592-*): pin a page for everyone, sort a parent's children by
-// title, sort a section's top level by title, and the page agents' new pages go under. Browser only; the
+// title, sort a section's top level by title, and the page agents' new pages go under. Dividers above a
+// page's row (docs/adr/2598-*). Browser only; the
 // server checks who may (people who may edit the page; members; owners and admins).
 
 type SettingsResponse = { settings: WorkspaceSettingsDTO }
@@ -29,6 +30,22 @@ export function useChildSort(wsId: string) {
     mutationFn: ({ id, childSort }: { id: string; childSort: ChildSort }) =>
       api<{ page: PageMetaDTO }>(`/api/pages/${id}/child-sort`, { method: 'PUT', body: JSON.stringify({ childSort }) }).then((r) => r.page),
     onSuccess: (page) => patchPage(qc, wsId, page.id, { childSort: page.childSort }),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.pages(wsId) }),
+  })
+}
+
+/** A divider above the page's row, with an optional label (docs/adr/2598-*). on:false clears the label. */
+export function useSetDivider(wsId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, on, label }: { id: string; on: boolean; label?: string | null }) =>
+      api<{ page: PageMetaDTO }>(`/api/pages/${id}/divider`, { method: 'PUT', body: JSON.stringify({ on, label: label ?? null }) }).then(
+        (r) => r.page,
+      ),
+    // drawn right away, so the line does not blink out between closing the label field and the answer
+    onMutate: ({ id, on, label }) =>
+      patchPage(qc, wsId, id, { dividerBefore: on ? true : undefined, dividerLabel: on && label ? label : undefined }),
+    onSuccess: (page) => patchPage(qc, wsId, page.id, { dividerBefore: page.dividerBefore, dividerLabel: page.dividerLabel }),
     onSettled: () => qc.invalidateQueries({ queryKey: qk.pages(wsId) }),
   })
 }

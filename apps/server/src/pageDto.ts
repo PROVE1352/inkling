@@ -33,6 +33,8 @@ export const pageColumns = {
   editLocked: pages.editLocked,
   pinned: pages.pinned,
   childSort: pages.childSort,
+  dividerBefore: pages.dividerBefore,
+  dividerLabel: pages.dividerLabel,
 } as const
 
 export type PageRow = {
@@ -56,6 +58,9 @@ export type PageRow = {
   pinned?: boolean
   /** Order of its children (docs/adr/2591-*); optional like editLocked. */
   childSort?: 'manual' | 'title'
+  /** Sidebar divider above the page (docs/adr/2598-*); optional like editLocked. */
+  dividerBefore?: boolean
+  dividerLabel?: string | null
 }
 
 export function toPageDTO(row: PageRow): PageMetaDTO {
@@ -77,6 +82,7 @@ export function toPageDTO(row: PageRow): PageMetaDTO {
     ...(row.editLocked ? { editLocked: true as const } : {}),
     ...(row.pinned ? { pinned: true as const } : {}),
     ...(row.childSort === 'title' ? { childSort: 'title' as const } : {}),
+    ...(row.dividerBefore ? { dividerBefore: true as const, ...(row.dividerLabel ? { dividerLabel: row.dividerLabel } : {}) } : {}),
   }
 }
 

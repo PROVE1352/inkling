@@ -463,6 +463,13 @@
       "when": 1795752387910,
       "tag": "0065_sidebar_order",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795867314962,
+      "tag": "0066_sidebar_dividers",
+      "breakpoints": true
     }
   ]
 }

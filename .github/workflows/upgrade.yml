@@ -92,25 +92,25 @@ jobs:
           - { name: v0.26.1, ref: v0.26.1 }
     steps:
       # Two separate checkouts so neither build context contains the other tree.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: new
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ matrix.from.ref }}
           path: old
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       # A released tree never changes, so its cache (one scope per release) is reused on every run.
       - name: Build ${{ matrix.from.name }} image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: old
           file: old/Dockerfile
@@ -123,7 +123,7 @@ jobs:
       # Reads the cache the CI `docker` job writes (default scope); four legs writing the same
       # scope at once would only race, so this step does not write it.
       - name: Build image from this commit
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: new
           file: new/Dockerfile
@@ -150,24 +150,24 @@ jobs:
           - { name: v0.17.1, ref: d775b5d817116ef68c649f2bc914c11767c71f8f }
           - { name: v0.18.0, ref: d45c5a0ebaa59eda78b5611a92b32feba83124c6 }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: new
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ matrix.from.ref }}
           path: old
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Build ${{ matrix.from.name }} image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: old
           file: old/Dockerfile
@@ -177,7 +177,7 @@ jobs:
           cache-from: type=gha,scope=upgrade-${{ matrix.from.name }}
 
       - name: Build image from this commit
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: new
           file: new/Dockerfile

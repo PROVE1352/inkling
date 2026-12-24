@@ -159,7 +159,7 @@ export function HistoryModal({
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           {/* list */}
-          <div className="max-h-48 shrink-0 overflow-y-auto border-b border-line md:max-h-none md:w-64 md:border-b-0 md:border-r">
+          <div className="max-h-48 shrink-0 overflow-y-auto border-b border-line p-1.5 md:max-h-none md:w-64 md:border-b-0 md:border-r">
             {snapshots.isLoading ? (
               <div className="flex justify-center py-8">
                 <Spinner size={18} />
@@ -174,7 +174,7 @@ export function HistoryModal({
                   key={s.id}
                   type="button"
                   onClick={() => setSelected(s.id)}
-                  className={`flex w-full flex-col gap-0.5 border-b border-line/60 px-3 py-2 text-left transition-colors duration-150 ${
+                  className={`nd-menu-row flex w-full flex-col gap-0.5 py-2 text-left ${
                     selected === s.id ? 'bg-active' : 'hover:bg-hover'
                   }`}
                 >

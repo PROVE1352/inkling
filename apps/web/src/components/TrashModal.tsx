@@ -67,7 +67,7 @@ export function TrashModal({
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto py-1">
+        <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {trash.isLoading ? (
             <div className="flex justify-center py-8">
               <Spinner size={20} />
@@ -80,7 +80,7 @@ export function TrashModal({
             items.map((page) => (
               <div
                 key={page.id}
-                className="group flex items-center gap-2 px-3 py-2 text-sm hover:bg-hover"
+                className="nd-menu-row group flex items-center gap-2 py-2 text-sm hover:bg-hover"
               >
                 <span className="shrink-0 text-[15px] leading-none">
                   <PageIconGlyph page={page} size={15} />

@@ -70,13 +70,13 @@ export function FolderView({ wsId, page }: { wsId: string; page: PageMetaDTO }) 
           {t('folder.empty')}
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line rounded-md border border-line">
+        <ul className="flex flex-col rounded-lg border border-line p-1.5">
           {children.map((child) => (
             <li key={child.id}>
               <button
                 type="button"
                 onClick={() => navigate(`/w/${wsId}/p/${child.id}`)}
-                className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left hover:bg-hover"
+                className="nd-menu-row flex w-full items-center gap-2.5 py-2.5 text-left hover:bg-hover"
               >
                 <span className="shrink-0 text-[17px] leading-none">
                   <PageIconGlyph page={child} size={16} />

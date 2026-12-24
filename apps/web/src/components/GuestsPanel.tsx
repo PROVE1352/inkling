@@ -68,7 +68,7 @@ export function GuestsPanel({ wsId }: { wsId: string }) {
         )}
       </div>
       <p className="mb-2 px-1 text-xs text-sub">{t('guests.desc')}</p>
-      <div className="divide-y divide-line rounded-lg border border-line">
+      <div className="rounded-lg border border-line p-1.5">
         {guests.isLoading ? (
           <div className="flex justify-center py-6">
             <Spinner size={18} />
@@ -81,7 +81,7 @@ export function GuestsPanel({ wsId }: { wsId: string }) {
           <p className="px-4 py-6 text-center text-sm text-sub">{t('guests.empty')}</p>
         ) : (
           <>
-            <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-xs text-sub">
+            <label className="flex cursor-pointer items-center gap-2 px-2 py-2 text-xs text-sub">
               <input
                 type="checkbox"
                 checked={all}
@@ -95,7 +95,7 @@ export function GuestsPanel({ wsId }: { wsId: string }) {
               const shown = g.pages.slice(0, PAGES_SHOWN)
               const more = g.pages.length - shown.length
               return (
-                <label key={g.userId} className="flex cursor-pointer items-start gap-2 px-3 py-2 text-sm hover:bg-hover">
+                <label key={g.userId} className="nd-menu-row flex cursor-pointer items-start gap-2 py-2 text-sm hover:bg-hover">
                   <input
                     type="checkbox"
                     checked={selected.has(g.userId)}

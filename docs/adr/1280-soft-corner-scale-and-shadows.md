@@ -69,6 +69,6 @@ edge. Two shared classes in index.css now carry this, and the token values are u
   parallel. Row heights are as before. The focus ring is drawn inside the row, so a scrolling list does not cut it.
 - Lists (trash, search, commands, members, guests, notifications, activity, folder, history, move, split, the
   database list view) use the same row and lose the lines between rows: a list has lines or fills, not both.
-- The database table has round outer corners and lighter cell lines. Its cells stay square, so the selection and
-  the fill handle still match the cell.
+- The database table has round outer corners and lighter cell lines. Its cells stay square, so the selection
+  and the focus ring still match the cell.
 `lib/softRows.test.ts` fails when a full-width row with a hover fill has no corner.

@@ -1077,6 +1077,13 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2597](2597-renamed-sections-are-re-keyed-not-resent.md) | Renamed sections are re-keyed, not resent | Accepted |
 | [2598](2598-sidebar-dividers-are-a-page-attribute.md) | Sidebar dividers are an attribute of the page below them | Accepted |
 
+## 2600–2609 Webhooks for a page or a section (0.28)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2600](2600-webhooks-tied-to-a-page-or-a-section.md) | A webhook can be tied to a page, its subpages or one section, and never widens | Accepted |
+| [2601](2601-page-updated-batches-in-the-outbox.md) | `page_updated`: body changes collected into one open outbox row per hook and page | Accepted |
+
 ## 099x Client updates
 
 | ADR | Title | Status |

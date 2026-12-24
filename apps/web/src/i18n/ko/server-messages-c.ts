@@ -88,6 +88,6 @@ export default {
   'The page_updated event needs a target page': '페이지·섹션 변경 이벤트는 범위로 페이지나 섹션을 고른 웹훅에서만 쓸 수 있습니다',
   'A section target cannot include subpages': '섹션을 고르면 하위 페이지를 포함할 수 없습니다',
   'A webhook for a section takes only the page_updated event': '섹션 웹훅에서는 페이지·섹션 변경 이벤트만 쓸 수 있습니다',
-  'The target must be a page in the shared section of this workspace': '이 워크스페이스의 공유 섹션에 있는 페이지를 골라 주세요',
+  'The target must be a page in the shared section of this workspace': '이 워크스페이스의 공유 페이지를 골라 주세요',
   'The target section is not on the page': '고른 섹션이 페이지에 없습니다',
 } satisfies Record<string, string>

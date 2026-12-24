@@ -4,7 +4,7 @@ export default {
   'pagePicker.results': '페이지',
   'pagePicker.loading': '페이지를 불러오는 중…',
   'pagePicker.none': '제목에 이 글자가 들어간 공유 페이지가 없습니다.',
-  'pagePicker.sharedOnly': '공유 섹션의 페이지만 나옵니다.',
+  'pagePicker.sharedOnly': '공유 페이지만 나옵니다. 개인 페이지는 고를 수 없습니다.',
   'pagePicker.more_one': '{count}개 더 있습니다. 제목을 더 입력해 보세요.',
   'pagePicker.more_other': '{count}개 더 있습니다. 제목을 더 입력해 보세요.',
   'pagePicker.change': '페이지 바꾸기',

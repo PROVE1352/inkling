@@ -66,9 +66,13 @@ export function intlLocale(locale: Locale): string {
 export function fmtMailDateTime(d: Date, locale: Locale): string {
   return d.toLocaleString(intlLocale(locale), {
     timeZone: process.env.TZ || 'UTC',
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    // Field by field: Intl throws when dateStyle/timeStyle are combined with timeZoneName.
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
     hourCycle: 'h23',
     timeZoneName: 'short',
-  } as Intl.DateTimeFormatOptions)
+  })
 }

@@ -39,6 +39,8 @@ export default {
   'fields.defaultOptionName': 'Option',
   'fields.delete': 'Delete property',
   'fields.deleteConfirm': 'This property\'s values will be hidden in every row.',
+  'fields.discard': 'Discard changes',
+  'fields.discardConfirm': 'Close without saving the changes you made to the properties?',
   'fields.deleteOption': 'Delete option',
   'fields.empty': 'No properties yet.',
   'fields.fallbackName': 'Property',

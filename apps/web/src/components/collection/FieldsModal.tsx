@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CollectionField, FieldType, SelectOption } from '@inkling/shared'
 import { isAutoFieldType } from '@inkling/shared'
 import { useT } from '../../i18n'
@@ -8,6 +8,8 @@ import {
   OPTION_DOT_CLASS,
 } from '../../lib/optionColors'
 import type { OptionColor } from '../../lib/optionColors'
+import { askConfirm } from '../../lib/confirm'
+import { useDismiss } from '../../lib/useDismiss'
 import { ConfirmPopover } from '../ConfirmPopover'
 import { PlusIcon, TrashIcon, XIcon } from '../Icons'
 import { FormulaEditor, RelationEditor, RollupEditor, UniqueIdEditor, uniqueIdPrefixValid } from './FieldConfigEditors'
@@ -144,10 +146,22 @@ export function FieldsModal({
   const [confirmId, setConfirmId] = useState<string | null>(null)
 
   // Reset to the server state every time it opens
+  const opened = useRef(fields)
   useEffect(() => {
-    if (open) setDraft(fields)
+    if (!open) return
+    opened.current = fields
+    setDraft(fields)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+
+  // Escape, a press outside and the ✕ close it at once when nothing was changed, and ask otherwise
+  const boxRef = useRef<HTMLDivElement>(null)
+  const leave = async () => {
+    if (saving) return
+    const changed = JSON.stringify(draft) !== JSON.stringify(opened.current)
+    if (!changed || (await askConfirm(t('fields.discardConfirm'), t('fields.discard')))) onClose()
+  }
+  useDismiss(boxRef, open, () => void leave(), false)
 
   if (!open) return null
 
@@ -219,13 +233,18 @@ export function FieldsModal({
   }
 
   return (
-    <div className="nd-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="nd-dialog flex max-h-[85dvh] w-full max-w-lg flex-col rounded-xl border border-line bg-app shadow-2xl">
+    <div
+      className="nd-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) void leave()
+      }}
+    >
+      <div ref={boxRef} role="dialog" aria-modal="true" aria-label={t('fields.title')} className="nd-dialog flex max-h-[85dvh] w-full max-w-lg flex-col rounded-xl border border-line bg-app shadow-2xl">
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="text-sm font-semibold text-ink">{t('fields.title')}</h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => void leave()}
             aria-label={t('common.close')}
             className="rounded-md p-1 text-sub hover:bg-hover hover:text-ink"
           >

@@ -14,6 +14,7 @@ import {
 import { copyText, inviteLink } from '../lib/clipboard'
 import { readAccountCollapsed, writeAccountCollapsed } from '../lib/accountCollapse'
 import { useDailyNote } from '../lib/dailyNote'
+import { useDismiss } from '../lib/useDismiss'
 import { useNewPage } from '../lib/newPage'
 import { PageIconGlyph } from './PageIconGlyph'
 import { useShortcutKeys, withShortcut } from '../lib/shortcuts'
@@ -161,18 +162,7 @@ export function Sidebar({
   // trash and the invite link are member features the server refuses, so they are not shown.
   const guest = current?.role === 'guest'
 
-  useEffect(() => {
-    if (!newMenuOpen) return
-    const onDown = (e: MouseEvent) => {
-      if (newMenuRef.current && !newMenuRef.current.contains(e.target as Node))
-        setNewMenuOpen(false)
-    }
-    const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-    }
-  }, [newMenuOpen])
+  useDismiss(newMenuRef, newMenuOpen, () => setNewMenuOpen(false))
 
   // "New page" — follows the new-page location setting (top level / under current / same folder); shared with ⌘N.
   const { create: newPage, isPending: newPagePending } = useNewPage(wsId)
@@ -698,6 +688,7 @@ export function Sidebar({
           onClick={() => setNewMenuOpen((v) => !v)}
           disabled={createPage.isPending}
           aria-label={t('sidebar.newItemKind')}
+          aria-expanded={newMenuOpen}
           title={t('sidebar.newItemKind')}
           className="flex items-center justify-center rounded-md px-1.5 py-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60"
         >

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { NotificationDTO } from '@inkling/shared'
 import { useMarkRead, useNotifications, useWorkspaceRestoreDays } from '../api'
+import { useDismiss } from '../lib/useDismiss'
 import { relativeTime } from '../lib/time'
 import { t, useT } from '../i18n'
 import { BellIcon, ClockIcon } from './Icons'
@@ -87,17 +88,7 @@ export function NotificationBell({ wsId }: { wsId: string }) {
   const unread = notifications.data?.unread ?? 0
   const list = notifications.data?.notifications ?? []
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-    }
-  }, [open])
+  useDismiss(ref, open, () => setOpen(false))
 
   const openItem = (n: NotificationDTO) => {
     if (!n.read) markRead.mutate([n.id])
@@ -119,6 +110,7 @@ export function NotificationBell({ wsId }: { wsId: string }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={t('notifications.title')}
+        aria-expanded={open}
         title={t('notifications.title')}
         className={`relative flex h-9 w-9 items-center justify-center rounded-md border border-line bg-app/80 backdrop-blur transition-colors duration-150 hover:bg-hover ${
           open ? 'text-accent' : 'text-sub hover:text-ink'

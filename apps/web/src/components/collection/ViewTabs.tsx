@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { CollectionViewDTO, ViewType } from '@inkling/shared'
 import { useT } from '../../i18n'
+import { useDismiss } from '../../lib/useDismiss'
 import { MoreHorizontalIcon, PlusIcon, TrashIcon } from '../Icons'
 import { useCollectionReadOnly } from './readOnlyContext'
 import { VIEW_TYPE_LABEL as TYPE_LABEL } from './strings'
@@ -30,18 +31,7 @@ function Tab({
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!menuOpen) return
-    const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node))
-        setMenuOpen(false)
-    }
-    const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-    }
-  }, [menuOpen])
+  useDismiss(menuRef, menuOpen, () => setMenuOpen(false))
 
   const commit = () => {
     setRenaming(false)
@@ -92,6 +82,7 @@ function Tab({
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
+            aria-expanded={menuOpen}
             aria-label={t('viewTabs.menu')}
             className="rounded p-0.5 text-sub hover:bg-hover hover:text-ink"
           >
@@ -153,17 +144,7 @@ export function ViewTabs({
   const [type, setType] = useState<ViewType>('table')
   const addRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!adding) return
-    const onDown = (e: MouseEvent) => {
-      if (addRef.current && !addRef.current.contains(e.target as Node)) setAdding(false)
-    }
-    const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-    }
-  }, [adding])
+  useDismiss(addRef, adding, () => setAdding(false))
 
   const submit = () => {
     // A blank name defaults to the view type in the current locale (existing views are never renamed).
@@ -193,6 +174,7 @@ export function ViewTabs({
           <button
             type="button"
             onClick={() => setAdding((v) => !v)}
+            aria-expanded={adding}
             aria-label={t('viewTabs.newView')}
             title={t('viewTabs.newView')}
             className="flex items-center gap-0.5 rounded px-1.5 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink"

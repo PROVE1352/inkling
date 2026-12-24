@@ -43,7 +43,7 @@ const heading = (level: number) => (
 )
 const toggleHeading = (level: number) => (
   <Line>
-    <path d="m2 9 3 3-3 3M7.5 7v10M13 7v10M7.5 12H13" />
+    <path d="M1.8 9.6v4.8L4.8 12zM8.3 6.5v11M13.7 6.5v11M8.3 12h5.4" />
     <path d={DIGIT[level - 1]} />
   </Line>
 )

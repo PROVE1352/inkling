@@ -96,7 +96,7 @@ export function SlashMenu({ editor }: { editor: BlockNoteEditor<any, any, any> }
       // /2단 /3단 (docs/adr/2420-*)
       ...columnsSlashItems(editor),
     ]
-    return filterSuggestionItems(arrangeSlashItems(items, t, query.trim() !== '').map(dress), query)
+    return arrangeSlashItems(filterSuggestionItems(items, query), t, query.trim() !== '').map(dress)
   }
 
   /** The app's description, icon and key label for an item the layout knows; a plugin's item keeps its own. */

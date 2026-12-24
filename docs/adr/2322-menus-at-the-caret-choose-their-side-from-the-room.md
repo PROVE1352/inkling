@@ -21,8 +21,10 @@ again when the items arrive.
   room on that side (10 px gap, 10 px from the edge), it scrolls inside, and the selected item is kept in
   view by the menu items (`scrollIntoView`, unchanged). Horizontally it is shifted to stay inside.
 - The room is measured in the visual viewport (`window.visualViewport`), so a phone's on-screen keyboard
-  counts.
-- The pure part (`placeCaretMenu`, `shiftIntoView`) has unit tests; a Chrome check covers the bottom, the
+  counts. Since 0.28.1 it is also cut to the boxes that clip the menu (`clipView`: the page's scrolling body,
+  a dialog): measured from the top of the window, a menu opening above ran 48 px under the top bar, and its
+  first group name and item could not be seen.
+- The pure part (`placeCaretMenu`, `shiftIntoView`, `clipView`) has unit tests; a Chrome check covers the bottom, the
   reported 60–130 px case, the middle of a page (still below), the link and mention menus and a phone-sized
   window.
 

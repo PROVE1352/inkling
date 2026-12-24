@@ -171,6 +171,11 @@ empty table of 3 columns × 4 rows (`/표 3x4` and `3*4` work too). A Markdown t
 
 You can also drop images and files onto the page. The title is the large text at the top; F2 jumps to it.
 
+Point at a block and press the handle (⠿) on its left for the block menu: **Turn into** (text, headings, lists),
+**Duplicate**, **Comment**, **Color** and **Delete**. With several blocks selected, the handle of one of them turns,
+duplicates or deletes all of them. Select text for the toolbar above it: bold, inline code and the other styles, and a
+comment button that comments on that block. Alignment and indents are behind **⋯** at its end.
+
 ### Columns
 
 Type `/2단` or `/3단` (in English "2 columns", "3 columns") on an empty line to split it into columns side by side;

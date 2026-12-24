@@ -1,6 +1,7 @@
 // The toolbar over selected text: BlockNote's, with inline code and a comment button beside the styles. The
 // alignments and the indents, used less, are behind ⋯ — BlockNote's own buttons, so tables keep working.
 import { useState } from 'react'
+import { FormattingToolbarExtension } from '@blocknote/core/extensions'
 import {
   BasicTextStyleButton,
   BlockTypeSelect,
@@ -21,6 +22,7 @@ import {
   useBlockNoteEditor,
   useComponentsContext,
   useEditorState,
+  useExtension,
 } from '@blocknote/react'
 import { useT } from '../i18n'
 import { commentTarget, type TargetEditor } from '../lib/blockTargets'
@@ -31,6 +33,7 @@ import { MessageIcon, MoreHorizontalIcon } from './Icons'
 function CommentButton() {
   const editor = useBlockNoteEditor<any, any, any>()
   const Components = useComponentsContext()!
+  const toolbar = useExtension(FormattingToolbarExtension, { editor })
   const t = useT()
   const label = t('formatBar.comment')
   return (
@@ -40,7 +43,12 @@ function CommentButton() {
       label={label}
       mainTooltip={label}
       icon={<MessageIcon size={16} />}
-      onClick={() => requestBlockComment(commentTarget(editor as unknown as TargetEditor))}
+      onClick={() => {
+        const blockId = commentTarget(editor as unknown as TargetEditor)
+        // it would stay over the text, and its focus trap would take the focus back from the write box
+        toolbar.store.setState(false)
+        requestBlockComment(blockId)
+      }}
     />
   )
 }

@@ -7,6 +7,8 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-24
+
 ### Added
 - **A database row's page shows its properties under the title**, in the order of the database's first view, with the
   same editors as the table: the first five, the rest behind a button. They were only at the bottom of the side panel.
@@ -14,6 +16,10 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
   pages instead of an empty box.
 - Database toolbar: "Properties" shows and hides the view's properties (and the ones on gallery cards); adding and
   editing them is below in the same list. It was inside sort and filter.
+- **Block menu (⠿)**: turn into, duplicate and comment, next to color; delete is last. With several blocks selected it
+  turns or duplicates all of them. The text toolbar has inline code and a comment button; alignment and indent are
+  behind ⋯.
+- Word and character counts are in the side panel's properties, on phones too. "Version history" is a palette command.
 - MCP `update_fields`: `renameOptions` renames options by name and rows keep them (docs/adr/2613-*).
 - API: `POST /api/workspaces/:id/documents`, `GET /api/pages/:id/row?raw=1`, `fieldsVersion` and `baseVersion` for a
   database's property list. See docs/API.md, "v0.28.1 changes".
@@ -23,6 +29,10 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
   open in 120 ms (docs/adr/1280-*, 1281-*).
 - **Shorter menus.** The page's ⋯ menu and the sidebar row's menu keep the everyday items; the rest (present, split
   into subpages, export, pin, divider, …) is behind "More" in the same menu, and the page tools are palette commands too.
+- **Side panel**: outline, comments and properties come first; backlinks, review, tags, history and the rest are behind
+  one "Links and history" fold, and empty sections stay closed.
+- **Slash menu**: text, headings, lists and tables come first; one style of icons and descriptions.
+- Korean: one word each for comments (댓글), views (보기), properties (속성) and new page.
 - **Sidebar foot**: trash and settings stay; admin, invite link, shortcuts and signing out open from your name.
 - Text, buttons and counts reach a contrast of 4.5:1 in both themes, and the editor uses the app's typeface.
 - The mark beside a heading shows only where someone else or an agent wrote last. The connection dot shows only when
@@ -30,7 +40,7 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 - Databases: list view leaves out values that do not fit instead of cutting them, and uses a second line on phones;
   view tabs stay on one line; the properties dialog has one line per property; a gallery without covers has no empty
   picture area; check cells are square.
-- Phones: larger areas to press, no shortcut keys, no word count over the text.
+- Phones: 44px areas to press, no shortcut keys, no word count over the text.
 - Workspace settings: "Danger zone" is now called "Leave or delete".
 - Opening a database row reads that row, not the whole database (2,000 rows: 914 KB to 0.7 KB, docs/adr/2619-*).
 - **Agents in workspaces that review edits**: they can add rows, pages, views, properties and options, but changing the
@@ -39,7 +49,11 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ### Fixed
 - Dragging from the blank below or beside the text selects it, so Backspace deletes it. The drag marked nothing before.
-- Escape closes the bell, workspace, new-item, view and sort menus and the properties dialog, one layer at a time.
+- Escape closes the bell, workspace, new-item, view and sort menus and the properties, trash and import dialogs, one
+  layer at a time, and search and the command palette wherever the focus is.
+- The slash, link and mention menus no longer run under the top bar when they open above the line.
+- The admin status line sits at the bottom of the screen and no longer covers the settings tabs. Comment badges and thread
+  links open the comments section even when it was closed.
 - A new database row scrolls into view with its title ready for typing, and a renamed row shows its new title at once.
 - Tall table rows keep their column lines and can be clicked over their whole height.
 - Public pages: list text lines up with its bullet, number or box.

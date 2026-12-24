@@ -13,7 +13,6 @@ export default {
 
   // Slash menu
   'slash.calloutTitle': '콜아웃',
-  'slash.calloutSubtext': '강조 박스 — 블록 안에서 종류(노트·팁·주의·위험·정보) 전환',
   // "/표 3x4" (docs/adr/1642-*)
   'slash.tableSizeTitle': '표 {cols}×{rows}',
   'slash.tableSizeSubtext': '{cols}열 × {rows}행',
@@ -29,9 +28,7 @@ export default {
   'callout.changeType': '콜아웃 종류 변경',
   'callout.typeTitle': '콜아웃: {type}',
   'slash.mathTitle': '수식 블록',
-  'slash.mathSubtext': 'LaTeX 수식을 한 줄 가운데에 표시 (KaTeX)',
   'slash.inlineMathTitle': '인라인 수식',
-  'slash.inlineMathSubtext': '문장 안의 수식 — $x^2$ 처럼 입력하거나 {shortcut}',
   'math.edit': '수식 편집',
   'math.placeholder': 'LaTeX 예: E = mc^2',
   'math.emptyBlock': '클릭해서 수식 입력',
@@ -59,7 +56,6 @@ export default {
 
   // Query block
   'queryBlock.slashTitle': '쿼리',
-  'queryBlock.slashSubtext': '페이지를 실시간 표나 목록으로 (Dataview 문법)',
   'queryBlock.languageName': 'Dataview 쿼리',
   'queryBlock.empty': '쿼리를 입력하세요. 예: LIST FROM #project',
   'queryBlock.noResults': '일치하는 페이지가 없습니다',
@@ -85,8 +81,6 @@ export default {
   'linkEmbed.loading': '미리보기 불러오는 중…',
   'linkEmbed.frameTitle': '{label} 임베드',
   'linkEmbed.slashTitle': '임베드 / 링크 카드',
-  'linkEmbed.slashSubtext': 'YouTube, Figma, Google Docs 등 임베드 또는 링크 미리보기 카드',
-  'linkEmbed.slashGroup': '임베드',
 
   // Share modal
   'share.title': '웹에 공유',

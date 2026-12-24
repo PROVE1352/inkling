@@ -2,7 +2,6 @@
 export default {
   // button block
   'button.slashTitle': 'Button',
-  'button.slashSubtext': 'A button that adds a row, sets values, opens a page or sends a webhook',
   'button.setupTitle': 'New button',
   'button.setupHint': 'Name it and pick what it does.',
   'button.notSetUp': 'This button is not set up yet.',

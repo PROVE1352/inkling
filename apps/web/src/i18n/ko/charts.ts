@@ -1,7 +1,6 @@
 // 차트 블록·차트 보기 문구 (docs/adr/1600-* .. 1606-*).
 export default {
   'chart.slashTitle': '차트',
-  'chart.slashSubtext': '데이터베이스나 쿼리로 막대·선·원 그래프',
   'chart.viewType': '차트',
   'chart.setupTitle': '새 차트',
   'chart.setupHint': '데이터를 고르고 무엇을 셀지 정하세요.',

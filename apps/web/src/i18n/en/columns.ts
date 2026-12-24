@@ -2,7 +2,6 @@
 export default {
   'columns.slash2Title': '2 columns',
   'columns.slash3Title': '3 columns',
-  'columns.slashSubtext': 'Blocks side by side',
   'columns.add': 'Add column',
   'columns.delete': 'Delete this column',
   'columns.unwrap': 'Unwrap columns',

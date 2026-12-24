@@ -2,7 +2,6 @@
 export default {
   'columns.slash2Title': '2단',
   'columns.slash3Title': '3단',
-  'columns.slashSubtext': '블록을 좌우로 나란히 놓습니다',
   'columns.add': '단 추가',
   'columns.delete': '이 단 삭제',
   'columns.unwrap': '단 풀기',

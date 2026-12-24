@@ -1,7 +1,6 @@
 // English source strings for chart blocks and chart views (docs/adr/1600-* .. 1606-*).
 export default {
   'chart.slashTitle': 'Chart',
-  'chart.slashSubtext': 'Bar, line, pie… from a database or a query',
   'chart.viewType': 'Chart',
   'chart.setupTitle': 'New chart',
   'chart.setupHint': 'Pick the data, then what to count.',

@@ -1,7 +1,6 @@
 // English source strings for inline database views (docs/adr/2120-*).
 export default {
   'dbView.slashTitle': 'Database view',
-  'dbView.slashSubtext': 'Show a view of a database in this page',
   'dbView.setupTitle': 'Database view',
   'dbView.setupHint': 'Pick a database and one of its views.',
   'dbView.database': 'Database',

@@ -11,7 +11,6 @@ export default {
 
   // Slash menu
   'slash.calloutTitle': 'Callout',
-  'slash.calloutSubtext': 'Highlighted box — switch type (note, tip, warning, danger, info) in the block',
   // "/table 3x4" (docs/adr/1642-*)
   'slash.tableSizeTitle': 'Table {cols}×{rows}',
   'slash.tableSizeSubtext': '{cols} columns × {rows} rows',
@@ -27,9 +26,7 @@ export default {
   'callout.changeType': 'Change callout type',
   'callout.typeTitle': 'Callout: {type}',
   'slash.mathTitle': 'Math block',
-  'slash.mathSubtext': 'Display equation in LaTeX, rendered with KaTeX',
   'slash.inlineMathTitle': 'Inline math',
-  'slash.inlineMathSubtext': 'Equation inside the text — or type $x^2$, or {shortcut}',
   'math.edit': 'Edit equation',
   'math.placeholder': 'LaTeX, e.g. E = mc^2',
   'math.emptyBlock': 'Click to add an equation',
@@ -57,7 +54,6 @@ export default {
 
   // Query block
   'queryBlock.slashTitle': 'Query',
-  'queryBlock.slashSubtext': 'Live table or list of pages (Dataview syntax)',
   'queryBlock.languageName': 'Dataview query',
   'queryBlock.empty': 'Type a query, e.g. LIST FROM #project',
   'queryBlock.noResults': 'No matching pages',
@@ -85,8 +81,6 @@ export default {
   'linkEmbed.loading': 'Loading preview…',
   'linkEmbed.frameTitle': '{label} embed',
   'linkEmbed.slashTitle': 'Embed / link card',
-  'linkEmbed.slashSubtext': 'YouTube, Figma, Google Docs, … or a preview card for any link',
-  'linkEmbed.slashGroup': 'Embeds',
 
   // Share modal
   'share.title': 'Share to web',

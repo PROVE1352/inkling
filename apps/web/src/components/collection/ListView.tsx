@@ -1,8 +1,8 @@
-import { useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { CollectionField, CollectionViewDTO, MemberDTO, RowDTO } from '@inkling/shared'
 import { isPersonLikeType } from '@inkling/shared'
-import { applyView, orderedFields } from '../../lib/collection'
+import { applyView, formatValue, orderedFields } from '../../lib/collection'
 import { viewTree } from '../../lib/collectionTree'
 import { useWindowedRows } from '../../lib/useWindowedRows'
 import { useT } from '../../i18n'
@@ -13,6 +13,9 @@ import { TreeToggle, useCollapsedRows } from './subItems'
 
 /** One line per row; above this many rows the list is windowed. */
 const ROW_H = 36
+/** Narrow lists put the properties on a second line under the title. */
+const ROW_H_TWO_LINES = 58
+const NARROW_WIDTH = 560
 const WINDOW_THRESHOLD = 150
 /** properties shown inline after the title */
 const MAX_PROPS = 8
@@ -22,8 +25,35 @@ function isEmpty(v: unknown): boolean {
 }
 
 /**
+ * A row's values on one line of fixed height. A value is never squeezed: one that does not fit wraps
+ * to the next line, which is clipped, so the last properties disappear whole instead of "2000"
+ * showing as "200". The tags inside one value drop off the same way.
+ */
+const PROPS_LINE =
+  'flex h-6 min-w-0 flex-wrap content-start items-center gap-x-3 overflow-hidden text-xs [&_*]:text-xs'
+const PROP =
+  'flex h-6 max-w-[14rem] shrink-0 items-center overflow-hidden whitespace-nowrap [&_.flex-wrap]:max-h-5 [&_.flex-wrap]:overflow-hidden'
+
+/** Whether the list's own box is narrow (a phone, or a small pane on a wide screen). */
+function useNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
+  const [narrow, setNarrow] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setNarrow(el.clientWidth > 0 && el.clientWidth < NARROW_WIDTH)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ref])
+  return narrow
+}
+
+/**
  * List view (0.17): compact rows — icon and title, then the view's shown properties as small
- * inline values (the same columnOrder / hiddenFields, sorts and filter keys as a table). Sub-items
+ * inline values (the same columnOrder / hiddenFields, sorts and filter keys as a table), or on a
+ * second line where the list is narrow. Properties without room are left out from the end. Sub-items
  * show as a tree like the table (docs/adr/2144-*). A click opens the row.
  */
 export function ListView({
@@ -60,7 +90,10 @@ export function ListView({
   const display = tree.rows
 
   const listRef = useRef<HTMLDivElement>(null)
-  const win = useWindowedRows({ count: display.length, rowHeight: ROW_H, listRef, threshold: WINDOW_THRESHOLD })
+  const twoLines = useNarrow(listRef) && shown.length > 0
+  const rowH = twoLines ? ROW_H_TWO_LINES : ROW_H
+  const windowed = display.length > WINDOW_THRESHOLD
+  const win = useWindowedRows({ count: display.length, rowHeight: rowH, listRef, threshold: WINDOW_THRESHOLD })
   const visible = display.slice(win.start, win.end)
 
   return (
@@ -75,12 +108,28 @@ export function ListView({
           const meta = tree.meta?.get(row.id)
           // nested: the tree already shows the parent
           const props = shown.filter((f) => !(tree.meta && f.id === tree.parentField?.id) && !isEmpty(row.props[f.id]))
+          const values = props.map((f) => {
+            // relations hold row ids: their chips already carry the titles
+            const text =
+              f.type === 'relation' ? '' : formatValue(f, row.props[f.id], (id) => members?.find((m) => m.id === id)?.name)
+            return (
+              <span key={f.id} className={PROP} title={text ? `${f.name}: ${text}` : f.name}>
+                <FieldValue
+                  field={f}
+                  value={row.props[f.id]}
+                  members={members}
+                  rowProps={isPersonLikeType(f.type) ? row.props : undefined}
+                />
+              </span>
+            )
+          })
           return (
             <div
               key={row.id}
               role="listitem"
               className="group/li flex min-w-0 items-center gap-1 border-b border-line/60 px-1 hover:bg-hover/40"
-              style={{ height: ROW_H }}
+              // windowed rows all have the same height; a short list gives a row without values one line
+              style={{ height: windowed || props.length > 0 ? rowH : ROW_H }}
             >
               {meta && (
                 <TreeToggle
@@ -93,27 +142,19 @@ export function ListView({
               <button
                 type="button"
                 onClick={() => navigate(`/w/${wsId}/p/${row.id}`)}
-                className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden py-1 text-left"
+                className={`flex min-w-0 flex-1 overflow-hidden py-1 text-left ${
+                  twoLines ? 'flex-col justify-center' : 'items-center gap-3'
+                }`}
               >
-                <span className="flex min-w-0 shrink items-center gap-1.5">
+                {/* one line: the values get the width they need, up to 60% of the row; the title has the rest */}
+                <span className={`flex items-center gap-1.5 ${twoLines ? 'min-w-0' : 'min-w-[40%] flex-1'}`}>
                   <span className="shrink-0 text-sub">{row.icon ?? <FileTextIcon size={14} />}</span>
                   <span className="truncate text-sm font-medium text-ink">
                     {row.title || <span className="text-sub/60">{t('common.untitled')}</span>}
                   </span>
                 </span>
                 {props.length > 0 && (
-                  <span className="ml-auto flex min-w-0 shrink-[2] items-center justify-end gap-3 overflow-hidden text-xs [&_*]:text-xs">
-                    {props.map((f) => (
-                      <span key={f.id} className="flex min-w-0 max-w-[14rem] shrink items-center overflow-hidden" title={f.name}>
-                        <FieldValue
-                          field={f}
-                          value={row.props[f.id]}
-                          members={members}
-                          rowProps={isPersonLikeType(f.type) ? row.props : undefined}
-                        />
-                      </span>
-                    ))}
-                  </span>
+                  <span className={`${PROPS_LINE} ${twoLines ? 'pl-5' : 'justify-end'}`}>{values}</span>
                 )}
               </button>
             </div>

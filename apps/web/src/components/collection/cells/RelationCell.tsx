@@ -140,7 +140,7 @@ export function RelationCell({
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
                 >
                   <span
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center ${single ? 'rounded-full' : 'rounded'} border ${
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center ${single ? 'rounded-full' : 'rounded-[4px]'} border ${
                       on ? 'border-accent bg-accent text-white' : 'border-line'
                     }`}
                   >

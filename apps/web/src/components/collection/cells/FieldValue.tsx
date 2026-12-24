@@ -20,11 +20,11 @@ export function FormulaValue({ value }: { value: unknown }) {
   }
   if (typeof value === 'boolean') {
     return value ? (
-      <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-accent text-white">
+      <span className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] bg-accent text-white">
         <CheckIcon size={12} />
       </span>
     ) : (
-      <span className="inline-flex h-4 w-4 rounded border border-line" />
+      <span className="inline-flex h-4 w-4 rounded-[4px] border border-line" />
     )
   }
   const text = formulaText(value)
@@ -81,11 +81,11 @@ export function FieldValue({
   switch (field.type) {
     case 'checkbox':
       return value ? (
-        <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-accent text-white">
+        <span className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] bg-accent text-white">
           <CheckIcon size={12} />
         </span>
       ) : (
-        <span className="inline-block h-4 w-4 rounded border border-line" />
+        <span className="inline-block h-4 w-4 rounded-[4px] border border-line" />
       )
 
     case 'select': {

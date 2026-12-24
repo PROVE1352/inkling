@@ -172,6 +172,7 @@ function DateCell({ value, onCommit }: FieldCellProps) {
 // checkbox
 // ---------------------------------------------------------------------------
 
+// 4px corners like the app's own checkboxes (index.css): the bare `rounded` is 7px, a circle at this size
 function CheckboxCell({ value, onCommit }: FieldCellProps) {
   const tabIndex = useCellTabIndex()
   return (
@@ -182,7 +183,7 @@ function CheckboxCell({ value, onCommit }: FieldCellProps) {
         tabIndex={tabIndex}
         aria-pressed={!!value}
         onClick={() => onCommit(!value)}
-        className={`inline-flex h-4 w-4 items-center justify-center rounded border ${
+        className={`inline-flex h-4 w-4 items-center justify-center rounded-[4px] border ${
           value ? 'border-accent bg-accent text-white' : 'border-line hover:border-sub'
         }`}
       >

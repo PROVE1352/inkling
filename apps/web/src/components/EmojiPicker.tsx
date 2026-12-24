@@ -210,7 +210,7 @@ export function EmojiPicker<T extends HTMLElement>({
                     type="button"
                     onClick={() => pick(emoji)}
                     title={emoji}
-                    className="flex h-8 w-8 items-center justify-center rounded text-lg leading-none transition-colors duration-100 hover:bg-hover"
+                    className="flex h-8 w-8 items-center justify-center rounded text-lg leading-none transition-colors duration-150 hover:bg-hover"
                   >
                     {emoji}
                   </button>

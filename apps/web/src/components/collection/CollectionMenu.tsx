@@ -71,7 +71,7 @@ export function CollectionMenu({
         <MoreHorizontalIcon size={16} />
       </button>
       {open && (
-        <div className="nd-menu absolute right-0 top-full z-40 mt-1 w-56 overflow-hidden">
+        <div className="nd-pop nd-menu absolute right-0 top-full z-40 mt-1 w-56 origin-top-right overflow-hidden">
           {onRowTemplates && (
             <>
               <button type="button" className={item} onClick={run(onRowTemplates)}>

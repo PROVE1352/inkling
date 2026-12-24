@@ -177,7 +177,7 @@ function MoreMenu({ wide, onWide, onPresent, onPdf, markdownHref, withTheme }: P
           aria-label={t('publicView.toolbar')}
           onKeyDown={onKey}
           data-testid="public-more-menu"
-          className="nd-menu absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden"
+          className="nd-pop nd-menu absolute right-0 top-full z-30 mt-1 w-56 origin-top-right overflow-hidden"
         >
           <MenuItem className={item} onSelect={run(onPresent)} icon={<PresentIcon size={16} />}>
             {t('present.menu')}

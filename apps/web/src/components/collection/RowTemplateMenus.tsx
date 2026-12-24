@@ -83,7 +83,7 @@ export function NewRowButton({
       {open && (
         <div
           role="menu"
-          className="nd-menu absolute right-0 top-full z-40 mt-1 w-64 overflow-hidden"
+          className="nd-pop nd-menu absolute right-0 top-full z-40 mt-1 w-64 origin-top-right overflow-hidden"
         >
           <div className="px-2 pb-1 pt-0.5 text-xs text-sub">{t('rowTpl.newMenu')}</div>
           {templates.map((tpl) => (

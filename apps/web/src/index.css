@@ -360,6 +360,12 @@ select:disabled {
     scale: 0.97;
   }
 }
+@keyframes nd-menu-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
 @keyframes nd-fade {
   from {
     opacity: 0;
@@ -408,9 +414,10 @@ select:disabled {
 .nd-enter {
   animation: nd-fade-in var(--dur-base) var(--ease-out) backwards;
 }
-/* Menus, popovers, dropdowns, context menus: grow from the trigger side (origin-* utility on the element). */
+/* Menus, popovers, dropdowns, context menus: grow from the trigger side (origin-* utility on the element).
+   Short and small: they are opened many times a day. Closing is at once (.nd-pop.nd-out below). */
 .nd-pop {
-  animation: nd-pop-in var(--dur-base) var(--ease-out) backwards;
+  animation: nd-menu-in var(--dur-fast) var(--ease-out) backwards;
 }
 /* Page open (docs/adr/1222-*): stays 0.15 s on purpose, longer reads as a slow page. */
 .nd-fade {
@@ -456,6 +463,12 @@ select:disabled {
 .nd-toast.nd-out,
 .nd-fade.nd-out {
   animation: nd-fade-out var(--dur-fast) var(--ease-in) forwards;
+}
+/* A menu is gone the moment it closes. Transparent, not display: none: the element unmounts a moment later
+   (usePresence) and gives the focus back itself. */
+.nd-pop.nd-out {
+  animation: none;
+  opacity: 0;
 }
 
 /* Sidebar tree children (PageTreeItem): the list opens by growing its row track from 0fr to 1fr (one
@@ -533,9 +546,17 @@ select:disabled {
 /* Press feedback: buttons shrink to 98 % while held. Base layer and zero specificity, so any utility
    (active:scale-*, scale-*) wins. Not on full-width rows (menu items, list rows), not in the editor
    (block content, side menu, BlockNote toolbars), not on the margin outline or fold arrows (scroll-driven,
-   docs/adr/1220-*), not on tree rows. No transition is added here: buttons that already transition
-   (`transition` utility) ease into it, the rest snap. */
+   docs/adr/1220-*), not on tree rows. Only the buttons with a `transition` utility ease into it.
+   Colours of every button change in 150 ms, whether or not its classes say so. Not in the editor and not in
+   table cells (nothing may trail behind typing or dragging), nor on the scroll-driven buttons above.
+   A transition utility on the button wins. */
 @layer base {
+  :where(button:not([data-fold-arrow], [data-mini-toc] *, .bn-container *, [role='treeitem'] *, [role='gridcell'] *)) {
+    transition:
+      background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out),
+      color 150ms var(--ease-out);
+  }
   @media (prefers-reduced-motion: no-preference) {
     :where(
         button:not(
@@ -820,7 +841,7 @@ html[data-resizing] .nd-sidebar-shell {
 .bn-mantine .bn-suggestion-menu,
 .bn-mantine .bn-menu-dropdown {
   transform-origin: top left;
-  animation: nd-pop-in var(--dur-base) var(--ease-out) backwards;
+  animation: nd-menu-in var(--dur-fast) var(--ease-out) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .bn-mantine .bn-suggestion-menu,

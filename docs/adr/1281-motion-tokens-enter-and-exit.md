@@ -63,3 +63,10 @@ animation inside editor blocks (ADR 0850: a block whose layout lags its DOM lost
 - 120 ms after closing, a menu or modal is still in the DOM with `aria-hidden` (modals) and no pointer events;
   tests that assert absence right after a close must wait for it.
 - Tree rows have one more state hook each (child list presence) plus two for their menus.
+
+## Amended in 0.28.1
+- `.nd-pop` (and BlockNote's menus): opacity 0 → 1 and scale 0.98 → 1 in 120 ms, and no exit. 180 ms in and 120 ms
+  out was felt on menus that are opened many times a day. `usePresence` still unmounts them, transparent meanwhile.
+  ConfirmDialog is a modal and moves to `.nd-dialog`, so it keeps its exit.
+- Every button's colours change in 150 ms from the base layer. Not in the editor, in table cells, on tree rows, or on
+  the margin outline and the fold arrows (ADR 1220).

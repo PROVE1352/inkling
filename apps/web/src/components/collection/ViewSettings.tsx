@@ -326,7 +326,7 @@ export function ViewSettings({
         // Phones: the 320 px panel hung from the button's right edge ran off the left of a 375 px screen
         // once the toolbar wrapped (docs/adr/1354-*); there it spans the screen with a 16 px gutter,
         // just under the button (top: auto keeps its place in the flow).
-        <div className="nd-menu absolute right-0 top-full z-40 mt-1 max-h-[75vh] w-80 overflow-y-auto p-3 max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:w-auto">
+        <div className="nd-pop nd-menu absolute right-0 top-full z-40 mt-1 origin-top-right max-h-[75vh] w-80 overflow-y-auto p-3 max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:w-auto">
           {/* sort */}
           <section className="mb-3">
             <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-sub">

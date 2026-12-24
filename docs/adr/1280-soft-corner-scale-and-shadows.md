@@ -59,3 +59,16 @@ colour. Checkboxes were the OS control, square and blue on every theme. The user
 - A checkbox's look is now ours on every platform; the OS high-contrast mode still applies `forced-colors`.
 - The public share page's tables use separate borders as well; a table with a header group plus body keeps one
   line between them.
+
+## Amended in 0.28.1
+The corners were soft but the fills were not: a hovered or chosen row in a menu or a list ran square from edge to
+edge. Two shared classes in index.css now carry this, and the token values are unchanged:
+- `.nd-menu`, the box: 6 px of padding, `--radius-lg`, a lighter line, `--shadow-xl`. Menus move from
+  `--radius-md` to `--radius-lg`, also the opened select list and BlockNote's menus.
+- `.nd-menu-row`, the row: its corner is the box's minus the padding (14 - 6 = 8 px), so the two curves are
+  parallel. Row heights are as before. The focus ring is drawn inside the row, so a scrolling list does not cut it.
+- Lists (trash, search, commands, members, guests, notifications, activity, folder, history, move, split, the
+  database list view) use the same row and lose the lines between rows: a list has lines or fills, not both.
+- The database table has round outer corners and lighter cell lines. Its cells stay square, so the selection and
+  the fill handle still match the cell.
+`lib/softRows.test.ts` fails when a full-width row with a hover fill has no corner.

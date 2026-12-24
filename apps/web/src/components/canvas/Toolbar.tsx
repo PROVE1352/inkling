@@ -82,7 +82,7 @@ export function Toolbar({
           <span className="text-[13px] leading-none">📄</span> {t('common.page')}
         </button>
         {open === 'page' && (
-          <div className="nd-menu absolute left-0 top-full mt-1 w-64 overflow-hidden">
+          <div className="nd-pop nd-menu absolute left-0 top-full mt-1 w-64 origin-top-left overflow-hidden">
             <input
               autoFocus
               value={query}
@@ -126,7 +126,7 @@ export function Toolbar({
           <LinkIcon size={14} /> {t('canvas.link')}
         </button>
         {open === 'link' && (
-          <div className="nd-menu absolute left-0 top-full mt-1 w-64 p-2">
+          <div className="nd-pop nd-menu absolute left-0 top-full mt-1 w-64 origin-top-left p-2">
             <input
               autoFocus
               value={linkUrl}
@@ -166,7 +166,7 @@ export function Toolbar({
           {t('canvas.color')}
         </button>
         {open === 'color' && (
-          <div className="nd-menu absolute left-0 top-full mt-1 flex w-max gap-1">
+          <div className="nd-pop nd-menu absolute left-0 top-full mt-1 flex origin-top-left w-max gap-1">
             <button
               type="button"
               onClick={() => {

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { createReactBlockSpec } from '@blocknote/react'
-import type { DefaultReactSuggestionItem } from '@blocknote/react'
+import type { SlashItem } from '../../lib/slashLayout'
 import type { BlockNoteEditor } from '@blocknote/core'
 import { BUTTON_COLORS, buttonBlockConfig, parseButtonActions } from '@inkling/shared'
 import type { ButtonColor } from '@inkling/shared'
@@ -252,16 +252,14 @@ export const buttonBlockSpec = createReactBlockSpec(buttonBlockConfig, {
 })()
 
 /** Slash-menu entry: an empty button that opens its settings. */
-export function buttonSlashItems(editor: AnyEditor): DefaultReactSuggestionItem[] {
+export function buttonSlashItems(editor: AnyEditor): SlashItem[] {
   if (!('button' in editor.schema.blockSchema)) return []
   return [
     {
+      key: 'button',
       title: t('button.slashTitle'),
-      subtext: t('button.slashSubtext'),
       // search data, not display text: English and Korean in every locale
       aliases: ['button', 'action', 'automation', 'run', 'trigger', '버튼', '동작', '실행', '자동화'],
-      group: t('linkEmbed.slashGroup'),
-      icon: <ButtonGlyph size={16} />,
       onItemClick: () => {
         insertFromSlash(editor as unknown as SlashEditor, { type: 'button', props: {} } as never, 'own')
       },

@@ -112,7 +112,8 @@ export const EDITOR_COMMANDS: Record<string, Impl> = {
   },
 }
 
-function runOn(id: string, ed: InklingEditor): boolean {
+/** Runs an editor command on this editor where its caret (or selection) is; false when it did nothing. */
+export function runEditorCommand(ed: InklingEditor, id: string): boolean {
   if (!ed.isEditable) return false
   const impl = EDITOR_COMMANDS[id]
   try {
@@ -155,7 +156,7 @@ export function inklingShortcuts() {
           // undo, indent, fold, … would act on the editor's selection behind it
           if (e.target instanceof Element && e.target.closest('[data-own-keys]')) return
           const id = editorCommandFor(e)
-          if (!id || !runOn(id, editor)) return
+          if (!id || !runEditorCommand(editor, id)) return
           e.preventDefault()
           e.stopImmediatePropagation()
         },
@@ -176,7 +177,7 @@ export function useEditorPaletteCommands(editor: InklingEditor, readOnly: boolea
       bindCommand(id, {
         run: () => {
           editor.focus()
-          return runOn(id, editor)
+          return runEditorCommand(editor, id)
         },
         enabled: () => editor.isEditable,
       }),

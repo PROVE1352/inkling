@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useComments } from '../../api'
 import { FOLDS_EVENT } from '../../lib/headingFolds'
+import { onBlockCommentRequest, pendingBlockComment } from '../../lib/commentRequest'
 import type { InklingEditor } from '../CollabEditor'
 import { useT } from '../../i18n'
 
@@ -93,6 +94,17 @@ export function CommentBadges({
     const id = window.setTimeout(() => setTick((v) => v + 1), 120)
     return () => window.clearTimeout(id)
   }, [pageId])
+
+  // "Comment" in the block menu or the text toolbar opens the panel the way a badge does; the panel
+  // takes the request itself (CommentsPanel).
+  useEffect(
+    () =>
+      onBlockCommentRequest(() => {
+        const blockId = pendingBlockComment()
+        if (blockId) onOpen(blockId)
+      }),
+    [onOpen],
+  )
 
   const container = containerRef.current
   if (!container || badges.length === 0) return null

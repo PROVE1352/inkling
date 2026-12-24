@@ -49,6 +49,7 @@ import accountLifecycle from './en/account-lifecycle'
 import agentView from './en/agent-view'
 import agentInclusion from './en/agent-inclusion'
 import sidebarOrder from './en/sidebar-order'
+import editorMenus from './en/editor-menus'
 
 // English dictionary — the source of truth for every key. Each area file is owned by one part of
 // the UI; keys are 'screen.key' and must be unique across files.
@@ -104,6 +105,7 @@ export const en = {
   ...agentView,
   ...agentInclusion,
   ...sidebarOrder,
+  ...editorMenus,
 }
 
 export type MessageKey = keyof typeof en

@@ -2,25 +2,12 @@
 //
 // The `columnList` / `column` nodes come from @inkling/shared (the server and the page-embed viewer
 // build the same ones). Here the group gets a node view with the resize handles and the narrow-width
-// stacking, and the editor gets the slash items, the side-menu items, the keys and the paste rule.
+// stacking, and the editor gets the slash items, the block menu items, the keys and the paste rule.
 // Written against @blocknote/core's public API (MPL-2.0); @blocknote/xl-multi-column (GPL-3.0 or
 // commercial) is neither used nor copied.
 import { BlockNoteSchema, createBlockSpecFromTiptapNode, createExtension } from '@blocknote/core'
-import { SideMenuExtension } from '@blocknote/core/extensions'
-import {
-  BlockColorsItem,
-  DragHandleMenu,
-  RemoveBlockItem,
-  SideMenu,
-  SideMenuController,
-  TableColumnHeaderItem,
-  TableRowHeaderItem,
-  useBlockNoteEditor,
-  useComponentsContext,
-  useDictionary,
-  useExtensionState,
-} from '@blocknote/react'
-import type { DefaultReactSuggestionItem } from '@blocknote/react'
+import { useBlockNoteEditor, useComponentsContext } from '@blocknote/react'
+import type { SlashItem } from '../../lib/slashLayout'
 import {
   COLUMN_LIST_TYPE,
   COLUMN_TYPE,
@@ -286,26 +273,15 @@ export function pasteFlatInColumn(event: ClipboardEvent, editor: unknown): boole
   return true
 }
 
-function ColumnsGlyph({ n }: { n: number }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
-      <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
-      {n === 2 ? <path d="M8 2.5v11" /> : <path d="M5.8 2.5v11M10.2 2.5v11" />}
-    </svg>
-  )
-}
-
 /** /2단 /3단 (en /2 columns, /3 columns). Not offered inside a column. */
-export function columnsSlashItems(editor: unknown, group: string): DefaultReactSuggestionItem[] {
+export function columnsSlashItems(editor: unknown): SlashItem[] {
   const ed = editor as ColumnsEditor & { schema: { blockSchema: Record<string, unknown> } }
   if (!(COLUMN_LIST_TYPE in ed.schema.blockSchema) || selectionInColumn(ed)) return []
-  const item = (n: number): DefaultReactSuggestionItem => ({
+  const item = (n: number): SlashItem => ({
+    key: `columns_${n}`,
     title: t(n === 2 ? 'columns.slash2Title' : 'columns.slash3Title'),
-    subtext: t('columns.slashSubtext'),
     // search data, not display text: English and Korean in every locale
     aliases: [`${n}col`, `${n}columns`, `${n} columns`, 'columns', 'column', 'side by side', 'layout', `${n}단`, '단', '다단', '컬럼', '나란히'],
-    group,
-    icon: <ColumnsGlyph n={n} />,
     onItemClick: () => {
       if (!insertColumns(ed, n)) toast({ message: t('columns.nested') })
     },
@@ -313,66 +289,36 @@ export function columnsSlashItems(editor: unknown, group: string): DefaultReactS
   return [item(2), item(3)]
 }
 
-/** The menu took the focus: give it back so typing goes where the command put the caret. */
-function focusEditor(editor: { focus(): void }) {
-  window.setTimeout(() => editor.focus(), 0)
-}
-
-/** The block menu (⋮⋮) with BlockNote's items, plus the column items for a block inside a column. */
-function ColumnsDragHandleMenu() {
+/** The block menu's items for a block inside a column (BlockMenu.tsx); nothing for any other block. */
+export function ColumnMenuItems({ blockId, onDone }: { blockId: string; onDone: () => void }) {
   const editor = useBlockNoteEditor<any, any, any>()
   const Components = useComponentsContext()!
-  const dict = useDictionary()
   const tr = useT()
-  const block = useExtensionState(SideMenuExtension, { editor, selector: (s) => s?.block })
   const ed = editor as unknown as ColumnsEditor
-  const col = block ? columnOfBlock(ed.prosemirrorState.doc, block.id) : null
-  const listId = col ? String(col.list.attrs.id ?? '') : ''
-  const columnId = col ? String(col.column.attrs.id ?? '') : ''
-  return (
-    <DragHandleMenu>
-      <RemoveBlockItem>{dict.drag_handle.delete_menuitem}</RemoveBlockItem>
-      <BlockColorsItem>{dict.drag_handle.colors_menuitem}</BlockColorsItem>
-      <TableRowHeaderItem>{dict.drag_handle.header_row_menuitem}</TableRowHeaderItem>
-      <TableColumnHeaderItem>{dict.drag_handle.header_column_menuitem}</TableColumnHeaderItem>
-      {col && (
-        <>
-          <Components.Generic.Menu.Divider className="bn-menu-divider" />
-          <Components.Generic.Menu.Item
-            className="bn-menu-item"
-            onClick={() => {
-              if (col.list.childCount >= MAX_COLUMNS) toast({ message: tr('columns.max', { n: MAX_COLUMNS }) })
-              else addColumn(ed, listId)
-              focusEditor(editor)
-            }}
-          >
-            <span data-testid="columns-add">{tr('columns.add')}</span>
-          </Components.Generic.Menu.Item>
-          <Components.Generic.Menu.Item
-            className="bn-menu-item"
-            onClick={() => {
-              deleteColumn(ed, columnId)
-              focusEditor(editor)
-            }}
-          >
-            <span data-testid="columns-delete">{tr('columns.delete')}</span>
-          </Components.Generic.Menu.Item>
-          <Components.Generic.Menu.Item
-            className="bn-menu-item"
-            onClick={() => {
-              unwrapColumns(ed, listId)
-              focusEditor(editor)
-            }}
-          >
-            <span data-testid="columns-unwrap">{tr('columns.unwrap')}</span>
-          </Components.Generic.Menu.Item>
-        </>
-      )}
-    </DragHandleMenu>
+  const col = columnOfBlock(ed.prosemirrorState.doc, blockId)
+  if (!col) return null
+  const listId = String(col.list.attrs.id ?? '')
+  const columnId = String(col.column.attrs.id ?? '')
+  const item = (testId: string, label: string, run: () => void) => (
+    <Components.Generic.Menu.Item
+      className="bn-menu-item"
+      onClick={() => {
+        run()
+        onDone()
+      }}
+    >
+      <span data-testid={testId}>{label}</span>
+    </Components.Generic.Menu.Item>
   )
-}
-
-/** BlockNote's side menu with ColumnsDragHandleMenu (BlockNoteView gets sideMenu={false}). */
-export function ColumnsSideMenu() {
-  return <SideMenuController sideMenu={(props) => <SideMenu {...props} dragHandleMenu={ColumnsDragHandleMenu} />} />
+  return (
+    <>
+      <Components.Generic.Menu.Divider className="bn-menu-divider" />
+      {item('columns-add', tr('columns.add'), () => {
+        if (col.list.childCount >= MAX_COLUMNS) toast({ message: tr('columns.max', { n: MAX_COLUMNS }) })
+        else addColumn(ed, listId)
+      })}
+      {item('columns-delete', tr('columns.delete'), () => deleteColumn(ed, columnId))}
+      {item('columns-unwrap', tr('columns.unwrap'), () => unwrapColumns(ed, listId))}
+    </>
+  )
 }

@@ -1,0 +1,21 @@
+/* The slash menu's rows. Doubled class: BlockNote's own rules load with the editor chunk too. */
+
+/* One icon size, whichever file drew it (plugin blocks bring their own). */
+.bn-mantine.bn-mantine .bn-mt-suggestion-menu-item-section[data-position='left'] svg {
+  width: 18px;
+  height: 18px;
+}
+/* The key of a block reads like the keys in the sidebar and the app's menus (MenuShortcut): plain grey text,
+   "Ctrl+Alt+1", not BlockNote's upper-case pill. Hidden where the pointer is a finger (index.css). */
+.bn-mantine.bn-mantine .bn-suggestion-menu-item .mantine-Badge-root {
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  text-transform: none;
+}

@@ -2,12 +2,11 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { createExtension } from '@blocknote/core'
 import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/react'
-import type { DefaultReactSuggestionItem } from '@blocknote/react'
+import type { SlashItem } from '../../lib/slashLayout'
 import { INLINE_MATH_TYPE, MATH_BLOCK_TYPE, inlineMathConfig, mathBlockConfig, scanInlineMath } from '@inkling/shared'
 import { deliver, mathKey, mathProblemText, useDebounced, useMathRender, useReservedSize } from '../../lib/katex'
 import { mathStats, rememberSize, trackResident } from '../../lib/mathScheduler'
 import { MOD, combo } from '../../lib/platform'
-import { shortcutLabel } from '../../lib/shortcuts'
 import { useT } from '../../i18n'
 import type { InklingEditor } from '../CollabEditor'
 import { insertFromSlash, type SlashEditor } from '../../lib/slashInsert'
@@ -546,17 +545,14 @@ export const inlineMathSpec = createReactInlineContentSpec(inlineMathConfig, {
 })
 
 /** Slash menu: "Math block" and "Inline math". */
-export function mathSlashItems(editor: Editor, t: ReturnType<typeof useT>): DefaultReactSuggestionItem[] {
+export function mathSlashItems(editor: Editor, t: ReturnType<typeof useT>): SlashItem[] {
   if (!(MATH_BLOCK_TYPE in editor.schema.blockSchema)) return []
-  const group = editor.dictionary.slash_menu.table.group
   return [
     {
+      key: 'math',
       title: t('slash.mathTitle'),
-      subtext: t('slash.mathSubtext'),
       // Aliases are search data, not display text: English and Korean are kept in every locale.
       aliases: ['math', 'equation', 'formula', 'latex', 'katex', 'tex', '수식', '방정식', '공식', '블록수식'],
-      group,
-      icon: <span style={{ fontSize: 15, lineHeight: 1, fontFamily: 'serif' }}>∑</span>,
       // The new block opens its source field (MathBlockView) when it mounts. That is normally in the
       // microtask after this call; should it ever mount during the insertion, before the id is known
       // here, the marker is "the next math block" for exactly the duration of this call.
@@ -567,11 +563,9 @@ export function mathSlashItems(editor: Editor, t: ReturnType<typeof useT>): Defa
       },
     },
     {
+      key: 'inline_math',
       title: t('slash.inlineMathTitle'),
-      subtext: t('slash.inlineMathSubtext', { shortcut: shortcutLabel('editor.inlineMath') ?? '' }),
       aliases: ['inline math', 'inlinemath', 'equation', 'latex', 'katex', '$', '인라인수식', '인라인 수식', '수식'],
-      group,
-      icon: <span style={{ fontSize: 13, lineHeight: 1, fontFamily: 'serif', fontStyle: 'italic' }}>x²</span>,
       onItemClick: () => {
         pendingInlineAt = Date.now()
         editor.insertInlineContent([{ type: INLINE_MATH_TYPE, props: { latex: '' } } as never])

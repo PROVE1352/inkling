@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { BlockNoteEditor, PartialBlock } from '@blocknote/core'
 import { createReactBlockSpec } from '@blocknote/react'
-import type { DefaultReactSuggestionItem } from '@blocknote/react'
+import type { SlashItem } from '../../lib/slashLayout'
 import { EMBED_PROVIDER_LABELS, linkEmbedConfig, parseHttpUrl, toEmbed, type LinkEmbedDisplay } from '@inkling/shared'
 import { useLinkPreview } from '../../api'
 import { featureOffNow, useFeatureOff } from '../quota/features'
@@ -35,8 +35,6 @@ const T = {
   get loading() { return t('linkEmbed.loading') },
   frameTitle: (label: string) => t('linkEmbed.frameTitle', { label }),
   get slashTitle() { return t('linkEmbed.slashTitle') },
-  get slashSubtext() { return t('linkEmbed.slashSubtext') },
-  get slashGroup() { return t('linkEmbed.slashGroup') },
 }
 
 export type { LinkEmbedDisplay }
@@ -293,19 +291,16 @@ function embedsAndPreviewsOff(): boolean {
 }
 
 /** Slash-menu entry: inserts an empty linkEmbed block that asks for a URL. */
-export function linkEmbedSlashItems(editor: AnyEditor): DefaultReactSuggestionItem[] {
+export function linkEmbedSlashItems(editor: AnyEditor): SlashItem[] {
   if (!('linkEmbed' in editor.schema.blockSchema)) return []
   // nothing to embed and no preview to show: the menu has no entry (a link stays a link)
   if (embedsAndPreviewsOff()) return []
   return [
     {
+      key: 'link_embed',
       title: T.slashTitle,
-      subtext: T.slashSubtext,
       // Aliases are search data, not display text: English and Korean are kept in every locale.
       aliases: ['embed', 'link', 'bookmark', 'youtube', 'figma', 'video', 'iframe', 'card', '임베드', '링크', '북마크', '유튜브', '피그마', '동영상', '카드'],
-      // Own "Embeds" group (BlockNote has no matching built-in group).
-      group: T.slashGroup,
-      icon: <GlobeIcon size={16} />,
       // the empty embed focuses its own URL field
       onItemClick: () => {
         insertFromSlash(editor as unknown as SlashEditor, linkEmbedBlock('', 'embed'), 'own')

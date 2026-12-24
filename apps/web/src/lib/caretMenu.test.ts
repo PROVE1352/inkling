@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { placeCaretMenu, shiftIntoView } from './caretMenu'
+import { CARET_MENU_GAP, CARET_MENU_PADDING, clipView, placeCaretMenu, shiftIntoView } from './caretMenu'
 
 // A 700 px window; the slash menu's full list is about 1,600 px tall.
 const win = { viewTop: 0, viewBottom: 700 }
@@ -46,6 +46,27 @@ describe('caret menus: side and height (0.18 integration)', () => {
     const p = placeCaretMenu({ viewTop: 0, viewBottom: 420, ...caretAt(380), natural: 1600 })
     assert.equal(p.side, 'top')
     assert.ok(p.maxHeight <= 380 - 20 && p.maxHeight > 300)
+  })
+
+  it('opening above stays under the top bar: the scrolling body is the limit, not the window (0.28.1)', () => {
+    // window 900 px, top bar 48 px; caret line at 610 (the reported page)
+    const view = clipView({ top: 0, bottom: 900, left: 0, right: 1440 }, [{ top: 48, bottom: 900, left: 260, right: 1440 }])
+    assert.deepEqual(view, { top: 48, bottom: 900, left: 260, right: 1440 })
+    const p = placeCaretMenu({ viewTop: view.top, viewBottom: view.bottom, ...caretAt(610), natural: 1600 })
+    assert.equal(p.side, 'top')
+    assert.ok(610 - CARET_MENU_GAP - p.height >= 48 + CARET_MENU_PADDING)
+  })
+
+  it('a notice above the body and a phone keyboard both count', () => {
+    // notice 40 px + bar 48 px on a 844 px phone, keyboard leaves 0..500 of it visible
+    const view = clipView({ top: 0, bottom: 500, left: 0, right: 390 }, [
+      { top: 88, bottom: 844, left: 0, right: 390 },
+      { top: 0, bottom: 844, left: 0, right: 390 },
+    ])
+    assert.deepEqual(view, { top: 88, bottom: 500, left: 0, right: 390 })
+    const p = placeCaretMenu({ viewTop: view.top, viewBottom: view.bottom, ...caretAt(440), natural: 1600 })
+    assert.equal(p.side, 'top')
+    assert.equal(p.maxHeight, 440 - 10 - 98)
   })
 
   it('never negative, even with the caret outside the view', () => {

@@ -385,6 +385,109 @@ describe('[db] 0.17 collection rows: automatic values, IDs, sub-items, guests', 
     })
   })
 
+  describe('one row with its values: GET /pages/:id/row?raw=1', () => {
+    let coll = ''
+    let row = ''
+    let hiddenLink = ''
+    let openLink = ''
+    type Raw = { fields: CollectionField[]; row: { id: string; title: string; props: Record<string, unknown> }; refs: Record<string, unknown>; view: unknown; people?: unknown }
+    type Full = Awaited<ReturnType<typeof rowsOf>>
+    const raw = async (u: U, id: string) => (await ok(u, 'GET', `/api/pages/${id}/row?raw=1`)) as Raw
+    /** The full read is the reference: the same row, field definitions and people; refs of this row's links. */
+    const same = (one: Raw, full: Full) => {
+      const r = full.rows.find((x) => x.id === one.row.id)!
+      assert.deepEqual(one.row, { id: r.id, title: r.title, props: r.props })
+      assert.deepEqual(one.fields, full.collection.fields)
+      assert.deepEqual(one.people, full.people)
+      for (const [id, ref] of Object.entries(one.refs)) assert.deepEqual(ref, full.refs[id])
+      return r
+    }
+
+    before(async () => {
+      const target = await newCollection(O, `RawTarget ${W}`, [{ id: 'amt', name: 'Amount', type: 'number' }])
+      openLink = (await newRow(O, target, 'open target', { amt: 4 })).id
+      // a private row of Olivia's in the shared target: Minho must not learn that the link exists
+      const [p] = await db
+        .insert(schema.pages)
+        .values({ workspaceId: ws.id, parentId: target, title: `PrivateLink ${W}`, createdBy: O.id, scope: 'private', props: { amt: 100 } })
+        .returning({ id: schema.pages.id })
+      hiddenLink = p.id
+      coll = await newCollection(O, `Raw ${W}`, [
+        { id: 'own', name: 'Owner', type: 'person' },
+        { id: 'qty', name: 'Qty', type: 'number' },
+        { id: 'rel', name: 'Linked', type: 'relation', relation: { targetPageId: target } },
+        { id: 'sum', name: 'Sum', type: 'rollup', rollup: { relationFieldId: 'rel', targetFieldId: 'amt', fn: 'sum' } },
+        { id: 'fx', name: 'Total', type: 'formula', formula: { expression: 'prop("Sum") * prop("Qty")' } },
+        { id: 'ct', name: 'Created', type: 'createdTime' },
+        { id: 'et', name: 'Edited', type: 'editedTime' },
+        { id: 'cb', name: 'Author', type: 'createdBy' },
+        { id: 'eb', name: 'Editor', type: 'editedBy' },
+        { id: 'uid', name: 'ID', type: 'uniqueId', uniqueId: { prefix: 'RAW' } },
+      ])
+      await newRow(O, coll, 'another row', { rel: [openLink] })
+      row = (await newRow(O, coll, 'the row', { own: M.id, qty: 2, rel: [openLink, hiddenLink] })).id
+    })
+
+    it('equals the row in the full read, computed and automatic values included', async () => {
+      const r = same(await raw(O, row), await rowsOf(O, coll))
+      assert.deepEqual(r.props.rel, [openLink, hiddenLink])
+      assert.equal(r.props.sum, 104)
+      assert.equal(r.props.fx, 208)
+      for (const k of ['ct', 'et', 'cb', 'eb', 'uid']) assert.ok(r.props[k] !== undefined && r.props[k] !== null, `${k} is filled`)
+      assert.deepEqual(Object.keys((await raw(O, row)).refs).sort(), [openLink, hiddenLink].sort())
+    })
+
+    it('a linked row the viewer cannot see leaves no id, title or value', async () => {
+      const res = await as(M, 'GET', `/api/pages/${row}/row?raw=1`)
+      assert.equal(res.statusCode, 200, res.body)
+      assert.ok(!res.body.includes(hiddenLink) && !res.body.includes(`PrivateLink ${W}`), res.body)
+      const r = same(res.json() as Raw, await rowsOf(M, coll))
+      assert.deepEqual(r.props.rel, [openLink])
+      assert.equal(r.props.sum, 4)
+      assert.equal(r.props.fx, 8)
+    })
+
+    it('carries the order and hidden properties of the first view that is not a form or chart', async () => {
+      const { collection } = (await ok(O, 'GET', `/api/pages/${coll}/collection`)) as { collection: { views: { id: string; type: string }[] } }
+      const first = collection.views.find((v) => v.type !== 'form' && v.type !== 'chart')!
+      await ok(O, 'PATCH', `/api/collection-views/${first.id}`, { config: { columnOrder: ['qty', 'own'], hiddenFields: ['ct'], sorts: [{ fieldId: 'qty', dir: 'asc' }] } })
+      assert.deepEqual((await raw(O, row)).view, { columnOrder: ['qty', 'own'], hiddenFields: ['ct'] })
+    })
+
+    it('answers 304 until something changes', async () => {
+      const a = await as(O, 'GET', `/api/pages/${row}/row?raw=1`)
+      const again = (tag: string) => app.inject({ method: 'GET', url: `/api/pages/${row}/row?raw=1`, headers: { cookie: O.cookie, 'if-none-match': tag } })
+      assert.equal((await again(String(a.headers.etag))).statusCode, 304)
+      await ok(O, 'PATCH', `/api/pages/${row}/props`, { props: { qty: 3 } })
+      const b = await again(String(a.headers.etag))
+      assert.equal(b.statusCode, 200)
+      assert.equal((b.json() as Raw).row.props.qty, 3)
+    })
+
+    it('without raw=1 the answer is what it was: display cells, no values', async () => {
+      const res = await as(O, 'GET', `/api/pages/${row}/row`)
+      assert.equal(res.statusCode, 200, res.body)
+      assert.equal(res.headers.etag, undefined)
+      const d = res.json() as Record<string, unknown> & { columns: string[]; row: Record<string, unknown> & { cells: string[] } }
+      assert.deepEqual(Object.keys(d), ['collection', 'workspaceId', 'fields', 'columns', 'row'])
+      assert.deepEqual(Object.keys(d.row).sort(), ['cells', 'id', 'title', 'version'])
+      assert.equal(d.row.cells.length, d.columns.length)
+      assert.equal((await as(O, 'GET', `/api/pages/${row}/row?raw=0`)).body, res.body)
+    })
+
+    it('refuses the same people and pages as before', async () => {
+      const X = await h.makeUser('Xena')
+      for (const q of ['', '?raw=1']) {
+        const stranger = await as(X, 'GET', `/api/pages/${row}/row${q}`)
+        assert.deepEqual([stranger.statusCode, stranger.json().error.code], [404, 'NOT_FOUND'], q)
+        const priv = await as(M, 'GET', `/api/pages/${hiddenLink}/row${q}`)
+        assert.deepEqual([priv.statusCode, priv.json().error.code], [404, 'NOT_FOUND'], q)
+        const notRow = await as(O, 'GET', `/api/pages/${coll}/row${q}`)
+        assert.deepEqual([notRow.statusCode, notRow.json().error.code], [400, 'NOT_A_ROW'], q)
+      }
+    })
+  })
+
   describe('page guests open a shared collection (docs/adr/2146-*)', () => {
     let secret = ''
     let tasks = ''
@@ -433,6 +536,23 @@ describe('[db] 0.17 collection rows: automatic values, IDs, sub-items, guests', 
       const m = (await rowsOf(M, tasks)).rows.find((x) => x.id === taskRow)!
       assert.deepEqual(m.props.rel, [secretRow])
       assert.equal(m.props.cnt, 1)
+    })
+
+    it('one row (?raw=1) follows the same rules; a guest of the row alone does not reach its database', async () => {
+      const res = await as(G, 'GET', `/api/pages/${taskRow}/row?raw=1`)
+      assert.equal(res.statusCode, 200, res.body)
+      assertNoLeak(res.body, 'GET row raw')
+      const one = res.json() as { fields: unknown; row: { props: Record<string, unknown> }; refs: unknown; people: unknown }
+      const full = await rowsOf(G, tasks)
+      assert.deepEqual(one.row.props, full.rows.find((x) => x.id === taskRow)!.props)
+      assert.deepEqual(one.fields, full.collection.fields)
+      assert.deepEqual(one.refs, {})
+      assert.deepEqual(one.people, full.people)
+      const R = await h.makeUser('Rowan')
+      await ok(O, 'PUT', `/api/pages/${boardRow}/access`, { userId: R.id, level: 'view' })
+      const alone = await as(R, 'GET', `/api/pages/${boardRow}/row?raw=1`)
+      assert.deepEqual([alone.statusCode, alone.json().error.code], [400, 'NOT_A_ROW'])
+      assert.ok(!alone.body.includes(board) && !alone.body.includes('GuestBoard'), alone.body)
     })
 
     it('nothing outside: other collections, the member list, search, the agent query route', async () => {

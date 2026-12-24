@@ -14,6 +14,7 @@ import {
   revertRowProps,
   type FieldUndo,
 } from './lib/optimistic'
+import { patchRowDetail, revertRowDetail, rowDetailFrom, type RowDetail } from './lib/rowDetail'
 import { useParams } from 'react-router'
 import { adoptUserLocale, getLocale, setServerDefaultLocale, t, type Locale } from './i18n'
 import { localizeApiError } from './i18n/errors'
@@ -327,6 +328,8 @@ export const qk = {
   graph: (wsId: string) => ['graph', wsId] as const,
   trash: (wsId: string) => ['trash', wsId] as const,
   collection: (pageId: string) => ['collection', pageId] as const,
+  /** one row (RowDetail); under the collection's key on purpose, see useRowDetail */
+  collectionRow: (pageId: string, rowId: string) => ['collection', pageId, 'row', rowId] as const,
   invitePreview: (code: string) => ['invitePreview', code] as const,
   snapshots: (pageId: string) => ['snapshots', pageId] as const,
   snapshotPreview: (pageId: string, sid: string) =>
@@ -1459,6 +1462,25 @@ export function useCollection(pageId: string | undefined) {
   })
 }
 
+/**
+ * One database row's properties without the rest of the database. Its key lies under the collection's,
+ * so whatever refreshes that collection refreshes the row too. A whole collection already in the cache
+ * (the table the row was opened from) gives the first picture; only the row is asked for after that.
+ */
+export function useRowDetail(rowId: string, collectionId: string | undefined) {
+  const queryClient = useQueryClient()
+  return useQuery({
+    ...pollingQuery<RowDetail>(queryClient, qk.collectionRow(collectionId ?? '', rowId), `/api/pages/${rowId}/row?raw=1`),
+    enabled: !!collectionId,
+    initialData: () =>
+      collectionId ? rowDetailFrom(queryClient.getQueryData<CollectionBundle>(qk.collection(collectionId)), rowId) : undefined,
+    // old by definition: the row itself is always asked for once
+    initialDataUpdatedAt: 0,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
+  })
+}
+
 // Replace all fields (PUT)
 export function useUpdateFields(pageId: string) {
   const qc = useQueryClient()
@@ -1555,15 +1577,30 @@ export function useUpdateProps(pageId: string, collectionId?: string) {
         undo = r.undo
         return { ...old, rows: r.rows }
       })
-      return { undo }
+      // the open row page and the side panel read the row's own cache: both change together
+      let rowUndo: FieldUndo | null = null
+      qc.setQueryData<RowDetail>(qk.collectionRow(collectionId ?? pageId, id), (old) => {
+        if (!old) return old
+        const r = patchRowDetail(old, props)
+        rowUndo = r.undo
+        return r.detail
+      })
+      return { undo, rowUndo }
     },
     // Only the props keys this mutation wrote are restored (docs/adr/0853-*).
-    onError: (_e, _v, ctx) => {
+    onError: (_e, { id }, ctx) => {
       const undo = ctx?.undo ?? null
-      if (!undo) return
-      qc.setQueryData<CollectionBundle>(key, (old) =>
-        old ? { ...old, rows: revertRowProps(old.rows, undo) } : old,
-      )
+      if (undo) {
+        qc.setQueryData<CollectionBundle>(key, (old) =>
+          old ? { ...old, rows: revertRowProps(old.rows, undo) } : old,
+        )
+      }
+      const rowUndo = ctx?.rowUndo ?? null
+      if (rowUndo) {
+        qc.setQueryData<RowDetail>(qk.collectionRow(collectionId ?? pageId, id), (old) =>
+          old ? revertRowDetail(old, rowUndo) : old,
+        )
+      }
     },
     onSettled: () => {
       if (qc.isMutating({ mutationKey: ['props-write', ...key] }) > 1) return

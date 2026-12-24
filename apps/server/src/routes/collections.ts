@@ -9,9 +9,12 @@ import {
   updateViewSchema,
 } from '@inkling/shared'
 import type {
+  AutoSource,
   CollectionDTO,
   CollectionField,
   CollectionViewDTO,
+  RowDTO,
+  RowRefDTO,
   ViewConfig,
   ViewType,
   WorkspaceAccessRole,
@@ -92,7 +95,7 @@ const viewColumns = {
 } as const
 
 /** Assembles a collection definition (fields + views) into a DTO. */
-async function loadCollectionDTO(pageId: string): Promise<CollectionDTO> {
+export async function loadCollectionDTO(pageId: string): Promise<CollectionDTO> {
   const col = (
     await db
       .select({ fields: collections.fields })
@@ -125,6 +128,34 @@ export async function requireCollectionPage(pageId: string, userId: string, opts
   return { ...page, role }
 }
 
+/**
+ * Rows of one collection as a viewer gets them, for the whole collection and for one row alike
+ * (GET /pages/:id/collection, GET /pages/:id/row?raw=1): automatic values, relation cells reduced to
+ * visible links, rollups, formulas, and the guest rules.
+ */
+export async function rowsForViewer(
+  page: { workspaceId: string; role: WorkspaceAccessRole },
+  fields: CollectionField[],
+  rows: (Parameters<typeof toRowDTO>[0] & AutoSource & { props: unknown })[],
+  userId: string,
+): Promise<{ fields: CollectionField[]; rows: RowDTO[]; refs: Record<string, RowRefDTO>; people?: Record<string, string> }> {
+  // relation cells → visible links only; rollups computed set-wise (no per-row queries).
+  // Automatic values first (docs/adr/2140-*): formulas may read them.
+  const dtos = rows.map((r) => toRowDTO(r, { ...((r.props ?? {}) as Record<string, unknown>) }))
+  fillAutoInto(fields, dtos, rows)
+  const { refs } = await resolveRelations(page.workspaceId, fields, dtos, userId)
+
+  // A guest cannot read the member list (docs/adr/2146-*): the names of the people in the person
+  // cells of these rows come with them, members only, names only.
+  if (page.role === 'guest') {
+    // a member's agent connection next to a person cell names that connection: not for guests
+    for (const d of dtos) stripAgentKeys(d.props)
+    const people = await guestPeopleNames(page.workspaceId, fields, dtos)
+    return { fields: await redactHiddenTargets(fields, userId), rows: dtos, refs, people }
+  }
+  return { fields, rows: dtos, refs }
+}
+
 /** View id → the view and its page, or null (→ 404) */
 async function findView(id: string): Promise<{ id: string; pageId: string } | null> {
   const rows = await db
@@ -135,7 +166,7 @@ async function findView(id: string): Promise<{ id: string; pageId: string } | nu
   return rows[0] ?? null
 }
 
-async function collectionEtag(
+export async function collectionEtag(
   workspaceId: string,
   pageId: string,
   userId: string,
@@ -195,21 +226,8 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
       .where(and(eq(pages.parentId, id), isNull(pages.deletedAt), visibleTo(user.id)))
       .orderBy(asc(pages.sortOrder), asc(pages.createdAt))
 
-    // relation cells → visible links only; rollups computed set-wise (no per-row queries).
-    // Automatic values first (docs/adr/2140-*): formulas may read them.
-    const dtos = rows.map((r) => toRowDTO(r, { ...((r.props ?? {}) as Record<string, unknown>) }))
-    fillAutoInto(collection.fields, dtos, rows)
-    const { refs } = await resolveRelations(page.workspaceId, collection.fields, dtos, user.id)
-
-    // A guest cannot read the member list (docs/adr/2146-*): the names of the people in the person
-    // cells of these rows come with them, members only, names only.
-    if (page.role === 'guest') {
-      // a member's agent connection next to a person cell names that connection: not for guests
-      for (const d of dtos) stripAgentKeys(d.props)
-      const people = await guestPeopleNames(page.workspaceId, collection.fields, dtos)
-      return { collection: { ...collection, fields: await redactHiddenTargets(collection.fields, user.id) }, rows: dtos, refs, people }
-    }
-    return { collection, rows: dtos, refs }
+    const { fields, ...seen } = await rowsForViewer(page, collection.fields, rows, user.id)
+    return { collection: { ...collection, fields }, ...seen }
   })
 
   // Replace all fields

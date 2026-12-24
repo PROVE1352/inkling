@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { CollectionField, PageMetaDTO } from '@inkling/shared'
 import { isPersonLikeType } from '@inkling/shared'
-import { useCollection, useMembers, usePages, useUpdateFields, useUpdateProps } from '../../api'
+import { useMembers, usePages, useRowDetail, useUpdateFields, useUpdateProps } from '../../api'
 import { useT } from '../../i18n'
 import { membersWithPeople } from '../../lib/collection'
 import { OPTION_COLORS } from '../../lib/optionColors'
@@ -40,7 +40,7 @@ export function RowProperties({
 
 /**
  * The properties of one database row, edited with the table's own cell editors. It reads and writes
- * the same cached collection response as the side panel's "Properties", so the two always agree.
+ * the same cached row as the side panel's "Properties", so the two always agree.
  */
 function RowPropertyList({
   wsId,
@@ -54,21 +54,20 @@ function RowPropertyList({
   readOnly: boolean
 }) {
   const t = useT()
-  const collection = useCollection(collectionId)
+  const detail = useRowDetail(rowId, collectionId)
   const members = useMembers(wsId)
   const updateProps = useUpdateProps(collectionId)
   const updateFields = useUpdateFields(collectionId)
   const [expanded, setExpanded] = useState(loadExpanded)
 
-  const data = collection.data
+  const data = detail.data
   const people = data?.people
   const memberNames = useMemo(() => membersWithPeople(members.data, people), [members.data, people])
-  const row = data?.rows.find((r) => r.id === rowId)
-  // no empty editors while the row is not in the response: a value typed there could overwrite a real one
-  if (!data || !row) return null
+  // no empty editors while the row is not here: a value typed there could overwrite a real one
+  if (!data) return null
 
-  const allFields = data.collection.fields
-  const fields = rowPropertyFields(allFields, data.collection.views)
+  const { row, fields: allFields } = data
+  const fields = rowPropertyFields(allFields, data.view)
   if (fields.length === 0) return null
   const { shown, more } = splitRowProperties(fields, expanded)
 

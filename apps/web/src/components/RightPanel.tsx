@@ -7,10 +7,10 @@ import {
   ApiError,
   useBacklinks,
   useBacklinkSections,
-  useCollection,
   useComments,
   useMembers,
   usePages,
+  useRowDetail,
   useSnapshots,
   useUnlinked,
   useUpdateFields,
@@ -265,7 +265,8 @@ export function RightPanel({
     ? (pages.data ?? []).find((p) => p.id === page.parentId)
     : undefined
   const parentIsCollection = parent?.kind === 'collection'
-  const parentCollection = useCollection(parentIsCollection ? parent!.id : undefined)
+  // the section is not drawn for guests
+  const rowDetail = useRowDetail(page.id, parentIsCollection && !guest ? parent!.id : undefined)
   const members = useMembers(wsId)
   const updateProps = useUpdateProps(parent?.id ?? '')
   const updateFields = useUpdateFields(parent?.id ?? '')
@@ -286,8 +287,8 @@ export function RightPanel({
     )
   }
 
-  const collFields = parentCollection.data?.collection.fields ?? []
-  const rowProps = parentCollection.data?.rows.find((r) => r.id === page.id)?.props ?? {}
+  const collFields = rowDetail.data?.fields ?? []
+  const rowProps = rowDetail.data?.row.props ?? {}
   const addOption = (fieldId: string, name: string): string => {
     const id = crypto.randomUUID().slice(0, 8)
     const target = collFields.find((f) => f.id === fieldId)
@@ -681,7 +682,7 @@ export function RightPanel({
         open={sections.props}
         onToggle={() => toggleSection('props')}
       >
-        {parentIsCollection && parentCollection.data ? (
+        {parentIsCollection && rowDetail.data ? (
           collFields.length === 0 ? (
             <p className="text-xs text-sub">{tr('rightPanel.noProperties')}</p>
           ) : (
@@ -693,7 +694,7 @@ export function RightPanel({
                     <FieldCell
                       field={f}
                       value={rowProps[f.id]}
-                      members={membersWithPeople(members.data, parentCollection.data?.people)}
+                      members={membersWithPeople(members.data, rowDetail.data?.people)}
                       readOnly={readOnly}
                       onCommit={(v) =>
                         updateProps.mutate({ id: page.id, props: { [f.id]: v } })

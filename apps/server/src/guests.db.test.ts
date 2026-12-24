@@ -496,6 +496,10 @@ describe('[db] guests and page access', { skip: !HAS_DB }, async () => {
       const row = await as(G, 'POST', `/api/pages/${coll}/collection/rows`, { title: 'guest row', template: null })
       assert.equal(row.statusCode, 200, row.body)
       assert.equal((await as(G, 'PATCH', `/api/pages/${row.json().row.id}/props`, { props: { n: 'x' } })).statusCode, 200)
+      const raw = await as(G, 'GET', `/api/pages/${row.json().row.id}/row?raw=1`)
+      assert.equal(raw.statusCode, 200, raw.body)
+      assertNoOutside(raw.body, 'GET /row?raw=1')
+      assert.equal((await as(G, 'GET', `/api/pages/${row.json().row.id}/row`)).statusCode, 403, 'without raw=1: member-only')
       for (const [method, url, body] of [
         ['PUT', `/api/pages/${coll}/collection/fields`, { fields: [] }],
         ['POST', `/api/pages/${coll}/collection/views`, { name: 'v', type: 'table' }],

@@ -14,6 +14,7 @@ import largePages from './en/large-pages'
 import split from './en/split'
 import shareLinks from './en/share-links'
 import webhooks from './en/webhooks'
+import pagePicker from './en/page-picker'
 import slack from './en/slack'
 import apiTokens from './en/api-tokens'
 import adminStatus from './en/admin-status'
@@ -68,6 +69,7 @@ export const en = {
   ...split,
   ...shareLinks,
   ...webhooks,
+  ...pagePicker,
   ...slack,
   ...apiTokens,
   ...adminStatus,

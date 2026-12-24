@@ -83,6 +83,7 @@ describe('[db] connection range and API tokens', { skip: !HAS_DB }, async () => 
         await r(import('./routes/notion'), 'registerNotionRoutes')
         // experimental (sheets-sync): registered here so the route table check covers it
         await r(import('./routes/sheetSync'), 'registerSheetSyncRoutes')
+        await r(import('./routes/slack'), 'registerSlackRoutes')
       },
       { prefix: '/api' },
     )
@@ -596,6 +597,10 @@ describe('[db] connection range and API tokens', { skip: !HAS_DB }, async () => 
         ['GET', '/api/admin/users', undefined],
         ['PUT', `/api/workspaces/${ws1.id}/settings/two-factor`, { required: true }],
         ['PUT', `/api/pages/${id.root}/lock`, { locked: true }],
+        // 0.28.1 (docs/adr/2614-*)
+        ['GET', `/api/workspaces/${ws1.id}/slack`, undefined],
+        ['PUT', `/api/workspaces/${ws1.id}/slack`, { channelId: 'C1', events: [] }],
+        ['POST', `/api/collection-views/${owner.id}/form-link`, {}],
       ] as const) {
         const r = await asToken(pat, m, url, body)
         assert.equal(r.statusCode, 403, `${m} ${url}: ${r.statusCode} ${r.body}`)

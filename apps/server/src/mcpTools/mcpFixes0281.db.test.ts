@@ -582,3 +582,25 @@ describe('[db] MCP fixes 0.28.1', { skip: !HAS_DB }, async () => {
     })
   })
 })
+
+describe('D15 form links and Slack settings are browser-only', async () => {
+  const { assertBearerRouteAllowed } = await import('../tokenPolicy')
+  const call = (method: string, url: string) => () => assertBearerRouteAllowed({ method, routeOptions: { url } } as never, null)
+  it('a token is refused; reading whether a form is public stays open, like a share link', () => {
+    for (const [m, u] of [
+      ['POST', '/api/collection-views/:id/form-link'],
+      ['DELETE', '/api/collection-views/:id/form-link'],
+      ['GET', '/api/workspaces/:id/slack'],
+      ['PUT', '/api/workspaces/:id/slack'],
+      ['DELETE', '/api/workspaces/:id/slack'],
+      ['POST', '/api/workspaces/:id/slack/test'],
+      ['GET', '/api/workspaces/:id/slack/links'],
+      ['DELETE', '/api/workspaces/:id/slack/links/:userId'],
+      ['POST', '/api/slack/link/preview'],
+      ['POST', '/api/slack/link/confirm'],
+    ] as const) {
+      assert.throws(call(m, u), /web app/, `${m} ${u}`)
+    }
+    call('GET', '/api/collection-views/:id/form-link')()
+  })
+})

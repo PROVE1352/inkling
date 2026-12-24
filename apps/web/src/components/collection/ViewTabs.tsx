@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CollectionViewDTO, ViewType } from '@inkling/shared'
 import { useT } from '../../i18n'
 import { MoreHorizontalIcon, PlusIcon, TrashIcon } from '../Icons'
+import { Popover } from '../Popover'
 import { useCollectionReadOnly } from './readOnlyContext'
 import { VIEW_TYPE_LABEL as TYPE_LABEL } from './strings'
 
@@ -30,19 +31,6 @@ function Tab({
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!menuOpen) return
-    const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node))
-        setMenuOpen(false)
-    }
-    const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-    }
-  }, [menuOpen])
-
   const commit = () => {
     setRenaming(false)
     const next = name.trim()
@@ -52,7 +40,8 @@ function Tab({
 
   return (
     <div
-      className={`flex items-center gap-0.5 border-b-2 px-1 ${
+      data-active-tab={active ? '' : undefined}
+      className={`flex shrink-0 items-center gap-0.5 border-b-2 px-1 ${
         active ? 'border-accent' : 'border-transparent'
       }`}
     >
@@ -88,17 +77,18 @@ function Tab({
       )}
 
       {active && !renaming && !readOnly && (
-        <div ref={menuRef} className="relative">
+        <div ref={menuRef} className="flex">
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
+            aria-expanded={menuOpen}
             aria-label={t('viewTabs.menu')}
             className="rounded p-0.5 text-sub hover:bg-hover hover:text-ink"
           >
             <MoreHorizontalIcon size={14} />
           </button>
           {menuOpen && (
-            <div className="absolute left-0 top-full z-40 mt-1 w-32 overflow-hidden rounded-md border border-line bg-app py-1 shadow-xl">
+            <Popover anchorRef={menuRef} onClose={() => setMenuOpen(false)} autoFocus className="w-32 py-1">
               <button
                 type="button"
                 onClick={() => {
@@ -121,7 +111,7 @@ function Tab({
               >
                 <TrashIcon size={14} /> {t('common.delete')}
               </button>
-            </div>
+            </Popover>
           )}
         </div>
       )}
@@ -153,17 +143,17 @@ export function ViewTabs({
   const [type, setType] = useState<ViewType>('table')
   const addRef = useRef<HTMLDivElement>(null)
 
+  // the tabs are one line that scrolls sideways: keep the open one in sight (sideways only, the page stays)
+  const stripRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!adding) return
-    const onDown = (e: MouseEvent) => {
-      if (addRef.current && !addRef.current.contains(e.target as Node)) setAdding(false)
-    }
-    const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-    }
-  }, [adding])
+    const strip = stripRef.current
+    const tab = strip?.querySelector('[data-active-tab]')
+    if (!strip || !tab) return
+    const box = strip.getBoundingClientRect()
+    const at = tab.getBoundingClientRect()
+    if (at.left < box.left) strip.scrollLeft -= box.left - at.left
+    else if (at.right > box.right) strip.scrollLeft += at.right - box.right
+  }, [activeViewId, views.length])
 
   const submit = () => {
     // A blank name defaults to the view type in the current locale (existing views are never renamed).
@@ -175,24 +165,30 @@ export function ViewTabs({
   }
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1 border-b border-line px-1">
-      {views.map((v) => (
-        <Tab
-          key={v.id}
-          view={v}
-          active={v.id === activeViewId}
-          onSelect={() => onSelect(v.id)}
-          onRename={(n) => onRename(v.id, n)}
-          onDelete={() => onDelete(v.id)}
-          canDelete={views.length > 1}
-        />
-      ))}
+    <div className="flex min-w-0 items-center gap-1 border-b border-line px-1">
+      <div
+        ref={stripRef}
+        className="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden max-sm:[scrollbar-width:none]"
+      >
+        {views.map((v) => (
+          <Tab
+            key={v.id}
+            view={v}
+            active={v.id === activeViewId}
+            onSelect={() => onSelect(v.id)}
+            onRename={(n) => onRename(v.id, n)}
+            onDelete={() => onDelete(v.id)}
+            canDelete={views.length > 1}
+          />
+        ))}
+      </div>
 
       {!readOnly && (
-        <div ref={addRef} className="relative">
+        <div ref={addRef} className="flex shrink-0">
           <button
             type="button"
             onClick={() => setAdding((v) => !v)}
+            aria-expanded={adding}
             aria-label={t('viewTabs.newView')}
             title={t('viewTabs.newView')}
             className="flex items-center gap-0.5 rounded px-1.5 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink"
@@ -200,7 +196,7 @@ export function ViewTabs({
             <PlusIcon size={15} />
           </button>
           {adding && (
-            <div className="absolute left-0 top-full z-40 mt-1 w-60 rounded-md border border-line bg-app p-2 shadow-xl">
+            <Popover anchorRef={addRef} onClose={() => setAdding(false)} className="w-60 p-2">
               <input
                 autoFocus
                 value={name}
@@ -238,7 +234,7 @@ export function ViewTabs({
               >
                 {creating ? t('viewTabs.creating') : t('common.create')}
               </button>
-            </div>
+            </Popover>
           )}
         </div>
       )}

@@ -24,8 +24,10 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
   of the page, or other pages in the workspace, still use. The file moves to one of those pages, unless that would let
   someone see it who could not before. Existing copies are covered too. A purge that keeps meeting concurrent changes
   answers 409 `PURGE_BUSY` and deletes nothing (docs/adr/2606-*).
+- Delete confirmations, and the choice, tag, person and relation lists of database cells, open above everything next to
+  what was clicked. In a scrolling list (the trash, the last rows of a table) they used to open inside it, out of sight.
 - Sidebar: long titles of nested pages end in an ellipsis instead of running past the sidebar, which also hid the row's
-  + and ⋯ buttons.
+  + and ⋯ buttons. The full title shows beside the row, not over the rows above it.
 
 ### Security
 - Dependency patch releases (fastify, ws, nodemailer, the MCP SDK and transitive packages) that close 24 of 29 open

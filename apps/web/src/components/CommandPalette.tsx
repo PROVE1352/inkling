@@ -4,6 +4,9 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { usePages, useWorkspaces } from '../api'
 import { PageIconGlyph } from './PageIconGlyph'
+import { PrinterIcon } from './ExportPdfButton'
+import { VerifiedIcon } from './PageVerify'
+import { PresentIcon } from './Presentation'
 import { switcherOrder } from '../lib/workspaceListing'
 import { useWorkspaceGroups } from '../workspaceListingApi'
 import { getActiveEditor } from '../lib/activeEditor'
@@ -39,6 +42,7 @@ import {
   RefreshIcon,
   SearchIcon,
   SettingsIcon,
+  SplitIcon,
   TagIcon,
   GlobeIcon,
   TemplateIcon,
@@ -101,6 +105,11 @@ const COMMAND_ICONS: Record<string, ReactNode> = {
   'page.toggleFavorite': <span className="text-[15px] leading-none">☆</span>,
   'page.togglePen': icon16(PenIcon),
   'page.saveForLater': icon16(ClockIcon),
+  'page.split': icon16(SplitIcon),
+  'page.present': icon16(PresentIcon),
+  'page.agentView': icon16(TextSearchIcon),
+  'page.verify': icon16(VerifiedIcon),
+  'page.exportPdf': icon16(PrinterIcon),
   'editor.duplicateBlock': icon16(CopyIcon),
   'editor.deleteBlock': icon16(TrashIcon),
   'editor.checkTodo': icon16(CheckIcon),

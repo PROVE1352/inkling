@@ -283,7 +283,7 @@ export default {
   'settings.zoom': '배율',
   'settings.zoomDesc': '글자와 간격을 함께 키우거나 줄입니다.',
   'settings.theme': '테마',
-  'settings.themeDesc': '문서 상단바 ⋯ 메뉴의 테마 항목과 같습니다.',
+  'settings.themeDesc': '명령 팔레트의 ‘테마 전환’으로도 바꿀 수 있습니다.',
   'settings.connections': '연결',
   'settings.mcpServer': 'MCP 서버',
   'settings.mcpDesc': 'Claude 등 AI 앱이 이 노트를 읽고 쓰게 연결합니다.',

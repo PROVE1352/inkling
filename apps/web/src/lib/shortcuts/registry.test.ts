@@ -95,6 +95,16 @@ describe('registry', () => {
     assert.equal(shortcutById('thread.toggleFollow').palette, false)
   })
 
+  it('the tools behind "More" in the page menu are palette commands without a default key', () => {
+    for (const id of ['page.split', 'page.present', 'page.agentView', 'page.verify', 'page.exportPdf']) {
+      const def = shortcutById(id)
+      assert.ok(def, id)
+      assert.equal(def.scope, 'page', id)
+      assert.equal(def.keys, undefined, id)
+      assert.notEqual(def.palette, false, id)
+    }
+  })
+
   it('"Insert table" is a palette command of the editor without a default key (docs/adr/1642-*)', () => {
     const def = shortcutById('editor.insertTable')
     assert.ok(def)

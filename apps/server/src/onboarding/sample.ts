@@ -79,7 +79,7 @@ flowchart LR
 
 [설정 › 연결](/settings/connections)에서 MCP 주소를 복사해 Claude, Cursor, VS Code 같은 MCP 클라이언트에 넣으면 에이전트가 이 노트를 찾아 읽고 고칠 수 있습니다. 에이전트가 고친 내용은 기록에 남아 되돌릴 수 있고, 제안으로만 고치게 할 수도 있습니다.
 
-에이전트가 이 페이지에서 무엇을 읽는지는 페이지 위쪽 ⋯ 메뉴의 "에이전트가 보는 화면"에서 볼 수 있습니다.
+에이전트가 이 페이지에서 무엇을 읽는지는 페이지 위쪽 ⋯ 메뉴의 "더 보기"를 펼쳐 "에이전트가 보는 화면"에서 볼 수 있습니다.
 
 ## 단축키 몇 개
 
@@ -129,7 +129,7 @@ flowchart LR
 
 Copy the MCP address from [Settings › Connections](/settings/connections) into an MCP client such as Claude, Cursor or VS Code, and the agent can find, read and edit these notes. Its edits are recorded and can be undone, and you can let it only suggest edits.
 
-To see what an agent gets from this page, open the ⋯ menu at the top of the page and pick "What an agent reads".
+To see what an agent gets from this page, open the ⋯ menu at the top of the page, then More, and pick "What an agent reads".
 
 ## A few shortcuts
 

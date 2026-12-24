@@ -12,8 +12,9 @@ import { RelationCell, RollupValue } from './RelationCell'
 import { useParams } from 'react-router'
 import { agentPropKey, cellAgent, connectionLabel, useAgentConnections } from '../../../teamAgentsApi'
 
+// as tall as its row: a click under a short value in a row made tall by another cell opens this one too
 const CELL_BTN =
-  'flex min-h-[30px] w-full items-center gap-1 px-2 py-1 text-left text-sm hover:bg-hover'
+  'flex h-full min-h-[30px] w-full items-start gap-1 px-2 py-[5px] text-left text-sm hover:bg-hover'
 
 const EDIT_INPUT =
   'min-h-[30px] w-full bg-app px-2 py-1 text-sm text-ink outline-none ring-1 ring-inset ring-accent rounded-sm'
@@ -217,7 +218,7 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
   }
 
   return (
-    <div ref={ref}>
+    <div ref={ref} className="h-full">
       <button type="button" data-cell-edit tabIndex={tabIndex} aria-expanded={open} onClick={() => setOpen((v) => !v)} className={CELL_BTN}>
         {value ? (
           <OptionBadge field={field} optionId={String(value)} />
@@ -309,7 +310,7 @@ function MultiSelectCell({ field, value, onCommit, onAddOption }: FieldCellProps
   }
 
   return (
-    <div ref={ref}>
+    <div ref={ref} className="h-full">
       <button type="button" data-cell-edit tabIndex={tabIndex} aria-expanded={open} onClick={() => setOpen((v) => !v)} className={CELL_BTN}>
         {selected.length ? (
           <span className="flex flex-wrap gap-1">
@@ -396,7 +397,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
   }
 
   return (
-    <div ref={ref}>
+    <div ref={ref} className="h-full">
       <button type="button" data-cell-edit tabIndex={tabIndex} aria-expanded={open} onClick={() => setOpen((v) => !v)} className={CELL_BTN}>
         {value ? (
           <FieldValue field={field} value={value} members={members} />

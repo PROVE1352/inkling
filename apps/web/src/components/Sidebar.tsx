@@ -661,7 +661,7 @@ export function Sidebar({
             ref={newMenuPopRef}
             data-testid="sidebar-new-menu"
             style={{ maxHeight: newMenuPlace?.maxHeight, visibility: newMenuPlace ? 'visible' : 'hidden' }}
-            className={`nd-pop absolute right-2 z-40 w-44 overflow-y-auto rounded-md border border-line bg-app py-1 shadow-xl ${
+            className={`nd-pop nd-menu absolute right-2 z-40 w-44 overflow-y-auto ${
               newMenuPlace?.up ? 'bottom-full mb-1 origin-bottom-right' : 'top-full mt-1 origin-top-right'
             }`}
           >
@@ -671,7 +671,7 @@ export function Sidebar({
                 setNewMenuOpen(false)
                 newPage()
               }}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
             >
               <FileTextIcon size={15} /> {t('palette.newDoc')}
               <MenuShortcut id="app.newPage" />
@@ -679,21 +679,21 @@ export function Sidebar({
             <button
               type="button"
               onClick={newFolder}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
             >
               <FolderPlusIcon size={15} /> {t('palette.newFolder')}
             </button>
             <button
               type="button"
               onClick={newDatabase}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
             >
               <DatabaseIcon size={15} /> {t('palette.newDatabase')}
             </button>
             <button
               type="button"
               onClick={newCanvas}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
             >
               <CanvasIcon size={15} /> {t('palette.newCanvas')}
             </button>
@@ -704,7 +704,7 @@ export function Sidebar({
                 setNewMenuOpen(false)
                 onOpenTemplates()
               }}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
             >
               <TemplateIcon size={15} /> {t('sidebar.fromTemplate')}
             </button>

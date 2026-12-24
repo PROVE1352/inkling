@@ -96,7 +96,7 @@ function OptionEditor({
                 className={`h-4 w-4 rounded-full ${OPTION_DOT_CLASS[o.color]}`}
               />
               {colorFor === o.id && (
-                <div className="absolute left-0 top-full z-10 mt-1 flex w-max gap-1 rounded-md border border-line bg-app p-1.5 shadow-xl">
+                <div className="nd-menu absolute left-0 top-full z-10 mt-1 flex w-max gap-1">
                   {OPTION_COLORS.map((c: OptionColor) => (
                     <button
                       key={c}

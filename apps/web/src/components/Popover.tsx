@@ -161,7 +161,7 @@ export function Popover({
         e.preventDefault()
         ;(e.shiftKey ? items[items.length - 1] : items[0])?.focus()
       }}
-      className={`nd-pop fixed left-0 top-0 z-[60] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border border-line bg-app shadow-xl ${leaving ? 'nd-out' : ''} ${className}`}
+      className={`nd-pop nd-menu fixed left-0 top-0 z-[60] max-w-[calc(100vw-1rem)] overflow-y-auto ${leaving ? 'nd-out' : ''} ${className}`}
     >
       {children}
     </div>,

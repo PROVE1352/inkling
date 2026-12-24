@@ -229,12 +229,12 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
         )}
       </button>
       {open && (
-        <CellPopup anchorRef={ref} onClose={() => setOpen(false)} className="w-56 p-1">
+        <CellPopup anchorRef={ref} onClose={() => setOpen(false)} className="w-56">
           {!!value && (
             <button
               type="button"
               onClick={() => pick(null)}
-              className="mb-1 w-full rounded px-2 py-1 text-left text-xs text-sub hover:bg-hover"
+              className="nd-menu-row mb-1 w-full py-1 text-left text-xs text-sub hover:bg-hover"
             >
               {t('cell.clear')}
             </button>
@@ -245,7 +245,7 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
                 key={o.id}
                 type="button"
                 onClick={() => pick(o.id)}
-                className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left hover:bg-hover"
+                className="nd-menu-row flex w-full items-center justify-between gap-2 py-1 text-left hover:bg-hover"
               >
                 <OptionBadge field={field} optionId={o.id} />
                 {value === o.id && <CheckIcon size={13} />}
@@ -325,14 +325,14 @@ function MultiSelectCell({ field, value, onCommit, onAddOption }: FieldCellProps
         )}
       </button>
       {open && (
-        <CellPopup anchorRef={ref} onClose={() => setOpen(false)} className="w-56 p-1">
+        <CellPopup anchorRef={ref} onClose={() => setOpen(false)} className="w-56">
           <div className="max-h-52 overflow-y-auto">
             {options.map((o) => (
               <button
                 key={o.id}
                 type="button"
                 onClick={() => toggle(o.id)}
-                className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left hover:bg-hover"
+                className="nd-menu-row flex w-full items-center justify-between gap-2 py-1 text-left hover:bg-hover"
               >
                 <OptionBadge field={field} optionId={o.id} />
                 {selected.includes(o.id) && <CheckIcon size={13} />}
@@ -409,12 +409,12 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
         {agent && <span className="truncate text-xs text-sub" data-testid="cell-agent">→ {agent.client}</span>}
       </button>
       {open && (
-        <CellPopup anchorRef={ref} onClose={() => setOpen(false)} className="w-56 p-1">
+        <CellPopup anchorRef={ref} onClose={() => setOpen(false)} className="w-56">
           {!!value && (
             <button
               type="button"
               onClick={() => pick(null)}
-              className="mb-1 w-full rounded px-2 py-1 text-left text-xs text-sub hover:bg-hover"
+              className="nd-menu-row mb-1 w-full py-1 text-left text-xs text-sub hover:bg-hover"
             >
               {t('cell.clear')}
             </button>
@@ -425,7 +425,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
                 key={m.id}
                 type="button"
                 onClick={() => pick(m.id)}
-                className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-sm hover:bg-hover"
+                className="nd-menu-row flex w-full items-center justify-between gap-2 py-1 text-left text-sm hover:bg-hover"
               >
                 <span className="inline-flex items-center gap-1.5">
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent-soft text-[10px] font-medium text-accent">
@@ -446,7 +446,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
                     type="button"
                     title={t('teamAgents.assignAgent')}
                     onClick={() => pickAgent(m.id, c.ref)}
-                    className="flex w-full items-center justify-between gap-2 rounded py-1 pl-8 pr-2 text-left text-xs text-sub hover:bg-hover hover:text-ink"
+                    className="nd-menu-row flex w-full items-center justify-between gap-2 py-1 pl-8 pr-2 text-left text-xs text-sub hover:bg-hover hover:text-ink"
                   >
                     <span className="truncate">{connectionLabel(c)}</span>
                     {agent?.key === c.key && <CheckIcon size={12} />}

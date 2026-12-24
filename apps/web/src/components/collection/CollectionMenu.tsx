@@ -54,7 +54,7 @@ export function CollectionMenu({
     }
   }, [open])
 
-  const item = 'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover'
+  const item = 'nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover'
   const run = (fn: () => void) => () => {
     setOpen(false)
     fn()
@@ -71,22 +71,31 @@ export function CollectionMenu({
         <MoreHorizontalIcon size={16} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-40 mt-1 w-56 overflow-hidden rounded-md border border-line bg-app py-1 shadow-xl">
+        <div className="nd-menu absolute right-0 top-full z-40 mt-1 w-56 overflow-hidden">
           {onRowTemplates && (
-            <button type="button" className={`${item} border-b border-line`} onClick={run(onRowTemplates)}>
-              <TemplateIcon size={14} /> {t('rowTpl.manage')}
-            </button>
+            <>
+              <button type="button" className={item} onClick={run(onRowTemplates)}>
+                <TemplateIcon size={14} /> {t('rowTpl.manage')}
+              </button>
+              <div className="my-1 border-t border-line" />
+            </>
           )}
           {onAutomations && (
-            <button type="button" className={`${item} border-b border-line`} onClick={run(onAutomations)} data-open-automations>
-              <SettingsIcon size={14} /> {t('automation.menu')}
-            </button>
+            <>
+              <button type="button" className={item} onClick={run(onAutomations)} data-open-automations>
+                <SettingsIcon size={14} /> {t('automation.menu')}
+              </button>
+              <div className="my-1 border-t border-line" />
+            </>
           )}
           {onToggleSubItems && (
-            <button type="button" className={`${item} border-b border-line`} onClick={run(onToggleSubItems)} aria-pressed={!!subItems}>
-              <span className="flex w-3.5 justify-center">{subItems ? <CheckIcon size={14} /> : null}</span>
-              {subItems ? t('subItems.turnOff') : t('subItems.turnOn')}
-            </button>
+            <>
+              <button type="button" className={item} onClick={run(onToggleSubItems)} aria-pressed={!!subItems}>
+                <span className="flex w-3.5 justify-center">{subItems ? <CheckIcon size={14} /> : null}</span>
+                {subItems ? t('subItems.turnOff') : t('subItems.turnOn')}
+              </button>
+              <div className="my-1 border-t border-line" />
+            </>
           )}
           {onImport && (
             <button type="button" className={item} onClick={run(onImport)}>
@@ -103,9 +112,12 @@ export function CollectionMenu({
             <CopyIcon size={14} /> {S.copyTsv}
           </button>
           {onSheetSync && (
-            <button type="button" className={`${item} border-t border-line`} onClick={run(onSheetSync)}>
-              <RefreshIcon size={14} /> {S.sheetSync}
-            </button>
+            <>
+              <div className="my-1 border-t border-line" />
+              <button type="button" className={item} onClick={run(onSheetSync)}>
+                <RefreshIcon size={14} /> {S.sheetSync}
+              </button>
+            </>
           )}
         </div>
       )}

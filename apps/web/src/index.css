@@ -218,9 +218,9 @@ select:disabled {
     }
     select:not([multiple]):not([size])::picker(select) {
       margin-block: 4px;
-      padding: 4px;
-      border: 1px solid var(--color-line);
-      border-radius: var(--radius-md);
+      padding: 0.375rem; /* the same box and rows as .nd-menu below */
+      border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
+      border-radius: var(--radius-lg);
       background: var(--color-app);
       color: var(--color-ink);
       box-shadow: var(--shadow-xl);
@@ -228,7 +228,7 @@ select:disabled {
     }
     select:not([multiple]):not([size]) option {
       padding: 5px 10px 5px 6px;
-      border-radius: calc(var(--radius-md) - 4px);
+      border-radius: calc(var(--radius-lg) - 0.375rem);
       font-size: inherit;
       color: var(--color-ink);
       background: transparent;
@@ -247,6 +247,28 @@ select:disabled {
     select:not([multiple]):not([size]) option:disabled {
       color: var(--color-sub);
     }
+  }
+}
+
+/* Menus and dropdown lists: one box and one row for the whole app. The fill of a hovered or chosen row keeps
+   6px of air to the box, and its corner is the box's corner minus that air (14 - 6 = 8px), so the two curves
+   run in parallel. Components layer: a utility on the element (p-3, flex-col, text-red-600) still wins.
+   The row draws its focus ring inside itself, so a scrolling list never cuts it off. */
+@layer components {
+  .nd-menu {
+    padding: 0.375rem;
+    border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-app);
+    box-shadow: var(--shadow-xl);
+  }
+  .nd-menu-row {
+    padding-inline: 0.5rem;
+    border-radius: calc(var(--radius-lg) - 0.375rem);
+    outline-offset: -2px;
+    transition:
+      background-color 150ms var(--ease-out),
+      color 150ms var(--ease-out);
   }
 }
 
@@ -666,6 +688,15 @@ html[data-resizing] .nd-sidebar-shell {
 }
 .bn-mantine .mantine-Tooltip-tooltip {
   border-radius: var(--radius-sm);
+}
+/* The slash menu, the @ and [[ lists and the block menu use the box and row of .nd-menu. Doubled class: see above. */
+.bn-mantine.bn-mantine :is(.bn-suggestion-menu, .bn-menu-dropdown, .mantine-Menu-dropdown) {
+  padding: 0.375rem;
+  border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
+  border-radius: var(--radius-lg);
+}
+.bn-mantine.bn-mantine :is(.bn-suggestion-menu-item, .mantine-Menu-item) {
+  border-radius: calc(var(--radius-lg) - 0.375rem);
 }
 /* Table: rounded outer edge. `border-collapse: collapse` (prosemirror-tables) cannot round a table, so the
    grid becomes separate with no spacing: every cell draws only its right and bottom edge, the first row

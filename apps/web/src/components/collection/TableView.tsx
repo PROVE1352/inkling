@@ -120,14 +120,14 @@ function TitleCell({
             </button>
           </ConfirmPopover>
           {menuOpen && (
-            <Popover anchorRef={menuRef} onClose={() => setMenuOpen(false)} autoFocus className="w-36 py-1">
+            <Popover anchorRef={menuRef} onClose={() => setMenuOpen(false)} autoFocus className="w-36">
               <button
                 type="button"
                 onClick={() => {
                   setMenuOpen(false)
                   open()
                 }}
-                className="w-full px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
+                className="nd-menu-row w-full py-1.5 text-left text-sm text-ink hover:bg-hover"
               >
                 {t('common.open')}
               </button>
@@ -138,7 +138,7 @@ function TitleCell({
                     setMenuOpen(false)
                     tree.onAddSub?.()
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
+                  className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
                 >
                   <PlusIcon size={14} /> {t('subItems.add')}
                 </button>
@@ -149,7 +149,7 @@ function TitleCell({
                   setMenuOpen(false)
                   setConfirmOpen(true)
                 }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-red-600 hover:bg-hover"
+                className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-red-600 hover:bg-hover"
               >
                 <TrashIcon size={14} /> {t('common.delete')}
               </button>

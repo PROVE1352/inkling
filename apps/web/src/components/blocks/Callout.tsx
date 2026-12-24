@@ -56,7 +56,7 @@ function TypeSwitcher({
             onClick={() => setOpen(false)}
             aria-hidden
           />
-          <span className="nd-pop absolute left-0 top-full z-50 mt-1 flex w-32 origin-top-left flex-col overflow-hidden rounded-md border border-line bg-app py-1 shadow-xl">
+          <span className="nd-pop nd-menu absolute left-0 top-full z-50 mt-1 flex w-32 origin-top-left flex-col overflow-hidden">
             {CALLOUT_TYPES.map((t) => {
               return (
                 <button
@@ -66,7 +66,7 @@ function TypeSwitcher({
                     onPick(t)
                     setOpen(false)
                   }}
-                  className={`flex items-center gap-2 px-2.5 py-1 text-left text-xs hover:bg-hover ${
+                  className={`nd-menu-row flex items-center gap-2 py-1 text-left text-xs hover:bg-hover ${
                     t === type ? 'text-ink' : 'text-sub'
                   }`}
                 >

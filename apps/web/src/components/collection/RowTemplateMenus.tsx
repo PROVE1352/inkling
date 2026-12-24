@@ -29,7 +29,7 @@ function useDismiss(open: boolean, close: () => void) {
   return ref
 }
 
-const ITEM = 'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover'
+const ITEM = 'nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover'
 
 /**
  * Toolbar "New ▾" (docs/adr/1180-*): the button adds a row with the default template (an empty
@@ -83,9 +83,9 @@ export function NewRowButton({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-40 mt-1 w-64 overflow-hidden rounded-md border border-line bg-app py-1 shadow-xl"
+          className="nd-menu absolute right-0 top-full z-40 mt-1 w-64 overflow-hidden"
         >
-          <div className="px-3 pb-1 pt-0.5 text-xs text-sub">{t('rowTpl.newMenu')}</div>
+          <div className="px-2 pb-1 pt-0.5 text-xs text-sub">{t('rowTpl.newMenu')}</div>
           {templates.map((tpl) => (
             <button key={tpl.id} type="button" role="menuitem" className={ITEM} onClick={() => pick(tpl.id)}>
               <span className="w-4 shrink-0 text-center">{tpl.icon || <TemplateIcon size={14} />}</span>

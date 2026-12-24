@@ -88,14 +88,14 @@ function Tab({
             <MoreHorizontalIcon size={14} />
           </button>
           {menuOpen && (
-            <Popover anchorRef={menuRef} onClose={() => setMenuOpen(false)} autoFocus className="w-32 py-1">
+            <Popover anchorRef={menuRef} onClose={() => setMenuOpen(false)} autoFocus className="w-36">
               <button
                 type="button"
                 onClick={() => {
                   setMenuOpen(false)
                   setRenaming(true)
                 }}
-                className="w-full px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
+                className="nd-menu-row w-full py-1.5 text-left text-sm text-ink hover:bg-hover"
               >
                 {t('common.rename')}
               </button>
@@ -106,7 +106,7 @@ function Tab({
                   setMenuOpen(false)
                   onDelete()
                 }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-red-600 hover:bg-hover disabled:opacity-40"
+                className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-red-600 hover:bg-hover disabled:opacity-40"
                 title={canDelete ? undefined : t('viewTabs.cantDeleteLast')}
               >
                 <TrashIcon size={14} /> {t('common.delete')}

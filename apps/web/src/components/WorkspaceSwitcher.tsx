@@ -135,7 +135,7 @@ export function WorkspaceSwitcher({
       </button>
 
       {open && (
-        <div className="nd-pop absolute left-0 right-0 top-full z-40 mt-1 max-h-[calc(100dvh-4.5rem)] origin-top overflow-y-auto rounded-md border border-line bg-app py-1 shadow-xl">
+        <div className="nd-pop nd-menu absolute left-0 right-0 top-full z-40 mt-1 max-h-[calc(100dvh-4.5rem)] origin-top overflow-y-auto">
           {/* groups and "Archived" once the person has any; the plain list otherwise (docs/adr/2300-*) */}
           <WorkspaceSwitcherList
             wsId={wsId}
@@ -156,7 +156,7 @@ export function WorkspaceSwitcher({
               setOpen(false)
               navigate(`/w/${wsId}/workspace-settings?tab=members`)
             }}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
+            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
           >
             <UsersIcon size={15} /> {t('members.title')}
           </button>
@@ -166,7 +166,7 @@ export function WorkspaceSwitcher({
               setOpen(false)
               navigate(`/w/${wsId}/workspace-settings`)
             }}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
+            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
           >
             <SettingsIcon size={15} /> {t('wsSettings.menu')}
           </button>
@@ -180,7 +180,7 @@ export function WorkspaceSwitcher({
               setOpen(false)
               setShowCreate(true)
             }}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
+            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
           >
             <PlusIcon size={15} /> {t('workspace.new')}
           </button>
@@ -190,7 +190,7 @@ export function WorkspaceSwitcher({
               setOpen(false)
               setShowJoin(true)
             }}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
+            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
           >
             <span className="w-[15px] text-center">＃</span> {t('workspace.joinWithCode')}
           </button>
@@ -201,7 +201,7 @@ export function WorkspaceSwitcher({
               setOpen(false)
               setShowOrganize(true)
             }}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
+            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
           >
             <SlidersIcon size={15} /> {t('wsGroups.organize')}
           </button>
@@ -216,7 +216,7 @@ export function WorkspaceSwitcher({
                 setOpen(false)
                 triggerDownload(`/api/workspaces/${wsId}/export`)
               }}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
+              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
             >
               <DownloadIcon size={15} /> {t('workspace.exportAll')}
             </button>
@@ -225,7 +225,7 @@ export function WorkspaceSwitcher({
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={importing}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
+            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
           >
             {importWs.isPending ? <Spinner size={15} /> : <UploadIcon size={15} />}
             {t('workspace.import')}
@@ -234,7 +234,7 @@ export function WorkspaceSwitcher({
             type="button"
             onClick={() => folderRef.current?.click()}
             disabled={importing}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
+            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
           >
             {importFolder.isPending ? <Spinner size={15} /> : <UploadIcon size={15} />}
             {t('workspace.importFolder')}
@@ -248,7 +248,7 @@ export function WorkspaceSwitcher({
                 setShowNotion(true)
               }}
               disabled={importing}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
+              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
             >
               <UploadIcon size={15} />
               {t('notionImport.menu')}
@@ -257,7 +257,7 @@ export function WorkspaceSwitcher({
           </>
           )}
           {importError && (
-            <p className="px-3 py-1 text-xs text-red-600">{importError}</p>
+            <p className="px-2 py-1 text-xs text-red-600">{importError}</p>
           )}
 
         </div>

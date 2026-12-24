@@ -31,7 +31,7 @@ export function WorkspaceSwitcherList({
       type="button"
       data-ws-row={w.id}
       onClick={() => onPick(w)}
-      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-hover ${muted ? 'text-sub' : 'text-ink'}`}
+      className={`nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm hover:bg-hover ${muted ? 'text-sub' : 'text-ink'}`}
     >
       <WorkspaceAvatar name={w.name} icon={w.icon} size={18} />
       <span className="min-w-0 flex-1 truncate">{w.name}</span>
@@ -51,7 +51,7 @@ export function WorkspaceSwitcherList({
       aria-expanded={open}
       aria-label={t('wsGroups.toggleGroup', { name: label })}
       onClick={onToggle}
-      className="mt-1 flex w-full items-center gap-1 px-3 pb-0.5 pt-1 text-left text-[11px] font-semibold uppercase tracking-wide text-sub hover:text-ink"
+      className="mt-1 flex w-full items-center gap-1 rounded-md px-2 pb-0.5 pt-1 -outline-offset-2 text-left text-[11px] font-semibold uppercase tracking-wide text-sub hover:text-ink"
     >
       <ChevronRightIcon size={12} className={`shrink-0 transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -71,7 +71,7 @@ export function WorkspaceSwitcherList({
           <div key={group.id} role="group" aria-label={group.name}>
             {header(group.id, group.name, open, () => change.mutate({ kind: 'updateGroup', id: group.id, collapsed: open }), items.length)}
             {shown.map((w) => row(w))}
-            {open && items.length === 0 && <div className="px-3 py-1 text-xs text-sub/70">{t('wsGroups.empty')}</div>}
+            {open && items.length === 0 && <div className="px-2 py-1 text-xs text-sub/70">{t('wsGroups.empty')}</div>}
           </div>
         )
       })}

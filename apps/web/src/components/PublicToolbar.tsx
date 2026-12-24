@@ -154,7 +154,7 @@ function MoreMenu({ wide, onWide, onPresent, onPdf, markdownHref, withTheme }: P
     fn()
   }
   const cycleTheme = () => setTheme(THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length])
-  const item = 'flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ink hover:bg-hover focus-visible:bg-hover focus-visible:outline-none'
+  const item = 'nd-menu-row flex w-full items-center gap-2 py-2 text-left text-sm text-ink hover:bg-hover focus-visible:bg-hover focus-visible:outline-none'
 
   return (
     <div className="relative sm:hidden">
@@ -177,7 +177,7 @@ function MoreMenu({ wide, onWide, onPresent, onPdf, markdownHref, withTheme }: P
           aria-label={t('publicView.toolbar')}
           onKeyDown={onKey}
           data-testid="public-more-menu"
-          className="absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-md border border-line bg-app py-1 shadow-lg"
+          className="nd-menu absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden"
         >
           <MenuItem className={item} onSelect={run(onPresent)} icon={<PresentIcon size={16} />}>
             {t('present.menu')}

@@ -19,7 +19,6 @@ import { db, withSsdPlanCosts } from '../db/index'
 import {
   collectionViews,
   collections,
-  files,
   pageDocs,
   pageLinks,
   pageTags,
@@ -36,7 +35,7 @@ import { blocksToCanvasState } from '../md/expand'
 import { reindexPageTasksForPages } from '../md/taskIndex'
 import { loadSharedSubtree } from './public'
 import { approvedSources, chartsByName, chartsEnabler, currentChartSources, shareChartCounts } from '../charts/publicCharts'
-import { assertPlacement, descendantsCte, lockTree, purgeDeletedSubtrees, withTreeLock } from '../pageTree'
+import { assertPlacement, descendantsCte, lockTree, withTreeLock } from '../pageTree'
 import { findVisiblePage, pageColumns, toPageDTO, visibleTo } from '../pageDto'
 import { hashShareToken, protectSecret, tryRevealSecret } from '../secretsAtRest'
 import { hashSharePassword } from '../shareAccess'
@@ -66,6 +65,7 @@ import type { AclState } from '../aclVersion'
 import { assertAgentAllowed } from '../agentAccess'
 import { recordRename } from '../formerTitles'
 import { copyRowTemplates } from '../rowTemplates'
+import { purgePages } from '../fileUses'
 
 /** Edit-lock guard inside a transaction (docs/adr/0970-*). */
 function assertEditable(
@@ -1303,8 +1303,9 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
     if (!target) throw notFound()
     const role = await requireMembership(target.workspaceId, user.id)
 
-    const fileIds = await withTreeLock(target.workspaceId, async (tx) => {
-      const [cur] = await tx
+    // Before looking for other uses of the attachments (fileUses.ts), and again inside the tree lock.
+    const check = async (exec: Pick<typeof db, 'select' | 'execute'>): Promise<string[]> => {
+      const [cur] = await exec
         .select({ deletedAt: pages.deletedAt })
         .from(pages)
         .where(eq(pages.id, id))
@@ -1313,23 +1314,20 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       if (!cur.deletedAt) {
         throw badRequest('Only pages in the trash can be deleted forever')
       }
-      await assertEditable(tx, id, user.id, role, { subtree: true })
-      return (await purgeDeletedSubtrees(tx, [id])).fileIds
-    })
+      await assertEditable(exec, id, user.id, role, { subtree: true })
+      return [id]
+    }
+    await check(db)
+    // Files that other pages still use move to one of them (docs/adr/2606-*).
+    const { fileIds, refused } = await purgePages(target.workspaceId, [id], check)
+    if (refused) req.log.info({ files: refused }, '[inkling] purge: deleted attachments that only pages with a wider audience still name')
 
-    // Clean up attachment rows + blobs on disk (best-effort, failures isolated)
-    if (fileIds.length > 0) {
+    // Clean up blobs on disk (best-effort, failures isolated)
+    for (const fid of fileIds) {
       try {
-        await db.delete(files).where(inArray(files.id, fileIds))
-      } catch (err) {
-        req.log.error({ err: logSafeError(err) }, '[inkling] purge: failed to delete attachment rows')
-      }
-      for (const fid of fileIds) {
-        try {
-          await unlink(path.join(env.dataDir, 'uploads', fid))
-        } catch {
-          // already gone or could not delete — ignore (best-effort)
-        }
+        await unlink(path.join(env.dataDir, 'uploads', fid))
+      } catch {
+        // already gone or could not delete — ignore (best-effort)
       }
     }
     recountSoon(target.workspaceId) // freed storage counts at once (docs/adr/2506-*)

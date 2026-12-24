@@ -351,6 +351,14 @@ export function liveDocChangedSinceStore(doc: Y.Doc): boolean {
   return !!meta && meta.seq !== meta.storedSeq
 }
 
+/** Open page documents with changes that are not stored yet. Read them through a copy, never directly. */
+export function unstoredPageDocs(): { pageId: string; doc: Y.Doc }[] {
+  return openPageDocNames().flatMap((pageId) => {
+    const doc = liveDoc(pageId)
+    return doc && liveDocChangedSinceStore(doc) ? [{ pageId, doc }] : []
+  })
+}
+
 /**
  * Stamp of the stored state an open document still equals (no update since it was loaded or
  * stored), or null when it has changed since or is not tracked.

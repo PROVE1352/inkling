@@ -183,7 +183,7 @@
 |---|---|---|
 | GET | `/api/pages/:id/backlinks` | `{ pages: PageMetaDTO[], sections? }`: 이 페이지에 링크를 건 살아 있는 페이지(멤버십 확인, updatedAt desc). `sections`(0.17, 섹션 링크가 있는 원본이 있을 때만)는 "v0.17.0 추가 사항" 참고 |
 | POST | `/api/pages/:id/restore` | `{ page }`: 페이지와 하위 페이지를 `deleted_at=null`로 돌립니다. 부모가 아직 삭제된 상태이면 `parentId=null`(루트로 옮김). 대상이 삭제된 상태가 아니면 400 |
-| DELETE | `/api/pages/:id/purge` | 204: 완전 삭제(cascade). **삭제된(휴지통에 있는) 페이지만** 됩니다. 아니면 400 |
+| DELETE | `/api/pages/:id/purge` | 204: 완전 삭제(cascade). **삭제된(휴지통에 있는) 페이지만** 됩니다. 아니면 400. 같은 워크스페이스의 다른 페이지가 쓰는 파일은 지우지 않고 그 페이지로 옮깁니다. 단, 그 때문에 새로 볼 수 있게 되는 사람이 없을 때만 옮깁니다(0.28, docs/adr/2606-*). 그런 페이지를 찾는 동안 워크스페이스가 계속 바뀌면 409 `PURGE_BUSY`이고 아무것도 지우지 않습니다. 다시 시도하면 됩니다 |
 | GET | `/api/workspaces/:id/trash` | `{ pages: PageMetaDTO[] }`: 삭제된 페이지 전부(평평한 목록), deletedAt desc |
 | GET | `/api/workspaces/:id/search?q=` | `{ pages: PageMetaDTO[] }`: 제목 ILIKE 부분 일치(이스케이프함), 살아 있는 페이지만, 최대 20개, updatedAt desc. q가 비어 있으면 → 빈 배열 |
 

@@ -162,15 +162,6 @@ export function FieldsModal({
   error?: string | null
 }) {
   const t = useT()
-  const [draft, setDraft] = useState<CollectionField[]>(fields)
-  const [confirmId, setConfirmId] = useState<string | null>(null)
-
-  // Reset to the server state every time it opens
-  useEffect(() => {
-    if (open) setDraft(fields)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
-
   // One line per property; its options and settings open on request, or when a type that needs them is
   // chosen. An unfinished one stays open: it is the reason "Save" is off.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
@@ -183,6 +174,15 @@ export function FieldsModal({
       if (!next.delete(id)) next.add(id)
       return next
     })
+
+  const [draft, setDraft] = useState<CollectionField[]>(fields)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
+
+  // Reset to the server state every time it opens
+  useEffect(() => {
+    if (open) setDraft(fields)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   if (!open) return null
 

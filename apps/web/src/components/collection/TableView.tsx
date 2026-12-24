@@ -266,8 +266,7 @@ function TableRow({
       }`}
       style={fixed ? { ...gridStyle, height: ROW_H } : gridStyle}
     >
-      {/* the column line is on the cell, which is as tall as the row, not on the title inside it */}
-      <div {...cell(0)} className={`min-w-0 border-r border-line ${focusCls} ${selCls(0)}`} onMouseDown={(e) => onCellDown(e, rowIndex, 0)}>
+      <div {...cell(0)} className={`border-r border-line ${focusCls} ${selCls(0)}`} onMouseDown={(e) => onCellDown(e, rowIndex, 0)}>
         <TitleCell
           row={row}
           wsId={handlers.wsId}

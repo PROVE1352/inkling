@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import type { CollectionField, CollectionViewDTO, MemberDTO, RowDTO } from '@inkling/shared'
 import { applyView } from '../../lib/collection'
 import { useCovers } from '../../lib/collectionApi'
+import { galleryCardFields } from '../../lib/galleryFields'
 import { useWindowedRows } from '../../lib/useWindowedRows'
 import { FileTextIcon, PlusIcon } from '../Icons'
 import { FieldValue } from './cells/FieldValue'
@@ -50,11 +51,15 @@ export function GalleryView({
   const coverMode = config.cardCover ?? 'cover'
   const covers = useCovers(pageId, coverMode === 'firstImage')
   const display = useMemo(() => applyView(rows, fields, config), [rows, fields, config])
-  const byId = useMemo(() => new Map(fields.map((f) => [f.id, f])), [fields])
-  const cardFields = (config.cardFieldIds ?? [])
-    .map((id) => byId.get(id))
-    .filter((f): f is CollectionField => !!f)
-    .slice(0, MAX_PROPS)
+  const cardFields = useMemo(() => galleryCardFields(fields, config).slice(0, MAX_PROPS), [fields, config])
+  const coverOf = (row: RowDTO): string | null => {
+    if (coverMode === 'cover') return row.coverUrl
+    if (coverMode === 'firstImage') return covers.data?.[row.id] ?? row.coverUrl
+    return null
+  }
+  // no card has a picture: no picture area either (looks at every row, not only the filtered ones, so
+  // the cards keep their height while someone filters)
+  const anyCover = rows.some((r) => coverOf(r))
 
   const listRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(800)
@@ -67,17 +72,11 @@ export function GalleryView({
   }, [])
 
   const cols = Math.max(1, Math.floor((width + GAP) / (MIN_WIDTH[size] + GAP)))
-  const coverH = coverMode === 'none' ? 0 : COVER_H[size]
+  const coverH = anyCover ? COVER_H[size] : 0
   const cardH = coverH + TITLE_H + cardFields.length * PROP_H + (cardFields.length ? 8 : 0)
   const rowH = cardH + GAP
   const lineCount = Math.ceil(display.length / cols)
   const win = useWindowedRows({ count: lineCount, rowHeight: rowH, listRef, threshold: 30 })
-
-  const coverOf = (row: RowDTO): string | null => {
-    if (coverMode === 'cover') return row.coverUrl
-    if (coverMode === 'firstImage') return covers.data?.[row.id] ?? row.coverUrl
-    return null
-  }
 
   const lines: RowDTO[][] = []
   for (let i = win.start; i < win.end; i++) lines.push(display.slice(i * cols, i * cols + cols))

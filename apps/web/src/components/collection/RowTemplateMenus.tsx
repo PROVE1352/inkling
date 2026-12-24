@@ -64,7 +64,7 @@ export function NewRowButton({
         disabled={busy}
         onClick={() => onCreate(undefined)}
         aria-label={t('table.newRow')}
-        className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-l-md bg-accent py-1 pl-2 pr-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+        className="nd-tap flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-l-md bg-accent py-1 pl-2 pr-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60 pointer-coarse:min-w-11"
       >
         <PlusIcon size={13} /> <span className="hidden sm:inline">{t('table.newRow')}</span>
       </button>
@@ -76,7 +76,7 @@ export function NewRowButton({
         aria-label={t('rowTpl.newMenu')}
         title={t('rowTpl.newMenu')}
         onClick={() => setOpen((v) => !v)}
-        className="rounded-r-md border-l border-white/30 bg-accent px-1 py-1 text-white hover:opacity-90 disabled:opacity-60"
+        className="nd-tap flex items-center justify-center rounded-r-md border-l border-white/30 bg-accent px-1 py-1 text-white hover:opacity-90 disabled:opacity-60 pointer-coarse:min-w-11"
       >
         <ChevronDownIcon size={13} />
       </button>

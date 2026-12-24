@@ -90,7 +90,7 @@ function DayCell({
         cell.inMonth ? '' : 'bg-side/30'
       } ${active ? 'bg-accent-soft' : ''}`}
     >
-      <div className="flex items-center justify-between">
+      <div className={`flex items-center justify-between ${readOnly ? '' : 'pointer-coarse:min-h-11 pointer-coarse:items-start'}`}>
         <span
           className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] ${
             cell.isToday
@@ -108,8 +108,9 @@ function DayCell({
             onClick={() => onCreate(cell.date)}
             aria-label={t('calendarView.newRowOnDate')}
             title={t('calendarView.newRowOnDate')}
-            // Touch has no hover, so the button used to be tapped while invisible; keep it faintly visible.
-            className="flex h-5 w-5 items-center justify-center rounded text-sub opacity-0 hover:bg-hover hover:text-ink group-hover/day:opacity-100 pointer-coarse:opacity-40"
+            // Touch has no hover, so the button used to be tapped while invisible; keep it faintly visible. The
+            // 44px to press are the top right of its own day: centred, they would reach into the next one.
+            className="relative flex h-5 w-5 items-center justify-center rounded text-sub opacity-0 hover:bg-hover hover:text-ink group-hover/day:opacity-100 pointer-coarse:opacity-40 pointer-coarse:after:absolute pointer-coarse:after:right-0 pointer-coarse:after:top-0 pointer-coarse:after:h-11 pointer-coarse:after:w-11 pointer-coarse:after:content-['']"
           >
             <PlusIcon size={13} />
           </button>

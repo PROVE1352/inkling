@@ -383,7 +383,7 @@ export function CollectionView({
           creating={createView.isPending}
         />
         {view && (
-          <div className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap pl-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap pl-2 pointer-coarse:min-h-11">
             {/* Read-only: filters/sorts/fields are saved on the server (writes the lock denies).
                 Guests edit cells and rows only, never properties or views (docs/adr/2146-*). */}
             {!schemaLocked && (

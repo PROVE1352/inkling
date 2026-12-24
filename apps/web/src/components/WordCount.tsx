@@ -16,7 +16,8 @@ function count(editor: InklingEditor): Counts {
   }
 }
 
-// Status line at the document's bottom right — word / character count (setting "Show word count").
+// Status line at the document's bottom right — word / character count (setting "Show word count"). Not drawn on
+// phones, where it covered the end of the last line.
 // Not counted on every keystroke: onChange is debounced by 1 s so we count once after typing stops (saves memory/CPU).
 export function WordCount({ editor }: { editor: InklingEditor }) {
   const tr = useT()
@@ -47,7 +48,7 @@ export function WordCount({ editor }: { editor: InklingEditor }) {
   return (
     <div
       data-word-count
-      className="pointer-events-none absolute bottom-2 right-4 z-10 select-none rounded-md bg-app/80 px-2 py-0.5 text-[11px] tabular-nums text-sub backdrop-blur-sm"
+      className="pointer-events-none absolute bottom-2 max-sm:hidden right-4 z-10 select-none rounded-md bg-app/80 px-2 py-0.5 text-[11px] tabular-nums text-sub backdrop-blur-sm"
     >
       {tr('wordCount.words', { count: counts.words })} · {tr('wordCount.chars', { count: counts.chars })}
     </div>

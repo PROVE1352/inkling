@@ -1,0 +1,146 @@
+import { useMemo, useState } from 'react'
+import type { CollectionField, PageMetaDTO } from '@inkling/shared'
+import { isPersonLikeType } from '@inkling/shared'
+import { useCollection, useMembers, usePages, useUpdateFields, useUpdateProps } from '../../api'
+import { useT } from '../../i18n'
+import { membersWithPeople } from '../../lib/collection'
+import { OPTION_COLORS } from '../../lib/optionColors'
+import { rowPropertyFields, splitRowProperties } from '../../lib/rowProperties'
+import { toast } from '../../lib/toast'
+import { EmptyLabelContext } from './cells/EmptyMark'
+import { FieldCell } from './cells/FieldCell'
+import { CollectionRefsContext } from './refsContext'
+
+const EXPANDED_KEY = 'inkling:rowProps:expanded'
+
+function loadExpanded(): boolean {
+  try {
+    return localStorage.getItem(EXPANDED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** A database row's properties under its page title; nothing on any other page. */
+export function RowProperties({
+  wsId,
+  page,
+  readOnly = false,
+}: {
+  wsId: string
+  page: PageMetaDTO
+  /** the page's edit lock (docs/adr/0970-*): values only */
+  readOnly?: boolean
+}) {
+  const pages = usePages(wsId)
+  const parent = page.parentId ? pages.data?.find((p) => p.id === page.parentId) : undefined
+  if (parent?.kind !== 'collection') return null
+  return <RowPropertyList wsId={wsId} rowId={page.id} collectionId={parent.id} readOnly={readOnly} />
+}
+
+/**
+ * The properties of one database row, edited with the table's own cell editors. It reads and writes
+ * the same cached collection response as the side panel's "Properties", so the two always agree.
+ */
+function RowPropertyList({
+  wsId,
+  rowId,
+  collectionId,
+  readOnly,
+}: {
+  wsId: string
+  rowId: string
+  collectionId: string
+  readOnly: boolean
+}) {
+  const t = useT()
+  const collection = useCollection(collectionId)
+  const members = useMembers(wsId)
+  const updateProps = useUpdateProps(collectionId)
+  const updateFields = useUpdateFields(collectionId)
+  const [expanded, setExpanded] = useState(loadExpanded)
+
+  const data = collection.data
+  const people = data?.people
+  const memberNames = useMemo(() => membersWithPeople(members.data, people), [members.data, people])
+  const row = data?.rows.find((r) => r.id === rowId)
+  // no empty editors while the row is not in the response: a value typed there could overwrite a real one
+  if (!data || !row) return null
+
+  const allFields = data.collection.fields
+  const fields = rowPropertyFields(allFields, data.collection.views)
+  if (fields.length === 0) return null
+  const { shown, more } = splitRowProperties(fields, expanded)
+
+  const commit = (props: Record<string, unknown>) =>
+    // a refused edit is reverted by the mutation; say why
+    updateProps.mutate({ id: rowId, props }, { onError: (e) => toast({ message: (e as Error).message }) })
+
+  const addOption = (fieldId: string, name: string): string => {
+    const id = crypto.randomUUID().slice(0, 8)
+    const next: CollectionField[] = allFields.map((f) =>
+      f.id === fieldId
+        ? {
+            ...f,
+            options: [...(f.options ?? []), { id, name, color: OPTION_COLORS[(f.options?.length ?? 0) % OPTION_COLORS.length] }],
+          }
+        : f,
+    )
+    updateFields.mutate(next)
+    return id
+  }
+
+  const toggle = () => {
+    const next = !expanded
+    setExpanded(next)
+    try {
+      localStorage.setItem(EXPANDED_KEY, next ? '1' : '0')
+    } catch {
+      // ignore
+    }
+  }
+
+  return (
+    <CollectionRefsContext.Provider value={data.refs ?? null}>
+      <EmptyLabelContext.Provider value={t('rowProps.empty')}>
+        <section aria-label={t('collection.properties')} className="mb-4 border-b border-line pb-3">
+          <dl className="grid grid-cols-[minmax(5rem,9rem)_minmax(0,1fr)] gap-x-2 gap-y-0.5">
+            {shown.map((f) => (
+              <div key={f.id} className="contents">
+                <dt className="truncate py-1.5 text-sm leading-[18px] text-sub" title={f.name}>
+                  {f.name}
+                </dt>
+                <dd className="min-w-0 overflow-hidden rounded-md">
+                  <FieldCell
+                    field={f}
+                    value={row.props[f.id]}
+                    members={memberNames}
+                    readOnly={readOnly}
+                    onCommit={(v) => commit({ [f.id]: v })}
+                    rowId={rowId}
+                    rowProps={isPersonLikeType(f.type) ? row.props : undefined}
+                    onCommitPatch={f.type === 'person' ? commit : undefined}
+                    onAddOption={
+                      f.type === 'select' || f.type === 'multiSelect' ? (name) => addOption(f.id, name) : undefined
+                    }
+                  />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {more > 0 && (
+            <button
+              type="button"
+              onClick={toggle}
+              aria-expanded={expanded}
+              data-print-hide
+              className="-ml-1.5 mt-1 rounded-md px-1.5 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
+            >
+              {expanded ? t('rowProps.showLess') : t('rowProps.showMore', { count: more })}
+            </button>
+          )}
+        </section>
+      </EmptyLabelContext.Provider>
+    </CollectionRefsContext.Provider>
+  )
+}

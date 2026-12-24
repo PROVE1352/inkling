@@ -7,6 +7,7 @@ import { useCellTabIndex } from '../gridContext'
 import { useCollectionRefs } from '../refsContext'
 import { S } from '../strings'
 import { CellPopup } from './CellPopup'
+import { EmptyMark } from './EmptyMark'
 
 /** Resolve linked-row titles: collection refs (context) first, else the target's option list. */
 function useRefLookup(field: CollectionField, ids: string[]) {
@@ -111,7 +112,7 @@ export function RelationCell({
         onClick={() => setOpen((v) => !v)}
         className="flex min-h-[30px] w-full items-center gap-1 px-2 py-1 text-left text-sm hover:bg-hover"
       >
-        <RelationChips field={field} value={value} />
+        {ids.length > 0 ? <RelationChips field={field} value={value} /> : <EmptyMark />}
       </button>
       {open && (
         <CellPopup anchorRef={ref} onClose={close} className="w-64">

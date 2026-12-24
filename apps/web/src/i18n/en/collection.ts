@@ -204,5 +204,9 @@ export default {
   'subItems.parentFieldName': 'Parent item',
   'subItems.turnOff': 'Turn off sub-items',
   'subItems.turnOn': 'Turn on sub-items',
+  'rowProps.empty': 'Empty',
+  'rowProps.showLess': 'Show fewer properties',
+  'rowProps.showMore_one': 'Show {count} more property',
+  'rowProps.showMore_other': 'Show {count} more properties',
   'view.typeList': 'List',
 } satisfies Record<string, string>

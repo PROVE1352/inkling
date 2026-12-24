@@ -203,5 +203,8 @@ export default {
   'subItems.parentFieldName': '상위 항목',
   'subItems.turnOff': '하위 항목 끄기',
   'subItems.turnOn': '하위 항목 켜기',
+  'rowProps.empty': '비어 있음',
+  'rowProps.showLess': '속성 접기',
+  'rowProps.showMore_other': '속성 {count}개 더 보기',
   'view.typeList': '리스트',
 } satisfies Partial<Record<keyof typeof en, string>>

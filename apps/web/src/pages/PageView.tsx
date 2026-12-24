@@ -48,6 +48,7 @@ import {
 } from '../components/CollabEditor'
 import { FolderView } from '../components/FolderView'
 import { RightPanel } from '../components/RightPanel'
+import { RowProperties } from '../components/collection/RowProperties'
 import { ShareModal } from '../components/ShareModal'
 import { PageLockModal } from '../components/PageLockModal'
 import { SuspiciousNotice } from '../components/SuspiciousNotice'
@@ -1088,6 +1089,7 @@ export function PageView() {
                   readOnly={lockReadOnly}
                   banner={lockBanner}
                 />
+                {!guest && <RowProperties wsId={wsId ?? ''} page={page} readOnly={lockReadOnly} />}
                 {!guest && <VerifyBadge pageId={page.id} onOpen={() => setVerifyOpen(true)} />}
                 <PageProvenanceBadge pageId={page.id} />
                 <SuspiciousNotice pageId={page.id} />

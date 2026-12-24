@@ -121,8 +121,9 @@ editor is in Settings → Sidebar.
 
 - **New page** at the top of the sidebar, or ⌘N. The arrow (˅) next to it picks the type: **New document**,
   **New folder**, **New database**, **New canvas**, or **Start from template**.
-- In the tree, hover a page and use **+** (Add subpage) or the **⋯** menu (right-click works too): Add subpage,
-  Add subfolder, Add sub-database, Move to…, Duplicate, Rename, Add to favorites, Save as template and more.
+- In the tree, hover a page and use **+** (Add subpage) or the **⋯** menu (right-click works too): Add to
+  favorites, Rename, Add subpage, Move to…, Duplicate, Share… and Delete. **More** opens the rest in place: subfolder,
+  sub-database, pin, divider, Save as template, export, edit lock and so on.
 - Drag pages in the tree to reorder or nest them.
 - **Pin to top** in a page's ⋯ menu keeps it first among the pages next to it, for everyone in the workspace; a small
   pin shows next to its title, and **Unpin** undoes it. Pinned pages keep the order you drag them in, and new pages go

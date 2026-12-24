@@ -568,7 +568,7 @@ Server-side fetches of user URLs go through `safeFetch` (SSRF guard, docs/adr/05
 | DELETE | `/api/webhooks/:id` | Owner. 204 |
 | POST | `/api/webhooks/:id/test` | Owner. 5/min. Sends a fixed test message now → `{ ok, status, error, webhook }` |
 
-`WebhookEvent` = `mention` (comment @mentions) · `comment` · `reminder` (due today) · `page_created` (shared section, sent after 20 s) · `review_due` (once a day: shared documents due for review by priority, docs/adr/0952-*).
+`WebhookEvent` = `mention` (comment @mentions) · `comment` · `reminder` (due today) · `page_created` (shared section, sent after 20 s) · `review_due` (once a day: shared documents due for review by priority, docs/adr/0952-*) · `page_updated` (body changes of the webhook's page or section, collected; needs a `target`, see [Webhooks](#webhooks-docsadr11901192-webhooksmd)).
 Webhook create/update/delete are audited (`webhook.*`, masked URL).
 Events on pages that are not `scope='shared'` are never sent. After 5 consecutive failed events a hook is disabled and owners get a
 `webhook_disabled` notification (`NotificationDTO.workspaceId` set). docs/adr/0504.
@@ -817,6 +817,8 @@ Changed rules:
 
 ### Webhooks (docs/adr/1190–1192, [WEBHOOKS.md](WEBHOOKS.md))
 - `POST /api/workspaces/:id/webhooks` (owner) `{ url, events, kind? }` → `{ webhook, secret }`. Slack/Discord are inferred from the host (`secret: null`); `kind: 'generic'` must be explicit: https, port 443, no credentials or fragment, every DNS answer public, else 400. The `whsec_…` secret is returned only here and on rotation. At most 10 (409 `LIMIT_REACHED`).
+- Scope (0.28, docs/adr/2600–2601): `POST` and `PATCH` take `target?: { pageId, subtree? = false, blockId? = null } | null` (null = the whole workspace; left out in `PATCH` = unchanged). `blockId` is a heading block of the page (`GET /api/pages/:id/headings`). 400 `VALIDATION` when the page is not a live page of this workspace's shared section, the heading is not on the page, `page_updated` is asked for without a target, or `blockId` is combined with `subtree` or with any event but `page_updated`; `PATCH` checks the hook as it would be afterwards.
+- `WebhookDTO.target`: `{ pageId, title, blockId, heading, missing, subtree } | null`, with the title and heading of now. `missing` = `'page'` (trashed or private: nothing is sent; `title` is '' when the caller cannot see the page) or `'section'` (the heading is gone; `heading` is its last known text).
 - `WebhookDTO` adds `failingSince`, `hasSecret`, `previousSecretUntil`. `PATCH /api/webhooks/:id { events?, enabled? }` (re-enabling resets the failure state); `DELETE` → 204.
 - `POST /api/webhooks/:id/test` (5/min) → `{ ok, status, error, webhook }`, signed `type: "test"` for generic hooks.
 - `POST /api/webhooks/:id/secret { keepPrevious? = true }` (generic only, 10/min) → `{ webhook, secret }`; the old secret also signs for 24 h unless `keepPrevious: false`.

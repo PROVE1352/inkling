@@ -614,7 +614,7 @@ from-template)에는 `pages.created_via`를 넣습니다. 웹훅 이벤트에 `a
 | DELETE | `/api/webhooks/:id` | 소유자. 204 |
 | POST | `/api/webhooks/:id/test` | 소유자. 분당 5회. 정해진 테스트 메시지를 바로 보냅니다 → `{ ok, status, error, webhook }` |
 
-`WebhookEvent` = `mention`(댓글 @멘션) · `comment` · `reminder`(오늘 마감) · `page_created`(공유 섹션, 20초 뒤 보냄) · `review_due`(하루 한 번: 검토할 때가 된 공유 문서를 우선순위별로, docs/adr/0952-*).
+`WebhookEvent` = `mention`(댓글 @멘션) · `comment` · `reminder`(오늘 마감) · `page_created`(공유 섹션, 20초 뒤 보냄) · `review_due`(하루 한 번: 검토할 때가 된 공유 문서를 우선순위별로, docs/adr/0952-*) · `page_updated`(웹훅이 맡은 페이지나 섹션의 본문 변경을 모아서 보냄, `target`이 있어야 함, [웹훅](#webhooks-docsadr11901192-webhooksmd) 참고).
 웹훅 만들기/바꾸기/지우기는 감사 기록에 남습니다(`webhook.*`, 가린 URL).
 `scope='shared'`가 아닌 페이지의 이벤트는 절대 보내지 않습니다. 이벤트가 5번 잇달아 실패하면 훅을 끄고 소유자에게
 `webhook_disabled` 알림을 보냅니다(`NotificationDTO.workspaceId` 설정됨). docs/adr/0504.
@@ -880,6 +880,8 @@ Hocuspocus `PermissionDenied` 메시지를 이유 `permission-changed`와 함께
 <a id="webhooks-docsadr11901192-webhooksmd"></a>
 ### 웹훅 (docs/adr/1190–1192, [WEBHOOKS.ko.md](WEBHOOKS.ko.md))
 - `POST /api/workspaces/:id/webhooks`(소유자) `{ url, events, kind? }` → `{ webhook, secret }`. Slack/Discord는 호스트로 알아냅니다(`secret: null`). `kind: 'generic'`은 직접 적어야 하고 https, 포트 443, 자격 증명과 fragment 없음, 모든 DNS 응답이 공인 주소여야 합니다. 아니면 400. `whsec_…` 비밀 값은 여기와 교체할 때만 돌려줍니다. 많아야 10개(409 `LIMIT_REACHED`).
+- 범위(0.28, docs/adr/2600–2601): `POST`와 `PATCH`가 `target?: { pageId, subtree? = false, blockId? = null } | null`을 받습니다(null = 워크스페이스 전체, `PATCH`에서 빼면 그대로 둠). `blockId`는 그 페이지의 제목 블록입니다(`GET /api/pages/:id/headings`). 페이지가 이 워크스페이스 공유 구역의 살아 있는 페이지가 아니거나, 제목이 페이지에 없거나, target 없이 `page_updated`를 요청하거나, `blockId`를 `subtree` 또는 `page_updated` 말고 다른 이벤트와 함께 쓰면 400 `VALIDATION`입니다. `PATCH`는 바뀐 뒤의 웹훅을 기준으로 확인합니다.
+- `WebhookDTO.target`: `{ pageId, title, blockId, heading, missing, subtree } | null`. 제목과 섹션 제목은 지금 값입니다. `missing`이 `'page'`면 페이지가 휴지통에 있거나 개인 페이지라 아무것도 보내지 않습니다(요청한 사람이 볼 수 없는 페이지면 `title`은 ''). `'section'`이면 제목이 없어진 것이고 `heading`은 마지막으로 알던 글입니다.
 - `WebhookDTO`에 `failingSince`, `hasSecret`, `previousSecretUntil`이 붙습니다. `PATCH /api/webhooks/:id { events?, enabled? }`(다시 켜면 실패 상태가 초기화됨). `DELETE` → 204.
 - `POST /api/webhooks/:id/test`(5/min) → `{ ok, status, error, webhook }`. generic 훅에는 서명된 `type: "test"`를 보냅니다.
 - `POST /api/webhooks/:id/secret { keepPrevious? = true }`(generic만, 10/min) → `{ webhook, secret }`. `keepPrevious: false`가 아니면 이전 비밀 값도 24 h 동안 함께 서명합니다.

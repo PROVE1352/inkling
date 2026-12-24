@@ -33,7 +33,7 @@ export interface Assignment {
 }
 
 /** Outbox rows of an owner / person-cell assignment: one event, webhook `assigned` for the channel. */
-export async function assignmentRows(a: Assignment, exec: Pick<typeof db, 'select'> = db): Promise<OutboxRow[]> {
+export async function assignmentRows(a: Assignment, exec: Exec & Pick<typeof db, 'select'> = db): Promise<OutboxRow[]> {
   // People assign work to their own agents: an agent assignment keeps the actor (docs/adr/1863-*).
   const ids = [...new Set(a.userIds)].filter((id) => !!a.connection || id !== a.actorId)
   if (!ids.length) return []

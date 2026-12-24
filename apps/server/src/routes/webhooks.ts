@@ -3,7 +3,7 @@ import { and, count, eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { WEBHOOK_EVENTS } from '@inkling/shared'
-import type { WebhookEvent } from '@inkling/shared'
+import type { WebhookDTO, WebhookEvent } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import type { AuthUser } from '../auth'
 import { db } from '../db/index'
@@ -28,6 +28,9 @@ import {
   toWebhookDTO,
   WebhookUrlError,
 } from '../webhooks'
+import { hookTarget } from '../webhookTargets'
+import type { HookTarget } from '../webhookTargets'
+import { assertEventsFitTarget, targetColumns, targetDTOs } from '../webhookTargetSettings'
 import { recordAudit } from '../workspaceAdmin'
 import { assertWorkspaceWritable } from '../quota/room'
 
@@ -36,9 +39,20 @@ const eventsSchema = z
   .max(WEBHOOK_EVENTS.length)
   .transform((a) => [...new Set(a)])
 
+/** Only events of a page, of it and its subpages, or of one section (docs/adr/2600-*); null = the workspace. */
+const targetSchema = z
+  .object({
+    pageId: z.uuid(),
+    subtree: z.boolean().default(false),
+    /** Heading block id of a section. */
+    blockId: z.string().min(1).max(64).nullable().default(null),
+  })
+  .nullable()
+
 const createSchema = z.object({
   url: z.string().min(1).max(512),
   events: eventsSchema,
+  target: targetSchema.optional(),
   /**
    * 'generic' (signed JSON to any public https endpoint, docs/adr/1190-*) must be chosen explicitly.
    * 'slack' / 'discord' are inferred from the host; the hint only matters for loopback URLs in
@@ -58,6 +72,7 @@ const deliveryParams = z.object({ id: z.uuid(), deliveryId: z.string().regex(/^[
 const updateSchema = z.object({
   events: eventsSchema.optional(),
   enabled: z.boolean().optional(),
+  target: targetSchema.optional(),
 })
 
 /** Webhook settings are limited to workspace owners — same rule as the web menu (C-L12). */
@@ -80,6 +95,17 @@ async function loadHook(id: string, user: AuthUser) {
   return hook
 }
 
+type Hook = typeof workspaceWebhooks.$inferSelect
+
+async function toDTOs(rows: Hook[], userId: string): Promise<WebhookDTO[]> {
+  const targets = await targetDTOs(rows, userId)
+  return rows.map((r) => toWebhookDTO(r, targets.get(r.id) ?? null))
+}
+const toDTO = async (row: Hook, userId: string) => (await toDTOs([row], userId))[0]
+
+const sameTarget = (a: HookTarget | null, b: HookTarget | null) =>
+  a === b || (!!a && !!b && a.pageId === b.pageId && a.subtree === b.subtree && a.blockId === b.blockId)
+
 export async function registerWebhookRoutes(app: FastifyInstance): Promise<void> {
   app.get('/workspaces/:id/webhooks', { preHandler: requireUser }, async (req) => {
     const user = getUser(req)
@@ -90,7 +116,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       .from(workspaceWebhooks)
       .where(eq(workspaceWebhooks.workspaceId, workspaceId))
       .orderBy(workspaceWebhooks.createdAt)
-    return { webhooks: rows.map(toWebhookDTO) }
+    return { webhooks: await toDTOs(rows, user.id) }
   })
 
   app.post(
@@ -101,6 +127,8 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       const workspaceId = idParam(req.params)
       await requireWebhookAdmin(workspaceId, user)
       const body = createSchema.parse(req.body)
+      const target = body.target ?? null
+      assertEventsFitTarget(body.events, target)
       await assertWorkspaceWritable(db, workspaceId) // full workspace: LIMIT_STORAGE (docs/adr/2533-*)
       let parsed
       try {
@@ -110,6 +138,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
         if (e instanceof WebhookUrlError) throw badRequest(e.message)
         throw e
       }
+      const targetSet = await targetColumns(workspaceId, user.id, target)
       const [{ n }] = await db
         .select({ n: count() })
         .from(workspaceWebhooks)
@@ -131,6 +160,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
             url: storeHookUrl(id, parsed.url),
             secret: secret ? storeHookSecret(id, secret) : null,
             events: body.events,
+            ...targetSet,
             createdBy: user.id,
           })
           .returning()
@@ -140,12 +170,12 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
           actor: user,
           action: 'webhook.created',
           target: { type: 'webhook', id: row.id, label: maskWebhookUrl(parsed.url) },
-          after: { kind: row.kind, events: body.events },
+          after: { kind: row.kind, events: body.events, ...(target ? { target } : {}) },
         })
         return row
       })
       invalidateWebhookCache(workspaceId)
-      return { webhook: toWebhookDTO(row), secret }
+      return { webhook: await toDTO(row, user.id), secret }
     },
   )
 
@@ -155,12 +185,20 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
     const body = updateSchema.parse(req.body)
     const set: Partial<typeof workspaceWebhooks.$inferInsert> = {}
     if (body.events) set.events = body.events
+    const oldTarget = hookTarget(hook)
+    const target = body.target === undefined ? oldTarget : body.target
+    if (body.events || body.target !== undefined) {
+      assertEventsFitTarget(body.events ?? (hook.events as WebhookEvent[]), target)
+    }
+    // A target sent back unchanged is not checked again: a hook whose page is in the trash can still be edited.
+    const retarget = !sameTarget(oldTarget, target)
+    if (retarget) Object.assign(set, await targetColumns(hook.workspaceId, user.id, target))
     if (body.enabled !== undefined) {
       set.enabled = body.enabled ? '1' : '0'
       // Re-enabling clears the failure streak so the hook gets a fresh budget.
       if (body.enabled) Object.assign(set, { failureCount: 0, autoDisabledAt: null, failingSince: null })
     }
-    if (Object.keys(set).length === 0) return { webhook: toWebhookDTO(hook) }
+    if (Object.keys(set).length === 0) return { webhook: await toDTO(hook, user.id) }
     const row = await db.transaction(async (tx) => {
       const [row] = await tx.update(workspaceWebhooks).set(set).where(eq(workspaceWebhooks.id, hook.id)).returning()
       const before: Record<string, unknown> = {}
@@ -173,6 +211,10 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
         before.enabled = hook.enabled === '1'
         after.enabled = body.enabled
       }
+      if (retarget) {
+        before.target = oldTarget
+        after.target = target
+      }
       await recordAudit(tx, {
         workspaceId: hook.workspaceId,
         actor: user,
@@ -184,7 +226,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       return row
     })
     invalidateWebhookCache(hook.workspaceId)
-    return { webhook: toWebhookDTO(row) }
+    return { webhook: await toDTO(row, user.id) }
   })
 
   app.delete('/webhooks/:id', { preHandler: requireUser }, async (req, reply) => {
@@ -201,7 +243,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
           actor: user,
           action: 'webhook.deleted',
           target: { type: 'webhook', id: hook.id, label: maskedHookUrl(hook) },
-          before: { kind: hook.kind, events: hook.events },
+          before: { kind: hook.kind, events: hook.events, ...(hook.targetPageId ? { target: hookTarget(hook) } : {}) },
         })
       }
     })
@@ -222,7 +264,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
         ok: result.ok,
         status: result.ok ? result.status : null,
         error: result.ok ? null : result.error,
-        webhook: toWebhookDTO(fresh ?? hook),
+        webhook: await toDTO(fresh ?? hook, user.id),
       }
     },
   )
@@ -256,7 +298,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
         })
         return row
       })
-      return { webhook: toWebhookDTO(row), secret }
+      return { webhook: await toDTO(row, user.id), secret }
     },
   )
 

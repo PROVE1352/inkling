@@ -2212,6 +2212,8 @@ export function useLinkPreview(url: string | undefined) {
 
 type WebhookDTOType = import('@inkling/shared').WebhookDTO
 type WebhookEventType = import('@inkling/shared').WebhookEvent
+/** What a webhook is tied to; null = the whole workspace (docs/adr/2600-*). */
+type WebhookTargetInput = { pageId: string; subtree: boolean; blockId: string | null }
 
 export function useWebhooks(wsId: string, enabled = true) {
   return useQuery({
@@ -2224,7 +2226,7 @@ export function useWebhooks(wsId: string, enabled = true) {
 export function useCreateWebhook(wsId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: { url: string; events: WebhookEventType[]; kind?: 'generic' }) =>
+    mutationFn: (input: { url: string; events: WebhookEventType[]; kind?: 'generic'; target?: WebhookTargetInput | null }) =>
       api<{ webhook: WebhookDTOType; secret: string | null }>(`/api/workspaces/${wsId}/webhooks`, jsonBody(input)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['webhooks', wsId] }),
   })
@@ -2233,7 +2235,7 @@ export function useCreateWebhook(wsId: string) {
 export function useUpdateWebhook(wsId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...patch }: { id: string; events?: WebhookEventType[]; enabled?: boolean }) =>
+    mutationFn: ({ id, ...patch }: { id: string; events?: WebhookEventType[]; enabled?: boolean; target?: WebhookTargetInput | null }) =>
       api<{ webhook: WebhookDTOType }>(`/api/webhooks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['webhooks', wsId] }),
   })

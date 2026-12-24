@@ -15,6 +15,7 @@ import largePages from './ko/large-pages'
 import split from './ko/split'
 import shareLinks from './ko/share-links'
 import webhooks from './ko/webhooks'
+import pagePicker from './ko/page-picker'
 import slack from './ko/slack'
 import apiTokens from './ko/api-tokens'
 import adminStatus from './ko/admin-status'
@@ -68,6 +69,7 @@ export const ko: Partial<Record<MessageKey, string>> = {
   ...split,
   ...shareLinks,
   ...webhooks,
+  ...pagePicker,
   ...slack,
   ...apiTokens,
   ...adminStatus,

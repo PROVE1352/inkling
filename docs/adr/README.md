@@ -1072,7 +1072,7 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2590](2590-pinned-pages-for-the-whole-workspace.md) | Pinned pages: one flag on the page, the same for the whole workspace | Accepted |
 | [2591](2591-title-order-one-comparator-on-server-and-web.md) | Sorting by title: one comparator on the server and in the web app | Accepted |
 | [2592](2592-agents-default-place-for-new-pages.md) | A default place for pages that agents create | Accepted |
-| [2593](2593-collapsible-account-block-in-this-browser.md) | The sidebar's account block folds, remembered in this browser | Accepted |
+| [2593](2593-collapsible-account-block-in-this-browser.md) | The sidebar's account block folds, remembered in this browser | Superseded |
 | [2596](2596-create-workspace-for-agents.md) | Agents can create a workspace for their person (create_workspace) | Accepted |
 | [2597](2597-renamed-sections-are-re-keyed-not-resent.md) | Renamed sections are re-keyed, not resent | Accepted |
 | [2598](2598-sidebar-dividers-are-a-page-attribute.md) | Sidebar dividers are an attribute of the page below them | Accepted |

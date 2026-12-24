@@ -1,6 +1,7 @@
 # 2593. The sidebar's account block folds, remembered in this browser
 
-- Status: Accepted
+- Status: Superseded (0.28.1): the name opens a menu instead of folding a block (`components/AccountMenu.tsx`). The legal
+  links staying in sight still holds.
 - Date: 2026-11-27
 
 ## Context

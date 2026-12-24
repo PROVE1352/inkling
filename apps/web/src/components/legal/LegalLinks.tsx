@@ -59,12 +59,12 @@ export function LegalSidebarLinks() {
       data-testid="legal-sidebar-links"
     >
       {docs.map((d) => (
-        <Link key={d} to={DOC_PATH[d]} className="text-sub/80 hover:text-ink hover:underline">
+        <Link key={d} to={DOC_PATH[d]} className="text-sub hover:text-ink hover:underline">
           {t(LABEL[d])}
         </Link>
       ))}
       {contact && (
-        <a {...contactLinkAttrs(contact)} className="text-sub/80 hover:text-ink hover:underline" data-testid="contact-sidebar-link">
+        <a {...contactLinkAttrs(contact)} className="text-sub hover:text-ink hover:underline" data-testid="contact-sidebar-link">
           {t('legal.contact')}
         </a>
       )}

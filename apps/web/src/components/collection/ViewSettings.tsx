@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type {
   CollectionField,
   CollectionViewDTO,
@@ -22,6 +22,7 @@ import {
   viewFilterPatch,
 } from '@inkling/shared'
 import { t, type TKey } from '../../i18n'
+import { useDismiss } from '../../lib/useDismiss'
 import { PlusIcon, XIcon } from '../Icons'
 import { S } from './strings'
 
@@ -84,17 +85,7 @@ export function ViewSettings({
   const config = view.config
   const byId = new Map(fields.map((f) => [f.id, f]))
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-    }
-  }, [open])
+  useDismiss(ref, open, () => setOpen(false))
 
   const patch = (p: Partial<ViewConfig>) => onUpdateConfig({ ...config, ...p })
 
@@ -335,6 +326,7 @@ export function ViewSettings({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
         className="rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
       >
         {t('viewSettings.button')}

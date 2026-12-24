@@ -11,8 +11,12 @@
   --color-side: #f7f7f5;
   --color-line: #e9e9e7;
   --color-ink: #37352f;
-  --color-sub: #787774;
-  --color-accent: #6366f1;
+  /* Text and button colours keep 4.5:1 on every surface they sit on (lib/contrast.test.ts): --color-sub also
+     on hovered and active rows, --color-accent as text, --color-accent-fill under white text. */
+  --color-sub: #666561;
+  --color-accent: #5558e8;
+  --color-accent-fill: #5558e8;
+  --color-red-600: #d60009;
   --color-accent-soft: #eef0ff;
   --color-hover: rgba(55, 53, 47, 0.06);
   --color-active: rgba(55, 53, 47, 0.1);
@@ -65,11 +69,46 @@
   --color-side: #202020;
   --color-line: #2e2e2e;
   --color-ink: #e6e6e4;
-  --color-sub: #9b9b98;
+  --color-sub: #a3a3a0;
   --color-accent: #818cf8;
   --color-accent-soft: #26284a;
   --color-hover: rgba(255, 255, 255, 0.055);
   --color-active: rgba(255, 255, 255, 0.1);
+}
+
+/* White text on the accent: buttons, today in the calendars, selected chips. The dark accent is light so that
+   it reads as text on dark (5.89:1); under white text it is only 2.98:1, so the fill keeps its own colour.
+   Unlayered on purpose: it wins over the bg-accent utility everywhere, hover:bg-accent included. */
+.bg-accent.text-white {
+  background-color: var(--color-accent-fill);
+}
+/* "Delete" and error text on dark. An element that names its own dark: red keeps it. */
+.dark :is(.text-red-500, .text-red-600, .text-red-700):not([class*='dark:text-red-']) {
+  color: var(--color-red-400, #ff6467);
+}
+
+/* Fingers: at least 44px to press, drawn as before (docs/adr/1280-* sizes stay). Buttons in a screen's top
+   bar get it by themselves; elsewhere add `nd-tap` to a small button that has room around it. In the base
+   layer, so a button positioned by a utility keeps its position. */
+@layer base {
+  @media (pointer: coarse) {
+    main header button,
+    .nd-tap {
+      position: relative;
+    }
+    main header button::after,
+    .nd-tap::after {
+      content: '';
+      position: absolute;
+      inset: -0.4375rem -0.25rem;
+    }
+    .nd-tap::after {
+      inset: 50% auto auto 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      transform: translate(-50%, -50%);
+    }
+  }
 }
 
 html,
@@ -143,11 +182,11 @@ body {
    (border-line, bg-app, text-ink). color-scheme makes the opened list follow the app theme. */
 :root {
   color-scheme: light;
-  --nd-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23787774' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  --nd-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23666561' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
 }
 .dark {
   color-scheme: dark;
-  --nd-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239b9b98' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  --nd-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a3a3a0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
 }
 select:not([multiple]):not([size]) {
   -webkit-appearance: none;
@@ -235,8 +274,8 @@ select:disabled {
   }
   input[type='checkbox']:checked,
   input[type='checkbox']:indeterminate {
-    border-color: var(--color-accent);
-    background-color: var(--color-accent);
+    border-color: var(--color-accent-fill);
+    background-color: var(--color-accent-fill);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5l2.6 2.5L12 5.5'/%3E%3C/svg%3E");
   }
   input[type='checkbox']:indeterminate {
@@ -500,6 +539,16 @@ select:disabled {
    Body text uses the app ink colour, the same as the title. */
 .bn-container {
   --bn-colors-editor-background: transparent;
+}
+/* One typeface: the body, the slash menu and the toolbars used BlockNote's own list (Inter, SF Pro …) beside
+   a Pretendard title. BlockNote's stylesheet loads after this file, so :root raises the weight of the rule. */
+:root .bn-root,
+:root .bn-mantine {
+  --bn-font-family: var(--font-sans);
+  --mantine-font-family: var(--font-sans);
+}
+:root .bn-default-styles {
+  font-family: var(--font-sans);
 }
 .bn-container .bn-editor {
   background-color: transparent;
@@ -867,6 +916,13 @@ html[data-resizing] .nd-sidebar-shell {
 @media (prefers-reduced-motion: reduce) {
   .bn-container .bn-side-menu {
     animation: none;
+  }
+}
+
+/* The keys beside the slash menu's items: not where the main pointer is a finger (MenuShortcut does the same). */
+@media (pointer: coarse) {
+  .bn-mt-suggestion-menu-item-section[data-position='right'] {
+    display: none;
   }
 }
 

@@ -312,22 +312,24 @@ export function AppLayout() {
         <AccountExpiry placement="banner" />
         <StorageFullNotice wsId={wsId} />
         <InstanceFullNotice />
-        <AdminStatusBanner />
         <EmailVerifyBanner />
         <TwoFactorBanner wsId={wsId} />
         <OfflineBanner />
         {/* a page that cannot be drawn keeps the sidebar; moving to another page tries again (docs/adr/2324-*) */}
-        <AppErrorBoundary inline resetKey={location.pathname}>
-          <Outlet
-            context={
-              { onToggleSidebar, openSearch } satisfies LayoutContext
-            }
-          />
-        </AppErrorBoundary>
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <AppErrorBoundary inline resetKey={location.pathname}>
+            <Outlet
+              context={
+                { onToggleSidebar, openSearch } satisfies LayoutContext
+              }
+            />
+          </AppErrorBoundary>
+          {/* at the right end of the screen's top bar, whatever banners are above it */}
+          <NotificationBell wsId={wsId} />
+          {/* over the page, under its top bar: it arrives late and must not push the page down */}
+          <AdminStatusBanner />
+        </div>
       </main>
-
-      {/* Global notification bell — all my notifications regardless of workspace (fixed top-right). */}
-      <NotificationBell wsId={wsId} />
 
       {/* M16: inbox channel subscription — applies notifications immediately (renders nothing). Recreated via key when me changes. */}
       {me.data && <InboxRealtime key={me.data.id} userId={me.data.id} />}

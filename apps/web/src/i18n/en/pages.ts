@@ -4,6 +4,11 @@ export default {
   'home.emptyTitle': 'No page selected',
   'home.emptyHint': 'Pick a page on the left or create a new one.',
   'home.newPage': 'New page',
+  'home.recent': 'Recently edited',
+  'home.dueToday': 'Due today',
+  'home.dueNone': 'Nothing is due today.',
+  'home.overdue': '{count} overdue',
+  'home.seeAll': 'See all',
 
   'page.statusConnected': 'Connected',
   'page.statusConnecting': 'Connecting',

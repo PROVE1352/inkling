@@ -1,19 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { SIDEBAR_MENU_IDS, type PageScope, type SidebarMenuId } from '@inkling/shared'
 import {
   useBookmarks,
   useCreatePage,
   useDue,
-  useLogout,
-  useMe,
   usePages,
   useWorkspaces,
   useSharedList,
 } from '../api'
-import { copyText, inviteLink } from '../lib/clipboard'
-import { readAccountCollapsed, writeAccountCollapsed } from '../lib/accountCollapse'
 import { useDailyNote } from '../lib/dailyNote'
+import { useDismiss } from '../lib/useDismiss'
 import { useNewPage } from '../lib/newPage'
 import { PageIconGlyph } from './PageIconGlyph'
 import { useShortcutKeys, withShortcut } from '../lib/shortcuts'
@@ -35,6 +32,7 @@ import {
 import { toast } from '../lib/toast'
 import { SIDEBAR_MENU_META, isSidebarMenuId } from './sidebarMenus'
 import { SidebarMenuPopup, useMenuContextTrigger, type MenuCtx } from './SidebarMenuContext'
+import { AccountMenu } from './AccountMenu'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 import { InstanceBadge } from './InstanceBadge'
 import { TrialBadge } from './TrialBadge'
@@ -45,8 +43,6 @@ import { TrashModal } from './TrashModal'
 import { Spinner } from './Spinner'
 import { TitleHints } from './TitleHints'
 import { useLaterList, useThreads } from '../laterApi'
-import { askConfirm } from '../lib/confirm'
-import { offlineStatus } from '../lib/offline/runtime'
 import { OnboardingSidebarEntry } from '../onboarding/SidebarEntry'
 import {
   AlarmIcon,
@@ -58,23 +54,18 @@ import {
   CanvasIcon,
   DatabaseIcon,
   GraphIcon,
-  KeyIcon,
-  KeyboardIcon,
   TagIcon,
   GlobeIcon,
   TemplateIcon,
   ChevronDownIcon,
   ChevronRightIcon,
-  CopyIcon,
   FileTextIcon,
   FolderPlusIcon,
-  LogOutIcon,
   MoreHorizontalIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
   TrashIcon,
-  UserIcon,
 } from './Icons'
 
 export function Sidebar({
@@ -113,27 +104,13 @@ export function Sidebar({
   const threadList = useThreads(wsId)
   const threadsUnread = threadList.data?.unread ?? 0
   const settingsActive = location.pathname === `/w/${wsId}/settings`
-  const me = useMe()
   const workspaces = useWorkspaces()
   const pages = usePages(wsId)
   const bookmarks = useBookmarks(wsId)
   const createPage = useCreatePage(wsId)
-  const logout = useLogout()
   // Open/create the daily note (extracted into a hook shared with the global calendar — M18).
   const { openDaily, busy: dailyBusy } = useDailyNote(wsId)
 
-  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
-  // The account block folds to one line (name + arrow), remembered per person in this browser (0.26).
-  const meId = me.data?.id
-  const [accountCollapsed, setAccountCollapsed] = useState(false)
-  useEffect(() => {
-    setAccountCollapsed(readAccountCollapsed(typeof localStorage === 'undefined' ? null : localStorage, meId))
-  }, [meId])
-  const toggleAccount = () => {
-    const next = !accountCollapsed
-    setAccountCollapsed(next)
-    writeAccountCollapsed(typeof localStorage === 'undefined' ? null : localStorage, meId, next)
-  }
   const [trashOpen, setTrashOpen] = useState(false)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
   const [favCollapsed, setFavCollapsed] = useState(() => {
@@ -161,18 +138,7 @@ export function Sidebar({
   // trash and the invite link are member features the server refuses, so they are not shown.
   const guest = current?.role === 'guest'
 
-  useEffect(() => {
-    if (!newMenuOpen) return
-    const onDown = (e: MouseEvent) => {
-      if (newMenuRef.current && !newMenuRef.current.contains(e.target as Node))
-        setNewMenuOpen(false)
-    }
-    const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-    }
-  }, [newMenuOpen])
+  useDismiss(newMenuRef, newMenuOpen, () => setNewMenuOpen(false))
 
   // "New page" — follows the new-page location setting (top level / under current / same folder); shared with ⌘N.
   const { create: newPage, isPending: newPagePending } = useNewPage(wsId)
@@ -204,20 +170,6 @@ export function Sidebar({
       { workspaceId: wsId, kind: 'canvas' },
       { onSuccess: (page) => navigate(`/w/${wsId}/p/${page.id}`) },
     )
-  }
-
-  const copyLink = async () => {
-    if (!current) return
-    const ok = await copyText(inviteLink(current.inviteCode))
-    setCopied(ok ? 'ok' : 'fail')
-    window.setTimeout(() => setCopied(null), 1500)
-  }
-
-  const doLogout = async () => {
-    // logging out deletes this device's offline copies, unsent edits included (docs/adr/2203-*)
-    const pending = offlineStatus().pendingPages
-    if (pending > 0 && !(await askConfirm(t('offline.logoutPending', { count: pending }), t('sidebar.logout')))) return
-    logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })
   }
 
   // Top menus (docs/adr/1020-*): saved order/visibility from the server, merged with this build's menus.
@@ -405,7 +357,7 @@ export function Sidebar({
       >
         <SearchIcon size={16} />
         {t('common.search')}
-        <MenuShortcut id="app.search" className="text-sub/70" />
+        <MenuShortcut id="app.search" />
       </button>
     ),
     later: (
@@ -466,7 +418,7 @@ export function Sidebar({
       >
         <GraphIcon size={16} />
         {t('sidebar.graph')}
-        <MenuShortcut id="app.graph" className="text-sub/70" />
+        <MenuShortcut id="app.graph" />
       </button>
     ),
     tags: (
@@ -533,7 +485,7 @@ export function Sidebar({
                 : t('sidebar.dueBadgeToday', { today: dueBadge })
             }
             className={`min-w-5 rounded-full px-1.5 text-center text-[11px] font-medium ${
-              dueOverdue > 0 ? 'bg-red-500/15 text-red-500' : 'bg-hover text-sub'
+              dueOverdue > 0 ? 'bg-red-500/15 text-red-700 dark:text-red-400' : 'bg-hover text-sub'
             }`}
           >
             {dueBadge}
@@ -698,6 +650,7 @@ export function Sidebar({
           onClick={() => setNewMenuOpen((v) => !v)}
           disabled={createPage.isPending}
           aria-label={t('sidebar.newItemKind')}
+          aria-expanded={newMenuOpen}
           title={t('sidebar.newItemKind')}
           className="flex items-center justify-center rounded-md px-1.5 py-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60"
         >
@@ -834,23 +787,6 @@ export function Sidebar({
               <TrashIcon size={16} />
             </button>
           )}
-          {me.data?.isAdmin && (
-            <button
-              type="button"
-              onClick={() => navigate(`/w/${wsId}/admin`)}
-              title={t('sidebar.admin')}
-              aria-label={t('sidebar.admin')}
-              className={`relative ${footerIcon}`}
-            >
-              <KeyIcon size={16} />
-              {!!me.data?.pendingResetRequests && (
-                <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-red-500" title={t('sidebar.pendingResets')} />
-              )}
-            </button>
-          )}
-          <button type="button" onClick={onOpenHelp} title={withShortcut(t('sidebar.shortcuts'), 'app.help')} aria-label={t('sidebar.shortcuts')} className={footerIcon}>
-            <KeyboardIcon size={16} />
-          </button>
           <button
             type="button"
             onClick={() => navigate(`/w/${wsId}/settings`)}
@@ -861,32 +797,11 @@ export function Sidebar({
           >
             <SettingsIcon size={16} />
           </button>
-          {!guest && (
-            <button
-              type="button"
-              onClick={copyLink}
-              title={copied === 'ok' ? t('members.copied') : copied === 'fail' ? t('members.copyFailed') : t('members.copyInvite')}
-              aria-label={t('members.copyInvite')}
-              className={footerIcon}
-            >
-              <CopyIcon size={15} />
-            </button>
-          )}
-          <span
-            role="img"
-            title={[me.data?.name, me.data?.email].filter(Boolean).join('\n') || t('sidebar.account')}
-            aria-label={`${t('sidebar.account')}: ${me.data?.name ?? t('sidebar.userFallback')}`}
-            className="flex items-center justify-center p-1.5 text-sub pointer-coarse:p-2"
-          >
-            <UserIcon size={16} />
-          </span>
-          <button type="button" onClick={doLogout} title={t('sidebar.logout')} aria-label={t('sidebar.logout')} className={footerIcon}>
-            <LogOutIcon size={16} />
-          </button>
+          <AccountMenu wsId={wsId} guest={guest} onOpenHelp={onOpenHelp} compact />
         </div>
       ) : (
-        <>
-        <div className="px-2 pb-1">
+        // Trash and settings; what is needed less often opens from the name (AccountMenu)
+        <div className="border-t border-line px-2 py-1">
           {!guest && (
             <button
               type="button"
@@ -897,33 +812,6 @@ export function Sidebar({
               {t('sidebar.trash')}
             </button>
           )}
-          {me.data?.isAdmin && (
-            <button
-              type="button"
-              onClick={() => navigate(`/w/${wsId}/admin`)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-            >
-              <KeyIcon size={16} />
-              {t('sidebar.admin')}
-              {!!me.data?.pendingResetRequests && (
-                <span
-                  className="ml-auto rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white"
-                  title={t('sidebar.pendingResets')}
-                >
-                  {me.data.pendingResetRequests}
-                </span>
-              )}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenHelp}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-          >
-            <KeyboardIcon size={16} />
-            {t('sidebar.shortcuts')}
-            <MenuShortcut id="app.help" className="text-sub/70" />
-          </button>
           <button
             type="button"
             onClick={() => navigate(`/w/${wsId}/settings`)}
@@ -936,60 +824,12 @@ export function Sidebar({
           >
             <SettingsIcon size={16} />
             {t('common.settings')}
-            <MenuShortcut id="app.settings" className="text-sub/70" />
+            <MenuShortcut id="app.settings" />
           </button>
+          <AccountMenu wsId={wsId} guest={guest} onOpenHelp={onOpenHelp} />
+          {/* the operator's terms and contact stay in sight (docs/adr/2593-*) */}
+          <LegalSidebarLinks />
         </div>
-
-        <div className="border-t border-line p-2" data-testid="sidebar-account">
-          <div className={`${accountCollapsed ? '' : 'mb-2 '}px-1`}>
-            {/* the name line folds the rest away, like a section header (button + chevron) */}
-            <button
-              type="button"
-              onClick={toggleAccount}
-              aria-expanded={!accountCollapsed}
-              title={accountCollapsed ? t('sidebar.accountExpand') : t('sidebar.accountCollapse')}
-              className="flex w-full min-w-0 items-center gap-1 rounded text-left text-sm font-medium text-ink"
-            >
-              <span className="truncate">{me.data?.name ?? t('sidebar.userFallback')}</span>
-              <span
-                className={`ml-auto inline-flex shrink-0 text-sub transition-transform duration-200 ease-out ${accountCollapsed ? '' : 'rotate-90'}`}
-              >
-                <ChevronRightIcon size={12} />
-              </span>
-            </button>
-            {!accountCollapsed && <div className="truncate text-xs text-sub">{me.data?.email}</div>}
-            <LegalSidebarLinks />
-          </div>
-          {!accountCollapsed && (
-          <div id="sidebar-account-details" className="flex items-center gap-1">
-            {guest ? (
-              <span className="flex-1" />
-            ) : (
-            <button
-              type="button"
-              onClick={copyLink}
-              className="flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-xs text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-              title={t('members.copyInvite')}
-            >
-              <CopyIcon size={15} />
-              <span key={copied ?? 'idle'} className="nd-fade">
-                {copied === 'ok' ? t('members.copied') : copied === 'fail' ? t('members.copyFailed') : t('members.copyInvite')}
-              </span>
-            </button>
-            )}
-            <button
-              type="button"
-              onClick={doLogout}
-              className="flex items-center justify-center rounded-md p-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-              title={t('sidebar.logout')}
-              aria-label={t('sidebar.logout')}
-            >
-              <LogOutIcon size={16} />
-            </button>
-          </div>
-          )}
-        </div>
-        </>
       )}
 
       {!guest && <TrashModal open={trashOpen} onClose={() => setTrashOpen(false)} wsId={wsId} />}

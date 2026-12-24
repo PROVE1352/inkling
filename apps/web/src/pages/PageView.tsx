@@ -131,6 +131,18 @@ function StatusDot({ status }: { status: ConnStatus }) {
   // On this device's offline copy the edits survive a reload: "not uploaded yet" instead of
   // "not saved yet" (docs/adr/2204-*).
   const atRisk = useUnsavedAtRisk()
+  // Connected is the normal state and says nothing. Every page connects for a moment when it opens, and a
+  // short drop heals by itself: only what lasts is said.
+  const off = status !== 'connected'
+  const [showOff, setShowOff] = useState(false)
+  useEffect(() => {
+    if (!off) {
+      setShowOff(false)
+      return
+    }
+    const id = window.setTimeout(() => setShowOff(true), 1500)
+    return () => window.clearTimeout(id)
+  }, [off])
   if (unsaved) {
     const label = atRisk ? t('page.statusUnsaved') : t('offline.statusUnsent')
     const hint = `${label} · ${t(STATUS_STYLE[status].label)}. ${atRisk ? t('page.statusUnsavedHint') : t('offline.statusUnsentHint')}`
@@ -141,14 +153,13 @@ function StatusDot({ status }: { status: ConnStatus }) {
       </span>
     )
   }
+  if (!showOff) return null
   const s = STATUS_STYLE[status]
-  const label = t(s.label)
   return (
-    <span
-      title={label}
-      aria-label={label}
-      className={`inline-block h-2.5 w-2.5 rounded-full transition-colors duration-300 ${s.dot}`}
-    />
+    <span role="status" data-testid="page-connection" className="inline-flex items-center gap-1.5 text-xs text-sub">
+      <span className={`inline-block h-2.5 w-2.5 rounded-full ${s.dot}`} aria-hidden />
+      <span className="whitespace-nowrap">{t(s.label)}</span>
+    </span>
   )
 }
 
@@ -714,7 +725,7 @@ export function PageView() {
           {(isDoc || isCanvas) && <OnlineUsers users={collab.users} statuses={memberStatuses} />}
         </div>
         {(isDoc || isCanvas) && (
-          <span className="flex shrink-0 px-1">
+          <span className="flex shrink-0 px-1 empty:hidden">
             <StatusDot status={collab.status} />
           </span>
         )}

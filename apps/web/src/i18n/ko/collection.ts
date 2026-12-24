@@ -41,6 +41,8 @@ export default {
   'fields.defaultOptionName': '옵션',
   'fields.delete': '속성 삭제',
   'fields.deleteConfirm': '이 속성 값이 모든 행에서 숨겨집니다.',
+  'fields.discard': '저장하지 않고 닫기',
+  'fields.discardConfirm': '속성에서 바꾼 내용이 아직 저장되지 않았습니다. 그대로 닫을까요?',
   'fields.deleteOption': '옵션 삭제',
   'fields.empty': '속성이 없습니다.',
   'fields.fallbackName': '속성',

@@ -29,8 +29,6 @@ export default {
   'agentDefault.none': '맨 위 단계(지정 안 함)',
   'agentDefault.clear': '해제',
 
-  'sidebar.accountCollapse': '계정 정보 접기',
-  'sidebar.accountExpand': '계정 정보 펼치기',
 
   'notifications.agentWorkspace': '에이전트가 워크스페이스 "{workspace}"를 만들었습니다',
 } satisfies Record<keyof typeof en, string>

@@ -39,15 +39,17 @@ export function markLabel(item: SectionProvenanceDTO, now: number = Date.now()):
 }
 
 /**
- * Which marks are drawn (decision 2 of the 0.23 contract): every section whose newest change has a
- * known actor, people and agents alike, placed by its heading block; one per block.
+ * Which marks are drawn: the sections someone else or an agent changed last (0.28.1: a page the reader
+ * wrote alone had a mark on every heading), placed by heading block; one per block. An agent's change is
+ * shown to the person it acts for as well. Until the reader is known only agents' marks are drawn.
  */
-export function visibleMarks(items: SectionProvenanceDTO[]): SectionProvenanceDTO[] {
+export function visibleMarks(items: SectionProvenanceDTO[], meId: string | undefined): SectionProvenanceDTO[] {
   const seen = new Set<string>()
   const out: SectionProvenanceDTO[] = []
   for (const it of items) {
     if (!it.actor || !it.blockId || seen.has(it.blockId)) continue
     seen.add(it.blockId)
+    if (!it.agent && (!meId || it.actor.id === meId)) continue
     out.push(it)
   }
   return out

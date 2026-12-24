@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { WorkspaceAvatar } from './WorkspaceAvatar'
 import { useNavigate } from 'react-router'
 import {
@@ -31,6 +31,7 @@ import { WorkspaceSwitcherList } from './WorkspaceSwitcherList'
 import { WorkspaceOrganizer } from './WorkspaceOrganizer'
 import { Spinner } from './Spinner'
 import { toast } from '../lib/toast'
+import { useDismiss } from '../lib/useDismiss'
 import { t, useT } from '../i18n'
 
 export function WorkspaceSwitcher({
@@ -115,23 +116,14 @@ export function WorkspaceSwitcher({
     )
   }
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-    }
-  }, [open])
+  useDismiss(ref, open, () => setOpen(false))
 
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-hover"
       >
         <WorkspaceAvatar name={current?.name ?? t('workspace.fallbackName')} icon={current?.icon} />

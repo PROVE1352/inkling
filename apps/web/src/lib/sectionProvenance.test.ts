@@ -65,8 +65,8 @@ describe('sectionProvenance: markLabel', () => {
   })
 })
 
-describe('sectionProvenance: visibleMarks (decision 2: every section with a known actor)', () => {
-  it('people and agents both show; no actor or no heading block does not; one mark per block', () => {
+describe('sectionProvenance: visibleMarks (what someone else or an agent changed last)', () => {
+  it('other people and agents show; no actor or no heading block does not; one mark per block', () => {
     const list = [
       item({ anchor: 'a', blockId: 'b1' }),
       item({ anchor: 'b', blockId: 'b2', via: 'Claude', agent: true }),
@@ -75,10 +75,21 @@ describe('sectionProvenance: visibleMarks (decision 2: every section with a know
       item({ anchor: 'e', blockId: 'b1' }),
     ]
     assert.deepEqual(
-      visibleMarks(list).map((m) => m.anchor),
+      visibleMarks(list, 'me').map((m) => m.anchor),
       ['a', 'b'],
     )
-    assert.deepEqual(visibleMarks([]), [])
+    assert.deepEqual(visibleMarks([], 'me'), [])
+  })
+
+  it('my own typing has no mark, what my agent wrote for me does', () => {
+    const list = [
+      item({ anchor: 'mine', blockId: 'b1' }),
+      item({ anchor: 'my agent', blockId: 'b2', via: 'Claude', agent: true }),
+      item({ anchor: 'my form', blockId: 'b3', via: 'form' }),
+    ]
+    assert.deepEqual(visibleMarks(list, 'u1').map((m) => m.anchor), ['my agent'])
+    // who is reading is not known yet: nothing that would vanish a moment later
+    assert.deepEqual(visibleMarks(list, undefined).map((m) => m.anchor), ['my agent'])
   })
 })
 

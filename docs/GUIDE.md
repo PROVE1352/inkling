@@ -121,8 +121,9 @@ editor is in Settings → Sidebar.
 
 - **New page** at the top of the sidebar, or ⌘N. The arrow (˅) next to it picks the type: **New document**,
   **New folder**, **New database**, **New canvas**, or **Start from template**.
-- In the tree, hover a page and use **+** (Add subpage) or the **⋯** menu (right-click works too): Add subpage,
-  Add subfolder, Add sub-database, Move to…, Duplicate, Rename, Add to favorites, Save as template and more.
+- In the tree, hover a page and use **+** (Add subpage) or the **⋯** menu (right-click works too): Add to
+  favorites, Rename, Add subpage, Move to…, Duplicate, Share… and Delete. **More** opens the rest in place: subfolder,
+  sub-database, pin, divider, Save as template, export, edit lock and so on.
 - Drag pages in the tree to reorder or nest them.
 - **Pin to top** in a page's ⋯ menu keeps it first among the pages next to it, for everyone in the workspace; a small
   pin shows next to its title, and **Unpin** undoes it. Pinned pages keep the order you drag them in, and new pages go
@@ -144,7 +145,8 @@ editor is in Settings → Sidebar.
 
 ### Finding things
 
-- ⌘K: **Search** titles and content.
+- The first screen of a workspace lists what is due today, the pages edited last and your **Later** items.
+- ⌘K: **Search** titles and content. Before you type, it lists the pages edited last.
 - ⌘O: **Quick switcher**, jump by title.
 - ⌘P: **Command palette**, runs commands (new page, open trash, switch theme, switch workspace…) and jumps to pages.
 - ☆ in the page header adds the page to **Favorites** at the top of the tree.
@@ -551,7 +553,7 @@ app, member, page or kind of change, and open **Show changes** to see a diff. Ch
 ### Members
 
 Workspace menu → **Members** to see members, add people you already share another workspace with, and copy or
-regenerate the invite link. **Copy invite link** is also at the bottom of the sidebar.
+regenerate the invite link. **Copy invite link** is also in the menu under your name, at the bottom of the sidebar.
 
 ### Your status
 
@@ -902,8 +904,8 @@ In **Activity** or in the page's side panel (**History › Recent changes**), ch
 workspace, and a period. The preview shows what will be reverted and what stays because someone edited it afterwards.
 Reverting is saved as your own change (a "Before revert" version is kept) and can be undone with **Undo revert**.
 
-Next to a section heading, a small mark shows who changed that section last: the agent sign and the app's name
-when an agent did, the person's initials otherwise. Hover it for the name and the time; click it for what changed and
+Next to a section heading, a small mark shows that someone else or an agent changed that section last: the agent sign
+and the app's name when an agent did, the person's initials otherwise. What you typed yourself has no mark. Hover it for the name and the time; click it for what changed and
 **Revert this change**, which opens the same preview. The mark comes from the change history, so it shows up a little
 after a change: up to half a minute for an agent's edit while the page is open, up to about a minute after typing.
 Sections nobody changed in the last 30 days have none. No mark
@@ -1054,9 +1056,9 @@ n of them (the page list gets shorter while it is open), and again (**Show less*
 window the open list scrolls, with a "k more below" row at the bottom. On a short screen the trash, shortcuts, settings and account rows
 become one row of icons at the bottom.
 
-The account block at the bottom (your name, email, invite link and sign out) folds to the row with your name: click
-the arrow next to it. This browser remembers the choice for you; it starts unfolded. The server's terms and contact
-links stay visible either way, and the short-screen row of icons is unchanged.
+At the bottom are Trash, Settings and your name. Click the name for Admin (administrators only), the invite link, the
+shortcut list and signing out. The server's terms and contact links stay visible under the name; on a short screen,
+where the bottom is one row of icons, they are in that menu.
 
 ⌘\ hides or shows the whole sidebar. To make it wider or narrower, drag its right edge (200–480 px);
 double-click the edge to go back to 260 px. With the edge focused, ←/→ change the width (Shift for bigger steps).

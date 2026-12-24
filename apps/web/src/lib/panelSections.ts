@@ -63,9 +63,12 @@ export function parsePanelSections(raw: string | null): PanelSections {
   return out
 }
 
+/** Is it one of the sections behind "Links and history"? */
+export const inPanelFold = (section: PanelSection): boolean => GROUPED.has(section)
+
 /** `section` open, and the fold it is in. The same object when nothing changes. */
 export function openPanelSection(state: PanelSections, section: PanelSection): PanelSections {
-  const inFold = GROUPED.has(section)
+  const inFold = inPanelFold(section)
   if (state[section] && (!inFold || state.more)) return state
   return { ...state, [section]: true, ...(inFold ? { more: true } : {}) }
 }

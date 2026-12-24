@@ -33,7 +33,7 @@ export default {
   'page.sharedToWeb': '웹에 공유됨',
   'page.togglePanel': '패널 토글',
   'page.rightPanel': '오른쪽 패널',
-  'page.openRightPanel': '오른쪽 패널 (속성·댓글·백링크)',
+  'page.openRightPanel': '오른쪽 패널 (개요·댓글·속성)',
   'page.closeRightPanel': '오른쪽 패널 닫기',
   'page.onlineCount_other': '접속 중 {count}명',
   'page.dropHint': '놓으면 문서 끝에 추가됩니다',

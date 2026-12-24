@@ -20,6 +20,7 @@ import {
 import { fmtNumber, t, useT } from '../i18n'
 import {
   consumePanelSection,
+  inPanelFold,
   loadPanelSections,
   OPEN_PANEL_EVENT,
   openPanelSection,
@@ -36,6 +37,7 @@ import { kindLabel } from '../lib/pageIcon'
 import { PageIconGlyph } from './PageIconGlyph'
 import { OPTION_COLORS } from '../lib/optionColors'
 import { formatDateTime, relativeTime } from '../lib/time'
+import { usePageChanges } from '../revertApi'
 import type { InklingEditor } from './CollabEditor'
 import { FieldCell } from './collection/cells/FieldCell'
 import { CommentsPanel } from './comments/CommentsPanel'
@@ -120,6 +122,24 @@ function Section({
       </div>
     </div>
   )
+}
+
+const sectionBox = (key: PanelSection) => document.querySelector<HTMLElement>(`[data-panel-section="${key}"]`)
+
+/** Holds a section at the top of the panel while the fold around it opens and the sections above it load.
+    Ends with the reader's next press, key or scroll, or after 5 s. Returns the way to end it sooner. */
+function keepAtTop(key: PanelSection): () => void {
+  const sized = new ResizeObserver(() => sectionBox(key)?.scrollIntoView({ block: 'start' }))
+  for (const el of document.querySelectorAll('[data-panel-section]')) sized.observe(el)
+  const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown']
+  const stop = () => {
+    sized.disconnect()
+    window.clearTimeout(timer)
+    for (const e of inputs) window.removeEventListener(e, stop, true)
+  }
+  const timer = window.setTimeout(stop, 5000)
+  for (const e of inputs) window.addEventListener(e, stop, { capture: true, passive: true })
+  return stop
 }
 
 // Alias chip editor — Enter/comma adds, x removes → updatePage({ aliases }). Read-only (edit lock): chips only.
@@ -327,6 +347,7 @@ export function RightPanel({
   const markOpenedRef = useRef(markOpened)
   markOpenedRef.current = markOpened
   useEffect(() => {
+    let stop = () => {}
     const consume = () => {
       const key = consumePanelSection()
       if (!key) return
@@ -336,25 +357,36 @@ export function RightPanel({
         if (next !== prev) savePanelSections(next)
         return next
       })
-      const box = () => document.querySelector<HTMLElement>(`[data-panel-section="${key}"]`)
-      requestAnimationFrame(() => {
-        const el = box()
+      stop()
+      if (inPanelFold(key)) {
+        stop = keepAtTop(key)
+        return
+      }
+      const frame = requestAnimationFrame(() => {
+        const el = sectionBox(key)
         el?.scrollIntoView({ block: 'nearest' })
         if (key === 'props') el?.querySelector<HTMLElement>('input, textarea, [tabindex="0"]')?.focus()
       })
-      // a section of the fold gets its place when the fold has opened
-      if (box()?.parentElement?.closest('[data-panel-section]')) window.setTimeout(() => box()?.scrollIntoView({ block: 'start' }), 220)
+      stop = () => cancelAnimationFrame(frame)
     }
     consume()
     window.addEventListener(OPEN_PANEL_EVENT, consume)
-    return () => window.removeEventListener(OPEN_PANEL_EVENT, consume)
+    return () => {
+      stop()
+      window.removeEventListener(OPEN_PANEL_EVENT, consume)
+    }
   }, [])
 
   // History — fetched only for doc pages with the section open. Previews the 5 most recent.
   const [historyOpen, setHistoryOpen] = useState(false)
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
   const [historyInitialSid, setHistoryInitialSid] = useState<string | null>(null)
-  const snapshots = useSnapshots(page.id, showDocSections && sections.more && sections.history && !guest)
+  const showHistory = showDocSections && sections.more && sections.history && !guest
+  const snapshots = useSnapshots(page.id, showHistory)
+  // a page can have recent changes before its first saved version: the section is not empty then
+  const changes = usePageChanges(page.id, showHistory)
+  const versions = snapshots.data?.length
+  const historySize = (versions ?? 0) + (changes.data?.items.filter((it) => it.kind !== 'page_added').length ?? 0)
   const recentSnapshots = (snapshots.data ?? []).slice(0, 5)
 
   // Unlinked mentions and local graph are doc-only (no editor needed). Unlinked mentions are fetched only when the section is open.
@@ -433,8 +465,8 @@ export function RightPanel({
             <p className="text-xs text-sub">{tr('outline.empty')}</p>
           ) : (
             <ul
-              // about twelve lines, then it scrolls inside: the comments under it stay on the first screen
-              className="flex max-h-[17.5rem] flex-col gap-0.5 overflow-y-auto overscroll-contain"
+              // twelve lines and half of the next, then it scrolls inside: the comments under it stay on the first screen
+              className="flex max-h-[17.2rem] flex-col gap-0.5 overflow-y-auto overscroll-contain"
             >
               {headings.map((h, i) => (
                 <li key={`${h.id}-${i}`} className="shrink-0">
@@ -772,11 +804,11 @@ export function RightPanel({
         {showDocSections && !guest && (
           <Section
             title={tr('rightPanel.history')}
-            count={snapshots.data?.length}
-            open={shown('history', snapshots.data?.length)}
+            count={versions || !historySize ? versions : undefined}
+            open={shown('history', historySize)}
             id="history"
             nested
-            onToggle={() => setSection('history', !shown('history', snapshots.data?.length))}
+            onToggle={() => setSection('history', !shown('history', historySize))}
           >
             {snapshots.isLoading ? (
               <p className="text-xs text-sub">{tr('common.loading')}</p>

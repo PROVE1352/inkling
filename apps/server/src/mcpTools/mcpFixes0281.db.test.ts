@@ -497,6 +497,8 @@ describe('[db] MCP fixes 0.28.1', { skip: !HAS_DB }, async () => {
       for (const [renameOptions, re] of [
         [{ Nope: 'X' }, /has no option "Nope"/],
         [{ Todo: 'Blocked' }, /"Blocked"/],
+        [{ Todo: ' ' }, /Nothing was written/],
+        [{ Todo: 'x'.repeat(61) }, /Nothing was written/],
       ] as const) {
         const bad = await A.tool('update_fields', { collectionId: c, change: [{ field: 'Status', renameOptions }] })
         assert.equal(bad.isError, true, bad.text)

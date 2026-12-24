@@ -203,7 +203,7 @@ const changeSpec = z.object({
   // option lists in the create_collection form, checked in the handler (docs/adr/1945-*: one copy in the tool list)
   options: z.array(z.unknown()).max(50).optional().describe('select/multiSelect: the full option list, names or { name, color } (existing names keep their ids and colors)'),
   addOptions: z.array(z.unknown()).max(50).optional().describe('select/multiSelect: options to add, as in options'),
-  renameOptions: z.record(z.string(), z.string().trim().min(1).max(60)).optional().describe('select/multiSelect: { "old name": "new name" }; rows keep them'),
+  renameOptions: z.record(z.string(), z.string()).optional().describe('{ "old name": "new name" }; rows keep them'), // length: validate()
   removeOptions: z.array(z.string().trim().min(1).max(60)).max(50).optional().describe('select/multiSelect: option names to remove'),
   twoWay: z.boolean().optional().describe('relation: turn two-way on or off'),
 })
@@ -247,7 +247,7 @@ function renamedOptions(f: CollectionField, names: Record<string, string>): Sele
   for (const [from, name] of Object.entries(names)) {
     const o = have.find((x) => x.name.toLowerCase() === from.trim().toLowerCase())
     if (!o) throw new ToolError(`"${cleanText(f.name)}" has no option "${cleanText(from)}". Options: ${have.map((x) => `"${cleanText(x.name)}"`).join(', ') || '(none)'}. Nothing was written.`)
-    to.set(o.id, name)
+    to.set(o.id, name.trim())
   }
   const out = have.map((o) => ({ ...o, name: to.get(o.id) ?? o.name }))
   const seen = new Set<string>()
@@ -486,7 +486,7 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
         "Change a collection's properties: add (same specs as create_collection), change (rename, switch between simple " +
         'types, set/add/rename/remove select options, two-way on/off), remove (property names or #id; the values stay stored in the ' +
         'rows but are no longer shown), order (names to put first). Applied together in one write; on any error nothing is ' +
-        'written. Rename an option with renameOptions: a new name in options is a new option.',
+        'written. A new name in options is a new option; renameOptions renames.',
       inputSchema: {
         collectionId: idArg('page').describe('Collection page id'),
         // the create_collection spec, checked in the handler (docs/adr/1945-*: one copy in the tool list)

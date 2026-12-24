@@ -1013,7 +1013,8 @@ connection token (`ink_agt_`, see "Apps that cannot sign in" above). Revoking ei
 - **0.28.1**: no new tool. When a write is done but something the answer needs could not be read afterwards, the tool
   answers with the id and `Note: this is written, do not send it again. …` (JSON answers: `note`) instead of an error
   ([ADR 2612](adr/2612-a-finished-write-is-never-an-error.md)). `update_fields` takes `renameOptions`. Fixed cost per
-  session: @@EN@@.
+  session: full 49 tools in 53,907 characters (~13,489 tokens; 0.26: ~13,483), core 32 tools
+  (~7,826; 0.26: ~7,853).
 
 ## Checking connections with real clients (DCR and Client ID Metadata Documents)
 

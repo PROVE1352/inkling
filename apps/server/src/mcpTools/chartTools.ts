@@ -364,7 +364,7 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
         collectionId: idArg('page').describe('Collection id'),
         type: viewTypeSchema,
         name: z.string().trim().min(1).max(60).describe('View name'),
-        config: z.record(z.string(), z.unknown()).optional().describe('View config: sorts, filters, groupByFieldId, dateFieldId, hiddenFields, …'),
+        config: z.record(z.string(), z.unknown()).optional().describe('sorts, filters, groupByFieldId, hiddenFields, …'),
         // create_chart's settings, checked in the handler (docs/adr/1945-*: one copy in the tool list)
         chart: z.record(z.string(), z.unknown()).optional().describe("create_chart's settings: kind, groupBy, bucket, series, measure, measureField, sort, limit, title, options"),
         form: z

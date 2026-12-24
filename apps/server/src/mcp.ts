@@ -865,7 +865,7 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
     {
       title: 'Move to trash',
       description:
-        'Move a page (and everything under it) to the trash. restore_page brings it back until the trash retention period of its workspace ends (30 days by default). ' +
+        'Move a page (and everything under it) to the trash. restore_page brings it back while the workspace keeps its trash (30 days by default). ' +
         'There is no permanent-delete tool.',
       inputSchema: { pageId: idArg('page').describe('Page id') },
     },

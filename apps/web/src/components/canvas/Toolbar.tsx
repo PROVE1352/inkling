@@ -82,17 +82,17 @@ export function Toolbar({
           <span className="text-[13px] leading-none">📄</span> {t('common.page')}
         </button>
         {open === 'page' && (
-          <div className="absolute left-0 top-full mt-1 w-64 overflow-hidden rounded-md border border-line bg-app py-1 shadow-xl">
+          <div className="nd-pop nd-menu absolute left-0 top-full mt-1 w-64 origin-top-left overflow-hidden">
             <input
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('canvas.searchPages')}
-              className="mb-1 w-full border-b border-line bg-transparent px-3 py-1.5 text-sm text-ink placeholder:text-sub/60 focus-visible:outline-none"
+              className="mb-1 w-full border-b border-line bg-transparent px-2 py-1.5 text-sm text-ink placeholder:text-sub/60 focus-visible:outline-none"
             />
             <div className="max-h-64 overflow-y-auto">
               {matched.length === 0 ? (
-                <p className="px-3 py-2 text-xs text-sub">{t('common.noResults')}</p>
+                <p className="px-2 py-2 text-xs text-sub">{t('common.noResults')}</p>
               ) : (
                 matched.map((p) => (
                   <button
@@ -103,7 +103,7 @@ export function Toolbar({
                       setQuery('')
                       setOpen(null)
                     }}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
+                    className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
                   >
                     <span className="shrink-0 text-[14px] leading-none"><PageIconGlyph page={p} size={14} /></span>
                     <span className="min-w-0 flex-1 truncate">{p.title || t('common.untitled')}</span>
@@ -126,7 +126,7 @@ export function Toolbar({
           <LinkIcon size={14} /> {t('canvas.link')}
         </button>
         {open === 'link' && (
-          <div className="absolute left-0 top-full mt-1 w-64 rounded-md border border-line bg-app p-2 shadow-xl">
+          <div className="nd-pop nd-menu absolute left-0 top-full mt-1 w-64 origin-top-left p-2">
             <input
               autoFocus
               value={linkUrl}
@@ -166,7 +166,7 @@ export function Toolbar({
           {t('canvas.color')}
         </button>
         {open === 'color' && (
-          <div className="absolute left-0 top-full mt-1 flex w-max gap-1 rounded-md border border-line bg-app p-1.5 shadow-xl">
+          <div className="nd-pop nd-menu absolute left-0 top-full mt-1 flex origin-top-left w-max gap-1">
             <button
               type="button"
               onClick={() => {

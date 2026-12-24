@@ -68,7 +68,7 @@ export function PageHeaderMenu({
   }
 
   const row =
-    'flex min-h-11 w-full items-center gap-2.5 px-3 text-left text-sm text-ink transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-none sm:min-h-9'
+    'nd-menu-row flex min-h-11 w-full items-center gap-2.5 text-left text-sm text-ink hover:bg-hover focus-visible:bg-hover focus-visible:outline-none sm:min-h-9'
   const stateText = (text: string) => <span className="shrink-0 pl-2 text-xs font-medium text-accent">{text}</span>
 
   const item = (it: HeaderMenuItem) => {
@@ -120,7 +120,7 @@ export function PageHeaderMenu({
       </button>
       {open && (
         <Popover anchorRef={btnRef} align="end" onClose={close} autoFocus={open === 'keys'} className="w-60">
-          <div ref={listRef} role="menu" aria-label={t('common.more')} tabIndex={-1} onKeyDown={onKeyDown} className="py-1 outline-none">
+          <div ref={listRef} role="menu" aria-label={t('common.more')} tabIndex={-1} onKeyDown={onKeyDown} className="outline-none">
             {shown.map((g, i) => (
               <div key={i} role="group" className={i > 0 ? 'mt-1 border-t border-line pt-1' : ''}>
                 {g.map(item)}

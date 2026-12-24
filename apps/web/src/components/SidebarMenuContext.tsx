@@ -136,7 +136,7 @@ export function SidebarMenuPopup({
   }
 
   const item =
-    'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover focus-visible:bg-hover focus-visible:outline-none pointer-coarse:min-h-10'
+    'nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover focus-visible:bg-hover focus-visible:outline-none pointer-coarse:min-h-10'
 
   return createPortal(
     <div
@@ -147,9 +147,9 @@ export function SidebarMenuPopup({
       onKeyDown={onMenuKey}
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: pos?.left ?? ctx.x, top: pos?.top ?? ctx.y, visibility: pos ? 'visible' : 'hidden' }}
-      className="nd-pop fixed z-50 max-h-[calc(100dvh-1rem)] w-56 origin-top-left overflow-y-auto rounded-md border border-line bg-app py-1 shadow-xl"
+      className="nd-pop nd-menu fixed z-50 max-h-[calc(100dvh-1rem)] w-56 origin-top-left overflow-y-auto"
     >
-      <div className="truncate px-3 pb-1 pt-0.5 text-[11px] font-semibold text-sub">{label}</div>
+      <div className="truncate px-2 pb-1 pt-0.5 text-[11px] font-semibold text-sub">{label}</div>
       <button
         type="button"
         role="menuitem"

@@ -833,7 +833,7 @@ export function PageView() {
           ]}
           footer={
             isPhone && (isDoc || isCanvas) && collab.users.length > 0 ? (
-              <div className="flex items-center gap-2 border-t border-line px-3 py-2 text-xs text-sub">
+              <div className="mt-1 flex items-center gap-2 border-t border-line px-2 pb-1 pt-2 text-xs text-sub">
                 <OnlineUsers users={collab.users} statuses={memberStatuses} />
                 <span>{tr('page.onlineCount', { count: collab.users.length })}</span>
               </div>

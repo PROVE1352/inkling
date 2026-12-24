@@ -125,8 +125,8 @@ export function NotificationBell({ wsId }: { wsId: string }) {
       </button>
 
       {open && (
-        <div className="nd-pop absolute right-0 top-full w-80 max-w-[calc(100vw-1.5rem)] origin-top-right overflow-hidden rounded-md border border-line bg-app shadow-xl">
-          <div className="flex items-center justify-between border-b border-line px-3 py-2">
+        <div className="nd-pop nd-menu absolute right-0 top-full w-80 max-w-[calc(100vw-1.5rem)] origin-top-right overflow-hidden">
+          <div className="flex items-center justify-between border-b border-line px-2 pb-2 pt-1">
             <span className="text-sm font-semibold text-ink">{t('notifications.title')}</span>
             <button
               type="button"
@@ -138,19 +138,20 @@ export function NotificationBell({ wsId }: { wsId: string }) {
             </button>
           </div>
 
-          <div className="max-h-[min(24rem,70dvh)] overflow-y-auto">
+          <div className="max-h-[min(24rem,70dvh)] overflow-y-auto pt-1.5">
             {list.length === 0 ? (
               <p className="px-3 py-6 text-center text-xs text-sub">{t('notifications.empty')}</p>
             ) : (
-              <ul>
+              <ul className="flex flex-col gap-0.5">
                 {list.map((n) => {
                   // Quiet items (agent-written mentions, level "nothing") never count as unread.
                   const unreadItem = !n.read && !n.quiet
                   const repeat = repeatSuffix(n)
                   // A workspace someone added me to that my agents do not see yet (docs/adr/2580-*)
                   const pending = n.type === 'workspace_added' && n.agentsPending && n.workspaceId ? n.workspaceId : null
+                  // The unread tint is on the item, so the line about agents under it shares it.
                   return (
-                    <li key={n.id} className="group/notif relative">
+                    <li key={n.id} className={`group/notif relative rounded-[calc(var(--radius-lg)-0.375rem)] ${unreadItem ? 'bg-accent-soft/40' : ''}`}>
                       {/* Save for later (docs/adr/1410-*): page notifications only, the target must be a page. */}
                       {n.pageId && n.type !== 'later_reminder' && (
                         <button
@@ -177,9 +178,7 @@ export function NotificationBell({ wsId }: { wsId: string }) {
                         onClick={() => openItem(n)}
                         title={n.quiet ? t('notifications.quiet') : undefined}
                         data-quiet={n.quiet || undefined}
-                        className={`flex w-full flex-col gap-0.5 ${pending ? '' : 'border-b border-line'} px-3 py-2 text-left transition-colors hover:bg-hover ${
-                          unreadItem ? 'bg-accent-soft/40' : ''
-                        } ${n.quiet ? 'opacity-60' : ''}`}
+                        className={`nd-menu-row flex w-full flex-col gap-0.5 py-2 text-left hover:bg-hover ${n.quiet ? 'opacity-60' : ''}`}
                       >
                         <span className="flex items-start gap-1.5">
                           {unreadItem && (
@@ -203,7 +202,7 @@ export function NotificationBell({ wsId }: { wsId: string }) {
                         </span>
                       </button>
                       {pending && (
-                        <div className={`border-b border-line px-3 pb-2 pl-6 ${unreadItem ? 'bg-accent-soft/40' : ''}`}>
+                        <div className="pb-2 pl-5 pr-2">
                           <AgentPendingLine
                             workspaceId={pending}
                             workspaceName={n.workspaceName ?? t('notifications.workspaceFallback')}

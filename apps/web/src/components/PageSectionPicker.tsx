@@ -78,7 +78,7 @@ export function PageSectionPicker({
           className={field}
         />
         {matches.length > 0 ? (
-          <ul className="max-h-48 overflow-y-auto rounded-md border border-line" aria-label={t('pagePicker.results')}>
+          <ul className="max-h-48 overflow-y-auto rounded-lg border border-line p-1.5" aria-label={t('pagePicker.results')}>
             {matches.slice(0, LISTED).map((p) => (
               <li key={p.id}>
                 <button
@@ -88,7 +88,7 @@ export function PageSectionPicker({
                     setQuery('')
                     onChange({ pageId: p.id, blockId: null })
                   }}
-                  className="flex w-full min-w-0 items-center gap-2 px-2.5 py-1.5 text-left text-xs text-ink hover:bg-hover disabled:opacity-60"
+                  className="nd-menu-row flex w-full min-w-0 items-center gap-2 py-1.5 text-left text-xs text-ink hover:bg-hover disabled:opacity-60"
                 >
                   <span className="shrink-0 leading-none">
                     <PageIconGlyph page={p} size={13} />

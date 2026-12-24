@@ -133,7 +133,7 @@ export function PageRowMenu({
 
   // Same look as the page's ⋯ menu (PageHeaderMenu)
   const row =
-    'flex min-h-11 w-full items-center gap-2.5 px-3 text-left text-sm transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-none sm:min-h-9'
+    'nd-menu-row flex min-h-11 w-full items-center gap-2.5 text-left text-sm hover:bg-hover focus-visible:bg-hover focus-visible:outline-none sm:min-h-9'
   const stateText = <span className="shrink-0 pl-2 text-xs font-medium text-accent">{t('page.menuOn')}</span>
   const item = (it: RowMenuItem) => (
     <button

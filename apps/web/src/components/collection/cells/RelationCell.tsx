@@ -126,9 +126,9 @@ export function RelationCell({
               className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none"
             />
           </div>
-          <div className="max-h-64 overflow-y-auto py-1">
+          <div className="max-h-64 overflow-y-auto pt-1">
             {options.data && optionRows.length === 0 && (
-              <p className="px-3 py-2 text-xs text-sub">{S.relationEmpty}</p>
+              <p className="px-2 py-2 text-xs text-sub">{S.relationEmpty}</p>
             )}
             {optionRows.map((r) => {
               const on = ids.includes(r.id)
@@ -137,7 +137,7 @@ export function RelationCell({
                   key={r.id}
                   type="button"
                   onClick={() => toggle(r.id)}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-ink hover:bg-hover"
+                  className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
                 >
                   <span
                     className={`flex h-4 w-4 shrink-0 items-center justify-center ${single ? 'rounded-full' : 'rounded-[4px]'} border ${
@@ -151,7 +151,7 @@ export function RelationCell({
                 </button>
               )
             })}
-            {options.data?.more && <p className="px-3 py-1.5 text-[11px] text-sub">{S.relationMore}</p>}
+            {options.data?.more && <p className="px-2 py-1.5 text-[11px] text-sub">{S.relationMore}</p>}
           </div>
         </CellPopup>
       )}

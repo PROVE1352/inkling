@@ -260,7 +260,7 @@ const SectionList = memo(function SectionList({
   return (
     <section className="flex min-w-0 flex-col gap-1">
       <h3 className="text-xs font-medium text-sub">{t('agentView.sections', { count: rows.length })}</h3>
-      <ul className="flex max-h-[45vh] min-w-0 flex-col overflow-y-auto border-y border-line" data-testid="agent-view-sections">
+      <ul className="flex max-h-[45vh] min-w-0 flex-col overflow-y-auto rounded-lg border border-line p-1.5" data-testid="agent-view-sections">
         {shown.map((r) => (
           <SectionRow
             key={r.anchor}
@@ -308,7 +308,7 @@ const SectionRow = memo(function SectionRow({
         onClick={() => onToggle(open ? null : row.anchor)}
         title={[row.anchor, row.headingPath].filter(Boolean).join('\n') || undefined}
         data-anchor={row.anchor}
-        className="flex w-full min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5 pr-2 text-left transition-colors duration-150 hover:bg-hover"
+        className="nd-menu-row flex w-full min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5 text-left hover:bg-hover"
         style={{ paddingLeft: 4 + indent }}
       >
         <span className="flex min-w-[10rem] flex-1 items-baseline gap-1.5 overflow-hidden">

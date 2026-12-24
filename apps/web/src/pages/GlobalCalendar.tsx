@@ -338,13 +338,13 @@ function Agenda({ items, wsId }: { items: CalendarEventDTO[]; wsId: string }) {
               {fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' })}
               {date === today ? ` · ${t('common.today')}` : ''}
             </h3>
-            <ul className="overflow-hidden rounded-md border border-line">
+            <ul className="rounded-lg border border-line p-1.5">
               {evs.map((ev) => (
-                <li key={itemKey(ev)} className="border-b border-line last:border-b-0">
+                <li key={itemKey(ev)}>
                   <button
                     type="button"
                     onClick={() => navigate(itemHref(wsId, ev))}
-                    className={`flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm text-ink hover:bg-hover ${
+                    className={`nd-menu-row flex min-h-11 w-full items-center gap-2 py-2 text-left text-sm text-ink hover:bg-hover ${
                       ev.done ? 'opacity-50' : ''
                     }`}
                   >

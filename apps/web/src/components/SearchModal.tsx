@@ -135,9 +135,9 @@ export function SearchModal({
           {!titleMode && search.isFetching && <Spinner size={15} />}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto py-1">
+        <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {recent && results.length > 0 && (
-            <p className="px-3 pb-1 pt-1.5 text-xs font-semibold text-sub">{t('home.recent')}</p>
+            <p className="px-2 pb-1 pt-1.5 text-xs font-semibold text-sub">{t('home.recent')}</p>
           )}
           {results.length === 0 ? (
             <p className="px-3 py-6 text-center text-xs text-sub">
@@ -150,7 +150,7 @@ export function SearchModal({
                 type="button"
                 onMouseEnter={() => setSelected(i)}
                 onClick={() => go(i)}
-                className={`flex w-full items-start gap-2 px-3 py-2 text-left text-sm transition-colors duration-100 ${
+                className={`nd-menu-row flex w-full items-start gap-2 py-2 text-left text-sm ${
                   i === selected ? 'bg-active text-ink' : 'text-ink hover:bg-hover'
                 }`}
               >

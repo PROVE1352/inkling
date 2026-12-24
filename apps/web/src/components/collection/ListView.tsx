@@ -130,7 +130,7 @@ export function ListView({
             <div
               key={row.id}
               role="listitem"
-              className="group/li flex min-w-0 items-center gap-1 border-b border-line/60 px-1 hover:bg-hover/40"
+              className="nd-menu-row group/li flex min-w-0 items-center gap-1 hover:bg-hover/40"
               // windowed rows all have the same height; a short list gives a row without values one line
               style={{ height: windowed || props.length > 0 ? rowH : ROW_H }}
             >
@@ -165,7 +165,7 @@ export function ListView({
         })}
       </div>
       {display.length === 0 && (
-        <div className="border-b border-line px-3 py-4 text-sm text-sub">
+        <div className="px-2 py-4 text-sm text-sub">
           {rows.length === 0 ? t('table.noRows') : t('table.noMatches')}
         </div>
       )}

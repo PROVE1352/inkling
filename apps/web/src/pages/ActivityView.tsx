@@ -210,7 +210,7 @@ export function ActivityView() {
                   <h2 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
                     {dayLabel(g.day)}
                   </h2>
-                  <ul className="divide-y divide-line rounded-lg border border-line">
+                  <ul className="rounded-lg border border-line p-1.5">
                     {g.items.map((it) => (
                       <ActivityRow
                         key={it.seq}
@@ -258,7 +258,7 @@ function ActivityRow({ wsId, item, onOpen, onRevert }: { wsId: string; item: Act
   const t = useT()
   return (
     <li
-      className={`flex items-start gap-3 px-3 py-2 ${item.hasDiff ? 'cursor-pointer hover:bg-hover' : ''}`}
+      className={`nd-menu-row flex items-start gap-3 py-2 ${item.hasDiff ? 'cursor-pointer hover:bg-hover' : ''}`}
       onClick={(e) => {
         // Links inside the row navigate; anywhere else opens the diff.
         if (!item.hasDiff || (e.target as HTMLElement).closest('a,button')) return

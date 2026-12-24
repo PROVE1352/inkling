@@ -107,7 +107,7 @@ export function SplitPageModal({
           </div>
         </div>
 
-        <div className="min-h-[7rem] overflow-hidden rounded-md border border-line">
+        <div className="min-h-[7rem] overflow-hidden rounded-lg border border-line">
           {preview.isPending ? (
             <div className="flex justify-center py-8">
               <Spinner size={18} />
@@ -117,13 +117,13 @@ export function SplitPageModal({
           ) : sections.length === 0 ? (
             <p className="px-3 py-4 text-xs text-sub">{t('split.none')}</p>
           ) : (
-            <ul className="max-h-64 overflow-y-auto py-1" data-testid="split-preview">
+            <ul className="max-h-64 overflow-y-auto p-1.5" data-testid="split-preview">
               {sections.map((s) => {
                 const facts = [t('split.blocks', { count: s.blocks }), fmtSize(s.bytes)]
                 if (s.comments) facts.push(t('split.comments', { count: s.comments }))
                 return (
                   <li key={s.blockId}>
-                    <label className="flex min-h-9 cursor-pointer items-center gap-2.5 px-3 py-1 hover:bg-hover">
+                    <label className="nd-menu-row flex min-h-9 cursor-pointer items-center gap-2.5 py-1 hover:bg-hover">
                       <input
                         type="checkbox"
                         checked={selected.has(s.blockId)}

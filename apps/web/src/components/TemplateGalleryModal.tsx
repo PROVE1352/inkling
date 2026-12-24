@@ -246,7 +246,7 @@ export function TemplateGalleryModal({
     return (
       <div
         key={t.id}
-        className={`group flex items-center gap-2 rounded-md px-2.5 py-2 transition-colors duration-100 ${
+        className={`group flex items-center gap-2 rounded-md px-2.5 py-2 transition-colors duration-150 ${
           isSel ? 'bg-active' : 'hover:bg-hover'
         }`}
       >
@@ -312,7 +312,7 @@ export function TemplateGalleryModal({
   }
 
   const chip = (active: boolean) =>
-    `rounded-full px-2.5 py-1 text-[12px] transition-colors duration-100 ${
+    `rounded-full px-2.5 py-1 text-[12px] transition-colors duration-150 ${
       active ? 'bg-accent text-white' : 'text-sub hover:bg-hover hover:text-ink'
     }`
 

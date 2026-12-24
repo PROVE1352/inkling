@@ -48,7 +48,7 @@ export function ConfirmDialog() {
         aria-modal="true"
         aria-label={t('common.deleteConfirm')}
         aria-hidden={leaving || undefined}
-        className={`nd-pop w-full max-w-xs rounded-xl border border-line bg-app p-4 shadow-xl ${leaving ? 'nd-out' : ''}`}
+        className={`nd-dialog w-full max-w-xs rounded-xl border border-line bg-app p-4 shadow-xl ${leaving ? 'nd-out' : ''}`}
       >
         <p className="mb-4 whitespace-pre-line text-sm leading-relaxed text-ink">{shown.message}</p>
         <div className="flex justify-end gap-2">

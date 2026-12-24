@@ -145,7 +145,7 @@ export function MembersPanel({ wsId, workspace }: { wsId: string; workspace: Wor
     const canRemove = isSelf || isOwner || (isManager && m.role === 'member')
     const initial = m.name.trim().charAt(0).toUpperCase() || '?'
     return (
-      <div key={m.id} className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-hover">
+      <div key={m.id} className="nd-menu-row flex items-center gap-2 py-2 text-sm hover:bg-hover">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent">
           {initial}
         </span>
@@ -285,7 +285,7 @@ export function MembersPanel({ wsId, workspace }: { wsId: string; workspace: Wor
         </div>
       )}
 
-      <div className="py-1">
+      <div className="p-1.5">
         {members.isLoading ? (
           <div className="flex justify-center py-8">
             <Spinner size={20} />

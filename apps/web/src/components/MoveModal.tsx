@@ -49,7 +49,7 @@ function Row({
         disabled={disabled}
         onClick={() => onPick(node.page.id, node.page.scope)}
         style={{ paddingLeft: 8 + depth * 16 }}
-        className="flex w-full items-center gap-2 py-1.5 pr-2 text-left text-sm text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
+        className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
       >
         <span className="shrink-0 text-[15px] leading-none"><PageIconGlyph page={node.page} size={15} /></span>
         <span className="min-w-0 flex-1 truncate">{node.page.title || t('common.untitled')}</span>
@@ -87,15 +87,15 @@ function SectionGroup({
 }) {
   const t = useT()
   return (
-    <div>
-      <div className="flex items-center gap-1.5 border-b border-line bg-hover/40 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
+    <div className="not-first:mt-1.5 not-first:border-t not-first:border-line not-first:pt-1.5">
+      <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
         {locked ? <LockIcon size={11} /> : <UsersIcon size={11} />}
         {label}
       </div>
       <button
         type="button"
         onClick={() => onPickRoot(scope)}
-        className="flex w-full items-center gap-2 border-b border-line px-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
+        className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
       >
         <span className="text-[15px] leading-none">🏠</span> {t('move.toRoot', { section: label })}
       </button>
@@ -152,7 +152,7 @@ export function MoveModal({
 
   return (
     <Modal open={open} onClose={onClose} title={t('move.title')}>
-      <div className="max-h-[55dvh] overflow-y-auto rounded-md border border-line">
+      <div className="max-h-[55dvh] overflow-y-auto rounded-lg border border-line p-1.5">
         <SectionGroup
           scope="shared"
           label={t('move.shared')}

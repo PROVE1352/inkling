@@ -131,7 +131,7 @@ function PageList({
   const shown = (q ? rows.filter((r) => r.page.title.toLowerCase().includes(q)) : rows).slice(0, 200)
   if (!shown.length) return <p className="text-xs text-sub">{t('range.noPages')}</p>
   return (
-    <ul className="max-h-48 overflow-y-auto rounded border border-line" role="listbox" aria-label={t('range.choosePage')}>
+    <ul className="max-h-48 overflow-y-auto rounded-lg border border-line p-1.5" role="listbox" aria-label={t('range.choosePage')}>
       {shown.map(({ page, depth }) => (
         <li key={page.id}>
           <button
@@ -139,7 +139,7 @@ function PageList({
             role="option"
             aria-selected={selected === page.id}
             onClick={() => onPick(page.id)}
-            className={`block w-full truncate px-2 py-1 text-left text-xs ${
+            className={`nd-menu-row block w-full truncate py-1 text-left text-xs ${
               selected === page.id ? 'bg-accent/10 text-accent' : 'text-ink hover:bg-hover'
             }`}
             style={{ paddingLeft: `${0.5 + (q ? 0 : depth) * 0.75}rem` }}

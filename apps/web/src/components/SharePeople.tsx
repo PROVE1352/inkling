@@ -182,7 +182,7 @@ function PeopleBody({ access, ws }: { access: PageAccessDTO; ws: WorkspaceDTO })
                 className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               />
               {debounced && (
-                <div className="absolute left-0 right-0 top-full z-10 mt-1 max-h-56 overflow-y-auto rounded-md border border-line bg-app py-1 shadow-lg">
+                <div className="nd-menu absolute left-0 right-0 top-full z-10 mt-1 max-h-56 overflow-y-auto">
                   {candidates.isLoading ? (
                     <div className="flex justify-center py-2">
                       <Spinner size={14} />
@@ -198,7 +198,7 @@ function PeopleBody({ access, ws }: { access: PageAccessDTO; ws: WorkspaceDTO })
                             disabled={!ok}
                             onClick={() => choose({ kind: 'user', c })}
                             title={!ok ? t(c.guest ? 'access.guestPolicyOff' : 'access.membersFullOnly') : undefined}
-                            className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm hover:bg-hover disabled:opacity-50"
+                            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm hover:bg-hover disabled:opacity-50"
                           >
                             <Initial name={c.name || c.email} />
                             <span className="min-w-0 flex-1">
@@ -217,13 +217,13 @@ function PeopleBody({ access, ws }: { access: PageAccessDTO; ws: WorkspaceDTO })
                           disabled={!access.canInviteGuests}
                           onClick={() => choose({ kind: 'email', email: debounced })}
                           title={!access.canInviteGuests ? t('access.guestPolicyOff') : undefined}
-                          className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm text-ink hover:bg-hover disabled:opacity-50"
+                          className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover disabled:opacity-50"
                         >
                           {t('access.inviteEmail', { email: debounced })}
                         </button>
                       )}
                       {list.length === 0 && !typedEmail && (
-                        <p className="px-2.5 py-1.5 text-xs text-sub">{idMode ? t('accountLifecycle.accessNoCandidates') : t('access.noCandidates')}</p>
+                        <p className="px-2 py-1.5 text-xs text-sub">{idMode ? t('accountLifecycle.accessNoCandidates') : t('access.noCandidates')}</p>
                       )}
                     </>
                   )}

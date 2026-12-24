@@ -53,7 +53,7 @@ export function AccountMenu({ wsId, guest, onOpenHelp, compact = false }: { wsId
   }
 
   const row =
-    'flex min-h-11 w-full items-center gap-2.5 px-3 text-left text-sm text-ink transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-none sm:min-h-9'
+    'nd-menu-row flex min-h-11 w-full items-center gap-2.5 text-left text-sm text-ink hover:bg-hover focus-visible:bg-hover focus-visible:outline-none sm:min-h-9'
   const item = (icon: ReactNode, label: ReactNode, onSelect: () => void, extra?: { end?: ReactNode; keepOpen?: boolean; shortcut?: string }) => (
     <button
       type="button"
@@ -107,8 +107,8 @@ export function AccountMenu({ wsId, guest, onOpenHelp, compact = false }: { wsId
       </button>
       {open && (
         <Popover anchorRef={btnRef} align={compact ? 'end' : 'start'} onClose={() => setOpen(false)} autoFocus className="w-60">
-          <div role="menu" aria-label={t('sidebar.account')} onKeyDown={onKeyDown} className="py-1">
-            <div className="border-b border-line px-3 pb-2 pt-1">
+          <div role="menu" aria-label={t('sidebar.account')} onKeyDown={onKeyDown}>
+            <div className="border-b border-line px-2 pb-2 pt-1">
               <div className="truncate text-sm font-medium text-ink">{name}</div>
               {me.data?.email && <div className="truncate text-xs text-sub">{me.data.email}</div>}
             </div>

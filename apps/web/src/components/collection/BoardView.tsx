@@ -159,7 +159,7 @@ function ColumnView({
           <button
             type="button"
             onClick={onCreate}
-            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-left text-xs text-sub hover:bg-hover hover:text-ink"
+            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-left text-xs text-sub hover:bg-hover hover:text-ink pointer-coarse:min-h-11"
           >
             <PlusIcon size={13} /> {t('table.newRow')}
           </button>

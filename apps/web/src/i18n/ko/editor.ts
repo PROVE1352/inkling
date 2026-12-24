@@ -110,7 +110,7 @@ export default {
   'share.publish': '웹에 공개',
 
   // Template gallery
-  'templates.title': '템플릿에서 시작',
+  'templates.title': '템플릿에서 새 페이지',
   'templates.applyFailed': '템플릿을 적용하지 못했습니다.',
   'templates.deleteFailed': '템플릿을 삭제하지 못했습니다.',
   'templates.delete': '템플릿 삭제',
@@ -210,21 +210,21 @@ export default {
   'notion.send': '보내기',
 
   // Comments
-  'comments.badgeTitle_other': '코멘트 {count}개',
-  'comments.editPlaceholder': '코멘트 수정…',
+  'comments.badgeTitle_other': '댓글 {count}개',
+  'comments.editPlaceholder': '댓글 수정…',
   'comments.via': '({client} 경유)',
-  'comments.delete': '코멘트 삭제',
+  'comments.delete': '댓글 삭제',
   'comments.block': '블록',
   'comments.goToBlock': '블록으로 이동',
   'comments.replyPlaceholder': '답글…',
   'comments.reply': '답글',
   'comments.resolved': '해결됨',
   'comments.resolve': '해결',
-  'comments.commentOnBlock': '현재 블록에 코멘트',
+  'comments.commentOnBlock': '현재 블록에 댓글',
   'comments.newThread': '새 스레드',
-  'comments.placeholder': '코멘트를 입력하세요. @로 멘션',
-  'comments.submit': '코멘트',
-  'comments.empty': '코멘트가 없습니다.',
+  'comments.placeholder': '댓글을 입력하세요. @로 멘션',
+  'comments.submit': '댓글',
+  'comments.empty': '댓글이 없습니다.',
   'comments.showResolved_other': '해결됨 {count}개 보기',
   'comments.hideResolved_other': '해결됨 {count}개 접기',
 

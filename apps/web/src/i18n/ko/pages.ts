@@ -2,7 +2,7 @@ import type en from '../en/pages'
 
 // Korean translations. Keys must exist in ../en/pages.ts; missing ones fall back to English.
 export default {
-  'home.toggleSidebar': '사이드바 토글',
+  'home.toggleSidebar': '사이드바 접기/펼치기',
   'home.emptyTitle': '선택된 페이지가 없습니다',
   'home.emptyHint': '왼쪽에서 페이지를 선택하거나 새 페이지를 만들어 보세요.',
   'home.newPage': '새 페이지',
@@ -19,8 +19,8 @@ export default {
   'page.statusUnsavedHint': '서버에 아직 닿지 않은 편집이 있습니다. 저장될 때까지 이 탭을 닫지 마세요.',
   'page.addIcon': '아이콘 추가',
   'page.changeIcon': '아이콘 변경',
-  'page.toggleSidebar': '사이드바 토글',
-  'page.toggleSidebarHint': '사이드바 토글 ({shortcut})',
+  'page.toggleSidebar': '사이드바 접기/펼치기',
+  'page.toggleSidebarHint': '사이드바 접기/펼치기 ({shortcut})',
   'page.bookmark': '즐겨찾기에 추가',
   'page.unbookmark': '즐겨찾기 해제',
   'page.penMode': '필기 모드',
@@ -33,7 +33,7 @@ export default {
   'page.sharedToWeb': '웹에 공유됨',
   'page.togglePanel': '패널 토글',
   'page.rightPanel': '오른쪽 패널',
-  'page.openRightPanel': '오른쪽 패널 (속성·코멘트·백링크)',
+  'page.openRightPanel': '오른쪽 패널 (개요·댓글·속성)',
   'page.closeRightPanel': '오른쪽 패널 닫기',
   'page.onlineCount_other': '접속 중 {count}명',
   'page.dropHint': '놓으면 문서 끝에 추가됩니다',
@@ -57,7 +57,7 @@ export default {
   'exportPdf.label': 'PDF로 내보내기',
 
   'calendar.title': '캘린더',
-  'calendar.toggleSidebar': '사이드바 토글',
+  'calendar.toggleSidebar': '사이드바 접기/펼치기',
   'calendar.prevMonth': '이전 달',
   'calendar.nextMonth': '다음 달',
   'calendar.prevWeek': '이전 주',
@@ -93,14 +93,14 @@ export default {
   'day.createDaily': '데일리 노트 만들기',
 
   'due.title': '마감',
-  'due.toggleSidebar': '사이드바 토글',
+  'due.toggleSidebar': '사이드바 접기/펼치기',
   'due.sectionOverdue': '지난 마감',
   'due.sectionWeek': '이번 주',
   'due.sectionNext30': '다음 30일',
   'due.sectionDone': '완료됨',
   'due.markDone': '완료: {title}',
   'due.markUndone': '완료 취소: {title}',
-  'due.noCheckboxField': '완료 체크 필드가 없는 데이터베이스',
+  'due.noCheckboxField': '완료 체크 속성이 없는 데이터베이스',
   'due.addPlaceholder': '할 일 추가…',
   'due.taskTitleLabel': '할 일 제목',
   'due.dueDateLabel': '마감일',
@@ -115,7 +115,7 @@ export default {
   'due.empty': '앞으로 30일 안에 마감인 항목이 없습니다.',
 
   'shared.title': '웹 공유',
-  'shared.toggleSidebar': '사이드바 토글',
+  'shared.toggleSidebar': '사이드바 접기/펼치기',
   'shared.intro': '이 워크스페이스에서 링크로 공개 중인 페이지와 폴더입니다. 링크를 가진 누구나 로그인 없이 읽을 수 있습니다. 폴더는 하위 페이지 전체가 함께 공개됩니다(개인 🔒 페이지 제외).',
   'shared.loadFailed': '목록을 불러오지 못했습니다.',
   'shared.empty': '공유 중인 페이지가 없습니다. 페이지 상단의 지구본 버튼이나 트리 메뉴의 “웹에 공유”로 공개할 수 있습니다.',
@@ -128,7 +128,7 @@ export default {
   'shared.stopFailed': '공유를 중지하지 못했습니다.',
 
   'tags.title': '태그',
-  'tags.toggleSidebar': '사이드바 토글',
+  'tags.toggleSidebar': '사이드바 접기/펼치기',
   'tags.emptyBefore': '아직 태그가 없습니다. 문서 본문에 ',
   'tags.emptyExample': '#태그',
   'tags.emptyAfter': ' 를 입력해 보세요.',

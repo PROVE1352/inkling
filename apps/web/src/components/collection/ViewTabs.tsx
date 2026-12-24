@@ -68,7 +68,7 @@ function Tab({
           type="button"
           onClick={onSelect}
           onDoubleClick={() => active && !readOnly && setRenaming(true)}
-          className={`whitespace-nowrap px-1.5 py-1.5 text-sm ${
+          className={`whitespace-nowrap px-1.5 py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${
             active ? 'font-medium text-ink' : 'text-sub hover:text-ink'
           }`}
         >
@@ -83,7 +83,7 @@ function Tab({
             onClick={() => setMenuOpen((v) => !v)}
             aria-expanded={menuOpen}
             aria-label={t('viewTabs.menu')}
-            className="rounded p-0.5 text-sub hover:bg-hover hover:text-ink"
+            className="flex items-center justify-center rounded p-0.5 text-sub hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:w-11"
           >
             <MoreHorizontalIcon size={14} />
           </button>
@@ -191,7 +191,7 @@ export function ViewTabs({
             aria-expanded={adding}
             aria-label={t('viewTabs.newView')}
             title={t('viewTabs.newView')}
-            className="flex items-center gap-0.5 rounded px-1.5 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink"
+            className="flex items-center justify-center gap-0.5 rounded px-1.5 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:w-11"
           >
             <PlusIcon size={15} />
           </button>

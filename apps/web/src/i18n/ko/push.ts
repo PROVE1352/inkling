@@ -19,7 +19,7 @@ export default {
   'push.kind.mention': '멘션',
   'push.kind.assigned': '담당자 지정',
   'push.kind.reply': '답글',
-  'push.kind.comment': '코멘트',
+  'push.kind.comment': '댓글',
   'push.kind.approval': '승인',
   'push.kind.reminder': '리마인더·마감일',
   'push.kind.updates': '페이지 수정·AI 요약',

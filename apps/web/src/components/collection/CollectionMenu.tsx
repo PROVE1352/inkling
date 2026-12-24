@@ -66,7 +66,7 @@ export function CollectionMenu({
         onClick={() => setOpen((v) => !v)}
         aria-label={S.more}
         title={S.more}
-        className="rounded-md p-1 text-sub hover:bg-hover hover:text-ink"
+        className="nd-tap flex items-center justify-center rounded-md p-1 text-sub hover:bg-hover hover:text-ink pointer-coarse:min-w-11"
       >
         <MoreHorizontalIcon size={16} />
       </button>

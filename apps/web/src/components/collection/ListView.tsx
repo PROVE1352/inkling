@@ -175,7 +175,7 @@ export function ListView({
           onClick={onCreateRow}
           disabled={creatingRow}
           data-print-hide
-          className="mt-1 flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
+          className="mt-1 flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60 pointer-coarse:min-h-11"
         >
           <PlusIcon size={15} /> {t('table.newRow')}
         </button>

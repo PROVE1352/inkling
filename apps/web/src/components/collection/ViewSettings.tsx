@@ -318,7 +318,7 @@ export function ViewSettings({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
+        className="nd-tap rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
       >
         {t('viewSettings.button')}
       </button>

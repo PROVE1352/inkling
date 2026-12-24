@@ -6,7 +6,7 @@ export default {
   'access.title': '사람',
   'access.level': '권한',
   'access.level.view': '볼 수 있음',
-  'access.level.comment': '코멘트 가능',
+  'access.level.comment': '댓글 가능',
   'access.level.edit': '편집 가능',
   'access.level.full': '전체 권한',
   'access.guest': '게스트',

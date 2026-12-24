@@ -8,6 +8,7 @@ import { PageIconGlyph } from './PageIconGlyph'
 import { recentPages } from '../lib/recentPages'
 import { relativeTime } from '../lib/time'
 import { SearchIcon } from './Icons'
+import { useDismiss } from '../lib/useDismiss'
 import { Spinner } from './Spinner'
 import { useT } from '../i18n'
 
@@ -92,6 +93,10 @@ export function SearchModal({
     navigate(`/w/${wsId}/p/${page.id}`)
   }
 
+  // also when the focus is not in the search box
+  const boxRef = useRef<HTMLDivElement>(null)
+  useDismiss(boxRef, open, onClose, false)
+
   if (!open) return null
 
   return createPortal(
@@ -102,6 +107,7 @@ export function SearchModal({
       }}
     >
       <div
+        ref={boxRef}
         role="dialog"
         aria-modal="true"
         aria-label={titleMode ? t('search.quickSwitch') : t('common.search')}

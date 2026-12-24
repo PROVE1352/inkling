@@ -31,7 +31,7 @@ export default {
   'page.sharedToWeb': 'Shared to web',
   'page.togglePanel': 'Toggle panel',
   'page.rightPanel': 'Right panel',
-  'page.openRightPanel': 'Right panel (properties, comments, backlinks)',
+  'page.openRightPanel': 'Right panel (outline, comments, properties)',
   'page.closeRightPanel': 'Close right panel',
   'page.onlineCount_one': '{count} person online',
   'page.onlineCount_other': '{count} people online',

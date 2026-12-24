@@ -16,6 +16,7 @@ import { OPTION_COLORS } from '../../lib/optionColors'
 import { readSpreadsheet, SheetError } from '../../lib/spreadsheet'
 import type { ParsedWorkbook } from '../../lib/spreadsheet'
 import { toast } from '../../lib/toast'
+import { useDismiss } from '../../lib/useDismiss'
 import { UploadIcon, XIcon } from '../Icons'
 import { FIELD_TYPE_LABEL, S } from './strings'
 
@@ -125,6 +126,9 @@ export function ImportModal({
   const [name, setName] = useState('')
   const [titleCol, setTitleCol] = useState(0)
   const [plan, setPlan] = useState<ColPlan[]>([])
+  const boxRef = useRef<HTMLDivElement>(null)
+  // a running import is not left by accident, as with a press outside
+  useDismiss(boxRef, open, () => !busy && onClose(), false)
 
   const sheet = wb?.sheets[sheetIdx]
   const header = sheet?.rows[0] ?? []
@@ -251,6 +255,7 @@ export function ImportModal({
       }}
     >
       <div
+        ref={boxRef}
         role="dialog"
         aria-modal="true"
         className="nd-dialog flex max-h-[90dvh] w-full max-w-3xl flex-col rounded-xl border border-line bg-app shadow-2xl"

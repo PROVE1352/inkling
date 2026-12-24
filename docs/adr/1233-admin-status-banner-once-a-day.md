@@ -8,8 +8,9 @@ The status summary (docs/adr/1230-*) should reach the admin when they open the a
 into noise that is dismissed by reflex.
 
 ## Decision
-- The banner is a one-line strip at the top of the app shell (`AppLayout`, above the email
-  verification banner), for admins only. All clear → nothing is rendered. Otherwise: amber for
+- The banner is a one-line strip at the bottom of the app shell (`AppLayout`, under the page), for
+  admins only. It arrives after the page is drawn: at the top it pushed the page down, and laid over
+  the page (0.28.1 development builds) it covered the tabs of the settings. All clear → nothing is rendered. Otherwise: amber for
   warnings, red when any item is an error, the first problem as "Label: value", "+N more", a
   "Details" link to Admin and a close button.
 - A problem is `<item key>:<level>`. When the banner shows, every problem in it is stamped with the

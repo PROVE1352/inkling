@@ -141,6 +141,8 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'page.split', scope: 'page', via: 'app', label: 'split.menu' },
   { id: 'page.present', scope: 'page', via: 'app', label: 'present.menu' },
   { id: 'page.agentView', scope: 'page', via: 'app', label: 'agentView.menu' },
+  // opens the right panel at its History, which is behind a closed fold there
+  { id: 'page.history', scope: 'page', via: 'app', label: 'history.title' },
   { id: 'page.verify', scope: 'page', via: 'app', label: 'pageVerify.menu' },
   { id: 'page.exportPdf', scope: 'page', via: 'app', label: 'exportPdf.label' },
   // Follow / unfollow the comment thread that has the focus (CommentsPanel). Not in the palette: the

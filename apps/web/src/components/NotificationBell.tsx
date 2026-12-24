@@ -126,7 +126,7 @@ export function NotificationBell({ wsId }: { wsId: string }) {
 
       {open && (
         <div className="nd-pop nd-menu absolute right-0 top-full w-80 max-w-[calc(100vw-1.5rem)] origin-top-right overflow-hidden">
-          <div className="flex items-center justify-between border-b border-line px-2 pb-2 pt-1">
+          <div className="flex items-center justify-between border-b border-line px-2 pb-2 pt-1 pointer-coarse:min-h-11 pointer-coarse:py-0">
             <span className="text-sm font-semibold text-ink">{t('notifications.title')}</span>
             <button
               type="button"

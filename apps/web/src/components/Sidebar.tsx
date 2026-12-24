@@ -661,7 +661,7 @@ export function Sidebar({
             ref={newMenuPopRef}
             data-testid="sidebar-new-menu"
             style={{ maxHeight: newMenuPlace?.maxHeight, visibility: newMenuPlace ? 'visible' : 'hidden' }}
-            className={`nd-pop nd-menu absolute right-2 z-40 w-44 overflow-y-auto ${
+            className={`nd-pop nd-menu absolute right-2 z-40 w-48 overflow-y-auto whitespace-nowrap ${
               newMenuPlace?.up ? 'bottom-full mb-1 origin-bottom-right' : 'top-full mt-1 origin-top-right'
             }`}
           >

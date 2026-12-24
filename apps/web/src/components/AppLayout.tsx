@@ -326,9 +326,9 @@ export function AppLayout() {
           </AppErrorBoundary>
           {/* at the right end of the screen's top bar, whatever banners are above it */}
           <NotificationBell wsId={wsId} />
-          {/* over the page, under its top bar: it arrives late and must not push the page down */}
-          <AdminStatusBanner />
         </div>
+        {/* under the page: it arrives late, and must neither push the page down nor cover it */}
+        <AdminStatusBanner />
       </main>
 
       {/* M16: inbox channel subscription — applies notifications immediately (renders nothing). Recreated via key when me changes. */}

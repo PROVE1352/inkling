@@ -368,7 +368,7 @@ function TreeSection({
     <div className="flex flex-col">
       <div
         ref={headDrop.setNodeRef}
-        className={`group/sec flex items-center gap-1 rounded px-1 pb-0.5 pt-2 transition-colors duration-150 ${
+        className={`group/sec flex items-center gap-1 rounded px-1 pb-0.5 pt-2 transition-colors pointer-coarse:gap-0 pointer-coarse:py-0 duration-150 ${
           dragActive && headDrop.isOver ? 'bg-accent-soft ring-1 ring-inset ring-accent' : ''
         }`}
       >
@@ -376,7 +376,7 @@ function TreeSection({
           type="button"
           onClick={onToggleCollapsed}
           aria-label={collapsed ? t('tree.expandSection') : t('tree.collapseSection')}
-          className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink"
+          className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:w-7"
         >
           <span
             className={`inline-flex transition-transform duration-200 ease-out ${
@@ -389,18 +389,18 @@ function TreeSection({
         <button
           type="button"
           onClick={onToggleCollapsed}
-          className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-sub hover:text-ink"
+          className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-sub hover:text-ink pointer-coarse:min-h-11"
         >
           {locked ? <LockIcon size={11} /> : <UsersIcon size={11} />}
           <span className="truncate">{label}</span>
         </button>
-        <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-hover/sec:opacity-100">
+        <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-hover/sec:opacity-100 pointer-coarse:opacity-100">
           <button
             type="button"
             onClick={onCollapseAllNodes}
             aria-label={t('tree.collapseAll')}
             title={t('tree.collapseAll')}
-            className="flex h-5 w-5 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink"
+            className="flex h-5 w-5 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:w-10"
           >
             <CollapseAllIcon size={13} />
           </button>
@@ -410,7 +410,7 @@ function TreeSection({
               onClick={() => onNewPage(scope)}
               aria-label={t('tree.newPageIn', { section: label })}
               title={t('tree.newPageIn', { section: label })}
-              className="flex h-5 w-5 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink"
+              className="flex h-5 w-5 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:w-10"
             >
               <PlusIcon size={14} />
             </button>

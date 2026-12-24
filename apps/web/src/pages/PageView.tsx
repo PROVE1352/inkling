@@ -75,6 +75,7 @@ import { WordCount } from '../components/WordCount'
 import { MiniToc } from '../components/MiniToc'
 import { HeadingFolds } from '../components/HeadingFolds'
 import { revealBlock } from '../lib/headingFolds'
+import { OPEN_PANEL_EVENT, requestPanelSection } from '../lib/panelSections'
 import { LinkPreview } from '../components/LinkPreview'
 import { PrinterIcon, exportPdfLabel } from '../components/ExportPdfButton'
 import { useMarginDrag } from '../lib/marginDrag'
@@ -483,9 +484,9 @@ export function PageView() {
     if (wsId && page?.id) setLastPage(wsId, page.id)
   }, [wsId, page?.id])
 
-  // ⌘; (AppLayout global shortcut) → open the right panel at the properties section. RightPanel expands the section.
+  // A request for a section of the right panel (⌘;, a comment badge, `?thread=`) → open the panel. RightPanel opens the section.
   useEffect(() => {
-    const onProps = () => {
+    const onRequest = () => {
       setRightOpen(true)
       try {
         localStorage.setItem('inkling:rightPanel', '1')
@@ -493,8 +494,8 @@ export function PageView() {
         // ignore
       }
     }
-    window.addEventListener('inkling:open-props', onProps)
-    return () => window.removeEventListener('inkling:open-props', onProps)
+    window.addEventListener(OPEN_PANEL_EVENT, onRequest)
+    return () => window.removeEventListener(OPEN_PANEL_EVENT, onRequest)
   }, [])
 
   const toggleRight = () => {
@@ -580,6 +581,7 @@ export function PageView() {
   useCommand('page.split', () => setSplitOpen(true), () => canSplit)
   useCommand('page.present', present, () => canPresent)
   useCommand('page.agentView', () => setAgentViewOpen(true), () => canAgentView)
+  useCommand('page.history', () => requestPanelSection('history'), () => isDoc && !guest)
   useCommand('page.verify', () => setVerifyOpen(true), () => canVerify)
   useCommand('page.exportPdf', print, () => canPrint)
   const lockBanner = guest ? (
@@ -631,12 +633,7 @@ export function PageView() {
 
   // Comment badge click → open the right panel (comments section) and scroll to that block.
   const openComments = useCallback((blockId: string) => {
-    setRightOpen(true)
-    try {
-      localStorage.setItem('inkling:rightPanel', '1')
-    } catch {
-      // ignore
-    }
+    requestPanelSection('comments')
     revealBlock(blockId)
     const el = bodyRef.current?.querySelector(`[data-id="${blockId}"]`)
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -646,11 +643,10 @@ export function PageView() {
   const threadParam = searchParams.get('thread')
   useEffect(() => {
     if (!threadParam || !page) return
-    setRightOpen(true)
+    requestPanelSection('comments')
     let tries = 0
     let timer = 0
     const find = () => {
-      // The panel can be mounted twice (side panel and overlay); take the one on screen.
       const card = [...document.querySelectorAll<HTMLElement>(`[data-thread-id="${CSS.escape(threadParam)}"]`)].find(
         (el) => el.offsetParent !== null,
       )

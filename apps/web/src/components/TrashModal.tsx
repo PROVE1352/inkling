@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import { usePurgePage, useRestorePage, useTrash } from '../api'
 import { PageIconGlyph } from './PageIconGlyph'
 import { relativeTime } from '../lib/time'
+import { useDismiss } from '../lib/useDismiss'
 import { ConfirmPopover } from './ConfirmPopover'
 import { RestoreIcon, TrashIcon, XIcon } from './Icons'
 import { Spinner } from './Spinner'
@@ -25,6 +26,8 @@ export function TrashModal({
   const restore = useRestorePage(wsId)
   const purge = usePurgePage(wsId)
   const [confirmId, setConfirmId] = useState<string | null>(null)
+  const boxRef = useRef<HTMLDivElement>(null)
+  useDismiss(boxRef, open, onClose, false)
 
   const currentPageId = location.pathname.match(/\/p\/([^/]+)/)?.[1]
 
@@ -49,6 +52,7 @@ export function TrashModal({
       }}
     >
       <div
+        ref={boxRef}
         role="dialog"
         aria-modal="true"
         className="nd-dialog flex max-h-[75dvh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-line bg-app shadow-xl"

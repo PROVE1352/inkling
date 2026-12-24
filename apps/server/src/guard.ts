@@ -9,13 +9,16 @@ import { AppError } from './errors'
 /**
  * Brute-force protection: temporary bans for IPs that pile up failures + per-account backoff.
  *
- * - IP: banned when failures within the window (default 15 min) reach the limit (default 10).
+ * - IP: banned when failures within the window (default 15 min) reach the limit (default 10). Each
+ *   failure is forgotten when it is a window old (docs/adr/2616-*).
  *   Each re-ban climbs a level (default 15 min → 1 h → 6 h → 24 h cap). The level resets 7 days
  *   after the last ban.
  * - Account: failures are counted but the account is never locked (prevents DoS by locking
  *   someone else's account). Past the limit (default 5) only the next attempt on that account is
  *   delayed with exponential backoff (1s, 2s, 4s … up to 5 min).
- * - Success clears that IP's and account's counters. Allowlisted IPs (ALLOWLIST_IPS) are never banned.
+ * - Success clears that account's counter and takes back the failures that account made from this IP.
+ *   Failures against other accounts stay: a valid account must not wipe the guesses made at others.
+ *   Allowlisted IPs (ALLOWLIST_IPS) are never banned.
  * - IPv6 is counted per /64 (prevents evasion by rotating addresses).
  *
  * Counters live in memory (entry cap + periodic cleanup); bans are recorded in the ip_bans table
@@ -101,7 +104,14 @@ interface Counter {
   lastFail: number
 }
 
-const ipFails = new Map<string, Counter>()
+/** One failure of an IP: when, and the account it was about (`failKey`; null when there was none). */
+interface IpFailure {
+  at: number
+  account: string | null
+}
+
+/** Failures of the last window by ipKey, oldest first. Never longer than the ban limit. */
+const ipFails = new Map<string, IpFailure[]>()
 const acctFails = new Map<string, Counter>()
 /**
  * Second-factor counters (two-step codes) in a map of their own: only an account whose password was
@@ -113,6 +123,9 @@ const acctFails = new Map<string, Counter>()
 const secondFactorFails = new Map<string, Counter>()
 const SECOND_FACTOR_REASONS = new Set(['totp', '2fa-code', '2fa-setup'])
 const accountMap = (secondFactor: boolean | undefined) => (secondFactor ? secondFactorFails : acctFails)
+/** Account of an IP failure. The kind comes from the code, as for accountMap, never from the typed name. */
+const failKey = (account: string, secondFactor: boolean | undefined) =>
+  `${secondFactor ? '2fa' : 'account'}:${account.toLowerCase()}`
 /** Active bans: ipKey → release time */
 const bans = new Map<string, number>()
 /** Re-ban level: ipKey → { level, lastBanAt } */
@@ -142,11 +155,14 @@ function bump(map: Map<string, Counter>, key: string, now: number): Counter {
   return c
 }
 
+/** The failures of an IP that still count. */
+const recentIpFails = (key: string, now: number) => (ipFails.get(key) ?? []).filter((f) => now - f.at < WINDOW_MS)
+
 let sweeper: NodeJS.Timeout | null = null
 
 function sweep(): void {
   const now = Date.now()
-  for (const [k, c] of ipFails) if (now - c.windowStart >= WINDOW_MS) ipFails.delete(k)
+  for (const [k, list] of ipFails) if (now - list[list.length - 1].at >= WINDOW_MS) ipFails.delete(k)
   for (const [k, c] of acctFails) if (now - c.windowStart >= WINDOW_MS) acctFails.delete(k)
   for (const [k, c] of secondFactorFails) if (now - c.windowStart >= WINDOW_MS) secondFactorFails.delete(k)
   for (const [k, until] of bans) if (until <= now) bans.delete(k)
@@ -219,19 +235,31 @@ export async function recordFailure(
   account?: string | null,
 ): Promise<void> {
   const now = Date.now()
-  if (account) bump(accountMap(SECOND_FACTOR_REASONS.has(reason)), account.toLowerCase(), now)
+  const secondFactor = SECOND_FACTOR_REASONS.has(reason)
+  if (account) bump(accountMap(secondFactor), account.toLowerCase(), now)
   if (isAllowlisted(req.ip)) return
   const key = ipKey(req.ip)
-  const c = bump(ipFails, key, now)
-  if (c.count >= cfg.maxFailures) {
-    await banIp(key, `auto:${reason}`, c.count, undefined, (m) => req.log.warn(m))
+  const list = [...recentIpFails(key, now), { at: now, account: account ? failKey(account, secondFactor) : null }]
+  put(ipFails, key, list)
+  if (list.length >= cfg.maxFailures) {
+    await banIp(key, `auto:${reason}`, list.length, undefined, (m) => req.log.warn(m))
   }
 }
 
-/** Success: reset the failure counters of that IP and account (the ban level stays) */
-export function recordSuccess(req: FastifyRequest, account?: string | null, opts: { secondFactor?: boolean } = {}): void {
-  ipFails.delete(ipKey(req.ip))
-  if (account) accountMap(opts.secondFactor).delete(account.toLowerCase())
+/**
+ * Success of `account`: resets its counter and forgets its own failures from this IP (someone who
+ * mistyped and then got in costs a shared office address nothing). Every other failure of the IP stays
+ * until it is a window old, so signing in to one's own account does not buy more guesses at others
+ * (C-L2, docs/adr/2616-*). The ban level stays too.
+ */
+export function recordSuccess(req: FastifyRequest, account: string, opts: { secondFactor?: boolean } = {}): void {
+  accountMap(opts.secondFactor).delete(account.toLowerCase())
+  const key = ipKey(req.ip)
+  if (!ipFails.has(key)) return
+  const own = failKey(account, opts.secondFactor)
+  const rest = recentIpFails(key, Date.now()).filter((f) => f.account !== own)
+  if (rest.length) ipFails.set(key, rest)
+  else ipFails.delete(key)
 }
 
 /**

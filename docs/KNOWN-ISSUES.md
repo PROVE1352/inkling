@@ -8,7 +8,6 @@ For the deployment hardening checklist see [OPERATIONS.md](OPERATIONS.md). To re
 
 ## Security
 
-- **Medium** (C-L2, TODO #4) A successful login resets the IP-wide failure counter, so an attacker with one valid account can interleave its logins to keep guessing other accounts. Fix: reset only that account's counter and let the IP counter decay.
 - **Medium** (C-L14, TODO #6) A single-use signup key stays valid forever as a password-recovery code for the account that used it. Since docs/adr/1110-* it is stored only as SHA-256 and never shown again once used, but it still works. Fix: expire recovery after a period, or revoke it in the admin screen.
 - **Medium** (C-L9) The collaboration socket has no limits on message rate, awareness payload size, documents per socket or accumulated Yjs size; awareness user names can be spoofed. Fix: token bucket and size checks in `beforeHandleMessage`, server-side awareness identity. Since 0.25.4 a color that is not `#rgb`/`#rrggbb` is replaced and a name that is not text is dropped, on the server and in the web app; names and the `cursor` field are still not checked (AWARE-1).
 - **Medium** (C-M11) `pnpm audit --prod` reported vulnerable dependencies (fastify, @fastify/static, @fastify/busboy, MCP SDK, drizzle-orm, zod, @tiptap/core, prosemirror-view). Addressed in the dependency phase; re-run `pnpm audit --prod` before release.

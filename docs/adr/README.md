@@ -1090,6 +1090,7 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | ADR | Title | Status |
 |---|---|---|
 | [2615](2615-only-a-401-sends-to-the-login-screen.md) | Only a 401 sends to the login screen | Accepted |
+| [2616](2616-a-login-takes-back-only-its-own-failures.md) | A login takes back only its own failures from the IP counter | Accepted |
 
 ## 099x Client updates
 

@@ -9,7 +9,6 @@
 <a id="security"></a>
 ## 보안
 
-- **Medium** (C-L2, TODO #4) 로그인에 성공하면 그 IP의 실패 횟수가 통째로 초기화됩니다. 그래서 유효한 계정 하나를 가진 공격자는 그 계정 로그인을 사이사이 끼워 넣으며 다른 계정의 비밀번호를 계속 추측할 수 있습니다. 고치는 방법: 그 계정의 횟수만 초기화하고, IP 횟수는 시간이 지나며 줄어들게 합니다.
 - **Medium** (C-L14, TODO #6) 한 번만 쓰는 가입 키는 그 키로 가입한 계정의 비밀번호 복구 코드로 영원히 유효합니다. docs/adr/1110-* 이후로는 SHA-256으로만 저장하고 한 번 쓰고 나면 다시 보여 주지 않지만, 복구 코드로는 여전히 작동합니다. 고치는 방법: 일정 기간이 지나면 복구 기능을 만료시키거나, 관리자 화면에서 취소할 수 있게 합니다.
 - **Medium** (C-L9) 협업 소켓에는 메시지 빈도, awareness 페이로드 크기, 소켓당 문서 수, 쌓인 Yjs 크기에 한도가 없습니다. awareness에 실리는 사용자 이름은 위조할 수 있습니다. 고치는 방법: `beforeHandleMessage`에서 토큰 버킷과 크기 검사를 하고, awareness 신원을 서버에서 정합니다. 0.25.4부터 `#rgb`/`#rrggbb`가 아닌 색은 바꾸고 문자열이 아닌 이름은 빼는데, 서버와 웹 앱 둘 다 그렇게 합니다. 이름 자체와 `cursor` 필드는 아직 검사하지 않습니다(AWARE-1).
 - **Medium** (C-M11) `pnpm audit --prod`가 취약한 의존성을 보고했습니다(fastify, @fastify/static, @fastify/busboy, MCP SDK, drizzle-orm, zod, @tiptap/core, prosemirror-view). 의존성 단계에서 처리했습니다. 출시 전에 `pnpm audit --prod`를 다시 돌리세요.

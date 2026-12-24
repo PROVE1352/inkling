@@ -24,6 +24,7 @@ import { getUser, requireUser } from '../auth'
 import { db } from '../db/index'
 import { collections, files, pages } from '../db/schema'
 import { badRequest } from '../errors'
+import { agentChangeRefused, agentPolicyOf } from '../autoAccept'
 import { isExperimentalEnabled } from '../features'
 import { idParam } from '../helpers'
 import { pageColumns, toRowDTO, visibleTo } from '../pageDto'
@@ -254,6 +255,8 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
       const page = await requireCollectionPage(id, user.id)
       // Rows are the collection's subtree; a row may carry a lock of its own.
       await assertPageEditable(id, user.id, { subtree: true })
+      const refused = agentChangeRefused(await agentPolicyOf(page), 'changing the cells of existing rows') // docs/adr/2610-*
+      if (refused) throw refused
       const body = batchUpdateRowsSchema.parse(req.body)
       await assertWorkspaceGrowth(db, page.workspaceId, jsonBytes(body.rows)) // full workspace: LIMIT_STORAGE, and the bytes count at once (docs/adr/2533-*)
       const fieldList = await loadFields(id)

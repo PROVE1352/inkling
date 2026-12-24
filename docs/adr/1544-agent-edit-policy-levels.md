@@ -59,3 +59,7 @@ harmless edits, or review everything — with locked pages and folders able to c
 - `restore_version` and `split_page` (not the dry run) are refused to agents with `PAGE_LOCKED` when the
   page's policy is auto or review: neither can be a suggestion (docs/adr/2577-*).
 - An agent-instruction page is review for every agent, the owner's and admins' included (docs/adr/2579-*).
+
+## Amended in 0.28.1
+- The policy also covers databases (docs/adr/2610-*): under auto or review agents may add rows, pages, views and
+  properties, but changing cells of existing rows and removing or retyping properties is refused with `PAGE_LOCKED`.

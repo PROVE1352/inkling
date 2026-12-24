@@ -274,6 +274,83 @@ describe('[db] MCP fixes 0.28.1', { skip: !HAS_DB }, async () => {
   })
 
   // -------------------------------------------------------------------------
+  describe('D3 databases where agent edits wait for a person', async () => {
+    const setPolicy = async (level: string) => {
+      const r = await req(alice, 'PUT', `/workspaces/${reviewed.id}/agent-policy`, {
+        level,
+        rules: { modes: ['append'], connections: [], maxLines: null, maxChars: null, graceMinutes: 0 },
+      })
+      assert.equal(r.statusCode, 200, r.body)
+    }
+
+    for (const level of ['review', 'auto']) {
+      it(`${level}: rows, pages, views and new properties are added; stored cells and properties are not changed`, async () => {
+        await setPolicy('direct')
+        const c = await collection(reviewed.id)
+        const r1 = await row(c, 'first', { Status: 'Todo', Notes: 'by a person' })
+        await setPolicy(level)
+
+        const before = await propsOf(r1)
+        const upd = await A.tool('update_row', { rowId: r1, properties: { Status: 'Done' }, baseVersion: await rowVersion(r1) })
+        assert.equal(upd.isError, true, upd.text)
+        assert.match(upd.text, /agent edit policy/)
+        assert.match(upd.text, /[Nn]othing was written/)
+        assert.match(upd.text, /add_comment/)
+        assert.deepEqual(await propsOf(r1), before)
+
+        const f0 = await fieldsOf(c)
+        for (const [what, args] of [
+          ['remove', { remove: ['Notes'] }],
+          ['type', { change: [{ field: 'Cost', type: 'text' }] }],
+          ['drop an option', { change: [{ field: 'Status', removeOptions: ['Doing'] }] }],
+        ] as const) {
+          const u = await A.tool('update_fields', { collectionId: c, ...args })
+          assert.equal(u.isError, true, `${what}: ${u.text}`)
+          assert.match(u.text, /agent edit policy/, what)
+          assert.deepEqual(await fieldsOf(c), f0, what)
+        }
+
+        const added = await A.tool('update_fields', { collectionId: c, add: [{ name: 'Extra', type: 'text' }], change: [{ field: 'Status', addOptions: ['Blocked'] }] })
+        assert.equal(added.isError, false, added.text)
+        const nr = await A.tool('create_row', { collectionId: c, title: 'second', properties: { Status: 'Blocked', Owner: 'this connection' } })
+        assert.equal(nr.isError, false, nr.text)
+        assert.match(String((await propsOf(idIn(nr.text)))[`agent:${(await field(c, 'Owner')).id}`]), /grant:/)
+        const v = await A.tool('create_view', { collectionId: c, type: 'table', name: 'V' })
+        assert.equal(v.isError, false, v.text)
+        const p = await A.tool('create_page', { workspaceId: reviewed.id, title: `new ${word()}`, markdown: '## A\n\nbody' })
+        assert.equal(p.isError, false, p.text)
+
+        const q = await A.tool('query_rows', { collectionId: c })
+        assert.match(q.text.split('\n')[0], /; can: read,comment,add \(/, 'can: says what is possible here')
+
+        // people are not affected
+        const person = await req(alice, 'PATCH', `/pages/${r1}/props`, { props: { [(await field(c, 'Notes')).id]: 'edited by a person' } })
+        assert.equal(person.statusCode, 200, person.body)
+      })
+    }
+
+    it('a database locked to "suggestions only" takes nothing from agents, and can: says so', async () => {
+      await setPolicy('direct')
+      const c = await collection(reviewed.id)
+      const r1 = await row(c, 'first')
+      const v1 = await rowVersion(r1)
+      const lock = await req(alice, 'PUT', `/pages/${c}/lock`, { locked: true, people: 'everyone', agents: 'suggest' })
+      assert.equal(lock.statusCode, 200, lock.body)
+      assert.match((await A.tool('query_rows', { collectionId: c })).text.split('\n')[0], /; can: read,comment$/)
+      for (const r of [
+        await A.tool('create_row', { collectionId: c, title: 'x' }),
+        await A.tool('update_row', { rowId: r1, properties: { Notes: 'x' }, baseVersion: v1 }),
+        await A.tool('create_view', { collectionId: c, type: 'table', name: 'V' }),
+        await A.tool('update_fields', { collectionId: c, add: [{ name: 'X', type: 'text' }] }),
+      ]) {
+        assert.equal(r.isError, true, r.text)
+        assert.match(r.text, /PAGE_LOCKED/)
+      }
+      assert.equal((await rowsOf(c)).length, 1)
+    })
+  })
+
+  // -------------------------------------------------------------------------
   describe('D4, D12 names in create_view', () => {
     const configOf = async (viewId: string) =>
       (await db.select({ c: schema.collectionViews.config }).from(schema.collectionViews).where(eq(schema.collectionViews.id, viewId)))[0].c as ViewConfig

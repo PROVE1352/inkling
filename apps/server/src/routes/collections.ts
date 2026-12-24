@@ -37,7 +37,8 @@ import { z } from 'zod'
 import { idParam, requireMembership, requireMembershipAcl } from '../helpers'
 import { gateWrite } from '../aclVersion'
 import { assertAgentAllowed } from '../agentAccess'
-import { fieldsVersion } from '../collectionFields'
+import { agentChangeRefused, agentPolicyOf } from '../autoAccept'
+import { fieldsVersion, takenAway } from '../collectionFields'
 import { findVisiblePage, pageColumns, toRowDTO, visibleTo } from '../pageDto'
 import { memberOrGuestSql } from '../pageGrants'
 import { enqueueAssignments, newAssignees, taskAssignments } from '../notify/producers'
@@ -226,6 +227,8 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
 
     const body = updateFieldsSchema.parse(req.body)
     const { baseVersion } = baseVersionSchema.parse(req.body)
+    // an agent where edits wait for a person: adding is open, taking away is not (docs/adr/2610-*)
+    const policy = await agentPolicyOf(page)
     await assertWorkspaceGrowth(db, page.workspaceId, jsonBytes(body.fields)) // full workspace: LIMIT_STORAGE, and the bytes count at once (docs/adr/2533-*)
     const ids = body.fields.map((f) => f.id)
     if (new Set(ids).size !== ids.length) {
@@ -268,6 +271,9 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
           if (baseVersion !== undefined && baseVersion !== currentVersion) {
             throw new AppError(409, 'FIELDS_CHANGED', 'The properties changed since you read them', undefined, { currentVersion })
           }
+          const taken = policy ? takenAway(oldFields, body.fields as CollectionField[]) : null
+          const refused = taken ? agentChangeRefused(policy, taken) : null
+          if (refused) throw refused
           const fields = await applyFieldsUpdate(tx, page, oldFields, body.fields, user.id)
           await tx
             .update(collections)
@@ -390,6 +396,10 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     // by assertPageEditable like for any page.
     const { role, acl } = await requireMembershipAcl(target.workspaceId, user.id, { guests: true })
     await assertPageEditable(id, user.id, { role, acl })
+
+    // stored cells are not an agent's to overwrite where its edits wait for a person (docs/adr/2610-*)
+    const refused = agentChangeRefused(await agentPolicyOf({ id, workspaceId: target.workspaceId }), 'changing the cells of an existing row')
+    if (refused) throw refused
 
     const body = updatePropsSchema.parse(req.body)
     const { baseVersion } = baseVersionSchema.parse(req.body)

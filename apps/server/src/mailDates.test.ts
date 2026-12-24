@@ -1,5 +1,5 @@
 // Mails that name a date can be written at all: the formatter threw for every one of them, so no
-// password reset code, expiring invitation or backup alert could be sent (docs/adr/2841-*).
+// password reset code, expiring invitation or backup alert could be sent (until 0.28.2).
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { fmtMailDateTime } from './i18n'

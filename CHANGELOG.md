@@ -7,6 +7,14 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.28.2] - 2026-12-25
+
+### Fixed
+- **Password reset mail is sent.** Writing the date in a mail failed, so every mail that names one was never sent, in all
+  versions so far: password reset codes, sign-up invitations with an end date, page invitations and backup alerts.
+  Only servers with mail set up (`SMTP_*`) are affected. A reset code or an invite link that an admin copied and passed on
+  by hand worked, and so does `reset-password.sh`.
+
 ## [0.28.1] - 2026-12-24
 
 ### Added

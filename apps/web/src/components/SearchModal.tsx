@@ -5,13 +5,15 @@ import { usePages, useSearch } from '../api'
 import type { PageMetaDTO } from '@inkling/shared'
 import { highlight } from '../lib/highlight'
 import { PageIconGlyph } from './PageIconGlyph'
+import { recentPages } from '../lib/recentPages'
 import { relativeTime } from '../lib/time'
 import { SearchIcon } from './Icons'
 import { Spinner } from './Spinner'
 import { useT } from '../i18n'
 
 // mode: 'all' = server search (title + body snippet, ⌘K·⌘⇧F) / 'title' = quick switcher (⌘O) —
-// filters titles and aliases of the already-loaded page list instantly. Empty input → most recently edited.
+// filters titles and aliases of the already-loaded page list instantly. Empty input, either mode → most
+// recently edited.
 export type SearchMode = 'all' | 'title'
 
 export function SearchModal({
@@ -56,12 +58,10 @@ export function SearchModal({
   const pages = usePages(wsId)
   // Quick switcher: uses the raw input without debounce (the list is already in memory)
   const titleResults = useMemo<(PageMetaDTO & { snippet?: string })[]>(() => {
-    if (!titleMode) return []
     const q = query.trim().toLowerCase()
+    if (!q) return recentPages(pages.data, 12)
+    if (!titleMode) return []
     const alive = (pages.data ?? []).filter((p) => !p.deletedAt)
-    if (!q) {
-      return [...alive].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 12)
-    }
     const hit = (p: PageMetaDTO) =>
       (p.title || t('common.untitled')).toLowerCase().includes(q) ||
       (p.aliases ?? []).some((a) => a.toLowerCase().includes(q))
@@ -72,9 +72,13 @@ export function SearchModal({
       .sort((a, b) => starts(a) - starts(b) || b.updatedAt.localeCompare(a.updatedAt))
       .slice(0, 20)
   }, [titleMode, query, pages.data, t])
+  // Nothing typed yet: the pages edited last, as in ⌘O. Typed but not asked yet (the debounce): no results,
+  // never those of the text before it.
+  const recent = !query.trim()
+  const waiting = !titleMode && !recent && (search.isFetching || !debounced.trim())
   const results = useMemo(
-    () => (titleMode ? titleResults : (search.data ?? [])),
-    [titleMode, titleResults, search.data],
+    () => (titleMode || recent ? titleResults : debounced.trim() ? (search.data ?? []) : []),
+    [titleMode, recent, titleResults, debounced, search.data],
   )
 
   useEffect(() => {
@@ -89,8 +93,6 @@ export function SearchModal({
   }
 
   if (!open) return null
-
-  const showList = titleMode || debounced.trim().length > 0
 
   return createPortal(
     <div
@@ -134,13 +136,12 @@ export function SearchModal({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto py-1">
-          {!showList ? (
+          {recent && results.length > 0 && (
+            <p className="px-3 pb-1 pt-1.5 text-xs font-semibold text-sub">{t('home.recent')}</p>
+          )}
+          {results.length === 0 ? (
             <p className="px-3 py-6 text-center text-xs text-sub">
-              {t('search.typeToSearch')}
-            </p>
-          ) : results.length === 0 ? (
-            <p className="px-3 py-6 text-center text-xs text-sub">
-              {!titleMode && search.isFetching ? t('search.searching') : t('common.noResults')}
+              {recent ? t('search.typeToSearch') : waiting ? t('search.searching') : t('common.noResults')}
             </p>
           ) : (
             results.map((page, i) => (
@@ -159,7 +160,7 @@ export function SearchModal({
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate">
-                      {highlight(page.title || t('common.untitled'), titleMode ? query : debounced)}
+                      {highlight(page.title || t('common.untitled'), titleMode || recent ? query : debounced)}
                     </span>
                     <span className="shrink-0 text-xs text-sub">
                       {relativeTime(page.updatedAt)}

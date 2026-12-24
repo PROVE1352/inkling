@@ -6,6 +6,11 @@ export default {
   'home.emptyTitle': '선택된 페이지가 없습니다',
   'home.emptyHint': '왼쪽에서 페이지를 선택하거나 새 페이지를 만들어 보세요.',
   'home.newPage': '새 페이지',
+  'home.recent': '최근에 고친 페이지',
+  'home.dueToday': '오늘 마감',
+  'home.dueNone': '오늘 마감인 항목이 없습니다.',
+  'home.overdue': '지난 마감 {count}개',
+  'home.seeAll': '전체 보기',
 
   'page.statusConnected': '연결됨',
   'page.statusConnecting': '연결 중',

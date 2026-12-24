@@ -145,7 +145,8 @@ editor is in Settings → Sidebar.
 
 ### Finding things
 
-- ⌘K: **Search** titles and content.
+- The first screen of a workspace lists what is due today, the pages edited last and your **Later** items.
+- ⌘K: **Search** titles and content. Before you type, it lists the pages edited last.
 - ⌘O: **Quick switcher**, jump by title.
 - ⌘P: **Command palette**, runs commands (new page, open trash, switch theme, switch workspace…) and jumps to pages.
 - ☆ in the page header adds the page to **Favorites** at the top of the tree.

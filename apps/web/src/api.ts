@@ -1566,6 +1566,49 @@ export function useDeleteView(pageId: string) {
   })
 }
 
+/**
+ * Rename a row from its database. The title changes in the rows cache at once, as a property does
+ * (useUpdateProps below); waiting for the answer showed "Untitled" again right after typing a name.
+ */
+export function useUpdateRowTitle(wsId: string, collectionId: string) {
+  const qc = useQueryClient()
+  const key = qk.collection(collectionId)
+  const mutationKey = [...pagesWriteKey(wsId), 'row-title', collectionId]
+  return useMutation({
+    mutationFn: ({ id, title }: { id: string; title: string }) =>
+      api<{ page: PageMetaDTO }>(`/api/pages/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }).then(
+        (r) => r.page,
+      ),
+    mutationKey,
+    onMutate: async ({ id, title }) => {
+      const patch = new Map([[id, { title }]])
+      const pages = await optimisticPagesPatch(qc, wsId, patch)
+      // a refetch already on its way would put the old title back
+      await qc.cancelQueries({ queryKey: key })
+      let undo: FieldUndo[] = []
+      qc.setQueryData<CollectionBundle>(key, (old) => {
+        if (!old) return old
+        const r = patchItems(old.rows, patch)
+        undo = r.undo
+        return { ...old, rows: r.list }
+      })
+      return { undo, pagesUndo: pages.undo }
+    },
+    onError: (err, _vars, ctx) => {
+      revertPagesPatch(qc, wsId, ctx?.pagesUndo)
+      const undo = ctx?.undo
+      if (undo?.length)
+        qc.setQueryData<CollectionBundle>(key, (old) => (old ? { ...old, rows: revertItems(old.rows, undo) } : old))
+      if (isPageLockedError(err)) qc.invalidateQueries({ queryKey: ['pageLock'] })
+    },
+    onSettled: () => {
+      invalidatePagesIfIdle(qc, wsId)
+      // the last of several quick renames refetches, so an earlier answer cannot bring an older title back
+      if (qc.isMutating({ mutationKey }) <= 1) qc.invalidateQueries({ queryKey: key })
+    },
+  })
+}
+
 type UpdatePropsVars = { id: string; props: Record<string, unknown> }
 
 // Update row props (PATCH, merge). The rows cache is updated optimistically so board drags don't jump.

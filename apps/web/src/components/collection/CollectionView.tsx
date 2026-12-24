@@ -14,6 +14,7 @@ import {
   useMembers,
   useUpdateFields,
   useUpdatePage,
+  useUpdateRowTitle,
   useUpdateProps,
   useUpdateView,
   type CollectionBundle,
@@ -82,6 +83,7 @@ export function CollectionView({
   const deleteView = useDeleteView(pageId)
   const updateProps = useUpdateProps(pageId)
   const updatePage = useUpdatePage(wsId)
+  const updateTitle = useUpdateRowTitle(wsId, pageId)
   // Row templates (docs/adr/1180-*): every "new row" goes through one create call.
   const me = useMe()
   const navigate = useNavigate()
@@ -255,8 +257,7 @@ export function CollectionView({
     return id
   }
 
-  const onUpdateTitle = (rowId: string, title: string) =>
-    updatePage.mutate({ id: rowId, input: { title } })
+  const onUpdateTitle = (rowId: string, title: string) => updateTitle.mutate({ id: rowId, title })
 
   const onDeleteRow = (rowId: string) =>
     deletePage.mutate(rowId, {

@@ -51,7 +51,7 @@ import {
 } from '../shareSettings'
 import type { PageRow } from '../pageDto'
 import { escapeLike } from '../util'
-import { closeConnectionsLosingPrivateAccess } from '../liveConnections'
+import { closeConnectionsLosingPrivateAccess, freezePageConnections, thawPageConnections } from '../liveConnections'
 import { precheckEtag } from '../httpCache'
 import { workspaceVersion } from '../versions'
 import { enqueueWebhookEvent } from '../webhooks'
@@ -728,6 +728,19 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
     })) as unknown as { id: string }[]
     if (trashed.length) outboxCommitted(['change'])
 
+    // Open tabs stop writing now (docs/adr/2617-*). First that, then the store: what they typed until
+    // here is in page_docs before we answer, not only after the store debounce (2–10 s).
+    const ids = trashed.map((r) => r.id)
+    freezePageConnections(ids)
+    for (const pid of ids) {
+      try {
+        await flushLiveDocuments([pid])
+      } catch (err) {
+        // The trash is committed; the document stays open and its own store tries again (docs/adr/1921-*).
+        req.log.error(err, `[inkling] storing trashed page ${pid} failed`)
+      }
+    }
+
     return reply.code(204).send()
   })
 
@@ -1284,6 +1297,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       return r
     })
     if (restored.length) outboxCommitted(['change'])
+    thawPageConnections(restored.map((r) => r.id)) // tabs that stayed open may write again (docs/adr/2617-*)
     return { page: toPageDTO(row) }
   })
 

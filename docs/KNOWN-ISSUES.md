@@ -28,7 +28,6 @@ For the deployment hardening checklist see [OPERATIONS.md](OPERATIONS.md). To re
 - **Info** (TODO, docs/adr/0977-*) `content.suspicious` audit dedupe is best effort: two concurrent re-indexes of one page can record the same rule twice.
 - **Info** (TODO, docs/adr/0950-*) The export policy gates only the whole-workspace zip; any member can still export single pages they can see (by design: agent reads and copy/paste allow it anyway).
 - **Low** (C-L11, last item) The vault-sync manifest hash (`sync.ts`) includes titles of linked pages the caller cannot see, which leaks that they changed.
-- **Low** (TODO, P-server leftover) An open collaboration socket on a page that is moved to the trash stays connected and writable.
 - **Low** (TODO #5) Login failure counters live in memory and reset on restart (IP bans themselves persist in `ip_bans`). Accepted for a single instance.
 - **Low** (C-Info) Session TTL is a fixed 30 days with no idle expiry.
 - **Low** (C-Info) With delegated login enabled, a typo in a local account's email sends the password to the upstream auth server.

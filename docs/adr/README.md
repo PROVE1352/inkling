@@ -1091,6 +1091,7 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 |---|---|---|
 | [2615](2615-only-a-401-sends-to-the-login-screen.md) | Only a 401 sends to the login screen | Accepted |
 | [2616](2616-a-login-takes-back-only-its-own-failures.md) | A login takes back only its own failures from the IP counter | Accepted |
+| [2617](2617-trashed-pages-take-no-live-edits.md) | A trashed page takes no live edits, and its open tabs come back with a restore | Accepted |
 
 ## 099x Client updates
 

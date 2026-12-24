@@ -132,7 +132,7 @@ The app sets these on every pool connection: `statement_timeout` 15 s, `idle_in_
 
 ### Reading the status summary
 
-Admins see a server status summary at the top of **Admin**, and a one-line banner at the top of the
+Admins see a server status summary at the top of **Admin**, and a one-line banner at the bottom of the
 app when something needs attention (docs/adr/1230-*, 1233-*). The same data is
 `GET /api/admin/status` (admin, browser session only; `?refresh=1` skips the 5-minute cache).
 

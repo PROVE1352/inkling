@@ -7,6 +7,8 @@ import { currentEditActor, liveEditors, windowTypist } from './attribution'
 import { notifyPageEdited } from '../notify/producers'
 import type { EditActor } from './attribution'
 import { computeSectionChanges } from './sectionChanges'
+import { changeWheres } from './sectionLineage'
+import type { ChangeWhere } from './sectionLineage'
 import { changePassStarting, notifyChangesCommitted } from './changeWait'
 import { isAgentVia } from '../agentVia'
 import type { SectionChange, SectionChangeKind } from './sectionChanges'
@@ -52,6 +54,8 @@ export interface SectionState {
   version: string
   /** Position of the section in the page (0-based). */
   order: number
+  /** Heading level, 0 above the first heading (which sections a heading contains, docs/adr/2601-*). */
+  level?: number
 }
 
 export interface PageSectionDelta {
@@ -89,7 +93,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 // outbox payloads
 // ---------------------------------------------------------------------------
 
-interface StoredChange {
+export interface StoredChange {
   kind: SectionChangeKind
   anchor: string
   prevAnchor: string | null
@@ -102,6 +106,8 @@ interface StoredChange {
   /** Agent writes only: the "@" lines of before/after, for text mentions. */
   mBefore?: string
   mAfter?: string
+  /** Heading blocks and digests for consumers that follow a section (docs/adr/2601-*); absent when nothing of it changed. */
+  where?: ChangeWhere
 }
 
 type ChangeOp =
@@ -213,6 +219,7 @@ export async function recordSectionChanges(delta: PageSectionDelta, exec?: Exec)
     const text = pageText(delta.after)
     // An empty body (an opened, untyped row) has no section worth reporting.
     const sections = computeSectionChanges([], delta.after).filter((c) => c.headingPath !== '' || (c.after ?? '').trim() !== '')
+    const wheres = changeWheres([], delta.after, sections)
     op = {
       op: 'page_added',
       pageId: delta.pageId,
@@ -223,7 +230,7 @@ export async function recordSectionChanges(delta: PageSectionDelta, exec?: Exec)
       text: fits(text) ? text : null,
       ...(sections.length
         ? {
-            sections: firstIndexSections(sections, isAgentVia(actor?.via)),
+            sections: firstIndexSections(sections, wheres, isAgentVia(actor?.via)),
             typing: liveEditors(delta.pageId),
             typedBy: actor ? null : windowTypist(delta.pageId),
           }
@@ -232,6 +239,7 @@ export async function recordSectionChanges(delta: PageSectionDelta, exec?: Exec)
   } else {
     const changes = computeSectionChanges(delta.before, delta.after)
     if (changes.length === 0) return
+    const wheres = changeWheres(delta.before, delta.after, changes)
     op = {
       op: 'sections',
       pageId: delta.pageId,
@@ -241,7 +249,7 @@ export async function recordSectionChanges(delta: PageSectionDelta, exec?: Exec)
       actor,
       typing: liveEditors(delta.pageId),
       typedBy: actor ? null : windowTypist(delta.pageId),
-      changes: changes.map((c) => storeChange(c, isAgentVia(actor?.via))),
+      changes: changes.map((c, i) => storeChange(c, wheres[i], isAgentVia(actor?.via))),
     }
     // body edits make their author the last editor (docs/adr/2141-*); the first index of a new page does not
     const typist = actor ? null : windowTypist(delta.pageId)
@@ -257,14 +265,14 @@ export async function recordSectionChanges(delta: PageSectionDelta, exec?: Exec)
  * sections are kept without text (the feed says "large change, read section").
  */
 const FIRST_INDEX_SECTIONS_MAX_BYTES = 64 * 1024
-function firstIndexSections(changes: SectionChange[], agent: boolean): StoredChange[] {
-  const stored = changes.map((c) => storeChange(c, agent))
+function firstIndexSections(changes: SectionChange[], wheres: (ChangeWhere | null)[], agent: boolean): StoredChange[] {
+  const stored = changes.map((c, i) => storeChange(c, wheres[i], agent))
   const bytes = stored.reduce((n, c) => n + (c.after ? Buffer.byteLength(c.after, 'utf8') : 0), 0)
   if (bytes <= FIRST_INDEX_SECTIONS_MAX_BYTES) return stored
-  return stored.map((c) => ({ kind: c.kind, anchor: c.anchor, prevAnchor: c.prevAnchor, headingPath: c.headingPath, before: null, after: null, beforeLarge: false, afterLarge: true }))
+  return stored.map((c) => ({ kind: c.kind, anchor: c.anchor, prevAnchor: c.prevAnchor, headingPath: c.headingPath, before: null, after: null, beforeLarge: false, afterLarge: true, ...(c.where ? { where: c.where } : {}) }))
 }
 
-function storeChange(c: SectionChange, agent: boolean): StoredChange {
+function storeChange(c: SectionChange, where: ChangeWhere | null, agent: boolean): StoredChange {
   const isMove = c.kind === 'moved'
   const beforeOk = isMove || fits(c.before)
   const afterOk = isMove || fits(c.after)
@@ -277,6 +285,7 @@ function storeChange(c: SectionChange, agent: boolean): StoredChange {
     after: afterOk ? c.after : null,
     beforeLarge: !beforeOk,
     afterLarge: !afterOk,
+    ...(where ? { where } : {}),
   }
   if (agent && !isMove && c.after && c.after.includes('@')) {
     out.mBefore = mentionLines(c.before)
@@ -486,6 +495,8 @@ function workspaceOf(op: ChangeOp): string | null {
 async function changePass(isolate: boolean): Promise<number> {
   automationQueued = false
   automationForeign = false
+  webhookQueued = false
+  webhookForeign = false
   let notified = false
   let notifiedForeign = false
   const logged = new Set<string>()
@@ -542,6 +553,7 @@ async function changePass(isolate: boolean): Promise<number> {
   // Follower events carry the origin of their change row: another process is told (docs/adr/1150-*).
   if (notified) outboxCommitted(['notify'], { foreign: notifiedForeign })
   if (automationQueued) outboxCommitted(['automation'], { foreign: automationForeign })
+  if (webhookQueued) outboxCommitted(['webhook'], { foreign: webhookForeign })
   // Committed: changes_since calls waiting on these workspaces read again (docs/adr/1551-*).
   if (n > 0 && logged.size) notifyChangesCommitted(logged, passEpoch)
   return n
@@ -573,10 +585,59 @@ export function setAutomationEventHook(fn: AutomationEventHook | null): void {
   automationHook = fn
 }
 
+/** One logged body change of a page, as the section-event hook sees it. */
+export interface SectionEvent {
+  workspaceId: string
+  pageId: string
+  /** Page visibility when the change was logged. */
+  scope: string
+  actor: EditActor | null
+  typedBy: string | null
+  typing: string[]
+  changes: StoredChange[]
+  /** The page's first body (first index), whatever the log shows it as. */
+  first: boolean
+}
+
+/**
+ * Collects body changes for webhooks tied to a page or section (docs/adr/2601-*); returns true when
+ * it queued or extended a delivery. webhookUpdates.ts registers it, like the automation hook: this
+ * module does not import the webhook code.
+ */
+export type SectionEventHook = (tx: Tx, ev: SectionEvent, origin: string | null) => Promise<boolean>
+let sectionHook: SectionEventHook | null = null
+let webhookQueued = false
+let webhookForeign = false
+export function setSectionEventHook(fn: SectionEventHook | null): void {
+  sectionHook = fn
+}
+
+async function sectionEvents(tx: Tx, op: Extract<ChangeOp, { op: 'sections' | 'page_added' }>, changes: StoredChange[] | undefined, origin: string | null): Promise<void> {
+  if (!changes?.length || op.scope !== 'shared') return
+  // A process that never loaded the webhook code (a CLI, a test) applies rows too, as above.
+  if (!sectionHook) await import('../webhookUpdates')
+  if (!sectionHook) return
+  const ev: SectionEvent = {
+    workspaceId: op.workspaceId,
+    pageId: op.pageId,
+    scope: op.scope,
+    actor: op.actor,
+    typedBy: op.typedBy ?? null,
+    typing: op.typing ?? [],
+    changes,
+    first: op.op === 'page_added',
+  }
+  if (await (sectionHook as SectionEventHook)(tx, ev, origin)) {
+    webhookQueued = true
+    if (origin !== OUTBOX_ORIGIN) webhookForeign = true
+  }
+}
+
 /** Returns true when it queued notification events. */
 async function applyOp(tx: Tx, op: ChangeOp, hwm: number, at: Date, origin: string | null): Promise<boolean> {
   switch (op.op) {
     case 'page_added': {
+      await sectionEvents(tx, op, op.sections, origin)
       if (await writePageAdded(tx, op, at)) return false
       // Already logged at creation (collections, rows: docs/adr/1650-*): the first body is new sections.
       if (!op.sections?.length) return false
@@ -589,6 +650,7 @@ async function applyOp(tx: Tx, op: ChangeOp, hwm: number, at: Date, origin: stri
       )
     }
     case 'sections':
+      await sectionEvents(tx, op, op.changes, origin)
       return writeSectionChanges(tx, op, hwm, at, origin)
     case 'events': {
       const rows: NewRow[] = op.events.map((e) => ({

@@ -22,6 +22,10 @@
  *  - Test mode: WEBHOOK_TEST_ALLOW_LOOPBACK=1 (ignored when NODE_ENV=production) additionally
  *    accepts http://127.0.0.1:<port>/… so smoke tests can use a local fake receiver.
  *
+ *  - Targets: a hook may be tied to a page, a page and its subpages, or one section
+ *    (webhookTargets.ts, docs/adr/2600-*); page_updated deliveries are collected in webhookUpdates.ts
+ *    (docs/adr/2601-*) and turned into a message or payload here.
+ *
  * See docs/adr/0504-workspace-webhooks.md.
  */
 import { isFeatureDisabled } from './limits'
@@ -29,6 +33,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { WebhookDeliveryDTO, WebhookDTO, WebhookEvent, WebhookKind, WebhookPayloadV1 } from '@inkling/shared'
 import { WEBHOOK_EVENTS } from '@inkling/shared'
+import { internalHref } from '@inkling/shared/sectionLink'
 import { broadcastToUser } from './collab'
 import { db } from './db/index'
 import { comments, notifications, pages, users, workspaceMembers, workspaces, workspaceWebhooks } from './db/schema'
@@ -37,7 +42,13 @@ import { enqueue, kickOutbox, OUTBOX_ORIGIN, ownedOrOrphaned, registerOutboxHand
 import type { Exec, OutboxRow, RetryPolicy } from './outbox'
 import { resolvePublic, safeFetch, SafeFetchError, validateUrl } from './safeFetch'
 import { protectSecret, revealSecret, SecretUnreadableError, tryRevealSecret } from './secretsAtRest'
+import { changedSections } from './webhookBundle'
+import type { BundleChange, UpdateBundle } from './webhookBundle'
+import { enabledHooks, HOOK_CACHE_TTL_MS, hookTarget, invalidateWebhookCache, sectionExists, targetCoverage } from './webhookTargets'
+import type { CachedHook } from './webhookTargets'
 import { liveWorkspace } from './workspaceLive'
+
+export { invalidateWebhookCache }
 
 // ---------------------------------------------------------------------------
 // Policy
@@ -66,6 +77,10 @@ const PRUNE_EVERY = 20
 export const WEBHOOK_PAYLOAD_VERSION = 1
 /** Pages listed in a generic digest payload. */
 const GENERIC_DIGEST_LISTED = 50
+/** Sections listed in a page_updated payload (`sectionsTotal` has the count) and in a chat message. */
+const GENERIC_SECTIONS_LISTED = 20
+const CHAT_SECTIONS_LISTED = 8
+const CHAT_EDITORS_LISTED = 3
 /** Characters of a non-2xx response body kept in the delivery record. */
 const RESPONSE_EXCERPT_MAX = 200
 /** 1 try + 3 retries after 2 s, 10 s, 50 s (cap 60 s), like the in-memory queue before. */
@@ -226,7 +241,8 @@ export function signatureHeader(secrets: string[], body: string, t: number): str
   return [`t=${t}`, ...sigs].join(',')
 }
 
-export function toWebhookDTO(r: HookRow): WebhookDTO {
+/** `target`: from `targetDTOs`, which reads the page and heading as they are now (docs/adr/2600-*). */
+export function toWebhookDTO(r: HookRow, target: WebhookDTO['target']): WebhookDTO {
   const events = Array.isArray(r.events) ? (r.events as string[]).filter((e): e is WebhookEvent => (WEBHOOK_EVENTS as string[]).includes(e)) : []
   return {
     id: r.id,
@@ -243,6 +259,7 @@ export function toWebhookDTO(r: HookRow): WebhookDTO {
     hasSecret: !!r.secret,
     previousSecretUntil:
       r.previousSecret && r.previousSecretUntil && r.previousSecretUntil.getTime() > Date.now() ? r.previousSecretUntil.toISOString() : null,
+    target,
   }
 }
 
@@ -270,6 +287,8 @@ export interface WebhookEventInput {
   via?: string | null
   /** For 'automation' (docs/adr/2243-*): the rule's or button's message (plain, capped). */
   message?: string | null
+  /** For 'page_updated': the collected batch (docs/adr/2601-*). */
+  update?: UpdateBundle
   /** Idempotency key of the event (default: derived for comment / mention / page_created). */
   key?: string
 }
@@ -299,6 +318,11 @@ interface ResolvedEvent {
   users?: { id: string; name: string }[]
   field?: string | null
   message?: string | null
+  /** page_updated: what changed since the batch began, everyone who edited, and the section the hook is tied to. */
+  sections?: { anchor: string; heading: string; change: BundleChange }[]
+  sectionsTotal?: number
+  editors?: { id: string; name: string; via: string | null }[]
+  section?: string | null
   /** Digests: the deliverable pages in event order, and the digest's link. */
   pages?: { id: string; title: string; url: string | null; owner: { id: string; name: string } | null }[]
   url?: string | null
@@ -320,10 +344,13 @@ function plainExcerpt(body: string, max = 140): string {
 
 /**
  * Re-resolve an event at delivery time. Returns null when it must not be sent:
- * page missing/deleted/private/moved, comment deleted, …  This is the single privacy gate, for
- * every hook kind.
+ * page missing/deleted/private/moved, comment deleted, outside the hook's target, …  This is the
+ * single privacy gate, for every hook kind.
  */
-async function resolveEvent(ev: WebhookEventInput, hookWorkspaceId: string): Promise<ResolvedEvent | null> {
+async function resolveEvent(event: WebhookEventInput, hook: HookRow): Promise<ResolvedEvent | null> {
+  const hookWorkspaceId = hook.workspaceId
+  const ev = await withinTarget(event, hook)
+  if (!ev) return null
   if (ev.type === 'review_due' || ev.type === 'agent_digest') return resolveDigest(ev, hookWorkspaceId)
   const page = (
     await db
@@ -362,7 +389,51 @@ async function resolveEvent(ev: WebhookEventInput, hookWorkspaceId: string): Pro
     out.field = ev.field ? plainExcerpt(ev.field, 80) : null
     out.message = ev.message ? plainExcerpt(ev.message, 500) : null
   }
+  if (ev.type === 'page_updated') return resolveUpdate(ev, hook, out)
   if (!['comment', 'mention', 'reminder', 'page_created', 'assigned', 'automation'].includes(ev.type)) return null
+  return out
+}
+
+/**
+ * The part of an event inside the hook's target (docs/adr/2600-*), by the page tree of now: the event
+ * itself, a digest with the pages of the target only, or null. A target that is gone, trashed or
+ * private covers nothing, so a hook never falls back to the workspace. An automation or a button
+ * names its hook, so it is not a subscription and not narrowed.
+ */
+async function withinTarget(ev: WebhookEventInput, hook: HookRow): Promise<WebhookEventInput | null> {
+  if (ev.type === 'automation') return ev
+  const target = hookTarget(hook)
+  // page_updated exists for targets only; a section takes nothing else
+  if (!target) return ev.type === 'page_updated' ? null : ev
+  if (target.blockId && ev.type !== 'page_updated') return null
+  const ids = ev.pageIds ?? [ev.pageId]
+  const { covers } = await targetCoverage(db, hook.workspaceId, [target], ids)
+  const inside = ids.filter((id) => covers(target, id))
+  if (inside.length === 0) return null
+  return ev.pageIds ? { ...ev, pageId: inside[0], pageIds: inside } : ev
+}
+
+/** page_updated: names and sections of a batch; null when nothing is left of it (docs/adr/2601-*). */
+async function resolveUpdate(ev: WebhookEventInput, hook: HookRow, out: ResolvedEvent): Promise<ResolvedEvent | null> {
+  // the hook was moved to another section (or to the whole page) after the batch began
+  if (!ev.update || ev.update.block !== hook.targetBlockId) return null
+  if (hook.targetBlockId && !(await sectionExists(ev.pageId, hook.targetBlockId))) return null
+  const changed = changedSections(ev.update)
+  if (changed.length === 0) return null // edited back
+  const names = new Map<string, string>()
+  const ids = [...new Set(ev.update.editors.map((e) => e.id))]
+  if (ids.length > 0) {
+    for (const u of await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))) names.set(u.id, u.name)
+  }
+  out.editors = ev.update.editors.filter((e) => names.has(e.id)).map((e) => ({ id: e.id, name: names.get(e.id)!, via: e.via ? plainExcerpt(e.via, 60) : null }))
+  out.sections = changed.slice(0, GENERIC_SECTIONS_LISTED).map((c) => ({ anchor: c.a, heading: plainExcerpt(c.t, 200), change: c.change }))
+  out.sectionsTotal = changed.length
+  out.section = hook.targetBlockId ? plainExcerpt(hook.targetHeading ?? '', 200) || null : null
+  // One section: the link opens it. The heading block's id finds it after a rename (docs/adr/2102-*).
+  const one = changed.length === 1 && changed[0].change !== 'removed' && changed[0].b ? { heading: changed[0].t, blockId: changed[0].b } : null
+  const at = one ?? (hook.targetBlockId && hook.targetHeading ? { heading: hook.targetHeading, blockId: hook.targetBlockId } : null)
+  const origin = appOrigin()
+  out.url = origin ? `${origin}${internalHref(out.workspaceId, ev.pageId, at?.heading ? { heading: Array.from(at.heading).slice(0, 80).join(''), blockId: at.blockId } : null)}` : null
   return out
 }
 
@@ -440,6 +511,23 @@ function toMessage(e: ResolvedEvent): Message {
     case 'page_created':
       summary = `${actor} created "${title}"`
       break
+    case 'page_updated': {
+      const who = [...new Set((e.editors ?? []).map((p) => (p.via ? `${p.name} via ${p.via}` : p.name)))]
+      const people = who.length > 0 ? who.slice(0, CHAT_EDITORS_LISTED).join(', ') + (who.length > CHAT_EDITORS_LISTED ? ` +${who.length - CHAT_EDITORS_LISTED}` : '') : 'Someone'
+      const total = e.sectionsTotal ?? 0
+      // the text above the first heading has no name
+      const named = (e.sections ?? []).map((s) => s.heading).filter(Boolean)
+      const section = e.section ?? (total === 1 ? named[0] : undefined)
+      const listed = named.slice(0, CHAT_SECTIONS_LISTED)
+      const more = total - (e.sections ?? []).length + (named.length - listed.length)
+      return {
+        summary: section ? `${people} updated "${section}" in "${title}"` : `${people} updated "${title}"`,
+        // one section is named in the summary already
+        excerpt: listed.length > 0 && !(total === 1 && listed[0] === section) ? plainExcerpt(listed.join(' · ') + (more > 0 ? ` (+${more} more)` : ''), 600) : null,
+        link: e.url ?? e.page!.url,
+        title,
+      }
+    }
     case 'automation':
       // "via automation: X" already names the rule; a button names itself
       summary = e.via && e.field && e.via.endsWith(e.field) ? `${actor} on "${title}"` : `${actor} ran "${e.field ?? ''}" on "${title}"`
@@ -472,6 +560,12 @@ function toGenericPayload(e: ResolvedEvent, id: string, occurredAt: string, work
   if (e.type === 'automation') {
     out.field = e.field ?? null
     out.message = e.message ?? null
+  }
+  if (e.type === 'page_updated') {
+    out.sections = e.sections ?? []
+    out.sectionsTotal = e.sectionsTotal ?? 0
+    out.editors = e.editors ?? []
+    out.url = e.url ?? null
   }
   if (e.pages) {
     out.pages = e.pages.slice(0, GENERIC_DIGEST_LISTED).map((p) => ({ ...p }))
@@ -507,7 +601,7 @@ export function formatPayload(kind: Exclude<WebhookKind, 'generic'>, m: Message)
   if (kind === 'slack') {
     const lines = [slackEscape(m.summary)]
     if (m.excerpt) lines.push(`> ${slackEscape(m.excerpt)}`)
-    if (m.link) lines.push(`<${m.link}|Open in Inkling>`)
+    if (m.link) lines.push(`<${slackEscape(m.link)}|Open in Inkling>`)
     return JSON.stringify({ text: lines.join('\n'), unfurl_links: false, unfurl_media: false })
   }
   const lines = [discordEscape(m.summary)]
@@ -675,7 +769,9 @@ export async function runWebhookPass(): Promise<number> {
   const free = MAX_CONCURRENCY - inflight
   if (free <= 0) return 0
   const rows = (await db.execute(sql`
-    UPDATE outbox SET locked_until = now() + make_interval(secs => ${WEBHOOK_LEASE_MS / 1000}), attempts = attempts + 1
+    UPDATE outbox SET locked_until = now() + make_interval(secs => ${WEBHOOK_LEASE_MS / 1000}), attempts = attempts + 1,
+           -- a page_updated batch is closed here: the next change of the page starts another one (docs/adr/2601-*)
+           dedupe_key = CASE WHEN payload->'event'->>'type' = 'page_updated' THEN NULL ELSE dedupe_key END
      WHERE id IN (
        SELECT id FROM outbox
         WHERE topic = 'webhook' AND state = 'pending' AND available_at <= now()
@@ -816,7 +912,7 @@ async function runJob(r: ClaimedRow): Promise<void> {
         .limit(1)
     )[0]
     if (!hook || hook.enabled !== '1' || hook.workspaceId !== r.workspaceId) return await settle(r, 'done', 'skipped: hook gone or disabled')
-    const resolved = await resolveEvent(job.event, hook.workspaceId)
+    const resolved = await resolveEvent(job.event, hook)
     if (!resolved) return await settle(r, 'done', 'skipped: not deliverable')
     const wait = takeToken(hook.workspaceId)
     if (wait > 0) return await retryLater(r, wait, 'rate limited', false)
@@ -970,37 +1066,6 @@ export async function resendDelivery(hookId: string, outboxId: number): Promise<
 // Emission (called from comment / reminder / page routes)
 // ---------------------------------------------------------------------------
 
-type CachedHooks = { at: number; hooks: { id: string; events: string[] }[] }
-const hookCache = new Map<string, CachedHooks>()
-const HOOK_CACHE_TTL_MS = 60_000
-
-export function invalidateWebhookCache(workspaceId: string): void {
-  hookCache.delete(workspaceId)
-}
-
-/** `exec`: the caller's transaction when it has one (a cache miss must not wait for a second pool connection). */
-async function enabledHooks(workspaceId: string, exec: Pick<typeof db, 'select'> = db): Promise<CachedHooks['hooks']> {
-  // webhooks turned off (DISABLED_FEATURES, docs/adr/2507-*): no hook takes events; the hooks are kept
-  if (isFeatureDisabled('webhooks')) return []
-  const hit = hookCache.get(workspaceId)
-  if (hit && Date.now() - hit.at < HOOK_CACHE_TTL_MS) return hit.hooks
-  const rows = await exec
-    .select({ id: workspaceWebhooks.id, events: workspaceWebhooks.events })
-    .from(workspaceWebhooks)
-    .where(
-      and(
-        eq(workspaceWebhooks.workspaceId, workspaceId),
-        eq(workspaceWebhooks.enabled, '1'),
-        // nothing is sent for a soft-deleted workspace (ADR 0910); the cache is invalidated on delete/restore
-        liveWorkspace(workspaceWebhooks.workspaceId),
-      ),
-    )
-  const hooks = rows.map((r) => ({ id: r.id, events: Array.isArray(r.events) ? (r.events as string[]) : [] }))
-  hookCache.set(workspaceId, { at: Date.now(), hooks })
-  if (hookCache.size > 10_000) hookCache.delete(hookCache.keys().next().value as string)
-  return hooks
-}
-
 /** Whether the workspace has an enabled hook subscribed to `event` (cached like delivery). */
 export async function hasEnabledHook(workspaceId: string, event: WebhookEvent): Promise<boolean> {
   return (await enabledHooks(workspaceId)).some((h) => h.events.includes(event))
@@ -1026,8 +1091,9 @@ function eventKey(ev: WebhookEventInput): string | null {
  * event and hook). For writers that queue the rows in their own statement (`outboxInsertSql`,
  * docs/adr/1150-*); the flood guard (WEBHOOK_QUEUE_MAX_PER_WS) is part of that insert.
  */
-export async function webhookOutboxRows(ev: WebhookEventInput, exec: Pick<typeof db, 'select'> = db): Promise<OutboxRow[]> {
-  const hooks = (await enabledHooks(ev.workspaceId, exec)).filter((h) => h.events.includes(ev.type))
+export async function webhookOutboxRows(ev: WebhookEventInput, exec: Exec & Pick<typeof db, 'select'> = db): Promise<OutboxRow[]> {
+  let hooks = (await enabledHooks(ev.workspaceId, exec)).filter((h) => h.events.includes(ev.type))
+  if (hooks.some((h) => h.target)) hooks = await hooksInReach(ev, hooks, exec)
   if (hooks.length === 0) return []
   const key = eventKey(ev) ?? randomUUID()
   const delayMs = ev.type === 'page_created' ? PAGE_CREATED_DELAY_MS : 0
@@ -1038,6 +1104,22 @@ export async function webhookOutboxRows(ev: WebhookEventInput, exec: Pick<typeof
     payload: { hookId: h.id, event: ev } satisfies WebhookJob,
     delayMs,
   }))
+}
+
+/**
+ * Without the hooks whose target the event is clearly outside of, so a hook for one page does not fill
+ * the workspace's queue with events that delivery would drop. Delivery decides (`withinTarget`): the
+ * page may move until then, and one this connection cannot see yet is kept.
+ */
+async function hooksInReach(ev: WebhookEventInput, hooks: CachedHook[], exec: Exec): Promise<CachedHook[]> {
+  const ids = ev.pageIds ?? [ev.pageId]
+  const trees = hooks.flatMap((h) => (h.target?.subtree ? [h.target] : []))
+  const tree = trees.length > 0 ? await targetCoverage(exec, ev.workspaceId, trees, ids) : null
+  return hooks.filter((h) => {
+    const t = h.target
+    if (!t) return true
+    return t.subtree ? ids.some((id) => tree!.covers(t, id) || !tree!.exists(id)) : ids.includes(t.pageId)
+  })
 }
 
 /**

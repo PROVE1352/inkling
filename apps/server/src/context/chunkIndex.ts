@@ -34,6 +34,7 @@ interface ExistingRow {
   sectionHash: string
   headingPath: string
   blockId: string | null
+  level: number
 }
 
 export interface ReindexOptions {
@@ -46,12 +47,12 @@ export interface ReindexOptions {
 /** Test/bench hook. */
 export const chunkIndexStats = { runs: 0, rowsWritten: 0, rowsDeleted: 0, skipped: 0 }
 
-function sectionsOfRows(rows: { anchor: string; headingPath: string; blockId: string | null; sectionHash: string }[]) {
-  const out: { anchor: string; headingPath: string; blockId: string | null; version: string }[] = []
+function sectionsOfRows(rows: { anchor: string; headingPath: string; blockId: string | null; sectionHash: string; level: number }[]) {
+  const out: { anchor: string; headingPath: string; blockId: string | null; version: string; level: number }[] = []
   for (const r of rows) {
     const last = out[out.length - 1]
     if (last && last.anchor === r.anchor) continue
-    out.push({ anchor: r.anchor, headingPath: r.headingPath, blockId: r.blockId, version: r.sectionHash })
+    out.push({ anchor: r.anchor, headingPath: r.headingPath, blockId: r.blockId, version: r.sectionHash, level: r.level })
   }
   return out
 }
@@ -71,6 +72,7 @@ function sectionsOfChunks(chunks: Chunk[]): SectionState[] {
       text: c.text,
       version: c.sectionHash,
       order: out.length,
+      level: c.level,
     })
   }
   return out
@@ -109,6 +111,7 @@ export async function reindexPageChunks(
         sectionHash: pageChunks.sectionHash,
         headingPath: pageChunks.headingPath,
         blockId: pageChunks.blockId,
+        level: pageChunks.level,
       })
       .from(pageChunks)
       .where(eq(pageChunks.pageId, pageId))
@@ -156,6 +159,7 @@ export async function reindexPageChunks(
             text: oldText.get(s.anchor) ?? afterByAnchor.get(s.anchor)?.text ?? '',
             version: s.version,
             order: i,
+            level: s.level,
           })),
           after,
         }

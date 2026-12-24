@@ -87,6 +87,30 @@
   color: var(--color-red-400, #ff6467);
 }
 
+/* Fingers: at least 44px to press, drawn as before (docs/adr/1280-* sizes stay). Buttons in a screen's top
+   bar get it by themselves; elsewhere add `nd-tap` to a small button that has room around it. In the base
+   layer, so a button positioned by a utility keeps its position. */
+@layer base {
+  @media (pointer: coarse) {
+    main header button,
+    .nd-tap {
+      position: relative;
+    }
+    main header button::after,
+    .nd-tap::after {
+      content: '';
+      position: absolute;
+      inset: -0.4375rem -0.25rem;
+    }
+    .nd-tap::after {
+      inset: 50% auto auto 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
 html,
 body,
 #root {

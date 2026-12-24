@@ -438,8 +438,8 @@ export const PageTreeItem = memo(function PageTreeItem({
           setMenuOpen(false)
           setCtxMenu({ x: e.clientX, y: e.clientY })
         }}
-        // Touch devices: 40px row height (tap target) + no text selection/callout on long press.
-        className={`group relative flex items-center gap-1 rounded-md pr-1 text-sm transition-colors duration-150 pointer-coarse:min-h-10 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${rowStateClass} ${
+        // Touch devices: 44px row height (tap target) + no text selection/callout on long press.
+        className={`group relative flex items-center gap-1 rounded-md pr-1 text-sm transition-colors duration-150 pointer-coarse:min-h-11 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${rowStateClass} ${
           // the open page has its background; the ring is for a row the arrow keys are on
           isSelected && !isActive && overHere !== 'child' ? 'ring-2 ring-inset ring-accent/50' : ''
         } ${isDragging ? 'opacity-40' : ''}`}
@@ -456,7 +456,7 @@ export const PageTreeItem = memo(function PageTreeItem({
         <button
           type="button"
           onClick={() => hasChildren && toggleExpanded(page.id)}
-          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded ${
+          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded pointer-coarse:h-11 pointer-coarse:w-7 ${
             hasChildren ? 'hover:bg-hover' : 'invisible'
           }`}
           aria-label={isOpen ? t('tree.collapse') : t('tree.expand')}
@@ -544,7 +544,7 @@ export const PageTreeItem = memo(function PageTreeItem({
               onClick={() => addChild('doc')}
               aria-label={t('tree.addSubpage')}
               title={t('tree.addSubpage')}
-              className="flex h-6 w-6 items-center justify-center rounded hover:bg-hover hover:text-ink"
+              className="flex h-6 w-6 items-center justify-center rounded hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:w-10"
             >
               <PlusIcon size={15} />
             </button>
@@ -557,7 +557,7 @@ export const PageTreeItem = memo(function PageTreeItem({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 title={t('tree.menu')}
-                className="flex h-6 w-6 items-center justify-center rounded hover:bg-hover hover:text-ink"
+                className="flex h-6 w-6 items-center justify-center rounded hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:w-10"
               >
                 <MoreHorizontalIcon size={15} />
               </button>

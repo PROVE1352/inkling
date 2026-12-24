@@ -112,7 +112,7 @@ export function NotificationBell({ wsId }: { wsId: string }) {
         aria-label={t('notifications.title')}
         aria-expanded={open}
         title={t('notifications.title')}
-        className={`relative rounded-md p-1.5 transition-colors duration-150 hover:bg-hover hover:text-ink ${
+        className={`nd-tap relative rounded-md p-1.5 transition-colors duration-150 hover:bg-hover hover:text-ink ${
           open ? 'bg-hover text-ink' : 'text-sub'
         }`}
       >
@@ -132,7 +132,7 @@ export function NotificationBell({ wsId }: { wsId: string }) {
               type="button"
               onClick={() => markRead.mutate(undefined)}
               disabled={unread === 0 || markRead.isPending}
-              className="text-xs text-accent hover:underline disabled:text-sub disabled:no-underline"
+              className="nd-tap text-xs text-accent hover:underline disabled:text-sub disabled:no-underline"
             >
               {t('notifications.markAllRead')}
             </button>

@@ -13,6 +13,7 @@ export const DISABLED_FEATURE_NAMES = [
   'public-links',
   'public-forms',
   'webhooks',
+  'incoming',
   'slack',
   'link-preview',
   'web-clipper',

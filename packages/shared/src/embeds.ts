@@ -363,9 +363,22 @@ export type WebhookKind = 'slack' | 'discord' | 'generic'
  * review_due: a once-a-day digest of documents past their review date (docs/adr/0952-*).
  * assigned: a member was made a document owner or put in a person cell; agent_digest: a once-a-day
  * summary of pages AI connections edited in the shared section (docs/adr/1000-*).
+ * page_updated: the body of a hook's target page (or section) changed; only for hooks with a target (docs/adr/2600-*, 2601-*).
  */
-export type WebhookEvent = 'mention' | 'comment' | 'reminder' | 'page_created' | 'review_due' | 'assigned' | 'agent_digest'
-export const WEBHOOK_EVENTS: readonly WebhookEvent[] = ['mention', 'comment', 'reminder', 'page_created', 'review_due', 'assigned', 'agent_digest']
+export type WebhookEvent = 'mention' | 'comment' | 'reminder' | 'page_created' | 'review_due' | 'assigned' | 'agent_digest' | 'page_updated'
+export const WEBHOOK_EVENTS: readonly WebhookEvent[] = ['mention', 'comment', 'reminder', 'page_created', 'review_due', 'assigned', 'agent_digest', 'page_updated']
+
+/** What a hook, an incoming webhook or a Discord channel is tied to: a page, or one section of it. */
+export interface PageTargetDTO {
+  pageId: string
+  title: string
+  /** Heading block id of the section; null = the whole page. */
+  blockId: string | null
+  /** The section's heading now (the last known text when it is gone). */
+  heading: string | null
+  /** The page is in the trash, private, or the section no longer exists: nothing flows until it is fixed. */
+  missing: 'page' | 'section' | null
+}
 
 export interface WebhookDTO {
   id: string
@@ -386,6 +399,8 @@ export interface WebhookDTO {
   hasSecret: boolean
   /** generic hooks: the secret before the last rotation is still signed with until then. */
   previousSecretUntil: string | null
+  /** Only events of this page or section; null = the whole workspace (docs/adr/2600-*). */
+  target: (PageTargetDTO & { subtree: boolean }) | null
 }
 
 /**
@@ -442,4 +457,8 @@ export interface WebhookPayloadV1 {
   pages?: { id: string; title: string; url: string | null; owner?: { id: string; name: string } | null }[]
   total?: number
   url?: string | null
+  /** page_updated: the sections that changed (at most 20), their total, and everyone who edited (docs/adr/2601-*). */
+  sections?: { anchor: string; heading: string; change: 'added' | 'modified' | 'removed' }[]
+  sectionsTotal?: number
+  editors?: { id: string; name: string; via: string | null }[]
 }

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { bigint, bigserial, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
-import { users, workspaces } from './schema'
+import { pages, users, workspaces } from './schema'
 
 /**
  * Workspace outgoing webhooks: Slack / Discord incoming-webhook URLs, or any https endpoint that
@@ -41,10 +41,24 @@ export const workspaceWebhooks = pgTable(
     /** The secret before the last rotation, still signed with until `previousSecretUntil`. */
     previousSecret: text('previous_secret'),
     previousSecretUntil: timestamp('previous_secret_until', { withTimezone: true }),
+    /**
+     * Only events of this page (docs/adr/2600-*); null = the whole workspace. Deleting the page for
+     * good deletes the hook: it must never widen to the workspace.
+     */
+    targetPageId: uuid('target_page_id').references(() => pages.id, { onDelete: 'cascade' }),
+    /** '1' = the target page and every page below it. */
+    targetSubtree: text('target_subtree', { enum: ['0', '1'] }).notNull().default('0'),
+    /** Heading block id of one section of the target page (page_updated only): survives a rename of the heading. */
+    targetBlockId: text('target_block_id'),
+    /** The heading's text when it was last seen (display only). */
+    targetHeading: text('target_heading'),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('workspace_webhooks_ws_idx').on(t.workspaceId)],
+  (t) => [
+    index('workspace_webhooks_ws_idx').on(t.workspaceId),
+    index('workspace_webhooks_target_idx').on(t.targetPageId).where(sql`${t.targetPageId} IS NOT NULL`),
+  ],
 )
 
 /**

@@ -1183,6 +1183,7 @@ export * from './verification'
 export * from './memberStatus'
 // Slack app per workspace: channel notifications, /inkling search, link unfurls (docs/adr/1800-*)
 export * from './slack'
+export * from './incoming'
 // Team agents: board, hand-offs and assignments to a person's connection (docs/adr/1860-*)
 export * from './teamAgents'
 // Suggest-only connections after flagged content (docs/adr/2040-*)

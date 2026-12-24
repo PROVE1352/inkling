@@ -7,6 +7,33 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-24
+
+### Added
+- **Webhooks for one page or one section.** A Slack, Discord or generic webhook can be tied to a page, a page with
+  its subpages, or a single section (Workspace settings → Webhooks → Scope). All its events are narrowed to that
+  scope, and it never falls back to the whole workspace: if the page is trashed or made private, or the heading is
+  deleted, nothing is sent and the settings say why (docs/adr/2600-*).
+- **New event `page_updated` (Page or section changes).** Body changes are collected and sent once editing pauses for
+  a minute, or five minutes after the first change at the latest. The message names the people, the page and the
+  changed sections, never their text (docs/adr/2601-*). Titles, properties and moves are not included.
+- API: `target` on `POST /api/workspaces/:id/webhooks` and `PATCH /api/webhooks/:id`; `WebhookDTO.target`.
+
+### Fixed
+- **Deleting a page forever** (by hand or by the trash cleanup) no longer deletes pictures and attachments that copies
+  of the page, or other pages in the workspace, still use. The file moves to one of those pages, unless that would let
+  someone see it who could not before. Existing copies are covered too. A purge that keeps meeting concurrent changes
+  answers 409 `PURGE_BUSY` and deletes nothing (docs/adr/2606-*).
+- Sidebar: long titles of nested pages end in an ellipsis instead of running past the sidebar, which also hid the row's
+  + and ⋯ buttons.
+
+### Security
+- Dependency patch releases (fastify, ws, nodemailer, the MCP SDK and transitive packages) that close 24 of 29 open
+  advisories; the other five are listed in KNOWN-ISSUES.
+
+- One database migration (0067, four columns on `workspace_webhooks`; 68 applied migrations). No new setting and no
+  new dependency.
+
 ## [0.27.0] - 2026-11-28
 
 ### Added

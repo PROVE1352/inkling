@@ -28,6 +28,7 @@ import {
   PlusIcon,
   TrashIcon,
 } from '../Icons'
+import { Popover, popoverAnchor } from '../Popover'
 import { ResizeHandle } from '../ResizeHandle'
 import { FieldCell } from './cells/FieldCell'
 import { InGridContext } from './gridContext'
@@ -78,19 +79,6 @@ function TitleCell({
   const [confirmOpen, setConfirmOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!menuOpen) return
-    const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node))
-        setMenuOpen(false)
-    }
-    const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-    }
-  }, [menuOpen])
-
   const start = () => {
     setDraft(row.title)
     setEditing(true)
@@ -108,7 +96,7 @@ function TitleCell({
       {readOnly ? (
         <span className="h-5 w-5 shrink-0" />
       ) : (
-        <div ref={menuRef} className="relative shrink-0">
+        <div ref={menuRef} className="flex shrink-0">
           <ConfirmPopover
             open={confirmOpen}
             onCancel={() => setConfirmOpen(false)}
@@ -117,6 +105,7 @@ function TitleCell({
               onDeleteRow(row.id)
             }}
             message={t('table.deleteRowConfirm')}
+            align="start"
           >
             <button
               type="button"
@@ -130,7 +119,7 @@ function TitleCell({
             </button>
           </ConfirmPopover>
           {menuOpen && (
-            <div className="absolute left-0 top-full z-40 mt-1 w-36 overflow-hidden rounded-md border border-line bg-app py-1 shadow-xl">
+            <Popover anchorRef={menuRef} onClose={() => setMenuOpen(false)} autoFocus className="w-36 py-1">
               <button
                 type="button"
                 onClick={() => {
@@ -163,7 +152,7 @@ function TitleCell({
               >
                 <TrashIcon size={14} /> {t('common.delete')}
               </button>
-            </div>
+            </Popover>
           )}
         </div>
       )}
@@ -322,6 +311,11 @@ function TableRow({
       <div role="presentation" />
     </div>
   )
+}
+
+/** The open picker list of a cell (a portal, so not inside the cell in the DOM). */
+function popupOf(cell: HTMLElement): HTMLElement | undefined {
+  return [...document.querySelectorAll<HTMLElement>('[data-cell-popup]')].find((p) => cell.contains(popoverAnchor(p)))
 }
 
 function isEditableTarget(t: EventTarget | null): boolean {
@@ -528,7 +522,7 @@ export function TableView({
     opener.click()
     // a picker opened (select, person, relation): its list takes the focus unless it focused its own field
     requestAnimationFrame(() => {
-      const popup = el.querySelector<HTMLElement>('[data-cell-popup]')
+      const popup = popupOf(el)
       if (popup && !popup.contains(document.activeElement)) popup.querySelector<HTMLElement>('button, input')?.focus()
     })
   }
@@ -613,7 +607,8 @@ export function TableView({
 
   const onGridKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement
-    const el = target.closest<HTMLElement>('[data-cell]')
+    // a picker's list is a portal: its keys reach here through React, its cell is the anchor's
+    const el = (popoverAnchor(target.closest('[data-cell-popup]')) ?? target).closest<HTMLElement>('[data-cell]')
     if (!el || !rootRef.current?.contains(el)) return
     const ne = e.nativeEvent
     if (ne.isComposing || ne.keyCode === 229) return
@@ -655,7 +650,7 @@ export function TableView({
       if (popup && (e.key === 'Enter' || e.key === ' ')) {
         // a pick that closes the list (select, person) hands the focus back to the cell; a multi-select stays open
         requestAnimationFrame(() => {
-          if (!el.querySelector('[data-cell-popup]')) focusCell(r, c)
+          if (!popupOf(el)) focusCell(r, c)
         })
         return
       }

@@ -29,6 +29,7 @@ export function PageSectionPicker({
   onChange,
   allowSection = true,
   disabled = false,
+  sectionPlaceholder,
   id,
 }: {
   wsId: string
@@ -37,6 +38,8 @@ export function PageSectionPicker({
   /** false: a page only, no section list. */
   allowSection?: boolean
   disabled?: boolean
+  /** Where a section must be chosen: the first entry of the list, instead of "Whole page". */
+  sectionPlaceholder?: string
   /** id of the page control, for an outer <label htmlFor>. */
   id?: string
 }) {
@@ -127,12 +130,24 @@ export function PageSectionPicker({
           {t('pagePicker.change')}
         </button>
       </div>
-      {allowSection && known && page.kind === 'doc' && <SectionSelect value={value} onChange={onChange} disabled={disabled} />}
+      {allowSection && known && page.kind === 'doc' && (
+        <SectionSelect value={value} onChange={onChange} disabled={disabled} placeholder={sectionPlaceholder} />
+      )}
     </div>
   )
 }
 
-function SectionSelect({ value, onChange, disabled }: { value: PageSectionValue; onChange: (v: PageSectionValue) => void; disabled: boolean }) {
+function SectionSelect({
+  value,
+  onChange,
+  disabled,
+  placeholder,
+}: {
+  value: PageSectionValue
+  onChange: (v: PageSectionValue) => void
+  disabled: boolean
+  placeholder?: string
+}) {
   const t = useT()
   const selectId = useId()
   const headings = useQuery({
@@ -157,7 +172,7 @@ function SectionSelect({ value, onChange, disabled }: { value: PageSectionValue;
           onChange={(e) => onChange({ pageId: value.pageId, blockId: e.target.value || null })}
           className={`${field} min-w-0 flex-1`}
         >
-          <option value="">{t('pagePicker.wholePage')}</option>
+          <option value="">{placeholder ?? t('pagePicker.wholePage')}</option>
           {value.blockId !== null && (gone || !headings.isSuccess) && (
             <option value={value.blockId}>{gone ? t('pagePicker.sectionGone') : '…'}</option>
           )}

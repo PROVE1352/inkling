@@ -373,7 +373,7 @@ export const PageTreeItem = memo(function PageTreeItem({
               className="mb-0.5 block w-full min-w-0 rounded border border-accent bg-app px-1 text-[11px] leading-4 text-ink placeholder:text-sub/70 focus-visible:outline-none"
             />
           ) : page.dividerLabel ? (
-            <div className="truncate px-0.5 pb-0.5 text-[11px] leading-4 text-sub/70" title={page.dividerLabel}>
+            <div className="truncate px-0.5 pb-0.5 text-[11px] leading-4 text-sub/70" data-full-title={page.dividerLabel}>
               {page.dividerLabel}
             </div>
           ) : null}
@@ -477,7 +477,7 @@ export const PageTreeItem = memo(function PageTreeItem({
             type="button"
             onClick={onTitleClick}
             className="min-w-0 flex-1 truncate py-1 text-left"
-            title={page.title || t('common.untitled')}
+            data-full-title={page.title || t('common.untitled')}
           >
             {page.title || t('common.untitled')}
             {isWebShared && (

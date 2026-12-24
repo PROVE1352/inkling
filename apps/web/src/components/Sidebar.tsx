@@ -43,6 +43,7 @@ import { LegalSidebarLinks } from './legal/LegalLinks'
 import { PageTree } from './PageTree'
 import { TrashModal } from './TrashModal'
 import { Spinner } from './Spinner'
+import { TitleHints } from './TitleHints'
 import { useLaterList, useThreads } from '../laterApi'
 import { askConfirm } from '../lib/confirm'
 import { offlineStatus } from '../lib/offline/runtime'
@@ -760,6 +761,7 @@ export function Sidebar({
       )}
 
       <nav ref={navRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-1" style={{ minHeight: navMin || undefined }} data-testid="sidebar-tree">
+        <TitleHints rootRef={navRef} />
         {/* ⭐ Favorites — above the Shared/Private sections. Hidden when empty. */}
         {(bookmarks.data?.length ?? 0) > 0 && (
           <div className="mb-1 flex flex-col">
@@ -787,7 +789,6 @@ export function Sidebar({
                       key={b.pageId}
                       type="button"
                       onClick={() => navigate(`/w/${wsId}/p/${b.pageId}`)}
-                      title={b.title || t('common.untitled')}
                       className={`flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-sm transition-colors pointer-coarse:min-h-10 duration-150 ${
                         active
                           ? 'bg-active text-ink'
@@ -797,7 +798,7 @@ export function Sidebar({
                       <span className="shrink-0 text-[15px] leading-none">
                         <PageIconGlyph page={b} size={15} />
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-left">
+                      <span className="min-w-0 flex-1 truncate text-left" data-full-title={b.title || t('common.untitled')}>
                         {b.title || t('common.untitled')}
                       </span>
                     </button>

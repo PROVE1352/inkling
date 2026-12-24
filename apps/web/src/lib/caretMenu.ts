@@ -67,7 +67,7 @@ export function shiftIntoView(left: number, w: number, viewLeft: number, viewRig
 }
 
 /** The visible part of the window: the visual viewport when the browser has one (phones with a keyboard up). */
-function visibleView(): { top: number; bottom: number; left: number; right: number } {
+export function visibleView(): { top: number; bottom: number; left: number; right: number } {
   const vv = typeof window !== 'undefined' ? window.visualViewport : null
   if (vv) return { top: vv.offsetTop, bottom: vv.offsetTop + vv.height, left: vv.offsetLeft, right: vv.offsetLeft + vv.width }
   return { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }

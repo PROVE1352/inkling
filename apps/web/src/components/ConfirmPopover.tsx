@@ -1,15 +1,18 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { useT } from '../i18n'
 import { usePresence } from '../lib/motion'
+import { Popover } from './Popover'
 
 // Inline popover for delete confirmation, used instead of window.confirm.
-// Wraps the trigger element (children) and shows a confirm/cancel popover below it while open.
+// Wraps the trigger element (children) and shows a confirm/cancel popover next to it while open, over
+// everything: in a scrolling list the last row's question is in view too.
 export function ConfirmPopover({
   open,
   onCancel,
   onConfirm,
   message,
   confirmLabel,
+  align = 'end',
   children,
 }: {
   open: boolean
@@ -17,41 +20,19 @@ export function ConfirmPopover({
   onConfirm: () => void
   message: ReactNode
   confirmLabel?: string
+  /** the edge of the trigger it lines up with: 'start' for a trigger at the left of its row */
+  align?: 'start' | 'end'
   children: ReactNode
 }) {
   const t = useT()
-  const ref = useRef<HTMLDivElement>(null)
+  const ref = useRef<HTMLSpanElement>(null)
   const { mounted, leaving } = usePresence(open)
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onCancel()
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
-    }
-    // Register on the next tick so the click that opened the popover does not close it immediately
-    const id = window.setTimeout(() => {
-      document.addEventListener('mousedown', onDown)
-      document.addEventListener('keydown', onKey)
-    }, 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open, onCancel])
-
   return (
-    <span ref={ref} className="relative inline-flex">
+    <span ref={ref} className="inline-flex">
       {children}
       {mounted && (
-        <div
-          role="dialog"
-          aria-hidden={leaving || undefined}
-          className={`nd-pop absolute right-0 top-full z-50 mt-1 w-56 origin-top-right rounded-lg border border-line bg-app p-3 text-left shadow-xl ${leaving ? 'nd-out' : ''}`}
-        >
+        <Popover anchorRef={ref} align={align} onClose={onCancel} leaving={leaving} autoFocus role="dialog" className="w-56 p-3 text-left">
           <p className="mb-3 text-xs leading-relaxed text-sub">{message}</p>
           <div className="flex justify-end gap-2">
             <button
@@ -69,7 +50,7 @@ export function ConfirmPopover({
               {confirmLabel ?? t('common.delete')}
             </button>
           </div>
-        </div>
+        </Popover>
       )}
     </span>
   )

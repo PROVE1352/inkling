@@ -169,6 +169,7 @@ function ScopePicker({
           value={value.pageId ? { pageId: value.pageId, blockId: value.kind === 'section' ? value.blockId : null } : null}
           onChange={(v) => onChange({ ...value, pageId: v?.pageId ?? null, blockId: v?.blockId ?? null })}
           allowSection={value.kind === 'section'}
+          sectionPlaceholder={t('webhooks.needSection')}
           disabled={disabled}
         />
       )}

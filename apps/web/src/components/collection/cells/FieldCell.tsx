@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useRef, useState } from 'react'
 import type { CollectionField, MemberDTO } from '@inkling/shared'
 import { isPersonLikeType, isReadOnlyFieldType, phoneHref } from '@inkling/shared'
 import { useT } from '../../../i18n'
@@ -7,6 +7,7 @@ import { CheckIcon, ExternalLinkIcon } from '../../Icons'
 import { FieldValue, FormulaValue, OptionBadge } from './FieldValue'
 import { useCollectionReadOnly } from '../readOnlyContext'
 import { useCellTabIndex } from '../gridContext'
+import { CellPopup } from './CellPopup'
 import { RelationCell, RollupValue } from './RelationCell'
 import { useParams } from 'react-router'
 import { agentPropKey, cellAgent, connectionLabel, useAgentConnections } from '../../../teamAgentsApi'
@@ -32,31 +33,6 @@ export type FieldCellProps = {
   onCommitPatch?: (patch: Record<string, unknown>) => void
   /** The row's id: the "Parent item" (sub-items) cell leaves the row itself out of its picker. */
   rowId?: string
-}
-
-function useOutsideClose(
-  ref: RefObject<HTMLElement | null>,
-  open: boolean,
-  close: () => void,
-) {
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close()
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close()
-    }
-    const id = window.setTimeout(() => {
-      document.addEventListener('mousedown', onDown)
-      document.addEventListener('keydown', onKey)
-    }, 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open, close, ref])
 }
 
 // ---------------------------------------------------------------------------
@@ -225,7 +201,6 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
   const [open, setOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const ref = useRef<HTMLDivElement>(null)
-  useOutsideClose(ref, open, () => setOpen(false))
   const options = field.options ?? []
 
   const pick = (id: string | null) => {
@@ -242,7 +217,7 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref}>
       <button type="button" data-cell-edit tabIndex={tabIndex} aria-expanded={open} onClick={() => setOpen((v) => !v)} className={CELL_BTN}>
         {value ? (
           <OptionBadge field={field} optionId={String(value)} />
@@ -251,7 +226,7 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
         )}
       </button>
       {open && (
-        <div data-cell-popup className="absolute left-0 top-full z-40 mt-1 w-56 rounded-md border border-line bg-app p-1 shadow-xl">
+        <CellPopup anchorRef={ref} onClose={() => setOpen(false)} className="w-56 p-1">
           {!!value && (
             <button
               type="button"
@@ -300,7 +275,7 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
               </button>
             </div>
           )}
-        </div>
+        </CellPopup>
       )}
     </div>
   )
@@ -316,7 +291,6 @@ function MultiSelectCell({ field, value, onCommit, onAddOption }: FieldCellProps
   const [open, setOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const ref = useRef<HTMLDivElement>(null)
-  useOutsideClose(ref, open, () => setOpen(false))
   const options = field.options ?? []
   const selected: string[] = Array.isArray(value) ? (value as string[]) : []
 
@@ -335,7 +309,7 @@ function MultiSelectCell({ field, value, onCommit, onAddOption }: FieldCellProps
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref}>
       <button type="button" data-cell-edit tabIndex={tabIndex} aria-expanded={open} onClick={() => setOpen((v) => !v)} className={CELL_BTN}>
         {selected.length ? (
           <span className="flex flex-wrap gap-1">
@@ -348,7 +322,7 @@ function MultiSelectCell({ field, value, onCommit, onAddOption }: FieldCellProps
         )}
       </button>
       {open && (
-        <div data-cell-popup className="absolute left-0 top-full z-40 mt-1 w-56 rounded-md border border-line bg-app p-1 shadow-xl">
+        <CellPopup anchorRef={ref} onClose={() => setOpen(false)} className="w-56 p-1">
           <div className="max-h-52 overflow-y-auto">
             {options.map((o) => (
               <button
@@ -388,7 +362,7 @@ function MultiSelectCell({ field, value, onCommit, onAddOption }: FieldCellProps
               </button>
             </div>
           )}
-        </div>
+        </CellPopup>
       )}
     </div>
   )
@@ -403,7 +377,6 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
   const tabIndex = useCellTabIndex()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  useOutsideClose(ref, open, () => setOpen(false))
   const list = members ?? []
   // A person's agent connection next to the cell (docs/adr/1861-*, 1864-*); only offered where the
   // caller can write both keys at once.
@@ -423,7 +396,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref}>
       <button type="button" data-cell-edit tabIndex={tabIndex} aria-expanded={open} onClick={() => setOpen((v) => !v)} className={CELL_BTN}>
         {value ? (
           <FieldValue field={field} value={value} members={members} />
@@ -433,7 +406,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
         {agent && <span className="truncate text-xs text-sub" data-testid="cell-agent">→ {agent.client}</span>}
       </button>
       {open && (
-        <div data-cell-popup className="absolute left-0 top-full z-40 mt-1 w-56 rounded-md border border-line bg-app p-1 shadow-xl">
+        <CellPopup anchorRef={ref} onClose={() => setOpen(false)} className="w-56 p-1">
           {!!value && (
             <button
               type="button"
@@ -482,7 +455,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
               <p className="px-2 py-1 text-xs text-sub">{t('cell.noMembers')}</p>
             )}
           </div>
-        </div>
+        </CellPopup>
       )}
     </div>
   )

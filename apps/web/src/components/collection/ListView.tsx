@@ -109,9 +109,12 @@ export function ListView({
           // nested: the tree already shows the parent
           const props = shown.filter((f) => !(tree.meta && f.id === tree.parentField?.id) && !isEmpty(row.props[f.id]))
           const values = props.map((f) => {
-            // relations hold row ids: their chips already carry the titles
-            const text =
-              f.type === 'relation' ? '' : formatValue(f, row.props[f.id], (id) => members?.find((m) => m.id === id)?.name)
+            // the whole value on hover ('' for relations: their chips carry the titles)
+            const text = formatValue(
+              f,
+              row.props[f.id],
+              (id) => members?.find((m) => m.id === id)?.name ?? t('cell.unknownPerson'),
+            )
             return (
               <span key={f.id} className={PROP} title={text ? `${f.name}: ${text}` : f.name}>
                 <FieldValue

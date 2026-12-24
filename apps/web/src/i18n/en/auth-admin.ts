@@ -283,7 +283,7 @@ export default {
   'settings.zoom': 'Zoom',
   'settings.zoomDesc': 'Scale text and spacing together.',
   'settings.theme': 'Theme',
-  'settings.themeDesc': 'Same as the theme item in the document top bar\'s ⋯ menu.',
+  'settings.themeDesc': '“Switch theme” in the command palette changes it too.',
   'settings.connections': 'Connections',
   'settings.mcpServer': 'MCP server',
   'settings.mcpDesc': 'Let AI apps such as Claude read and write these notes.',

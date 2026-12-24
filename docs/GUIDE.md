@@ -278,7 +278,7 @@ a page you have open, its previews go away within a minute.
 
 ### Verifying a page
 
-Mark a page as checked and correct until a date: **⋯** → **Verify page…** → choose 30, 90 or 180 days or **Until a
+Mark a page as checked and correct until a date: **⋯** → **More** → **Verify page…** → choose 30, 90 or 180 days or **Until a
 date…** (at most a year), add a note if you like, then **Mark verified**. A badge under the title says "Verified
 until …". After the date it turns into **Needs verification**. The badge also shows how many sections changed since
 it was verified. People who can edit the page can verify it; when the page has an owner, only the owner or a
@@ -287,7 +287,7 @@ workspace owner or admin. **All verified pages** lists the pages that need verif
 
 ### Presenting a page
 
-**⋯** → **Present** (also on a shared page) shows a document as full-screen slides. Slides start at the page's
+**⋯** → **More** → **Present** (a button of its own on a shared page) shows a document as full-screen slides. Slides start at the page's
 headings: at the shallowest heading level you use more than once, and at any heading above it (one H1 at the top
 with H2 sections gives a slide for the H1 and one per H2). A divider also starts a new slide. Move with ← / → (or
 PageUp / PageDown, Space, Home / End) or swipe; Esc leaves. A slide longer than the screen scrolls: use the mouse
@@ -777,7 +777,7 @@ When someone else adds you to a workspace, you can open it at once, but your age
 and follow its agent instruction pages. Workspaces you made yourself, joined with an invite link or code, or were in
 before 0.25.4 are included already. Nobody else can include a workspace for you.
 
-To see a page the way an agent reads it, open the page's **⋯** menu → **What an agent reads**. It shows the
+To see a page the way an agent reads it, open the page's **⋯** menu → **More** → **What an agent reads**. It shows the
 page's estimated size in tokens and each section with its `§anchor`, tokens, share of the page and version;
 open a section to see the Markdown an agent gets for it. Type a question and it shows what `find_context` would
 return from this workspace: the sections and their tokens out of the 3,500-token budget, and why it stopped there.
@@ -977,7 +977,7 @@ The same menu also has **Import (.md/.zip)** for Markdown files and **Import fol
 - One page: **⋯** menu → **Export (.md)**, or **Export with subpages (.zip)**. Canvases export as `.canvas`.
   Charts, database views and query blocks are written with a table of their numbers at export time; importing the
   file brings the blocks back.
-- PDF: **Export as PDF** in the page header's **⋯** menu opens the browser's print dialog. Wide tables are fitted to
+- PDF: **Export as PDF** under **More** in the page header's **⋯** menu opens the browser's print dialog. Wide tables are fitted to
   the page width (smaller type from 7 columns; for very wide tables choose landscape there), closed toggles print
   their contents, and the dark theme prints in light colors.
 - Database: **Export view as CSV** / **Export view as Excel**.
@@ -987,7 +987,7 @@ The same menu also has **Import (.md/.zip)** for Markdown files and **Import fol
 ## Long pages: split into subpages
 
 - A page that keeps growing (an experiment log, a journal) gets slow to open, save and search. The page's ⋯ menu →
-  **Split into subpages…** cuts it at its headings: pick H1, H2 or H3, untick sections you want to keep, and each
+  **More** → **Split into subpages…** cuts it at its headings: pick H1, H2 or H3, untick sections you want to keep, and each
   remaining heading becomes a subpage with everything under it. The page keeps a link to each subpage where its
   section was, and its version history keeps the page as it was. Comments move with their blocks, links to the
   page keep working, and people who have the page open see it change in place.
@@ -1037,7 +1037,7 @@ Saved on this device only (marked **This device** next to the setting):
 
 - **Editor**: line width (600–1200 px of body text or full; 700 px by default, the per-page "Full width" still wins), spell check, word count, outline in the margin.
 - **Files & links**: page on launch, new page location, link preview, confirm before deleting.
-- **Appearance**: theme (light, dark, system), zoom. The theme item in a document's ⋯ menu does the same.
+- **Appearance**: theme (light, dark, system), zoom. **Switch theme** in the command palette changes it too.
 
 ### Sidebar menus
 

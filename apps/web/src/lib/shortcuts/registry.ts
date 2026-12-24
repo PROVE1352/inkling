@@ -137,6 +137,12 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'page.togglePen', scope: 'page', via: 'app', label: 'cmd.togglePen', keys: both('Mod-Alt-p') },
   // ⌘S would be the browser's "Save page as", ⌘⌥S is favorites: no default key (docs/adr/1410-*)
   { id: 'page.saveForLater', scope: 'page', via: 'app', label: 'cmd.saveForLater' },
+  // The occasional page tools, folded behind "More" in the page's ⋯ menu: found here by name
+  { id: 'page.split', scope: 'page', via: 'app', label: 'split.menu' },
+  { id: 'page.present', scope: 'page', via: 'app', label: 'present.menu' },
+  { id: 'page.agentView', scope: 'page', via: 'app', label: 'agentView.menu' },
+  { id: 'page.verify', scope: 'page', via: 'app', label: 'pageVerify.menu' },
+  { id: 'page.exportPdf', scope: 'page', via: 'app', label: 'exportPdf.label' },
   // Follow / unfollow the comment thread that has the focus (CommentsPanel). Not in the palette: the
   // palette takes the focus, so no thread is focused when it runs. No default key (docs/adr/1412-*).
   { id: 'thread.toggleFollow', scope: 'page', via: 'app', label: 'cmd.toggleFollowThread', palette: false },

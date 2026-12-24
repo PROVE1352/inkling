@@ -33,7 +33,7 @@ import { LINE_WIDTH_FULL, setLastPage, usePrefs } from '../lib/prefs'
 import { appendFilesToEditor, useFileDropZone } from '../lib/fileDrop'
 import { InkLayer } from '../components/ink/InkLayer'
 import { KindIcon } from '../components/PageIconGlyph'
-import { MenuShortcut, ariaKeys } from '../components/MenuShortcut'
+import { ariaKeys } from '../components/MenuShortcut'
 import { shortcutLabel, useCommand, useShortcutKeys, withShortcut } from '../lib/shortcuts'
 import { EDITOR_DROP_ID } from '../components/dnd/AppDnd'
 import { useLayout } from '../components/AppLayout'
@@ -59,6 +59,7 @@ import { SplitPageModal } from '../components/SplitPageModal'
 import { PageFollowPanel } from '../components/PageFollow'
 import { usePageSubscription } from '../notificationsApi'
 import { useIsPhone } from '../lib/useMediaQuery'
+import { PageHeaderMenu } from '../components/PageHeaderMenu'
 import { PageProvenanceBadge } from '../components/PageProvenanceBadge'
 import { Modal } from '../components/Modal'
 import { agentRuleLine, editableByLine, lockRootOf } from '../lib/editLock'
@@ -83,22 +84,16 @@ import { cloneForSlides, topLevelBlocks } from '../lib/present'
 import { statusByUser } from '../memberStatusApi'
 import {
   BellIcon,
-  CheckIcon,
   ClockIcon,
   GlobeIcon,
   LinkIcon,
   LockIcon,
   MenuIcon,
-  MonitorIcon,
-  MoonIcon,
-  MoreHorizontalIcon,
   PanelRightIcon,
   PenIcon,
   SplitIcon,
-  SunIcon,
   TextSearchIcon,
 } from '../components/Icons'
-import { setTheme, useTheme, type Theme } from '../lib/theme'
 import { reloadOnceForStaleChunk } from '../lib/pwa'
 import { instructionLengthOf } from '../lib/instructionLength'
 import { useInstructionLengths } from '../lib/instructionLengthApi'
@@ -153,134 +148,6 @@ function StatusDot({ status }: { status: ConnStatus }) {
       aria-label={label}
       className={`inline-block h-2.5 w-2.5 rounded-full transition-colors duration-300 ${s.dot}`}
     />
-  )
-}
-
-const THEME_LABEL: Record<Theme, TKey> = { light: 'page.themeLight', dark: 'page.themeDark', system: 'page.themeSystem' }
-const THEME_ORDER: Theme[] = ['light', 'dark', 'system']
-const nextTheme = (t: Theme) => THEME_ORDER[(THEME_ORDER.indexOf(t) + 1) % THEME_ORDER.length]
-
-type HeaderMenuItem = {
-  label: string
-  icon: ReactNode
-  active?: boolean
-  /** A state that is on (lock set, following): accent colour + a check mark at the end */
-  checked?: boolean
-  onSelect: () => void
-  /** Items that can be pressed repeatedly (like cycling the theme) keep the menu open */
-  keepOpen?: boolean
-  testId?: string
-  /** Registry command id: its key is shown at the end of the item (docs/adr/1403-*) */
-  shortcut?: string
-}
-
-// Top bar ⋯ menu (all widths) — the less frequent page actions (pen mode, edit lock, page
-// notifications, print, theme) live here so the bar keeps only bookmark, share, presence, panel and
-// the global bell. On phones it also takes share and the panel, to leave room for the breadcrumb.
-// `badge` puts a small dot on the button when a folded-away state is on (locked, following).
-// Body portal + fixed. The whole app is inside a dnd-kit context, so stopPropagation keeps the menu's
-// pointerdown from leaking into the tree drag sensor (lesson learned in this codebase).
-function PageHeaderMenu({
-  items,
-  footer,
-  badge = false,
-}: {
-  items: HeaderMenuItem[]
-  footer?: ReactNode
-  badge?: boolean
-}) {
-  const [open, setOpen] = useState(false)
-  const btnRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null)
-
-  useLayoutEffect(() => {
-    if (!open) return
-    const b = btnRef.current?.getBoundingClientRect()
-    if (b) setPos({ top: b.bottom + 4, right: Math.max(8, window.innerWidth - b.right) })
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as Node
-      if (menuRef.current?.contains(t) || btnRef.current?.contains(t)) return
-      setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    const onResize = () => setOpen(false)
-    document.addEventListener('pointerdown', onDown)
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('resize', onResize)
-    return () => {
-      document.removeEventListener('pointerdown', onDown)
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('resize', onResize)
-    }
-  }, [open])
-
-  return (
-    <>
-      <button
-        ref={btnRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label={tr('common.more')}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title={tr('common.more')}
-        data-testid="page-more-menu"
-        className={`shrink-0 rounded-md p-1.5 transition duration-150 hover:bg-hover hover:text-ink active:scale-[.98] ${
-          open ? 'bg-hover text-ink' : 'text-sub'
-        }`}
-      >
-        <span className="relative block">
-          <MoreHorizontalIcon size={18} />
-          {badge && <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-accent" />}
-        </span>
-      </button>
-      {open &&
-        pos &&
-        createPortal(
-          <div
-            ref={menuRef}
-            role="menu"
-            onPointerDown={(e) => e.stopPropagation()}
-            style={{ top: pos.top, right: pos.right }}
-            className="nd-pop fixed z-50 w-60 max-w-[calc(100vw-1rem)] origin-top-right overflow-hidden rounded-md border border-line bg-app py-1 shadow-xl"
-          >
-            {items.map((it) => (
-              <button
-                key={it.label}
-                type="button"
-                role={it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-                aria-checked={it.checked}
-                data-testid={it.testId}
-                aria-keyshortcuts={it.shortcut ? ariaKeys(it.shortcut) : undefined}
-                onClick={() => {
-                  it.onSelect()
-                  if (!it.keepOpen) setOpen(false)
-                }}
-                className={`flex min-h-11 w-full items-center gap-2.5 px-3 text-left text-sm transition-colors hover:bg-hover sm:min-h-9 ${
-                  it.active || it.checked ? 'text-accent' : 'text-ink'
-                }`}
-              >
-                <span className={`flex w-5 shrink-0 justify-center ${it.active || it.checked ? 'text-accent' : 'text-sub'}`}>
-                  {it.icon}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{it.label}</span>
-                {/* no keyboard to speak of on a phone, and the label needs the room */}
-                {it.shortcut && <MenuShortcut id={it.shortcut} className="max-sm:hidden" />}
-                {it.checked && <CheckIcon size={14} className="shrink-0 text-accent" />}
-              </button>
-            ))}
-            {footer}
-          </div>,
-          document.body,
-        )}
-    </>
   )
 }
 
@@ -525,7 +392,6 @@ export function PageView() {
   const bookmarks = useBookmarks(wsId ?? '')
   const toggleBookmark = useToggleBookmark(wsId ?? '')
   const prefs = usePrefs()
-  const { theme } = useTheme()
 
   const page = pages.data?.find((p) => p.id === pageId)
   // Guest of this workspace (docs/adr/1252-*): only the page itself, its comments and backlinks.
@@ -687,6 +553,22 @@ export function PageView() {
   useCommand('page.togglePen', togglePen, () => canPen)
   // the ⋯ menu's "Save for later" (docs/adr/1410-*)
   useCommand('page.saveForLater', () => setLaterOpen(true), () => !!page && !guest)
+  // the tools behind the ⋯ menu's "More": found by name in the palette, offered on the same pages
+  const canSplit = isDoc && !lockReadOnly && !guest
+  const canPresent = isDoc && !!editor
+  const canAgentView = isDoc && !guest
+  const canVerify = !!page && !guest && page.kind !== 'folder'
+  const canPrint = !!page && page.kind !== 'canvas' && page.kind !== 'folder'
+  // read-only slides from the editor's blocks (docs/adr/1843-*)
+  const present = () => {
+    if (editor?.domElement) setSlides(cloneForSlides(topLevelBlocks(editor.domElement)))
+  }
+  const print = () => printElement(bodyRef.current, page?.title)
+  useCommand('page.split', () => setSplitOpen(true), () => canSplit)
+  useCommand('page.present', present, () => canPresent)
+  useCommand('page.agentView', () => setAgentViewOpen(true), () => canAgentView)
+  useCommand('page.verify', () => setVerifyOpen(true), () => canVerify)
+  useCommand('page.exportPdf', print, () => canPrint)
   const lockBanner = guest ? (
     <GuestAccessNote level={lockData?.level} />
   ) : isLocked ? (
@@ -847,19 +729,19 @@ export function PageView() {
         </button>
         <PageHeaderMenu
           badge={(isLocked && !guest) || following}
-          items={[
-            ...(isPhone && page && canShare
+          groups={[
+            isPhone
               ? [
-                  {
-                    label: isShared ? tr('page.sharedToWeb') : tr('page.shareToWeb'),
-                    icon: <GlobeIcon size={16} />,
-                    active: isShared,
-                    onSelect: () => setShareOpen(true),
-                  },
-                ]
-              : []),
-            ...(isPhone
-              ? [
+                  ...(page && canShare
+                    ? [
+                        {
+                          label: isShared ? tr('page.sharedToWeb') : tr('page.shareToWeb'),
+                          icon: <GlobeIcon size={16} />,
+                          active: isShared,
+                          onSelect: () => setShareOpen(true),
+                        },
+                      ]
+                    : []),
                   {
                     label: rightOpen ? tr('page.closeRightPanel') : tr('page.openRightPanel'),
                     icon: <PanelRightIcon size={16} />,
@@ -868,8 +750,8 @@ export function PageView() {
                     onSelect: toggleRight,
                   },
                 ]
-              : []),
-            ...(canPen
+              : [],
+            canPen
               ? [
                   {
                     label: tr('page.penMode'),
@@ -879,58 +761,46 @@ export function PageView() {
                     onSelect: togglePen,
                   },
                 ]
-              : []),
-            ...(isDoc && page && !lockReadOnly && !guest
-              ? [
-                  {
-                    label: tr('split.menu'),
-                    icon: <SplitIcon size={16} />,
-                    onSelect: () => setSplitOpen(true),
-                    testId: 'page-split-button',
-                  },
-                ]
-              : []),
-            ...(canLock
-              ? [
-                  {
-                    label: tr('lock.menu'),
-                    icon: <LockIcon size={16} />,
-                    checked: isLocked,
-                    onSelect: () => setLockOpen(true),
-                  },
-                ]
-              : []),
-            ...(page && !guest
-              ? [
-                  {
-                    label: tr('follow.button'),
-                    icon: <BellIcon size={16} />,
-                    checked: following,
-                    onSelect: () => setFollowOpen(true),
-                    testId: 'page-follow-button',
-                  },
-                  {
-                    label: tr('later.save'),
-                    icon: <ClockIcon size={16} />,
-                    onSelect: () => setLaterOpen(true),
-                    testId: 'page-later-button',
-                  },
-                ]
-              : []),
-            ...(isDoc && page && editor
-              ? [
-                  {
-                    // read-only slides from the editor's blocks (docs/adr/1843-*)
-                    label: tr('present.menu'),
-                    icon: <PresentIcon size={16} />,
-                    onSelect: () => {
-                      if (editor.domElement) setSlides(cloneForSlides(topLevelBlocks(editor.domElement)))
+              : [],
+            [
+              ...(page && !guest
+                ? [
+                    {
+                      label: tr('follow.button'),
+                      icon: <BellIcon size={16} />,
+                      checked: following,
+                      onSelect: () => setFollowOpen(true),
+                      testId: 'page-follow-button',
                     },
-                    testId: 'page-present-button',
-                  },
-                ]
+                    {
+                      label: tr('later.save'),
+                      icon: <ClockIcon size={16} />,
+                      onSelect: () => setLaterOpen(true),
+                      testId: 'page-later-button',
+                    },
+                  ]
+                : []),
+              ...(canLock
+                ? [
+                    {
+                      label: tr('lock.menu'),
+                      icon: <LockIcon size={16} />,
+                      checked: isLocked,
+                      state: tr('lock.badge'),
+                      onSelect: () => setLockOpen(true),
+                    },
+                  ]
+                : []),
+            ],
+          ]}
+          more={[
+            ...(canSplit
+              ? [{ label: tr('split.menu'), icon: <SplitIcon size={16} />, onSelect: () => setSplitOpen(true), testId: 'page-split-button' }]
               : []),
-            ...(isDoc && page && !guest
+            ...(canPresent
+              ? [{ label: tr('present.menu'), icon: <PresentIcon size={16} />, onSelect: present, testId: 'page-present-button' }]
+              : []),
+            ...(canAgentView
               ? [
                   {
                     label: tr('agentView.menu'),
@@ -941,31 +811,10 @@ export function PageView() {
                   },
                 ]
               : []),
-            ...(page && !guest && page.kind !== 'folder'
-              ? [
-                  {
-                    label: tr('pageVerify.menu'),
-                    icon: <VerifiedIcon size={16} />,
-                    onSelect: () => setVerifyOpen(true),
-                    testId: 'page-verify-button',
-                  },
-                ]
+            ...(canVerify
+              ? [{ label: tr('pageVerify.menu'), icon: <VerifiedIcon size={16} />, onSelect: () => setVerifyOpen(true), testId: 'page-verify-button' }]
               : []),
-            ...(page && page.kind !== 'canvas' && page.kind !== 'folder'
-              ? [
-                  {
-                    label: exportPdfLabel(),
-                    icon: <PrinterIcon size={16} />,
-                    onSelect: () => printElement(bodyRef.current, page.title),
-                  },
-                ]
-              : []),
-            {
-              label: tr('page.themeCycle', { current: tr(THEME_LABEL[theme]), next: tr(THEME_LABEL[nextTheme(theme)]) }),
-              icon: theme === 'light' ? <SunIcon size={16} /> : theme === 'dark' ? <MoonIcon size={16} /> : <MonitorIcon size={16} />,
-              onSelect: () => setTheme(nextTheme(theme)),
-              keepOpen: true,
-            },
+            ...(canPrint ? [{ label: exportPdfLabel(), icon: <PrinterIcon size={16} />, onSelect: print, testId: 'page-pdf-button' }] : []),
           ]}
           footer={
             isPhone && (isDoc || isCanvas) && collab.users.length > 0 ? (

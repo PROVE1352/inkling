@@ -67,3 +67,22 @@ export function clippingBoxes(el: Element): Box[] {
   }
   return out
 }
+
+/**
+ * A hint for a cut-off title: to the right of its row, or under it when the window ends there. Unlike the
+ * browser's own title tooltip it never lies over the rows around it as long as there is room beside.
+ */
+export function placeBeside(i: { anchor: Box; width: number; height: number; view: Box; gap?: number; padding?: number }): {
+  left: number
+  top: number
+} {
+  const gap = i.gap ?? ANCHOR_GAP
+  const pad = i.padding ?? ANCHOR_PADDING
+  const right = i.anchor.right + gap
+  if (right + i.width <= i.view.right - pad) {
+    const top = (i.anchor.top + i.anchor.bottom - i.height) / 2
+    return { left: right, top: Math.max(i.view.top + pad, Math.min(top, i.view.bottom - pad - i.height)) }
+  }
+  const p = placeAtAnchor({ ...i })
+  return { left: p.left, top: p.top }
+}

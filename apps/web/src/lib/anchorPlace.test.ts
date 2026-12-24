@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { outOfSight, placeAtAnchor } from './anchorPlace'
+import { outOfSight, placeAtAnchor, placeBeside } from './anchorPlace'
 
 const view = { top: 0, bottom: 900, left: 0, right: 1440 }
 const at = (top: number, left = 400, w = 80, h = 30) => ({ top, bottom: top + h, left, right: left + w })
@@ -46,5 +46,11 @@ describe('popups anchored to a button or cell', () => {
     assert.equal(outOfSight(at(500), [scroller]), true)
     assert.equal(outOfSight(at(60), [view, scroller]), true)
     assert.equal(outOfSight(at(200, 600), [scroller]), true)
+  })
+
+  it('a title hint: beside its row, or under it when the window ends there', () => {
+    const row = { top: 300, bottom: 328, left: 8, right: 252 }
+    assert.deepEqual(placeBeside({ anchor: row, width: 300, height: 24, view, gap: 12 }), { left: 264, top: 302 })
+    assert.deepEqual(placeBeside({ anchor: row, width: 300, height: 24, view: { ...view, right: 390 } }), { left: 8, top: 332 })
   })
 })

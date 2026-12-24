@@ -40,6 +40,7 @@ export default {
   'fields.delete': 'Delete property',
   'fields.deleteConfirm': 'This property\'s values will be hidden in every row.',
   'fields.deleteOption': 'Delete option',
+  'fields.details': 'Settings of {name}',
   'fields.empty': 'No properties yet.',
   'fields.fallbackName': 'Property',
   'fields.manage': 'Add or edit properties…',

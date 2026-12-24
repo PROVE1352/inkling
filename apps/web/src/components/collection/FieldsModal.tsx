@@ -9,7 +9,7 @@ import {
 } from '../../lib/optionColors'
 import type { OptionColor } from '../../lib/optionColors'
 import { ConfirmPopover } from '../ConfirmPopover'
-import { PlusIcon, TrashIcon, XIcon } from '../Icons'
+import { ChevronDownIcon, ChevronRightIcon, PlusIcon, TrashIcon, XIcon } from '../Icons'
 import { FormulaEditor, RelationEditor, RollupEditor, UniqueIdEditor, uniqueIdPrefixValid } from './FieldConfigEditors'
 import { FIELD_TYPE_LABEL as TYPE_LABEL } from './strings'
 
@@ -34,6 +34,28 @@ const TYPE_ORDER: FieldType[] = [
   'editedBy',
   'uniqueId',
 ]
+
+/** Types with something to set (or say) under their line. */
+function hasDetails(type: FieldType): boolean {
+  return (
+    type === 'select' ||
+    type === 'multiSelect' ||
+    type === 'relation' ||
+    type === 'rollup' ||
+    type === 'formula' ||
+    isAutoFieldType(type)
+  )
+}
+
+/** relation needs a target, rollup needs a configuration — otherwise the server rejects it */
+function isIncomplete(f: CollectionField): boolean {
+  return (
+    (f.type === 'relation' && !f.relation?.targetPageId) ||
+    (f.type === 'rollup' && !f.rollup) ||
+    (f.type === 'formula' && !f.formula?.expression.trim()) ||
+    (f.type === 'uniqueId' && !uniqueIdPrefixValid(f.uniqueId?.prefix ?? ''))
+  )
+}
 
 function newId(): string {
   return crypto.randomUUID().slice(0, 8)
@@ -149,6 +171,19 @@ export function FieldsModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
+  // One line per property; its options and settings open on request, or when a type that needs them is
+  // chosen. An unfinished one stays open: it is the reason "Save" is off.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    if (open) setUnfolded(new Set())
+  }, [open])
+  const toggleDetails = (id: string) =>
+    setUnfolded((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+
   if (!open) return null
 
   const update = (id: string, patch: Partial<CollectionField>) =>
@@ -156,6 +191,7 @@ export function FieldsModal({
 
   const changeType = (id: string, type: FieldType) => {
     const needsOptions = type === 'select' || type === 'multiSelect'
+    if (hasDetails(type)) setUnfolded((prev) => new Set(prev).add(id))
     setDraft((d) => {
       const firstRel = d.find((x) => x.type === 'relation' && x.relation?.targetPageId && x.id !== id)
       return d.map((f) =>
@@ -198,14 +234,7 @@ export function FieldsModal({
   const addField = () =>
     setDraft((d) => [...d, { id: newId(), name: t('fields.newFieldName'), type: 'text' }])
 
-  // relation needs a target, rollup needs a configuration — otherwise the server rejects it
-  const incomplete = draft.some(
-    (f) =>
-      (f.type === 'relation' && !f.relation?.targetPageId) ||
-      (f.type === 'rollup' && !f.rollup) ||
-      (f.type === 'formula' && !f.formula?.expression.trim()) ||
-      (f.type === 'uniqueId' && !uniqueIdPrefixValid(f.uniqueId?.prefix ?? '')),
-  )
+  const incomplete = draft.some(isIncomplete)
 
   const save = () => {
     if (incomplete) return
@@ -237,9 +266,12 @@ export function FieldsModal({
           {draft.length === 0 ? (
             <p className="py-6 text-center text-sm text-sub">{t('fields.empty')}</p>
           ) : (
-            <ul className="flex flex-col gap-3">
-              {draft.map((f, idx) => (
-                <li key={f.id} className="rounded-md border border-line p-2.5">
+            <ul className="flex flex-col gap-1.5">
+              {draft.map((f, idx) => {
+                const unfinished = isIncomplete(f)
+                const showDetails = hasDetails(f.type) && (unfinished || unfolded.has(f.id))
+                return (
+                <li key={f.id} className="rounded-md border border-line p-1.5">
                   <div className="flex items-center gap-1.5">
                     <div className="flex flex-col">
                       <button
@@ -247,7 +279,7 @@ export function FieldsModal({
                         onClick={() => move(idx, -1)}
                         disabled={idx === 0}
                         aria-label={t('fields.moveUp')}
-                        className="text-sub hover:text-ink disabled:opacity-30"
+                        className="px-1 text-xs leading-4 text-sub hover:text-ink disabled:opacity-30"
                       >
                         ↑
                       </button>
@@ -256,11 +288,26 @@ export function FieldsModal({
                         onClick={() => move(idx, 1)}
                         disabled={idx === draft.length - 1}
                         aria-label={t('fields.moveDown')}
-                        className="text-sub hover:text-ink disabled:opacity-30"
+                        className="px-1 text-xs leading-4 text-sub hover:text-ink disabled:opacity-30"
                       >
                         ↓
                       </button>
                     </div>
+                    {hasDetails(f.type) ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleDetails(f.id)}
+                        disabled={unfinished}
+                        aria-expanded={showDetails}
+                        aria-label={t('fields.details', { name: f.name })}
+                        title={t('fields.details', { name: f.name })}
+                        className="rounded p-1 text-sub hover:bg-hover hover:text-ink disabled:opacity-40"
+                      >
+                        {showDetails ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+                      </button>
+                    ) : (
+                      <span className="w-[22px] shrink-0" />
+                    )}
                     <input
                       value={f.name}
                       onChange={(e) => update(f.id, { name: e.target.value })}
@@ -298,40 +345,45 @@ export function FieldsModal({
                       </ConfirmPopover>
                     </div>
                   </div>
-                  {(f.type === 'select' || f.type === 'multiSelect') && (
-                    <OptionEditor
-                      options={f.options ?? []}
-                      onChange={(next) => update(f.id, { options: next })}
-                    />
-                  )}
-                  {f.type === 'relation' && f.relation?.subItems ? (
-                    // the sub-items "Parent item": a one-way relation to this collection, set from the ⋯ menu
-                    <p className="mt-2 text-xs text-sub">{t('fields.parentItem')}</p>
-                  ) : f.type === 'relation' && (
-                    <RelationEditor
-                      wsId={wsId}
-                      pageId={pageId}
-                      field={f}
-                      onChange={(p) => update(f.id, p)}
-                    />
-                  )}
-                  {f.type === 'formula' && (
-                    <FormulaEditor field={f} draft={draft} onChange={(p) => update(f.id, p)} />
-                  )}
-                  {f.type === 'uniqueId' && <UniqueIdEditor field={f} onChange={(p) => update(f.id, p)} />}
-                  {isAutoFieldType(f.type) && f.type !== 'uniqueId' && (
-                    <p className="mt-2 text-xs text-sub">{t('fields.automatic')}</p>
-                  )}
-                  {f.type === 'rollup' && (
-                    <RollupEditor
-                      field={f}
-                      draft={draft}
-                      pageId={pageId}
-                      onChange={(p) => update(f.id, p)}
-                    />
+                  {showDetails && (
+                    <>
+                      {(f.type === 'select' || f.type === 'multiSelect') && (
+                        <OptionEditor
+                          options={f.options ?? []}
+                          onChange={(next) => update(f.id, { options: next })}
+                        />
+                      )}
+                      {f.type === 'relation' && f.relation?.subItems ? (
+                        // the sub-items "Parent item": a one-way relation to this collection, set from the ⋯ menu
+                        <p className="mt-2 text-xs text-sub">{t('fields.parentItem')}</p>
+                      ) : f.type === 'relation' && (
+                        <RelationEditor
+                          wsId={wsId}
+                          pageId={pageId}
+                          field={f}
+                          onChange={(p) => update(f.id, p)}
+                        />
+                      )}
+                      {f.type === 'formula' && (
+                        <FormulaEditor field={f} draft={draft} onChange={(p) => update(f.id, p)} />
+                      )}
+                      {f.type === 'uniqueId' && <UniqueIdEditor field={f} onChange={(p) => update(f.id, p)} />}
+                      {isAutoFieldType(f.type) && f.type !== 'uniqueId' && (
+                        <p className="mt-2 text-xs text-sub">{t('fields.automatic')}</p>
+                      )}
+                      {f.type === 'rollup' && (
+                        <RollupEditor
+                          field={f}
+                          draft={draft}
+                          pageId={pageId}
+                          onChange={(p) => update(f.id, p)}
+                        />
+                      )}
+                    </>
                   )}
                 </li>
-              ))}
+                )
+              })}
             </ul>
           )}
 

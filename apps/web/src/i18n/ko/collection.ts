@@ -42,6 +42,7 @@ export default {
   'fields.delete': '속성 삭제',
   'fields.deleteConfirm': '이 속성 값이 모든 행에서 숨겨집니다.',
   'fields.deleteOption': '옵션 삭제',
+  'fields.details': '{name} 설정',
   'fields.empty': '속성이 없습니다.',
   'fields.fallbackName': '속성',
   'fields.manage': '속성 추가·수정…',

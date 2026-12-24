@@ -31,9 +31,9 @@ import {
   viewTypeSchema,
 } from '@inkling/shared'
 import type { ChartBlockConfig, ChartDataDTO, ChartSettings, CollectionField, CollectionViewDTO, SuggestionDTO, ViewConfig } from '@inkling/shared'
-import { call, text, ToolError, wrapWrite, idArg } from './core'
+import { AfterWrite, call, text, ToolError, wrapWrite, idArg } from './core'
 import type { McpServer, ToolCtx } from './core'
-import { loadAgentContext, runAsConnection, withApplies } from './agentContext'
+import { contextAfterWrite, runAsConnection, withApplies } from './agentContext'
 import { suggestionMadeText } from './collabTools'
 import { cleanText, wrapUntrusted } from './trust'
 import { findVisiblePage } from '../pageDto'
@@ -136,9 +136,10 @@ async function loadCollection(ctx: ToolCtx, collectionId: string): Promise<Colle
   }
 }
 
-/** A property by id or (case-insensitive) name; 'title' is the row title. */
-function fieldId(fields: CollectionField[], ref: string, what: string): string {
-  const byId = fields.find((f) => f.id === ref)
+/** A property by id (`#id` as the tools print it, or bare) or (case-insensitive) name; 'title' is the row title. */
+function fieldId(fields: CollectionField[], raw: string, what: string): string {
+  const ref = raw.trim()
+  const byId = fields.find((f) => f.id === ref || `#${f.id}` === ref)
   if (byId) return byId.id
   const byName = fields.filter((f) => f.name.toLowerCase() === ref.toLowerCase())
   if (byName.length === 1) return byName[0].id
@@ -181,6 +182,34 @@ function mapViewFilters(fields: CollectionField[], c: Record<string, unknown>, i
           : cond(x, 'filter'),
       ),
     }
+  }
+}
+
+/** A config key the server does not know would be dropped without a word (0.28.1): refuse it with the keys there are. */
+function assertViewKeys(c: Record<string, unknown>): void {
+  const known = Object.keys(viewConfigSchema.shape)
+  const bad = Object.keys(c).filter((k) => !known.includes(k))
+  if (!bad.length) return
+  throw new ToolError(`config: unknown key ${bad.map((k) => `"${cleanText(k)}"`).join(', ')}. Keys: ${known.join(', ')}. Nothing was written.`)
+}
+
+/**
+ * hiddenFields, columnOrder, cardFieldIds and the keys of columnWidths: names → ids (0.28.1; before, a
+ * name was stored as it was and matched no column). The row title is not one of these columns.
+ */
+function mapViewColumns(fields: CollectionField[], c: Record<string, unknown>): void {
+  const column = (ref: unknown, what: string) => {
+    if (typeof ref !== 'string') return ref
+    const id = fieldId(fields, ref, what)
+    if (id !== CHART_TITLE_FIELD) return id
+    throw new ToolError(`${what}: the row title is always shown first and is not a property${what === 'columnWidths' ? ' (its width is titleWidth)' : ''}; leave it out. Nothing was written.`)
+  }
+  for (const k of ['hiddenFields', 'columnOrder', 'cardFieldIds']) {
+    if (Array.isArray(c[k])) c[k] = [...new Set((c[k] as unknown[]).map((x) => column(x, k)))]
+  }
+  const w = c.columnWidths
+  if (w && typeof w === 'object' && !Array.isArray(w)) {
+    c.columnWidths = Object.fromEntries(Object.entries(w).map(([k, v]) => [column(k, 'columnWidths'), v]))
   }
 }
 
@@ -306,7 +335,8 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
         written = await call(ctx, 'POST', `/api/pages/${page.id}/content`, { json: { markdown, mode: 'append' } })
       }
       if (written.statusCode === 202) return text(suggestionMadeText((written.json() as { suggestion: SuggestionDTO }).suggestion))
-      const ac = await loadAgentContext(ctx, [page.id])
+      const done = new AfterWrite()
+      const ac = await contextAfterWrite(ctx, [page.id], done)
       const where = args.section ? `§${(written.json() as { section?: { anchor: string } | null }).section?.anchor ?? args.section}` : 'the end of the page'
       return text(
         withApplies(
@@ -314,7 +344,8 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
           `Chart inserted at ${where}.\ndata: ` +
             wrapUntrusted(chartSummaryLine(check.data), { source: 'page', id: page.id }) +
             emptyNote +
-            `\ntoken: ${markdown}`,
+            `\ntoken: ${markdown}` +
+            done.tail(),
         ),
       )
     }),
@@ -326,14 +357,14 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
       title: 'Create view',
       description:
         'Add a view to a collection. config is optional; property names are accepted wherever a field id goes ' +
-        '(groupByFieldId, dateFieldId, startFieldId, endFieldId, sorts/filters fieldId). type=chart needs chart; it draws the ' +
+        '(groupByFieldId, hiddenFields, columnOrder, sorts/filters fieldId, …). type=chart needs chart; it draws the ' +
         "rows the view's filters keep. type=form takes form (without it the form asks for the title and the first properties); " +
         'a form adds rows, and an owner or admin turns on its public link in the app.',
       inputSchema: {
         collectionId: idArg('page').describe('Collection id'),
         type: viewTypeSchema,
         name: z.string().trim().min(1).max(60).describe('View name'),
-        config: z.record(z.string(), z.unknown()).optional().describe('View config (sorts, filters, groupByFieldId, dateFieldId, …)'),
+        config: z.record(z.string(), z.unknown()).optional().describe('View config: sorts, filters, groupByFieldId, dateFieldId, hiddenFields, …'),
         // create_chart's settings, checked in the handler (docs/adr/1945-*: one copy in the tool list)
         chart: z.record(z.string(), z.unknown()).optional().describe("create_chart's settings: kind, groupBy, bucket, series, measure, measureField, sort, limit, title, options"),
         form: z
@@ -372,7 +403,9 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
       const def = await loadCollection(ctx, collectionId)
       const id = (ref: unknown, what: string) => (typeof ref === 'string' ? fieldId(def.fields, ref, what) : ref)
       const c: Record<string, unknown> = { ...(config ?? {}) }
+      assertViewKeys(c)
       for (const k of ['groupByFieldId', 'dateFieldId', 'startFieldId', 'endFieldId']) if (c[k] !== undefined) c[k] = id(c[k], k)
+      mapViewColumns(def.fields, c)
       if (Array.isArray(c.sorts)) c.sorts = (c.sorts as Record<string, unknown>[]).map((x) => (x && typeof x === 'object' ? { ...x, fieldId: id(x.fieldId, 'sorts.fieldId') } : x))
       // filter values on select / multiSelect: option names → ids, as rows store them
       mapViewFilters(def.fields, c, id)
@@ -385,15 +418,22 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
       }
       const res = await call(ctx, 'POST', `/api/pages/${collectionId}/collection/views`, { json: { name, type, config: parsed.data as ViewConfig } })
       const view = (res.json() as { view: CollectionViewDTO }).view
-      const ac = await loadAgentContext(ctx, [collectionId])
+      const done = new AfterWrite()
+      const ac = await contextAfterWrite(ctx, [collectionId], done)
       let tail = ''
       if (view.type === 'chart' && view.config.chart) {
-        const wsId = (await runAsConnection(ctx, () => findVisiblePage(collectionId, ctx.user.id)))?.workspaceId ?? ''
         const cfg: ChartBlockConfig = { source: { type: 'collection', collectionId, viewId: view.id }, ...view.config.chart }
-        const r = await aggregateFor(ctx, wsId, cfg)
-        tail = r.data
-          ? `\ndata: ${wrapUntrusted(chartSummaryLine(r.data), { source: 'page', id: collectionId })}${await emptyFilterNote(ctx, wsId, cfg, r.data, view)}`
-          : `\ndata: unavailable (${r.error})`
+        tail = await done.read(
+          "the chart's numbers",
+          async () => {
+            const wsId = (await runAsConnection(ctx, () => findVisiblePage(collectionId, ctx.user.id)))?.workspaceId ?? ''
+            const r = await aggregateFor(ctx, wsId, cfg)
+            return r.data
+              ? `\ndata: ${wrapUntrusted(chartSummaryLine(r.data), { source: 'page', id: collectionId })}${await emptyFilterNote(ctx, wsId, cfg, r.data, view)}`
+              : `\ndata: unavailable (${r.error})`
+          },
+          '',
+        )
       }
       if (view.type === 'form') {
         const asked = (view.config.form?.fields ?? []).map((q) => {
@@ -402,7 +442,7 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
         })
         tail = `\nasks: ${asked.join(', ') || '(nothing)'} (* = required). Members fill it in the app; an owner or admin can turn on its public link.`
       }
-      return text(withApplies(ac, `View "${cleanText(view.name)}" (${view.type}) created: id ${view.id}.${tail}`))
+      return text(withApplies(ac, `View "${cleanText(view.name)}" (${view.type}) created: id ${view.id}.${tail}${done.tail()}`))
     }),
   )
 }

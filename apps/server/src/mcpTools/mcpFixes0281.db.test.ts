@@ -274,6 +274,68 @@ describe('[db] MCP fixes 0.28.1', { skip: !HAS_DB }, async () => {
   })
 
   // -------------------------------------------------------------------------
+  describe('D4, D12 names in create_view', () => {
+    const configOf = async (viewId: string) =>
+      (await db.select({ c: schema.collectionViews.config }).from(schema.collectionViews).where(eq(schema.collectionViews.id, viewId)))[0].c as ViewConfig
+    const viewId = (t: string) => {
+      const m = /created: id ([0-9a-f-]{36})/.exec(t)
+      assert.ok(m, t)
+      return m[1]
+    }
+
+    it('hidden columns, column order, card fields and widths take property names (or ids, with or without #)', async () => {
+      const c = await collection()
+      const id = Object.fromEntries((await fieldsOf(c)).map((f) => [f.name, f.id]))
+      const r = await A.tool('create_view', {
+        collectionId: c,
+        type: 'table',
+        name: 'Short',
+        config: { hiddenFields: ['Notes', 'cost'], columnOrder: ['Due', `#${id.Status}`], columnWidths: { Status: 180, [id.Due]: 200 }, sorts: [{ fieldId: 'Due', dir: 'asc' }] },
+      })
+      assert.equal(r.isError, false, r.text)
+      const cfg = await configOf(viewId(r.text))
+      assert.deepEqual(cfg.hiddenFields, [id.Notes, id.Cost])
+      assert.deepEqual(cfg.columnOrder, [id.Due, id.Status])
+      assert.deepEqual(cfg.columnWidths, { [id.Status]: 180, [id.Due]: 200 })
+      assert.equal(cfg.sorts?.[0].fieldId, id.Due)
+      const g = await A.tool('create_view', { collectionId: c, type: 'gallery', name: 'Cards', config: { cardFieldIds: ['Owner', 'Due'] } })
+      assert.deepEqual((await configOf(viewId(g.text))).cardFieldIds, [id.Owner, id.Due])
+    })
+
+    it('an unknown property or config key is an error and adds no view', async () => {
+      const c = await collection()
+      const count = async () => (await db.select({ id: schema.collectionViews.id }).from(schema.collectionViews).where(eq(schema.collectionViews.pageId, c))).length
+      const n = await count()
+      for (const [config, re] of [
+        [{ hiddenFields: ['Nots'] }, /hiddenFields: no property "Nots".*Nothing was written/s],
+        [{ columnWidths: { Nots: 100 } }, /columnWidths: no property "Nots"/],
+        [{ hidden: ['Notes'] }, /unknown key "hidden".*hiddenFields.*Nothing was written/s],
+        [{ hiddenFields: ['Title'] }, /title/i],
+      ] as const) {
+        const r = await A.tool('create_view', { collectionId: c, type: 'table', name: 'X', config })
+        assert.equal(r.isError, true, r.text)
+        assert.match(r.text, re)
+      }
+      assert.equal(await count(), n)
+    })
+
+    it('#id in create_chart, a bare id in update_fields and update_row', async () => {
+      const c = await collection()
+      const status = await field(c, 'Status')
+      const notes = await field(c, 'Notes')
+      const p = (JSON.parse((await A.tool('create_page', { workspaceId: ws.id, title: 'charts', markdown: 'x' })).text) as { id: string }).id
+      const chart = await A.tool('create_chart', { pageId: p, collectionId: c, kind: 'bar', groupBy: `#${status.id}` })
+      assert.equal(chart.isError, false, chart.text)
+      const u = await A.tool('update_fields', { collectionId: c, change: [{ field: notes.id, name: 'Memo' }] })
+      assert.equal(u.isError, false, u.text)
+      const r = await row(c, 'r')
+      const w = await A.tool('update_row', { rowId: r, properties: { [notes.id]: 'hi' }, baseVersion: await rowVersion(r) })
+      assert.equal(w.isError, false, w.text)
+      assert.equal((await propsOf(r))[notes.id], 'hi')
+    })
+  })
+
+  // -------------------------------------------------------------------------
   describe('D5 several documents', () => {
     const conn = async () => h.connectMcp(limited, { ...alice, via: 'Alice Agent' }, await h.mintToken(alice, 'notes', 'Alice Agent'))
     it('five at once and thirty in a minute are all created; a limit against floods stays', async () => {

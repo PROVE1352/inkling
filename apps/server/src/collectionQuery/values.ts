@@ -167,6 +167,10 @@ export function describeField(f: FieldSummary, maxOptions = Infinity): string {
 
 export class ValueError extends Error {}
 
+/** Longest text cell and row title the write routes store (collectionsExt sanitizeBatchProps, createRowSchema). */
+const ROW_TEXT_MAX = 10_000
+const ROW_TITLE_MAX = 300
+
 export interface Member {
   id: string
   name: string
@@ -225,7 +229,8 @@ export function mapWrite(fields: CollectionField[], input: Record<string, unknow
     }
     if (f.kind === 'title') {
       if (value === null || typeof value !== 'string') errors.push('Title must be a string')
-      else out.title = value.trim().slice(0, 500)
+      else if (value.trim().length > ROW_TITLE_MAX) errors.push(`Title: at most ${ROW_TITLE_MAX} characters; got ${value.trim().length}`)
+      else out.title = value.trim()
       continue
     }
     const field = f.field
@@ -255,8 +260,11 @@ export function mapWrite(fields: CollectionField[], input: Record<string, unknow
     switch (field.type) {
       case 'text':
       case 'url':
-        if (typeof value === 'string' || typeof value === 'number') out.props[field.id] = String(value).slice(0, 10_000)
-        else bad('expects a string')
+        if (typeof value !== 'string' && typeof value !== 'number') bad('expects a string')
+        // refused, not cut (0.28.1); the value itself is not repeated in the answer
+        else if (String(value).length > ROW_TEXT_MAX) {
+          errors.push(`"${field.name}" (${field.type}): at most ${ROW_TEXT_MAX} characters; got ${String(value).length}. Put long text into the row's page body`)
+        } else out.props[field.id] = String(value)
         break
       case 'email':
         if (typeof value === 'string' && looksLikeEmail(value)) out.props[field.id] = value.trim().slice(0, 320)

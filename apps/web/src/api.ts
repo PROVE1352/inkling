@@ -18,6 +18,7 @@ import { useParams } from 'react-router'
 import { adoptUserLocale, getLocale, setServerDefaultLocale, t, type Locale } from './i18n'
 import { localizeApiError } from './i18n/errors'
 import { noteServerBuild } from './lib/update'
+import { authRetryDelay, parseRetryAfter, shouldRetryAuth } from './lib/authGate'
 import * as offline from './lib/offline/runtime'
 import { dropPushSubscriptionHere } from './lib/push'
 import type {
@@ -134,6 +135,8 @@ export class ApiError extends Error {
   details: Record<string, unknown>
   /** The server's original (English) message; `message` is the localized text. */
   serverMessage = ''
+  /** How long the server asked to wait (Retry-After, on 429 and some 503 answers). */
+  retryAfterMs: number | null = null
   constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
     super(message)
     this.name = 'ApiError'
@@ -162,6 +165,7 @@ export async function parseError(res: Response): Promise<ApiError> {
   // `serverMessage` for logs and for callers that match on it.
   const err = new ApiError(res.status, code, localizeApiError(code, message, details), details)
   err.serverMessage = message
+  err.retryAfterMs = parseRetryAfter(res.headers.get('retry-after'))
   return err
 }
 
@@ -354,8 +358,9 @@ export const qk = {
 // Query hooks
 // ---------------------------------------------------------------------------
 
-export function useMe() {
-  return useQuery({
+/** The /auth/me query; what a screen does with its state is lib/authGate.ts. */
+export function meQueryOptions() {
+  return {
     queryKey: qk.me,
     queryFn: () =>
       api<{ user: MeDTO }>('/api/auth/me').then(
@@ -376,8 +381,15 @@ export function useMe() {
         },
       ),
     staleTime: 60_000,
-    retry: false,
-  })
+    // A 401 is an answer; the request limit, a server error or no connection is not one, so the query
+    // keeps asking (docs/adr/2615-*). React Query pauses the tries in a hidden tab and while offline.
+    retry: (_count: number, err: Error) => shouldRetryAuth(err),
+    retryDelay: authRetryDelay,
+  }
+}
+
+export function useMe() {
+  return useQuery(meQueryOptions())
 }
 
 // Auth mode. The sign-in/sign-up screens branch their UI on it.

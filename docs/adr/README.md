@@ -1085,6 +1085,12 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2601](2601-page-updated-batches-in-the-outbox.md) | `page_updated`: body changes collected into one open outbox row per hook and page | Accepted |
 | [2606](2606-files-other-pages-use-outlive-their-page.md) | Files that other pages use outlive the page they were uploaded to | Accepted |
 
+## 2615–2619 Sign-in and lost-write fixes (0.28.1)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2615](2615-only-a-401-sends-to-the-login-screen.md) | Only a 401 sends to the login screen | Accepted |
+
 ## 099x Client updates
 
 | ADR | Title | Status |

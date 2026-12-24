@@ -3,6 +3,8 @@ import { useMe, useWorkspaces } from '../api'
 import { landingWorkspace } from '../lib/workspaceListing'
 import { useWorkspaceGroups } from '../workspaceListingApi'
 import { FullScreenSpinner } from '../components/Spinner'
+import { authGate } from '../lib/authGate'
+import { AuthWait } from '../components/AuthWait'
 import { Onboarding } from './Onboarding'
 
 // Entry logic for '/'.
@@ -13,8 +15,9 @@ export function Home() {
   const workspaces = useWorkspaces({ enabled: !!me.data })
   const groups = useWorkspaceGroups()
 
-  if (me.isLoading) return <FullScreenSpinner />
-  if (me.isError || !me.data) return <Navigate to="/login" replace />
+  const gate = authGate(me)
+  if (gate === 'login') return <Navigate to="/login" replace />
+  if (gate !== 'ok') return <AuthWait me={me} />
 
   if (workspaces.isPending) return <FullScreenSpinner />
   const list = workspaces.data ?? []

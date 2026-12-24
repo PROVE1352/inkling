@@ -3,7 +3,9 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { slackLinkCodeSchema } from '@inkling/shared'
 import { ApiError, useLogout, useMe } from '../api'
 import { useConfirmSlackLink, useSlackLinkPreview } from '../slackApi'
-import { FullScreenSpinner, Spinner } from '../components/Spinner'
+import { Spinner } from '../components/Spinner'
+import { authGate } from '../lib/authGate'
+import { AuthWait } from '../components/AuthWait'
 import { useT } from '../i18n'
 
 // /slack/link#code=… — links the Slack account that typed `/inkling link` to the signed-in Inkling
@@ -83,7 +85,8 @@ export function SlackLink() {
   const [done, setDone] = useState<string | null>(null)
   const [error, setError] = useState<{ title: string; hint?: string } | null>(null)
 
-  const signedIn = !!me.data
+  const gate = authGate(me)
+  const signedIn = gate === 'ok' && !!me.data
   const preview = useSlackLinkPreview(code, signedIn && !done)
   const previewStatus = preview.error instanceof ApiError ? preview.error.status : null
 
@@ -98,7 +101,7 @@ export function SlackLink() {
     if (previewStatus === 404) writeStash(null)
   }, [previewStatus])
 
-  if (me.isLoading) return <FullScreenSpinner />
+  if (gate === 'loading' || gate === 'unreachable') return <AuthWait me={me} />
 
   const goHome = (
     <button type="button" onClick={() => navigate('/', { replace: true })} className={`${secondaryBtn} mt-1 flex-none`}>

@@ -395,7 +395,7 @@ export function Sidebar({
       >
         <SearchIcon size={16} />
         {t('common.search')}
-        <MenuShortcut id="app.search" className="text-sub/70" />
+        <MenuShortcut id="app.search" />
       </button>
     ),
     later: (
@@ -456,7 +456,7 @@ export function Sidebar({
       >
         <GraphIcon size={16} />
         {t('sidebar.graph')}
-        <MenuShortcut id="app.graph" className="text-sub/70" />
+        <MenuShortcut id="app.graph" />
       </button>
     ),
     tags: (
@@ -523,7 +523,7 @@ export function Sidebar({
                 : t('sidebar.dueBadgeToday', { today: dueBadge })
             }
             className={`min-w-5 rounded-full px-1.5 text-center text-[11px] font-medium ${
-              dueOverdue > 0 ? 'bg-red-500/15 text-red-500' : 'bg-hover text-sub'
+              dueOverdue > 0 ? 'bg-red-500/15 text-red-700 dark:text-red-400' : 'bg-hover text-sub'
             }`}
           >
             {dueBadge}
@@ -913,7 +913,7 @@ export function Sidebar({
           >
             <KeyboardIcon size={16} />
             {t('sidebar.shortcuts')}
-            <MenuShortcut id="app.help" className="text-sub/70" />
+            <MenuShortcut id="app.help" />
           </button>
           <button
             type="button"
@@ -927,7 +927,7 @@ export function Sidebar({
           >
             <SettingsIcon size={16} />
             {t('common.settings')}
-            <MenuShortcut id="app.settings" className="text-sub/70" />
+            <MenuShortcut id="app.settings" />
           </button>
         </div>
 

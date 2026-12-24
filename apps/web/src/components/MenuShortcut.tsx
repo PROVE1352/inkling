@@ -8,7 +8,7 @@ export function MenuShortcut({ id, className = '' }: { id: string; className?: s
   const key = currentKeys(id, PLATFORM)[0]
   if (!key) return null
   return (
-    <span aria-hidden="true" className={`ml-auto shrink-0 pl-3 text-xs tabular-nums text-sub/80 ${className}`}>
+    <span aria-hidden="true" className={`ml-auto shrink-0 pl-3 text-xs tabular-nums text-sub ${className}`}>
       {formatKey(key, PLATFORM)}
     </span>
   )

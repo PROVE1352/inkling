@@ -118,7 +118,7 @@ export function NotificationBell({ wsId }: { wsId: string }) {
       >
         <BellIcon size={17} />
         {unread > 0 && (
-          <span className="nd-pop absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-none text-white">
+          <span className="nd-pop absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-none text-white">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
@@ -132,7 +132,7 @@ export function NotificationBell({ wsId }: { wsId: string }) {
               type="button"
               onClick={() => markRead.mutate(undefined)}
               disabled={unread === 0 || markRead.isPending}
-              className="text-xs text-accent hover:underline disabled:text-sub/60 disabled:no-underline"
+              className="text-xs text-accent hover:underline disabled:text-sub disabled:no-underline"
             >
               {t('notifications.markAllRead')}
             </button>

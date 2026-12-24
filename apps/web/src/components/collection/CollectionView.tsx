@@ -46,6 +46,7 @@ import { useIsGuest } from '../../lib/useGuest'
 import { CollectionReadOnlyContext } from './readOnlyContext'
 import { CollectionRefsContext } from './refsContext'
 import { SheetSyncModal } from './SheetSyncModal'
+import { PropertiesMenu } from './PropertiesMenu'
 import { S } from './strings'
 import { TableView } from './TableView'
 import { TimelineView } from './TimelineView'
@@ -97,6 +98,8 @@ export function CollectionView({
     open?: boolean
   } | null>(null)
   const deletePage = useDeletePage(wsId)
+  // the row the last "new row" made, until the table has shown it (or gave up waiting)
+  const [createdRow, setCreatedRow] = useState<{ id: string; until: number } | null>(null)
 
   const [fieldsOpen, setFieldsOpen] = useState(false)
   const [activeViewId, setActiveViewId] = useState<string | null>(null)
@@ -273,6 +276,7 @@ export function CollectionView({
         onSuccess: (r) => {
           setAskInputs(null)
           if (open) navigate(`/w/${wsId}/p/${r.row.id}`)
+          else if (view?.type === 'table') setCreatedRow({ id: r.row.id, until: Date.now() + 15000 })
         },
       },
     )
@@ -390,13 +394,12 @@ export function CollectionView({
                   members={memberNames}
                   onUpdateConfig={onUpdateConfig}
                 />
-                <button
-                  type="button"
-                  onClick={() => setFieldsOpen(true)}
-                  className="rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
-                >
-                  {t('collection.properties')}
-                </button>
+                <PropertiesMenu
+                  view={view}
+                  fields={fields}
+                  onUpdateConfig={onUpdateConfig}
+                  onManage={() => setFieldsOpen(true)}
+                />
               </>
             )}
             {!readOnly && (
@@ -516,6 +519,8 @@ export function CollectionView({
           creatingRow={createRow.isPending}
           collectionId={pageId}
           onCreateSubItem={parentField && !readOnly ? onCreateSubItem : undefined}
+          createdRow={createdRow}
+          onCreatedRowShown={() => setCreatedRow(null)}
         />
       ) : null}
 

@@ -8,6 +8,7 @@ import { FieldValue, FormulaValue, OptionBadge } from './FieldValue'
 import { useCollectionReadOnly } from '../readOnlyContext'
 import { useCellTabIndex } from '../gridContext'
 import { CellPopup } from './CellPopup'
+import { EmptyMark } from './EmptyMark'
 import { RelationCell, RollupValue } from './RelationCell'
 import { useParams } from 'react-router'
 import { agentPropKey, cellAgent, connectionLabel, useAgentConnections } from '../../../teamAgentsApi'
@@ -100,7 +101,7 @@ function TextCell({ field, value, onCommit }: FieldCellProps) {
   const btn = (
     <button type="button" data-cell-edit tabIndex={tabIndex} onClick={start} className={CELL_BTN}>
       {text === '' ? (
-        <span className="select-none text-transparent">·</span>
+        <EmptyMark />
       ) : (
         // one line with an ellipsis; the whole value on hover
         <span className={`truncate ${linked ? 'text-accent' : 'text-ink'}`} title={text}>
@@ -162,7 +163,7 @@ function DateCell({ value, onCommit }: FieldCellProps) {
       {value ? (
         <span className="text-ink">{String(value)}</span>
       ) : (
-        <span className="select-none text-transparent">·</span>
+        <EmptyMark />
       )}
     </button>
   )
@@ -172,6 +173,7 @@ function DateCell({ value, onCommit }: FieldCellProps) {
 // checkbox
 // ---------------------------------------------------------------------------
 
+// 4px corners like the app's own checkboxes (index.css): the bare `rounded` is 7px, a circle at this size
 function CheckboxCell({ value, onCommit }: FieldCellProps) {
   const tabIndex = useCellTabIndex()
   return (
@@ -182,7 +184,7 @@ function CheckboxCell({ value, onCommit }: FieldCellProps) {
         tabIndex={tabIndex}
         aria-pressed={!!value}
         onClick={() => onCommit(!value)}
-        className={`inline-flex h-4 w-4 items-center justify-center rounded border ${
+        className={`inline-flex h-4 w-4 items-center justify-center rounded-[4px] border ${
           value ? 'border-accent bg-accent text-white' : 'border-line hover:border-sub'
         }`}
       >
@@ -223,7 +225,7 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
         {value ? (
           <OptionBadge field={field} optionId={String(value)} />
         ) : (
-          <span className="select-none text-transparent">·</span>
+          <EmptyMark />
         )}
       </button>
       {open && (
@@ -319,7 +321,7 @@ function MultiSelectCell({ field, value, onCommit, onAddOption }: FieldCellProps
             ))}
           </span>
         ) : (
-          <span className="select-none text-transparent">·</span>
+          <EmptyMark />
         )}
       </button>
       {open && (
@@ -402,7 +404,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
         {value ? (
           <FieldValue field={field} value={value} members={members} />
         ) : (
-          <span className="select-none text-transparent">·</span>
+          <EmptyMark />
         )}
         {agent && <span className="truncate text-xs text-sub" data-testid="cell-agent">→ {agent.client}</span>}
       </button>
@@ -463,6 +465,14 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
 }
 
 function DisplayCell(props: FieldCellProps) {
+  const v = props.value
+  if (props.field.type !== 'checkbox' && (v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0))) {
+    return (
+      <div className="flex min-h-[30px] w-full min-w-0 items-center px-2 py-1">
+        <EmptyMark />
+      </div>
+    )
+  }
   return (
     <div className="flex min-h-[30px] w-full min-w-0 items-center px-2 py-1">
       <FieldValue

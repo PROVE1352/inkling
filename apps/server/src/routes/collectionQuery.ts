@@ -4,18 +4,19 @@
  *   GET /pages/:id/collection/query   filter / sort / page through the rows of a collection in SQL
  *                                      (?filter=&sort=&fields=&limit=&cursor=&describe=1)
  *   GET /pages/:id/row                one collection row with its collection's fields + version
+ *                                      (?raw=1: its values as GET /pages/:id/collection has them)
  *
  * Both are GET so a read-only token can use them. Access: requireCollectionPage / findVisiblePage
  * (visibility + membership + live workspace), rows filtered with visibleTo once more, relation
  * cells reduced to visible links and rollups computed by resolveRelations (ADR 0300/0301).
  * Cells are display strings (option names, member names, linked row titles).
  */
-import { and, eq, getTableColumns, inArray, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, inArray, isNull, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import { fillAutoProps, formatUniqueId, formulaResultType, isAutoFieldType, isPersonLikeType, parseUniqueId, SUB_ITEMS_MAX_DEPTH, subItemsField } from '@inkling/shared'
-import type { AutoSource, CollectionField, FormulaErrorCode } from '@inkling/shared'
+import type { AutoSource, CollectionField, FormulaErrorCode, RowRefDTO, ViewConfig } from '@inkling/shared'
 import { autoPropsSql, autoSourceColumns, autoSourceSelectSql } from '../collectionQuery/autoValues'
 import { descendantsSql } from '../collectionQuery/rowFields'
 import { getUser, requireUser } from '../auth'
@@ -41,8 +42,9 @@ import { db } from '../db/index'
 import { collections, pages, users } from '../db/schema'
 import { AppError } from '../errors'
 import { idParam, requireMembership } from '../helpers'
-import { findVisiblePage, visibleTo } from '../pageDto'
-import { requireCollectionPage } from './collections'
+import { findVisiblePage, pageColumns, visibleTo } from '../pageDto'
+import { ifNoneMatch } from '../httpCache'
+import { collectionEtag, loadCollectionDTO, requireCollectionPage, rowsForViewer } from './collections'
 import { connectionKey } from '../leases'
 import { agentCellLabels } from '../teamAgents'
 
@@ -67,6 +69,20 @@ export interface QueryRowsDTO {
    * told those people's status once (docs/adr/1846-*, 1870-*).
    */
   people?: string[]
+}
+
+/** GET /pages/:id/row?raw=1: what the web app needs to show and edit one row's properties. */
+export interface RawCollectionRowDTO {
+  collection: { id: string; title: string }
+  workspaceId: string
+  fields: CollectionField[]
+  /** `props` equal this row's in GET /pages/:id/collection */
+  row: { id: string; title: string; props: Record<string, unknown> }
+  refs: Record<string, RowRefDTO>
+  /** property order and hidden properties of the first view with columns (not a form or chart) */
+  view: Pick<ViewConfig, 'columnOrder' | 'hiddenFields'> | null
+  /** guests only: names of the people in this row's cells */
+  people?: Record<string, string>
 }
 
 export interface CollectionRowDTO {
@@ -442,15 +458,53 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
     }
   })
 
-  app.get('/pages/:id/row', { preHandler: requireUser }, async (req): Promise<CollectionRowDTO> => {
+  app.get('/pages/:id/row', { preHandler: requireUser }, async (req, reply): Promise<CollectionRowDTO | RawCollectionRowDTO | FastifyReply> => {
     const user = getUser(req)
     const id = idParam(req.params)
     const page = await findVisiblePage(id, user.id)
     if (!page) throw new AppError(404, 'NOT_FOUND', 'Not found')
-    await requireMembership(page.workspaceId, user.id)
+    const wantsRaw = (req.query as { raw?: string } | undefined)?.raw === '1'
+    // raw=1 follows GET /pages/:id/collection, guests included (docs/adr/2146-*): the parent must be in
+    // their trees (findVisiblePage below) and rowsForViewer applies the guest rules
+    const role = wantsRaw
+      ? await requireMembership(page.workspaceId, user.id, { guests: true })
+      : await requireMembership(page.workspaceId, user.id)
     const parent = page.parentId ? await findVisiblePage(page.parentId, user.id) : null
     if (!parent || parent.kind !== 'collection') {
       throw new AppError(400, 'NOT_A_ROW', 'This page is not a row of a collection')
+    }
+    if (wantsRaw) {
+      // polled by an open row page: the same conditional GET as the collection (docs/adr/0752-*)
+      const etag = await collectionEtag(page.workspaceId, parent.id, user.id, `row:${id}`)
+      reply.header('Cache-Control', 'private, no-cache')
+      reply.header('ETag', etag)
+      if (ifNoneMatch(req.headers['if-none-match'], etag)) {
+        return reply.code(304).send()
+      }
+      const def = await loadCollectionDTO(parent.id)
+      const found = await db
+        .select({ ...pageColumns, props: pages.props, ...autoSourceColumns })
+        .from(pages)
+        .where(and(eq(pages.id, id), eq(pages.parentId, parent.id), isNull(pages.deletedAt), visibleTo(user.id)))
+        .limit(1)
+      const seen = await rowsForViewer({ workspaceId: page.workspaceId, role }, def.fields, found, user.id)
+      const one = seen.rows[0]
+      if (!one) throw new AppError(404, 'NOT_FOUND', 'Not found')
+      const config = def.views.find((v) => v.type !== 'form' && v.type !== 'chart')?.config
+      return {
+        collection: { id: parent.id, title: parent.title },
+        workspaceId: page.workspaceId,
+        fields: seen.fields,
+        row: { id: one.id, title: one.title, props: one.props },
+        refs: seen.refs,
+        view: config
+          ? {
+              ...(config.columnOrder ? { columnOrder: config.columnOrder } : {}),
+              ...(config.hiddenFields ? { hiddenFields: config.hiddenFields } : {}),
+            }
+          : null,
+        ...(seen.people ? { people: seen.people } : {}),
+      }
     }
     const fields = await loadFields(parent.id)
     const [one] = await db

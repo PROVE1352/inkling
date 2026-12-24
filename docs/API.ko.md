@@ -423,7 +423,7 @@ Notion → Settings → Export(또는 페이지의 ⋯ → Export) → **Markdow
 | 메서드 | 경로 | 설명 |
 |---|---|---|
 | GET | `/api/pages/:id/collection/query` | 컬렉션의 행을 SQL에서 거르고 정렬하고 나눠서 돌려줍니다. 쿼리: `filter`(짧은 문법, ADR 0934 참고), `sort`("Due desc, Title"), `fields`(JSON 배열이나 쉼표 목록, `*` = 전부), `limit`(1–200, 기본 25), `cursor`(불투명한 `nextCursor`), `describe=1`(스키마만, `definitions`가 붙음). `{collection, workspaceId, fields, columns, rows: [{id, version, cells}], nextCursor}`를 돌려줍니다. 400 `INVALID_QUERY` / `QUERY_TIMEOUT`. |
-| GET | `/api/pages/:id/row` | 컬렉션 행 하나: `{collection, workspaceId, fields (definitions), columns, row: {id, title, version, cells}}`. 컬렉션 행이 아닌 페이지는 400 `NOT_A_ROW`. |
+| GET | `/api/pages/:id/row` | 컬렉션 행 하나: `{collection, workspaceId, fields (definitions), columns, row: {id, title, version, cells}}`. 컬렉션 행이 아닌 페이지는 400 `NOT_A_ROW`. `?raw=1`이면 대신 `{collection, workspaceId, fields, row: {id, title, props}, refs, view, people?}`를 줍니다. `props`, `refs`, `fields`, `people`(게스트만)은 `GET /api/pages/:id/collection`이 그 행에 대해 주는 값과 같고, `view`는 폼과 차트를 뺀 첫 보기의 `{columnOrder?, hiddenFields?}`입니다(없으면 `null`). 페이지 게스트는 컬렉션을 공유받았으면 읽을 수 있고, `raw=1`이 없으면 403입니다. ETag / 304는 컬렉션과 같습니다. |
 | PATCH | `/api/pages/:id/props` | (추가) 선택 항목 `baseVersion`(위 두 라우트가 준 행 버전). 맞지 않으면 → `currentVersion`과 함께 409 `ROW_VERSION_CONFLICT`이고 아무것도 쓰지 않습니다. `baseVersion`을 보내면 응답에 `version`도 들어갑니다. |
 
 <a id="edit-lock-and-agent-instructions-docsadr09700978"></a>

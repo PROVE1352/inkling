@@ -129,15 +129,6 @@ export function ViewSettings({
       setTree({ ...tree, items: [...tree.items, { mode: 'or', items: [c] }] })
   }
 
-  // ---- hidden fields ----
-  const hidden = new Set(config.hiddenFields ?? [])
-  const toggleHidden = (id: string) => {
-    const next = new Set(hidden)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    patch({ hiddenFields: [...next] })
-  }
-
   const selectFields = fields.filter((f) => f.type === 'select')
   const dateFields = fields.filter((f) => f.type === 'date')
 
@@ -494,7 +485,7 @@ export function ViewSettings({
             </section>
           )}
 
-          {/* gallery: card preview / size / shown properties */}
+          {/* gallery: card preview / size (the properties on the cards are in PropertiesMenu) */}
           {view.type === 'gallery' && (
             <section className="mb-3 border-t border-line pt-3">
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
@@ -514,7 +505,7 @@ export function ViewSettings({
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
                 {S.cardSize}
               </div>
-              <div className="mb-2 flex gap-1">
+              <div className="flex gap-1">
                 {(['sm', 'md', 'lg'] as const).map((sz) => (
                   <button
                     key={sz}
@@ -529,32 +520,6 @@ export function ViewSettings({
                     {sz === 'sm' ? S.sizeSm : sz === 'md' ? S.sizeMd : S.sizeLg}
                   </button>
                 ))}
-              </div>
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
-                {S.cardProps}
-              </div>
-              <div className="flex flex-col gap-0.5">
-                {fields.map((f) => {
-                  const shown = config.cardFieldIds ?? []
-                  const on = shown.includes(f.id)
-                  return (
-                    <label
-                      key={f.id}
-                      className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-xs text-ink hover:bg-hover"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        onChange={() =>
-                          patch({
-                            cardFieldIds: on ? shown.filter((x) => x !== f.id) : [...shown, f.id],
-                          })
-                        }
-                      />
-                      {f.name}
-                    </label>
-                  )
-                })}
               </div>
             </section>
           )}
@@ -596,28 +561,6 @@ export function ViewSettings({
               </select>
             </section>
           )}
-
-          {/* hidden fields */}
-          <section className="border-t border-line pt-3">
-            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
-              {t('viewSettings.visibleFields')}
-            </div>
-            <div className="flex flex-col gap-0.5">
-              {fields.map((f) => (
-                <label
-                  key={f.id}
-                  className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-xs text-ink hover:bg-hover"
-                >
-                  <input
-                    type="checkbox"
-                    checked={!hidden.has(f.id)}
-                    onChange={() => toggleHidden(f.id)}
-                  />
-                  {f.name}
-                </label>
-              ))}
-            </div>
-          </section>
         </div>
       )}
     </div>

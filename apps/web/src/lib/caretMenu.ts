@@ -1,4 +1,5 @@
 import type { FloatingUIOptions } from '@blocknote/react'
+import { clippingBoxes, type Box } from './anchorPlace'
 
 // Where a menu opened at the caret goes (the slash menu, [[ / ![[ links, @ mentions). BlockNote's own
 // middleware (autoPlacement + size) picks the side from the menu's current size: a menu opened while its
@@ -6,13 +7,14 @@ import type { FloatingUIOptions } from '@blocknote/react'
 // window, was then capped to that room by `size`, and never measured again (one item visible, the rest
 // cut off). Here the side comes from the room on each side of the caret in the visible part of the
 // window (visualViewport, so a phone's on-screen keyboard counts), and the height is set in the same step
-// (docs/adr/2322-*).
+// (docs/adr/2322-*). The menu is drawn inside the page's scrolling body, so that body's box is the limit too:
+// measured from the top of the window, a menu opening above ran under the top bar.
 
 export interface CaretMenuInput {
   /** caret box, viewport coordinates */
   refTop: number
   refBottom: number
-  /** the visible part of the window, same coordinates */
+  /** the part of the editor that is visible, same coordinates */
   viewTop: number
   viewBottom: number
   /** the menu's full content height (all items, no scrolling) */
@@ -73,6 +75,19 @@ export function visibleView(): { top: number; bottom: number; left: number; righ
   return { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }
 }
 
+/** What is left of `view` inside every box that cuts off its content (the page's scrolling body, a dialog). */
+export function clipView(view: Box, clips: readonly Box[]): Box {
+  return clips.reduce<Box>(
+    (v, c) => ({
+      top: Math.max(v.top, c.top),
+      bottom: Math.min(v.bottom, c.bottom),
+      left: Math.max(v.left, c.left),
+      right: Math.min(v.right, c.right),
+    }),
+    view,
+  )
+}
+
 type UseFloatingOptions = NonNullable<FloatingUIOptions['useFloatingOptions']>
 type Middleware = Exclude<NonNullable<UseFloatingOptions['middleware']>[number], false | null | undefined>
 
@@ -86,7 +101,7 @@ const caretMenuMiddleware: Middleware = {
     const menu = (floating.firstElementChild as HTMLElement | null) ?? floating
     const borders = menu.offsetHeight - menu.clientHeight
     const natural = menu.scrollHeight + Math.max(0, borders)
-    const view = visibleView()
+    const view = clipView(visibleView(), clippingBoxes(floating))
     const p = placeCaretMenu({ refTop: ref.top, refBottom: ref.bottom, viewTop: view.top, viewBottom: view.bottom, natural })
     floating.style.maxHeight = `${p.maxHeight}px`
     const y = p.side === 'bottom' ? rects.reference.y + rects.reference.height + CARET_MENU_GAP : rects.reference.y - CARET_MENU_GAP - p.height

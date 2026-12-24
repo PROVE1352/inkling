@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CommentDTO, MemberDTO } from '@inkling/shared'
 import {
   useComments,
@@ -15,6 +15,7 @@ import { useT } from '../../i18n'
 import { useFollowThread, useThreadFollows } from '../../laterApi'
 import { LaterButton } from '../LaterPanel'
 import { useCommand } from '../../lib/shortcuts'
+import { onBlockCommentRequest, pendingBlockComment } from '../../lib/commentRequest'
 
 // ---------------------------------------------------------------------------
 // Block text lookup (anchor preview / scroll) — based on editor.document
@@ -361,19 +362,38 @@ export function CommentsPanel({
   // owners and admins moderate comments (docs/adr/0945-*)
   const isOwner = (members.find((m) => m.id === myId)?.role ?? 'member') !== 'member'
 
+  const rootRef = useRef<HTMLDivElement>(null)
+  const composeOn = useCallback((blockId: string) => {
+    setComposeBlockId(blockId)
+    scrollToBlock(blockId)
+    // a box already open (its draft stays) or one that opens now: write right away
+    window.setTimeout(() => rootRef.current?.querySelector<HTMLTextAreaElement>('[data-comment-compose] textarea')?.focus(), 0)
+  }, [])
+
+  // "Comment" in the block menu or the text toolbar. The panel is in the page twice (beside the body and as a
+  // phone's overlay): the one on screen takes the request.
+  useEffect(() => {
+    const take = () => {
+      const blockId = pendingBlockComment()
+      if (!blockId || !canComment || !editor?.getBlock(blockId) || !rootRef.current?.offsetParent) return
+      pendingBlockComment(true)
+      composeOn(blockId)
+    }
+    take()
+    return onBlockCommentRequest(take)
+  }, [canComment, editor, composeOn])
+
   const startCompose = () => {
     if (!editor) return
     try {
-      const bid = editor.getTextCursorPosition().block.id
-      setComposeBlockId(bid)
-      scrollToBlock(bid)
+      composeOn(editor.getTextCursorPosition().block.id)
     } catch {
       // ignore when the cursor position is unavailable
     }
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={rootRef} className="flex flex-col gap-2">
       {canComment && (
       <button
         type="button"
@@ -386,7 +406,7 @@ export function CommentsPanel({
       )}
 
       {composeBlockId && (
-        <div className="flex flex-col gap-1 rounded-md border border-accent/40 bg-accent-soft/40 p-2">
+        <div data-comment-compose className="flex flex-col gap-1 rounded-md border border-accent/40 bg-accent-soft/40 p-2">
           <span className="text-[11px] text-sub">{tr('comments.newThread')}</span>
           <CommentComposer
             members={members}

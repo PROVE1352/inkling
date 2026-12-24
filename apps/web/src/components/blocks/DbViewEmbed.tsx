@@ -12,7 +12,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { BlockNoteEditor } from '@blocknote/core'
-import type { DefaultReactSuggestionItem } from '@blocknote/react'
+import type { SlashItem } from '../../lib/slashLayout'
 import type { CollectionViewDTO, PageMetaDTO } from '@inkling/shared'
 import { useCollection, useMembers, usePages } from '../../api'
 import { membersWithPeople } from '../../lib/collection'
@@ -252,16 +252,14 @@ export function DbViewSetup({ wsId, onPick }: { wsId: string; onPick: (collectio
 }
 
 /** Slash-menu entry: an empty page embed that asks for a database and a view. */
-export function dbViewSlashItems(editor: AnyEditor): DefaultReactSuggestionItem[] {
+export function dbViewSlashItems(editor: AnyEditor): SlashItem[] {
   if (!('pageEmbed' in editor.schema.blockSchema)) return []
   return [
     {
+      key: 'db_view',
       title: t('dbView.slashTitle'),
-      subtext: t('dbView.slashSubtext'),
       // search data, not display text: English and Korean in every locale
       aliases: ['database', 'db', 'linked database', 'view', 'table view', 'board view', '데이터베이스', '디비', '보기', '표 보기', '보드', '링크된 데이터베이스'],
-      group: t('linkEmbed.slashGroup'),
-      icon: <DatabaseIcon size={16} />,
       onItemClick: () => {
         insertFromSlash(editor as unknown as SlashEditor, { type: 'pageEmbed', props: { pageId: '', viewId: '' } } as never, 'own')
       },

@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { useParams } from 'react-router'
 import { createReactBlockSpec } from '@blocknote/react'
-import type { DefaultReactSuggestionItem } from '@blocknote/react'
+import type { SlashItem } from '../../lib/slashLayout'
 import type { BlockNoteEditor } from '@blocknote/core'
 import { canonicalChartJson, chartBlockConfig, parseChartBlockConfig } from '@inkling/shared'
 import { t } from '../../i18n'
@@ -82,16 +82,14 @@ export const chartBlockSpec = createReactBlockSpec(chartBlockConfig, {
 })()
 
 /** Slash-menu entry: an empty chart block that opens its settings. */
-export function chartSlashItems(editor: AnyEditor): DefaultReactSuggestionItem[] {
+export function chartSlashItems(editor: AnyEditor): SlashItem[] {
   if (!('chart' in editor.schema.blockSchema)) return []
   return [
     {
+      key: 'chart',
       title: t('chart.slashTitle'),
-      subtext: t('chart.slashSubtext'),
       // search data, not display text: English and Korean in every locale
       aliases: ['chart', 'graph', 'bar', 'pie', 'donut', 'line', 'plot', 'visualize', '차트', '그래프', '막대', '파이', '도넛', '선 그래프', '시각화'],
-      group: t('linkEmbed.slashGroup'),
-      icon: <ChartGlyph size={16} />,
       onItemClick: () => {
         insertFromSlash(editor as unknown as SlashEditor, { type: 'chart', props: { config: '' } } as never, 'own')
       },

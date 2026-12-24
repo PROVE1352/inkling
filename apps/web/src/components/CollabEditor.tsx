@@ -32,7 +32,10 @@ import { useSectionLinkJump } from '../lib/sectionLinks'
 import { handleUrlPaste } from './blocks/LinkEmbed'
 import { withInklingPaste } from '../lib/paste/pasteMarkdown'
 import { useDisabledFeatures } from './quota/features'
-import { ColumnsSideMenu, columnsExtension, pasteFlatInColumn } from './blocks/Columns'
+import { columnsExtension, pasteFlatInColumn } from './blocks/Columns'
+import { BlockSideMenu } from './blocks/BlockMenu'
+import { EditorComments } from './editorComments'
+import { FormatBar } from './FormatBar'
 import type { CollabUser } from './OnlineUsers'
 import { WikilinkMenu } from './WikilinkMenu'
 import { MentionMenu } from './MentionMenu'
@@ -43,10 +46,15 @@ import { PdfPortals, pdfFileSpec } from './pdfPreview/PdfFileBlock'
 import { getLocale, t, useT } from '../i18n'
 
 /** BlockNote's dictionary for the app locale, with our own empty-block hint (BlockNote's Korean one
- *  repeats "입력" three times). Block-type hints (heading, list) stay BlockNote's. */
+ *  repeats "입력" three times) and the name and key of inline code, which it leaves at "code" without a
+ *  key. Block-type hints (heading, list) stay BlockNote's. */
 function editorDictionary() {
   const base = getLocale() === 'ko' ? bnKo : bnEn
-  return { ...base, placeholders: { ...base.placeholders, default: t('editor.placeholder') } }
+  return {
+    ...base,
+    placeholders: { ...base.placeholders, default: t('editor.placeholder') },
+    formatting_toolbar: { ...base.formatting_toolbar, code: { tooltip: t('cmd.inlineCode'), secondary_tooltip: 'Mod+E' } },
+  }
 }
 
 // Loose type so parents (PageView etc.) can share the editor instance
@@ -607,19 +615,22 @@ function CollabEditorBody({
           {t(deviceCopy ? 'offline.deviceCopy' : 'editor.connecting')}
         </div>
       )}
-      {/* slashMenu={false}: turn off the default slash menu and replace it with SlashMenu (default
-          items + callout). Avoids a duplicate "/" controller — the rest of the default UI
-          (toolbar, side menu, …) stays as is. */}
+      {/* slashMenu, sideMenu and formattingToolbar are the app's own versions below; BlockNote's are off so
+          that no controller runs twice. The rest of its UI (link toolbar, table handles, …) stays. */}
       <BlockNoteView
         editor={editor}
         theme={resolved}
         slashMenu={false}
         sideMenu={false}
+        formattingToolbar={false}
         editable={!readOnly}
       >
         <SlashMenu editor={editor} />
-        {/* BlockNote's side menu with the column items in its block menu (blocks/Columns.tsx) */}
-        <ColumnsSideMenu />
+        {/* the app's block menu and text toolbar; only a page body takes comments */}
+        <EditorComments.Provider value>
+          <BlockSideMenu />
+          <FormatBar />
+        </EditorComments.Provider>
         <WikilinkMenu editor={editor} wsId={wsId} />
         <MentionMenu editor={editor} wsId={wsId} />
         <QueryBlockPortals editor={editor} wsId={wsId} />
@@ -693,9 +704,10 @@ export function LocalDocEditor({
   }
   return (
     <div className="relative" onClickCapture={onClickCapture} onAuxClick={editableLinkAuxClick}>
-      <BlockNoteView editor={editor} theme={resolved} slashMenu={false} sideMenu={false} editable={!readOnly}>
+      <BlockNoteView editor={editor} theme={resolved} slashMenu={false} sideMenu={false} formattingToolbar={false} editable={!readOnly}>
         <SlashMenu editor={editor} />
-        <ColumnsSideMenu />
+        <BlockSideMenu />
+        <FormatBar />
         <WikilinkMenu editor={editor} wsId={wsId} />
         <MentionMenu editor={editor} wsId={wsId} />
         <QueryBlockPortals editor={editor} wsId={wsId} />

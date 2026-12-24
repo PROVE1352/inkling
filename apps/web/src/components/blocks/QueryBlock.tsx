@@ -3,11 +3,10 @@ import { createPortal } from 'react-dom'
 import type { BlockNoteEditor } from '@blocknote/core'
 import { createCodeBlockSpec } from '@blocknote/core'
 import { codeBlockOptions } from '../../lib/codeBlockOptions'
-import type { DefaultReactSuggestionItem } from '@blocknote/react'
+import type { SlashItem } from '../../lib/slashLayout'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { tryParseQuery } from '@inkling/shared'
 import { runQuery, usePages } from '../../api'
-import { DatabaseIcon } from '../Icons'
 import { t } from '../../i18n'
 import { ResultView } from './QueryResultView'
 import { insertFromSlash, type SlashEditor } from '../../lib/slashInsert'
@@ -29,7 +28,6 @@ import { insertFromSlash, type SlashEditor } from '../../lib/slashInsert'
 // UI strings — a thin facade over the i18n dictionary (getters, so nothing freezes at import time).
 export const QUERY_STRINGS = {
   get slashTitle() { return t('queryBlock.slashTitle') },
-  get slashSubtext() { return t('queryBlock.slashSubtext') },
   get languageName() { return t('queryBlock.languageName') },
   get empty() { return t('queryBlock.empty') },
   get noResults() { return t('queryBlock.noResults') },
@@ -120,15 +118,12 @@ export const queryCodeBlockSpec = {
 // slash menu item
 // ---------------------------------------------------------------------------
 
-export function querySlashItem(editor: BlockNoteEditor<any, any, any>): DefaultReactSuggestionItem {
+export function querySlashItem(editor: BlockNoteEditor<any, any, any>): SlashItem {
   return {
+    key: 'query',
     title: QUERY_STRINGS.slashTitle,
-    subtext: QUERY_STRINGS.slashSubtext,
     // Aliases are search data, not display text: English and Korean are kept in every locale.
     aliases: ['query', 'dataview', 'table', 'list', 'task', '쿼리', '데이터뷰', '조회'],
-    // Join BlockNote's own "Advanced" group (where the table item lives) in the active dictionary.
-    group: editor.dictionary.slash_menu.table.group,
-    icon: <DatabaseIcon size={16} />,
     onItemClick: () => {
       const block = {
         type: 'codeBlock' as const,

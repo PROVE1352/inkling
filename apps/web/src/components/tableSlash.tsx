@@ -1,6 +1,6 @@
-import type { DefaultReactSuggestionItem } from '@blocknote/react'
 import type { InklingEditor } from './CollabEditor'
 import type { TKey, TParams } from '../i18n'
+import type { SlashItem } from '../lib/slashLayout'
 import { tableSizeFromQuery } from '../lib/tableInput'
 import { insertSizedTable } from '../lib/tableQuickInput'
 
@@ -12,17 +12,16 @@ type T = (key: TKey, params?: TParams) => string
  * only the column count is typed ("/표 3") the item is still there — BlockNote closes the menu after a few
  * keys without results — and inserts 3 × 3 if picked. Plain "/표" stays BlockNote's own item.
  */
-export function tableSizeSlashItems(editor: InklingEditor, query: string, t: T): DefaultReactSuggestionItem[] {
+export function tableSizeSlashItems(editor: InklingEditor, query: string, t: T): SlashItem[] {
   const size = tableSizeFromQuery(query)
   if (!size) return []
   const rows = size.rows ?? 3
   return [
     {
+      key: 'table_size',
       title: size.rows ? t('slash.tableSizeTitle', { cols: size.cols, rows }) : t('slash.tableSizePending', { cols: size.cols }),
       subtext: size.rows ? t('slash.tableSizeSubtext', { cols: size.cols, rows }) : t('slash.tableSizePendingSubtext'),
       aliases: [query],
-      group: editor.dictionary.slash_menu.table.group,
-      icon: <span style={{ fontSize: 15, lineHeight: 1 }}>▦</span>,
       onItemClick: () => {
         insertSizedTable(editor, size.cols, rows)
       },

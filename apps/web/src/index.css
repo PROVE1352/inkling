@@ -885,6 +885,13 @@ html[data-resizing] .nd-sidebar-shell {
   }
 }
 
+/* The keys beside the slash menu's items: not where the main pointer is a finger (MenuShortcut does the same). */
+@media (pointer: coarse) {
+  .bn-mt-suggestion-menu-item-section[data-position='right'] {
+    display: none;
+  }
+}
+
 /* Editor body text (fixed 16px by default) also follows the zoom setting via rem — identical at 100%. */
 .bn-container .bn-default-styles {
   font-size: 1rem;

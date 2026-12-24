@@ -76,6 +76,7 @@ import { HeadingFolds } from '../components/HeadingFolds'
 import { revealBlock } from '../lib/headingFolds'
 import { LinkPreview } from '../components/LinkPreview'
 import { PrinterIcon, exportPdfLabel } from '../components/ExportPdfButton'
+import { useMarginDrag } from '../lib/marginDrag'
 import { printElement } from '../lib/printPage'
 import { LaterModal } from '../components/LaterPanel'
 import { VerifiedIcon, VerifiedListModal, VerifyBadge, VerifyModal } from '../components/PageVerify'
@@ -587,6 +588,8 @@ export function PageView() {
     [editor, wsId, pageId],
   )
   const dropActive = useFileDropZone(bodyRef, onDropFiles, isDoc && !!editor && !lockReadOnly)
+  // Dragging from the blank under or beside the text selects text
+  useMarginDrag(bodyRef, editor, isDoc && !lockReadOnly && !penMode)
 
   // Share the active editor via a module store, for AppDnd (app-level DndContext) to use on body drops.
   // AppDnd is a route parent and can't see pageId, so pageId is stored too (for the self-drop no-op).

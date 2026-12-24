@@ -56,6 +56,8 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
   links open the comments section even when it was closed.
 - A new database row scrolls into view with its title ready for typing, and a renamed row shows its new title at once.
 - Tall table rows keep their column lines and can be clicked over their whole height.
+- Deleting a comment asks first, and says when a thread's replies go with it; there was no question and no undo. On touch
+  screens the edit and delete buttons are visible (they were there but could not be seen).
 - Public pages: list text lines up with its bullet, number or box.
 - A busy server (429, 5xx) or no answer no longer sends you to the login screen; the app says so and tries again
   (docs/adr/2615-*).

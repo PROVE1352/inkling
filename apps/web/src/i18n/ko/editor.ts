@@ -208,6 +208,8 @@ export default {
   'comments.editPlaceholder': '댓글 수정…',
   'comments.via': '({client} 경유)',
   'comments.delete': '댓글 삭제',
+  'comments.deleteConfirm': '이 댓글을 지울까요? 되돌릴 수 없습니다.',
+  'comments.deleteThreadConfirm_other': '스레드 전체를 지울까요? 답글 {count}개도 함께 지워지고 되돌릴 수 없습니다.',
   'comments.block': '블록',
   'comments.goToBlock': '블록으로 이동',
   'comments.replyPlaceholder': '답글…',

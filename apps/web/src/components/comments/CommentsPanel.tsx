@@ -1,3 +1,4 @@
+import { ConfirmPopover } from '../ConfirmPopover'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CommentDTO, MemberDTO } from '@inkling/shared'
 import {
@@ -93,17 +94,21 @@ function CommentRow({
   canEdit,
   pageId,
   members,
+  replies = 0,
 }: {
   comment: CommentDTO
   canManage: boolean
   canEdit: boolean
   pageId: string
   members: MemberDTO[]
+  /** first comment of a thread: how many replies go with it */
+  replies?: number
 }) {
   const tr = useT()
   const update = useUpdateComment(pageId)
   const del = useDeleteComment(pageId)
   const [editing, setEditing] = useState(false)
+  const [asking, setAsking] = useState(false)
 
   if (editing) {
     return (
@@ -137,25 +142,36 @@ function CommentRow({
         <span className="shrink-0 text-[11px] text-sub">
           {relativeTime(comment.createdAt)}
         </span>
-        <span className="ml-auto flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/comment:opacity-100">
+        <span className="ml-auto flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 pointer-coarse:opacity-100">
           {canEdit && (
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="rounded px-1 py-0.5 text-[11px] text-sub hover:bg-hover hover:text-ink"
+              className="rounded px-1 py-0.5 pointer-coarse:px-2.5 pointer-coarse:py-2 text-[11px] text-sub hover:bg-hover hover:text-ink"
             >
               {tr('common.edit')}
             </button>
           )}
           {canManage && (
-            <button
-              type="button"
-              onClick={() => del.mutate(comment.id)}
-              aria-label={tr('comments.delete')}
-              className="rounded p-0.5 text-sub hover:bg-hover hover:text-red-500"
+            // there is no undo, and a first comment takes everyone's replies with it
+            <ConfirmPopover
+              open={asking}
+              onCancel={() => setAsking(false)}
+              onConfirm={() => {
+                setAsking(false)
+                del.mutate(comment.id)
+              }}
+              message={replies > 0 ? tr('comments.deleteThreadConfirm', { count: replies }) : tr('comments.deleteConfirm')}
             >
-              <TrashIcon size={12} />
-            </button>
+              <button
+                type="button"
+                onClick={() => setAsking(true)}
+                aria-label={tr('comments.delete')}
+                className="rounded p-0.5 pointer-coarse:p-2.5 text-sub hover:bg-hover hover:text-red-500"
+              >
+                <TrashIcon size={12} />
+              </button>
+            </ConfirmPopover>
           )}
         </span>
       </div>
@@ -227,6 +243,7 @@ function ThreadCard({
         canEdit={canEdit(thread.root)}
         pageId={pageId}
         members={members}
+        replies={thread.replies.length}
       />
 
       {thread.replies.length > 0 && (

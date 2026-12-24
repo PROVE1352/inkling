@@ -440,7 +440,8 @@ export const PageTreeItem = memo(function PageTreeItem({
         }}
         // Touch devices: 40px row height (tap target) + no text selection/callout on long press.
         className={`group relative flex items-center gap-1 rounded-md pr-1 text-sm transition-colors duration-150 pointer-coarse:min-h-10 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${rowStateClass} ${
-          isSelected && overHere !== 'child' ? 'ring-2 ring-inset ring-accent/50' : ''
+          // the open page has its background; the ring is for a row the arrow keys are on
+          isSelected && !isActive && overHere !== 'child' ? 'ring-2 ring-inset ring-accent/50' : ''
         } ${isDragging ? 'opacity-40' : ''}`}
         style={{ paddingLeft: 4 + depth * 14 }}
       >

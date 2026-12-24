@@ -1085,6 +1085,16 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2601](2601-page-updated-batches-in-the-outbox.md) | `page_updated`: body changes collected into one open outbox row per hook and page | Accepted |
 | [2606](2606-files-other-pages-use-outlive-their-page.md) | Files that other pages use outlive the page they were uploaded to | Accepted |
 
+## 2610–2614 MCP fixes (0.28.1)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2610](2610-agents-add-but-do-not-take-away-in-reviewed-databases.md) | Where agent edits are reviewed, agents add to a database but do not change what is there | Accepted |
+| [2611](2611-documents-are-created-in-one-request.md) | A document is created in one request and one transaction | Accepted |
+| [2612](2612-a-finished-write-is-never-an-error.md) | A tool whose write is done never answers with an error | Accepted |
+| [2613](2613-property-lists-carry-a-version.md) | The property list of a database has a version, and options are renamed by name | Accepted |
+| [2614](2614-form-links-and-slack-settings-are-browser-only.md) | Public form links and Slack settings are browser-only | Accepted |
+
 ## 099x Client updates
 
 | ADR | Title | Status |

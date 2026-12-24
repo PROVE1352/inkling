@@ -2057,3 +2057,25 @@ OAuth 라우트는 OAuth 오류 형식(`{ error, error_description }`)으로 답
   페이지의 `updatedAt`만 올리고, 변경 피드나 버전, 검색 색인은 건드리지 않습니다.
 - **DTO**: `PageMetaDTO`에 `dividerBefore?: true`와 `dividerLabel?: string`이 생겼습니다. 켜져 있을 때만 실립니다.
 - **MCP**: 바뀐 것이 없습니다.
+
+<a id="v0281-changes"></a>
+## v0.28.1 변경 사항
+
+MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이션은 없습니다.
+
+- **새 경로**: `POST /api/workspaces/:id/documents { title(1–300), markdown?(1,000,000자까지), parentId?: uuid | null,
+  scope?: 'shared' | 'private' }` → `{ page, defaultParent? }`. Markdown으로 문서 하나를 만듭니다. 구역과 본문까지 한
+  트랜잭션에서 씁니다. 멤버만 됩니다. `scope`는 맨 위에 만들 때 쓰는 값이라 `private`를 `parentId`와 같이 보내면 400입니다.
+  `parentId`를 빼면 토큰이 만드는 공유 페이지는 에이전트 기본 위치 아래로 가고, `parentId: null`이면 맨 위에 만듭니다.
+  1분에 60번까지이고, 본문이 1 MiB를 넘으면 가져오기처럼 무거운 작업 자리를 기다립니다(503 `HEAVY_JOBS_BUSY`, 429
+  `HEAVY_JOBS_PER_USER`). MCP `create_page`가 이 경로를 씁니다(docs/adr/2611-*).
+- **속성 목록의 버전**: `GET /api/pages/:id/collection`에 `fieldsVersion`이 붙습니다(게스트에게는 주지 않습니다).
+  `PUT /api/pages/:id/collection/fields`는 `baseVersion`을 받을 수 있고, 저장된 목록이 그 버전이 아니면 409 `FIELDS_CHANGED
+  { currentVersion }`입니다. 답에도 `fieldsVersion`이 붙습니다. `baseVersion`을 빼면 예전과 같습니다(docs/adr/2613-*).
+- **행**: `POST /api/pages/:id/collection/rows`의 `props`에 `agent:<fieldId>`를 넣을 수 있습니다. 규칙은
+  `PATCH /api/pages/:id/props`와 같습니다(맡길 수 없는 연결이면 400이고 행을 만들지 않습니다). 전에는 그냥 버렸습니다(docs/adr/2612-*).
+- **에이전트 편집 방식**: `auto`나 `review`에서 에이전트 연결이 `PATCH /api/pages/:id/props`나
+  `PATCH /api/pages/:id/collection/rows/batch`를 부르거나, `PUT …/collection/fields`로 속성을 지우거나, 타입을 바꾸거나, 선택지를
+  지우거나, 관계를 바꾸면 403 `PAGE_LOCKED`입니다(docs/adr/2610-*).
+- **이제 브라우저 세션 전용**(토큰은 403): `POST`와 `DELETE /api/collection-views/:id/form-link`, `/api/workspaces/:id/slack…`
+  경로 전부, `POST /api/slack/link/preview`와 `/confirm`. `GET …/form-link`는 그대로 열려 있습니다(docs/adr/2614-*).

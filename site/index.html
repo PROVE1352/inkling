@@ -410,7 +410,7 @@ Current §checklist (v=96198f73e6eb):
         <h2 id="connect-title">One address, signed in as each person</h2>
         <p>
           The MCP server is part of the app, at <code>https://&lt;your domain&gt;/mcp</code>. Each person connects their
-          own client with OAuth 2.1, and the agent sees only what that person can see in the web app. There are 48 tools.
+          own client with OAuth 2.1, and the agent sees only what that person can see in the web app. There are 49 tools.
         </p>
       </div>
       {{FIG:connect}}
@@ -453,7 +453,7 @@ Current §checklist (v=96198f73e6eb):
     <div class="wrap">
       <h3 class="table-title">Tools agents use most</h3>
       <div class="table-scroll"><table class="tools"><thead><tr><th>Tool</th><th>Kind</th><th>What it does</th></tr></thead><tbody><tr><td><code>find_context</code></td><td>read</td><td>Ranked sections across your workspaces, packed into a token budget, each with page id, §anchor and version. Start here.</td></tr><tr><td><code>read_page</code></td><td>read</td><td>A page as Markdown; <code>outline=true</code> lists sections, <code>section=…</code> reads one.</td></tr><tr><td><code>patch_section</code></td><td>write</td><td>Change one section with <code>baseVersion</code>; a stale version returns a conflict with the current text.</td></tr><tr><td><code>claim_section</code></td><td>write</td><td>"Working on this section" for this connection, up to 30 minutes.</td></tr><tr><td><code>list_suggestions</code></td><td>read</td><td>Suggested edits and their outcome.</td></tr><tr><td><code>inbox</code></td><td>read</td><td>Mentions, replies, assignments and answers to suggestions, not yet acknowledged.</td></tr><tr><td><code>catch_up</code></td><td>read</td><td>What happened while the agent was away, most important first.</td></tr><tr><td><code>changes_since</code></td><td>read</td><td>What changed since a cursor, with per-section diffs.</td></tr><tr><td><code>get_instructions</code></td><td>read</td><td>The workspace's rules for agents from locked instruction pages.</td></tr><tr><td><code>trash_page</code></td><td>write</td><td>Move to trash, restorable for 30 days. There is no permanent-delete tool.</td></tr></tbody></table></div>
-      <p class="method">48 tools in all; 32 with <code>?profile=core</code>. The full list with arguments: <a href="{{DOC:MCP}}#what-it-can-do-tools">MCP connector</a> (<a href="{{MD:MCP}}">Markdown</a>).</p>
+      <p class="method">49 tools in all; 32 with <code>?profile=core</code>. The full list with arguments: <a href="{{DOC:MCP}}#what-it-can-do-tools">MCP connector</a> (<a href="{{MD:MCP}}">Markdown</a>).</p>
     </div>
   </section>
 

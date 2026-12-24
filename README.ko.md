@@ -175,7 +175,7 @@ claude mcp add --transport http inkling https://notes.example.com/mcp
 # Claude Code에서 /mcp → inkling → Authenticate
 ```
 
-claude.ai에서는 설정 › 커넥터 › Add custom connector에 같은 주소를 넣으시면 됩니다. 도구 48개(`?profile=core`로 연결하면 32개만 보이고 나머지는 `more_tools`로 씁니다)와 에이전트용 안내는 [docs/MCP.ko.md](docs/MCP.ko.md)에 있습니다. 보통은 이런 순서로 씁니다.
+claude.ai에서는 설정 › 커넥터 › Add custom connector에 같은 주소를 넣으시면 됩니다. 도구 49개(`?profile=core`로 연결하면 32개만 보이고 나머지는 `more_tools`로 씁니다)와 에이전트용 안내는 [docs/MCP.ko.md](docs/MCP.ko.md)에 있습니다. 보통은 이런 순서로 씁니다.
 
 1. `find_context(query)`로 질문에 맞는 섹션을 순위대로 토큰 예산 안에 받습니다. 결과마다 페이지 id(모든 도구가 받는 8자리), `§앵커`, 버전이 붙습니다. `queries=[…]`로 질문과 그 번역처럼 여러 표현을 한 번에 찾을 수 있습니다.
 2. 모자라면 `read_page(pageId, outline=true)`로 목차를 보고 `read_page(pageId, section=…)`로 섹션 하나만 읽습니다. `known=<버전>`을 주면 바뀌지 않은 페이지는 한 줄로 답합니다.

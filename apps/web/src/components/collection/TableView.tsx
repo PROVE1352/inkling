@@ -91,7 +91,7 @@ function TitleCell({
   const open = () => navigate(`/w/${wsId}/p/${row.id}`)
 
   return (
-    <div className="group/title flex min-h-[34px] items-center gap-1 border-r border-line px-1.5">
+    <div className="group/title flex min-h-[34px] items-center gap-1 px-1.5">
       {/* row menu on the left (read-only: its only edit action, delete, is denied — keep the slot) */}
       {readOnly ? (
         <span className="h-5 w-5 shrink-0" />
@@ -265,7 +265,7 @@ function TableRow({
       }`}
       style={fixed ? { ...gridStyle, height: ROW_H } : gridStyle}
     >
-      <div {...cell(0)} className={`${focusCls} ${selCls(0)}`} onMouseDown={(e) => onCellDown(e, rowIndex, 0)}>
+      <div {...cell(0)} className={`border-r border-line ${focusCls} ${selCls(0)}`} onMouseDown={(e) => onCellDown(e, rowIndex, 0)}>
         <TitleCell
           row={row}
           wsId={handlers.wsId}

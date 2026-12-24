@@ -102,14 +102,14 @@ export function RelationCell({
   const optionRows = (options.data?.rows ?? []).filter((r) => !(single && r.id === rowId))
 
   return (
-    <div ref={ref}>
+    <div ref={ref} className="h-full">
       <button
         type="button"
         data-cell-edit
         tabIndex={tabIndex}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-[30px] w-full items-center gap-1 px-2 py-1 text-left text-sm hover:bg-hover"
+        className="flex h-full min-h-[30px] w-full items-start gap-1 px-2 py-[5px] text-left text-sm hover:bg-hover"
       >
         <RelationChips field={field} value={value} />
       </button>

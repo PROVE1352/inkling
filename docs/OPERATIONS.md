@@ -115,6 +115,8 @@ taken while the instances were idle.
 
 The app sets these on every pool connection: `statement_timeout` 15 s, `idle_in_transaction_session_timeout` 60 s, `lock_timeout` 10 s, and a 10 s `connect_timeout`. Do **not** set them at role or database level: the backup sidecar's `pg_dump` uses the same role. The backup scripts export `PGOPTIONS` with `statement_timeout=0`.
 
+The app holds up to 16 connections (a pool of 14 since 0.28.3, 10 before, and two of its own) and a backup takes one more. The bundled Postgres allows 100. For a Postgres of your own, keep `max_connections` at 20 or more, plus what other programs use.
+
 ### Shutdown and crashes
 
 - `stop_grace_period: 30s` is set on `app` in `compose.yaml`. On SIGTERM the app stops accepting collaboration upgrades, flushes open documents (10 s cap), closes HTTP (bounded), stops the optional semantic indexer (2 s; an embedding request in flight is abandoned), then closes the database pool. A 25 s watchdog forces exit.

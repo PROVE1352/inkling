@@ -29,7 +29,7 @@ import { isGuestIn } from './pageGrants'
  * may have changed after the statement's snapshot was taken.
  */
 
-type Exec = Pick<typeof db, 'execute'>
+type Exec = Pick<typeof db, 'execute' | 'select'>
 
 // Transactions that bumped a version: what they read is their own uncommitted state, labelled with
 // a version other sessions only see after the commit — never cache it.

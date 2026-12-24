@@ -256,7 +256,7 @@ export async function createRow(a: CreateRowArgs): Promise<CreateRowResult> {
   const given = { ...(a.props ?? {}) }
   const withAgent = Object.keys(given).some((k) => k.startsWith(AGENT_PROP_PREFIX))
   if (withAgent && a.role === 'guest') throw new AppError(403, 'GUEST_PERSON', 'Guests cannot assign people')
-  const agentAssigned = withAgent ? await normalizeAgentProps(coll.workspaceId, fields, {}, given, coll.id) : []
+  const agentAssigned = withAgent ? await normalizeAgentProps(db, coll.workspaceId, fields, {}, given, coll.id) : []
   const explicit = sanitizeBatchProps(new Map(fields.map((f) => [f.id, f])), given).set
   for (const x of agentAssigned) explicit[agentPropKey(x.fieldId)] = given[agentPropKey(x.fieldId)]
   const relationWrites = fields.filter(

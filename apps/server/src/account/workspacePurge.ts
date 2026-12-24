@@ -49,7 +49,7 @@ export async function purgeDeletedWorkspace(actorId: string, workspaceId: string
       .limit(1)
     if (!ws) throw notFound()
     if (role !== 'owner') throw forbidden('Only owners can delete the workspace')
-    if (await isTwoFactorBlocked(workspaceId, actorId)) throw twoFactorRequired(workspaceId)
+    if (await isTwoFactorBlocked(tx, workspaceId, actorId)) throw twoFactorRequired(workspaceId)
     if (confirmName.trim() !== ws.name) throw badRequest('The workspace name does not match')
     // re-checked by the delete itself: still soft-deleted under the lock
     const still = (await tx.execute(sql`SELECT 1 FROM workspaces WHERE id = ${workspaceId} AND deleted_at IS NOT NULL FOR UPDATE`)) as unknown as unknown[]

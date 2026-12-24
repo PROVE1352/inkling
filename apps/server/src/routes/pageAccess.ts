@@ -269,7 +269,7 @@ async function assertMayChange(ctx: Ctx, actorId: string, targetId: string, leve
  * above (or the role's default) decides: a member's view row with no row above falls back to edit, a
  * view row below a full row falls back to full. Read inside the page-tree lock.
  */
-async function leavingRaises(tx: Pick<typeof db, 'execute'>, ctx: Ctx, pageId: string, userId: string): Promise<boolean> {
+async function leavingRaises(tx: Pick<typeof db, 'execute' | 'select'>, ctx: Ctx, pageId: string, userId: string): Promise<boolean> {
   const [own] = (await tx.execute(sql`
     SELECT g.level, p.parent_id AS "parentId" FROM page_grants g JOIN pages p ON p.id = g.page_id
      WHERE g.page_id = ${pageId} AND g.user_id = ${userId}

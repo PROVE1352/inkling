@@ -50,8 +50,8 @@ export async function userSatisfiesTwoFactor(userId: string): Promise<boolean> {
 }
 
 /** 403 TWO_FACTOR_REQUIRED when `userId` is blocked in `workspaceId` (collaboration socket, background paths). */
-export async function isTwoFactorBlocked(workspaceId: string, userId: string): Promise<boolean> {
-  const [r] = (await db.execute(
+export async function isTwoFactorBlocked(exec: Pick<typeof db, 'execute'>, workspaceId: string, userId: string): Promise<boolean> {
+  const [r] = (await exec.execute(
     sql`SELECT ${twoFactorBlockedSql(sql`${workspaceId}::uuid`, userId)} AS blocked`,
   )) as unknown as { blocked: boolean }[]
   return !!r?.blocked

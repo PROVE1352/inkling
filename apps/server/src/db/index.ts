@@ -4,12 +4,14 @@ import { drizzle } from 'drizzle-orm/postgres-js'
 import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import { env } from '../env'
 import * as schema from './schema'
+import { endWithConnection } from './txEnd'
+import { limitTransactions, READ_ONLY } from './txSlots'
 
 /**
  * Server-side limits for every pooled connection (B-M4, docs/adr/0807-*), sent as startup
  * parameters so they apply per connection — NOT per role: the backup sidecar's pg_dump logs in with
  * the same role and must stay unlimited. A runaway recursive query, a forgotten open transaction
- * or a lock queue can no longer pin all 10 pool connections. Long jobs opt out per transaction
+ * or a lock queue can no longer pin the pool's connections. Long jobs opt out per transaction
  * with relaxStatementTimeout(tx).
  */
 export const POOL_TIMEOUTS = {
@@ -18,27 +20,48 @@ export const POOL_TIMEOUTS = {
   lock_timeout: 10_000,
 } as const
 
-// Application connection pool (max 10). onnotice is silenced.
+/** Transactions at once (txSlots.ts): ten that write or ten that read, as many as the pool held before 0.28.3. */
+const PLACES = { all: 12, each: 10 }
+
+// Application connection pool. onnotice is silenced.
 const client = postgres(env.databaseUrl, {
-  max: 10,
+  // two more than there are transactions: for everything outside them
+  max: PLACES.all + 2,
   onnotice: () => {},
   connect_timeout: 10,
   connection: { application_name: 'inkling', ...POOL_TIMEOUTS },
 })
 
+endWithConnection(client)
+limitTransactions(client, PLACES)
+
 export const db = drizzle(client, { schema })
+
+// The same connections; its transactions begin as READ ONLY.
+const reader = drizzle(
+  { options: client.options, unsafe: client.unsafe, begin: (fn: (sql: postgres.TransactionSql) => unknown) => client.begin(READ_ONLY, fn) } as unknown as postgres.Sql,
+  { schema },
+)
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 /**
- * Runs `fn` in a transaction with SSD page costs (`random_page_cost = 1.1`, docs/adr/0755-*).
+ * A transaction for work that only reads (a search, a chart: a transaction for its SET LOCAL). It does not
+ * wait for transactions that write. A write in it fails with SQLSTATE 25006.
+ */
+export function readTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return reader.transaction(fn)
+}
+
+/**
+ * Runs `fn`, which only reads, in a transaction with SSD page costs (`random_page_cost = 1.1`, docs/adr/0755-*).
  * With the default 4.0 the planner prefers a seq scan + ILIKE over every TOASTed body to the
  * trigram index (it does not cost detoasting) and ends up 50-250x slower on selective terms.
  * The same value is the compose default (deploy/postgres), this keeps the plan right on
  * servers that run with stock settings. Seq scans remain available where they really win.
  */
 export function withSsdPlanCosts<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
+  return readTransaction(async (tx) => {
     await tx.execute(sql`SET LOCAL random_page_cost = 1.1`)
     return fn(tx)
   })

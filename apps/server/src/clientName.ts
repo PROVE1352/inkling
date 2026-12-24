@@ -117,11 +117,11 @@ export async function memberNameClash(name: string, userId: string): Promise<str
  * member's display name in THIS workspace is refused here (other workspaces are unaffected), unless
  * the name is a common app name (warning only). True = refuse.
  */
-export async function clientNameClashesInWorkspace(clientName: string | null, userId: string, workspaceId: string): Promise<boolean> {
+export async function clientNameClashesInWorkspace(exec: Pick<typeof db, 'execute'>, clientName: string | null, userId: string, workspaceId: string): Promise<boolean> {
   if (!clientName || isWellKnownClient(clientName)) return false
   const key = exactName(clientName)
   if (!key) return false
-  const rows = (await db.execute(sql`
+  const rows = (await exec.execute(sql`
     SELECT u.name FROM workspace_members m JOIN users u ON u.id = m.user_id
      WHERE m.workspace_id = ${workspaceId}::uuid AND m.user_id <> ${userId}::uuid
   `)) as unknown as { name: string }[]

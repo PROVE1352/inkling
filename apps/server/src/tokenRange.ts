@@ -229,10 +229,10 @@ async function assertPlacementForGuest(
  * Which of `ids` are in the current range (all of them without one). For answers that name pages
  * found by a walk other than visibleTo, such as the lock root above a page.
  */
-export async function pageIdsInRange(ids: string[], userId?: string): Promise<Set<string>> {
+export async function pageIdsInRange(exec: Pick<typeof db, 'execute'>, ids: string[], userId?: string): Promise<Set<string>> {
   const scope = currentRange(userId)
   if ((!scope && !currentGuest(userId)) || !ids.length) return new Set(ids)
-  const rows = (await db.execute(sql`
+  const rows = (await exec.execute(sql`
     SELECT p.id FROM pages p
      WHERE p.id = ANY(${uuidArrayLiteral(ids)}::uuid[]) AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, userId)}
   `)) as unknown as { id: string }[]

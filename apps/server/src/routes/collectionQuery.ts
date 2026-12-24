@@ -38,7 +38,7 @@ import { precomputeFormulaQuery } from '../collectionQuery/formulaQuery'
 import type { Expr, ResolvedField, SortKey } from '../collectionQuery/filter'
 import { formatCell } from '../collectionQuery/values'
 import type { FieldSummary } from '../collectionQuery/values'
-import { db } from '../db/index'
+import { db, readTransaction } from '../db/index'
 import { collections, pages, users } from '../db/schema'
 import { AppError } from '../errors'
 import { idParam, requireMembership } from '../helpers'
@@ -396,7 +396,7 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
     const src = rowSource(id, autoRead)
     const hasAuto = fields.some((f) => isAutoFieldType(f.type))
     try {
-      raw = await db.transaction(async (tx) => {
+      raw = await readTransaction(async (tx) => {
         await tx.execute(sql.raw(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`))
         await tx.execute(sql.raw('SET LOCAL jit = off'))
         const found = (await tx.execute(sql`

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { parseQuery, QUERY_LIMITS, queryErrorInfo, QuerySyntaxError } from '@inkling/shared'
 import type { QueryResultDTO, QueryRowDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
-import { db } from '../db/index'
+import { readTransaction } from '../db/index'
 import { indexEpoch, workspaceVersion } from '../versions'
 import { AppError } from '../errors'
 import { idParam, requireMembership } from '../helpers'
@@ -127,7 +127,7 @@ export async function runWorkspaceQuery(
   const t0 = performance.now()
   let raw: Record<string, unknown>[]
   try {
-    raw = await db.transaction(async (tx) => {
+    raw = await readTransaction(async (tx) => {
       await tx.execute(sql.raw(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`))
       // The jsonb function scans inflate cost estimates past jit_above_cost; JIT compilation
       // then costs more (~15-20 ms) than these short queries take to run. See ADR 0203.

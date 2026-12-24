@@ -218,7 +218,7 @@ export async function peopleScopeFor(userId: string, hasRows: boolean, token: bo
 // Levels on pages (what they may do), cached per workspace access version
 // ---------------------------------------------------------------------------
 
-type Exec = Pick<typeof db, 'execute'>
+type Exec = Pick<typeof db, 'execute' | 'select'>
 
 const hasRowsCache = new BoundedLru<{ v: number; has: boolean }>(20_000, 60 * 60_000)
 const levelCache = new BoundedLru<{ ws: string; v: number; level: PageAccessLevel | null }>(50_000, 60 * 60_000)

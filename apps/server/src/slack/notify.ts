@@ -140,12 +140,12 @@ function postKey(workspaceId: string, j: SlackPostJob, now = Date.now()): string
 }
 
 /** Outbox rows for the events of one notify pass (cached config: no statement for workspaces without Slack). */
-export async function slackRowsForNotify(evs: readonly NotifyInput[]): Promise<OutboxRow[]> {
+export async function slackRowsForNotify(tx: Pick<typeof db, 'transaction'>, evs: readonly NotifyInput[]): Promise<OutboxRow[]> {
   if (isFeatureDisabled('slack')) return [] // docs/adr/2507-*
   const rows: OutboxRow[] = []
   for (const ev of evs) {
     if (!ev.pageId) continue
-    const cfg = await tapConfig(ev.workspaceId)
+    const cfg = await tapConfig(tx, ev.workspaceId)
     if (!cfg) continue
     const job = slackPostFor(ev, cfg.events)
     if (job) rows.push({ topic: 'slack', workspaceId: ev.workspaceId, payload: job, dedupeKey: postKey(ev.workspaceId, job) })
@@ -176,7 +176,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
  */
 export async function enqueueSlackInTx(tx: Tx, evs: readonly NotifyInput[]): Promise<boolean> {
   try {
-    const rows = await slackRowsForNotify(evs)
+    const rows = await slackRowsForNotify(tx, evs)
     if (!rows.length) return false
     return await tx.transaction(async (sp) => (await enqueue(sp, await underCap(sp, rows))) > 0)
   } catch (err) {

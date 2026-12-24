@@ -63,7 +63,7 @@ export async function registerAgentPolicyRoutes(app: FastifyInstance): Promise<v
     const user = getUser(req)
     const id = idParam(req.params)
     const role = await requireMembership(id, user.id)
-    const row = await workspacePolicyRow(id)
+    const row = await workspacePolicyRow(db, id)
     return { policy: await toDto(row, row?.level ?? 'direct', isManagerRole(role)) }
   })
 
@@ -76,7 +76,7 @@ export async function registerAgentPolicyRoutes(app: FastifyInstance): Promise<v
       const role = await memberRoleTx(tx, id, user.id)
       if (!role) throw forbidden()
       requireManager(role)
-      const before = await workspacePolicyRow(id)
+      const before = await workspacePolicyRow(tx, id)
       const j = rulesJson(body.rules)
       await tx.execute(sql`
         INSERT INTO agent_edit_policies (workspace_id, page_id, level, modes, connections, max_lines, max_chars, grace_minutes, updated_by, updated_at)
@@ -95,7 +95,7 @@ export async function registerAgentPolicyRoutes(app: FastifyInstance): Promise<v
         after: { level: body.level, ...body.rules },
       })
     })
-    const row = await workspacePolicyRow(id)
+    const row = await workspacePolicyRow(db, id)
     return { policy: await toDto(row, row?.level ?? 'direct', true) }
   })
 
@@ -106,7 +106,7 @@ export async function registerAgentPolicyRoutes(app: FastifyInstance): Promise<v
     const role = await requireMembership(page.workspaceId, user.id)
     const target = await loadLockTarget(db, page.id)
     const chain = (await lockChains(db, [page.id])).get(page.id) ?? []
-    const row = await pagePolicyRow(page.id)
+    const row = await pagePolicyRow(db, page.id)
     return { policy: await toDto(row, 'auto', canManageLock(target, chain, user.id, role)) }
   })
 
@@ -123,7 +123,7 @@ export async function registerAgentPolicyRoutes(app: FastifyInstance): Promise<v
       if (!canManageLock(target, chain, user.id, role)) {
         throw forbidden('Only workspace owners and admins, or the page owner, can change the auto-accept rules of this page')
       }
-      const before = await pagePolicyRow(page.id)
+      const before = await pagePolicyRow(tx, page.id)
       const j = rulesJson(body.rules)
       await tx.execute(sql`
         INSERT INTO agent_edit_policies (workspace_id, page_id, level, modes, connections, max_lines, max_chars, grace_minutes, updated_by, updated_at)
@@ -142,6 +142,6 @@ export async function registerAgentPolicyRoutes(app: FastifyInstance): Promise<v
         after: { ...body.rules },
       })
     })
-    return { policy: await toDto(await pagePolicyRow(page.id), 'auto', true) }
+    return { policy: await toDto(await pagePolicyRow(db, page.id), 'auto', true) }
   })
 }

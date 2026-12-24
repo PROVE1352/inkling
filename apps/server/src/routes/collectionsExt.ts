@@ -182,7 +182,7 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
       }
 
       // Real role for the edit-lock check (the public-folder rule is off for new rows either way).
-      const role = (await roleForPage(id, user.id)) ?? 'member'
+      const role = (await roleForPage(db, id, user.id)) ?? 'member'
       let queued: OutboxTopic[] = []
       const created = await db.transaction(async (tx) => {
         // The workspace tree lock serialises concurrent batch inserts into the same collection

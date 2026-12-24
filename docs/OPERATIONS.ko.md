@@ -87,6 +87,8 @@
 
 앱은 풀의 모든 연결에 `statement_timeout` 15초, `idle_in_transaction_session_timeout` 60초, `lock_timeout` 10초를 걸고, 연결할 때 `connect_timeout` 10초를 씁니다. 이 값들을 역할(role)이나 데이터베이스 단위로 걸지는 **마세요**. 백업 사이드카의 `pg_dump`도 같은 역할을 쓰기 때문입니다. 백업 스크립트는 `statement_timeout=0`을 담은 `PGOPTIONS`를 export합니다.
 
+앱은 데이터베이스 연결을 최대 16개 씁니다(풀 14개와 전용 연결 2개, 풀은 0.28.2까지 10개). 백업할 때 하나를 더 씁니다. 함께 설치되는 Postgres는 100개까지 받으므로 그대로 두면 됩니다. 따로 운영하는 Postgres를 쓴다면 `max_connections`를 20 이상으로 두고, 다른 프로그램이 쓰는 만큼 더하세요.
+
 <a id="shutdown-and-crashes"></a>
 ### 종료와 크래시
 

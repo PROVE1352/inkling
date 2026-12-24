@@ -385,7 +385,7 @@ describe('[db] secrets at rest and required two-step verification', { skip: !HAS
       // in grace: banner state, access allowed
       assert.equal((await wsOf(member, ws.id))?.twoFactor?.state, 'grace')
       assert.equal((await req(member, 'GET', `/workspaces/${ws.id}/members`)).statusCode, 200)
-      assert.equal(await isTwoFactorBlocked(ws.id, member.id), false)
+      assert.equal(await isTwoFactorBlocked(db, ws.id, member.id), false)
 
       // grace over: workspace API, page routes and collaboration refuse; the list still shows it
       await db.execute(sql`UPDATE workspaces SET two_factor_required_at = now() - interval '8 days' WHERE id = ${ws.id}`)
@@ -395,7 +395,7 @@ describe('[db] secrets at rest and required two-step verification', { skip: !HAS
       assert.equal(blocked.json().error.workspaceId, ws.id)
       assert.equal((await req(member, 'GET', `/pages/${page.id}/backlinks`)).statusCode, 403)
       assert.equal((await wsOf(member, ws.id))?.twoFactor?.state, 'blocked')
-      assert.equal(await isTwoFactorBlocked(ws.id, member.id), true)
+      assert.equal(await isTwoFactorBlocked(db, ws.id, member.id), true)
       assert.equal((await req(owner, 'GET', `/workspaces/${ws.id}/members`)).statusCode, 403, 'the owner without 2FA too')
       assert.equal((await req(deleg, 'GET', `/workspaces/${ws.id}/members`)).statusCode, 200)
       assert.equal((await wsOf(deleg, ws.id))?.twoFactor?.state, 'ok')

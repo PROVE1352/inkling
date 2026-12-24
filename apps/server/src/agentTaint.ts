@@ -82,14 +82,14 @@ export async function demotionFor(key: string, workspaceId: string, exec: Exec =
 }
 
 /** The current request's connection, suggest-only in `workspaceId`? (null outside bearer/agent requests). Memoised per request. */
-export async function demotionIn(workspaceId: string): Promise<Demotion | null> {
+export async function demotionIn(workspaceId: string, exec: Exec = db): Promise<Demotion | null> {
   const key = currentConnectionKey()
   if (!key) return null
   const scope = currentConnection()
-  if (!scope) return demotionFor(key, workspaceId)
+  if (!scope) return demotionFor(key, workspaceId, exec)
   let p = scope.memo.get(workspaceId) as Promise<Demotion | null> | undefined
   if (!p) {
-    p = demotionFor(key, workspaceId)
+    p = demotionFor(key, workspaceId, exec)
     scope.memo.set(workspaceId, p)
   }
   return p
@@ -143,8 +143,8 @@ export async function assertNoHandoffWhileSuggestOnly(workspaceId: string): Prom
   )
 }
 
-export async function assertNotDemoted(workspaceId: string): Promise<void> {
-  const d = await demotionIn(workspaceId)
+export async function assertNotDemoted(workspaceId: string, exec: Exec = db): Promise<void> {
+  const d = await demotionIn(workspaceId, exec)
   if (d) throw suggestOnlyError(d)
 }
 
@@ -193,8 +193,8 @@ interface Source {
   rules: string[]
 }
 
-async function actorOf(userId: string, via: string | null): Promise<{ id: string; name: string; via: string | null }> {
-  const [u] = (await db.execute(sql`SELECT name FROM users WHERE id = ${userId}`)) as unknown as { name: string }[]
+async function actorOf(exec: Exec, userId: string, via: string | null): Promise<{ id: string; name: string; via: string | null }> {
+  const [u] = (await exec.execute(sql`SELECT name FROM users WHERE id = ${userId}`)) as unknown as { name: string }[]
   return { id: userId, name: u?.name ?? '', via }
 }
 
@@ -243,7 +243,7 @@ async function noteSource(key: string, userId: string, s: Source, via: string | 
     if (newly) {
       await recordAudit(tx, {
         workspaceId: s.workspaceId,
-        actor: await actorOf(userId, via),
+        actor: await actorOf(tx, userId, via),
         action: 'agent.tainted',
         target: { type: 'connection', id: key },
         after: { source: s.source, rules: s.rules, until: new Date(Date.now() + TAINT_WINDOW_MS).toISOString() },

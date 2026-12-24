@@ -81,7 +81,7 @@ export async function softDeleteWorkspace(
     if (role !== 'owner') throw forbidden('Only owners can delete the workspace')
     // These routes check the role here, not through requireMembership: apply the workspace's
     // 2FA requirement the same way (docs/adr/1112-*).
-    if (await isTwoFactorBlocked(workspaceId, actorId)) throw twoFactorRequired(workspaceId)
+    if (await isTwoFactorBlocked(tx, workspaceId, actorId)) throw twoFactorRequired(workspaceId)
     if (confirmName.trim() !== ws.name) throw badRequest('The workspace name does not match')
 
     const updated = await tx
@@ -123,7 +123,7 @@ export async function restoreWorkspace(actor: AuditActor, workspaceId: string): 
     const role = await memberRoleTx(tx, workspaceId, actorId)
     if (!role) throw notFound()
     if (role !== 'owner') throw forbidden('Only owners can restore the workspace')
-    if (await isTwoFactorBlocked(workspaceId, actorId)) throw twoFactorRequired(workspaceId)
+    if (await isTwoFactorBlocked(tx, workspaceId, actorId)) throw twoFactorRequired(workspaceId)
     // LIMIT_WORKSPACES_PER_USER (docs/adr/2505-*): the owner must not already be over; the deleted
     // workspace is counted already. In this transaction, after the member lock (members → user).
     await assertUserRoom(tx, actorId, { workspaces: 0 })

@@ -24,7 +24,7 @@ import { assertPlacementInRange } from './tokenRange'
 export const TREE_MAX_DEPTH = 64
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
-type Exec = Pick<typeof db, 'execute'>
+type Exec = Pick<typeof db, 'execute' | 'select'>
 
 /** Takes the workspace tree lock for the rest of the current transaction. */
 export async function lockTree(tx: Exec, workspaceId: string): Promise<void> {

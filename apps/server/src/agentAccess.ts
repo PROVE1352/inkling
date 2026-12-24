@@ -90,9 +90,9 @@ function blockedIn(blocks: { u: string; c: string | null }[], scope: AgentScope)
 }
 
 /** Is the current agent blocked in `workspaceId`? Cached per access version when one is given. */
-async function isBlocked(scope: AgentScope, workspaceId: string, version?: number, exec: Pick<typeof db, 'execute'> = db): Promise<boolean> {
+async function isBlocked(scope: AgentScope, workspaceId: string, version: number | undefined, exec: Pick<typeof db, 'execute'>): Promise<boolean> {
   if (version === undefined) {
-    const rows = (await db.execute(sql`select ${blockMatch(scope, sql`${workspaceId}::uuid`)} as blocked`)) as unknown as {
+    const rows = (await exec.execute(sql`select ${blockMatch(scope, sql`${workspaceId}::uuid`)} as blocked`)) as unknown as {
       blocked: boolean
     }[]
     return !!rows[0]?.blocked
@@ -113,11 +113,12 @@ async function isBlocked(scope: AgentScope, workspaceId: string, version?: numbe
  * otherwise records the access for the "Connected agents" list. No-op outside an agent request.
  * `aclVersion`: the workspace access version the caller read in the same statement as the
  * membership (or under the write gate) — the block list is then served from memory while unchanged.
+ * `exec`: the caller's transaction, when it is in one.
  */
 export async function assertAgentAllowed(
   workspaceId: string,
   aclVersion?: number,
-  exec?: Pick<typeof db, 'execute'>,
+  exec: Pick<typeof db, 'execute'> = db,
 ): Promise<void> {
   const scope = currentAgent()
   if (!scope) return
@@ -126,7 +127,7 @@ export async function assertAgentAllowed(
   const clashKey = `${workspaceId}:${scope.clientId}:${scope.userId}`
   let clash = nameClashes.get(clashKey)
   if (clash === undefined) {
-    clash = await clientNameClashesInWorkspace(scope.clientName, scope.userId, workspaceId)
+    clash = await clientNameClashesInWorkspace(exec, scope.clientName, scope.userId, workspaceId)
     nameClashes.set(clashKey, clash)
   }
   if (clash) {
@@ -141,7 +142,7 @@ export async function assertAgentAllowed(
   const key = `${workspaceId}:${scope.grantId}`
   if (touched.get(key)) return
   touched.set(key, true)
-  await db.execute(sql`
+  await exec.execute(sql`
     insert into workspace_agent_access (workspace_id, grant_id, user_id, client_id)
     select ${workspaceId}::uuid, g.id, g.user_id, g.client_id from oauth_grants g where g.id = ${scope.grantId}::uuid
     on conflict (workspace_id, grant_id) do update set last_used_at = now()

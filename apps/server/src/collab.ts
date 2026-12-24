@@ -20,6 +20,7 @@ import { liveWorkspace } from './workspaceLive'
 import { isTwoFactorBlocked } from './twoFactorPolicy'
 import { flushDocIndex, flushDocIndexes, indexPassSeq, scheduleDocIndex } from './docIndexer'
 import { noteLiveEdit, registerTypingFlush } from './context/attribution'
+import { keepOneDocument } from './collabUnload'
 import { maybeAutoSnapshotStored } from './snapshotStore'
 import { collabStorageReadOnly, noteBodyStore, noteBodyStoreWritten } from './quota/storage'
 import {
@@ -143,7 +144,10 @@ const persistence: Extension = {
     const prev = persisted.get(document)
     if (prev && prev.digest === stateDigest(encodeStoredState(document))) return
     try {
-      await storeLive(documentName, document, 'server')
+      // again when someone came, typed and left meanwhile: their store may still wait behind this one, and
+      // whoever opens the page after the unload reads what is stored by then
+      do await storeLive(documentName, document, 'server')
+      while (document.getConnectionsCount() === 0 && liveDocChangedSinceStore(document))
     } catch (err) {
       if (collabDestroying) {
         console.error(`[inkling] ${documentName}: unsaved changes lost at shutdown, the store failed`, err)
@@ -577,7 +581,7 @@ export const hocuspocus = new Hocuspocus({
     if (!member && !guest) throw new Error('Forbidden')
     // "Require two-step verification" (docs/adr/1112-*): no live editing once the grace period is over.
     // Guests follow the workspace's rule too (docs/adr/1253-*).
-    if (await isTwoFactorBlocked(page.workspaceId, user.id)) throw new Error('TWO_FACTOR_REQUIRED')
+    if (await isTwoFactorBlocked(db, page.workspaceId, user.id)) throw new Error('TWO_FACTOR_REQUIRED')
 
     // Edit lock (docs/adr/0970-*) and the page's people rows (docs/adr/1251-*): someone who may not
     // edit the page gets a read-only connection. Hocuspocus then answers their sync updates with
@@ -626,6 +630,7 @@ export const hocuspocus = new Hocuspocus({
     }
   },
 })
+keepOneDocument(hocuspocus)
 
 registerHocuspocus(hocuspocus)
 

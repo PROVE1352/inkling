@@ -468,7 +468,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
         const oldProps = (cur.props ?? {}) as Record<string, unknown>
         // A person's agent connection next to a person cell (docs/adr/1861-*, 1864-*): checked here,
         // stored as `agent:<fieldId>`; a refused one writes nothing.
-        const agentAssigned = await normalizeAgentProps(target.workspaceId, parentFields, oldProps, body.props, id)
+        const agentAssigned = await normalizeAgentProps(tx, target.workspaceId, parentFields, oldProps, body.props, id)
         const set: Record<string, unknown> = {}
         const del: string[] = []
         const pairSyncs: { field: CollectionField; oldIds: string[]; newIds: string[] }[] = []

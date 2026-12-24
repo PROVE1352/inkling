@@ -581,7 +581,7 @@ export async function applyFieldsUpdate(
   // Pairing edits another collection's schema: that collection must be editable too (docs/adr/0970-*).
   const others = [...external.keys()].filter((t) => t !== page.id)
   if (others.length) {
-    await assertAllEditable(tx, others, actorFor(userId, await roleForPage(page.id, userId)))
+    await assertAllEditable(tx, others, actorFor(userId, await roleForPage(tx, page.id, userId)))
   }
   // apply external edits (row-locked read-modify-write per target collection)
   for (const [target, fns] of external) {

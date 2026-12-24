@@ -93,6 +93,7 @@ jobs:
           - { name: v0.27.0, ref: v0.27.0 }
           - { name: v0.28.0, ref: v0.28.0 }
           - { name: v0.28.1, ref: v0.28.1 }
+          - { name: v0.28.2, ref: v0.28.2 }
     steps:
       # Two separate checkouts so neither build context contains the other tree.
       - uses: actions/checkout@v4

@@ -73,13 +73,13 @@ export function rulesOf(r: PolicyRow | undefined | null): AutoAcceptRules {
   }
 }
 
-export async function workspacePolicyRow(workspaceId: string): Promise<PolicyRow | null> {
-  const rows = (await db.execute(sql`SELECT ${POLICY_COLS} FROM agent_edit_policies WHERE workspace_id = ${workspaceId} AND page_id IS NULL`)) as unknown as PolicyRow[]
+export async function workspacePolicyRow(exec: Pick<typeof db, 'execute'>, workspaceId: string): Promise<PolicyRow | null> {
+  const rows = (await exec.execute(sql`SELECT ${POLICY_COLS} FROM agent_edit_policies WHERE workspace_id = ${workspaceId} AND page_id IS NULL`)) as unknown as PolicyRow[]
   return rows[0] ?? null
 }
 
-export async function pagePolicyRow(pageId: string): Promise<PolicyRow | null> {
-  const rows = (await db.execute(sql`SELECT ${POLICY_COLS} FROM agent_edit_policies WHERE page_id = ${pageId}`)) as unknown as PolicyRow[]
+export async function pagePolicyRow(exec: Pick<typeof db, 'execute'>, pageId: string): Promise<PolicyRow | null> {
+  const rows = (await exec.execute(sql`SELECT ${POLICY_COLS} FROM agent_edit_policies WHERE page_id = ${pageId}`)) as unknown as PolicyRow[]
   return rows[0] ?? null
 }
 

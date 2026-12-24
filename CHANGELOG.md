@@ -7,6 +7,32 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.28.3] - 2026-12-25
+
+### Fixed
+- **The server no longer stops when about ten requests of one kind arrive together.** Ten new share links or form links,
+  pages renamed by an AI connection or an API token, locks that name an editor, or writes that a lock refuses, sent at the same
+  moment, stopped the whole server for 10 to 60 seconds. After that had happened a few times some requests were
+  never answered until a restart. `/api/health` still answered, so the container looked healthy. Answers to a public form
+  could do it without signing in, but only when the person who published the form is no longer an owner or admin and the database
+  is locked.
+- **A change whose database connection is cut is saved whole or not at all.** After such a stop, part of a change could still be
+  saved although the request had answered with an error. Several new share links at once could leave pages public that way,
+  sometimes without an entry in the audit log. If the connection is cut right after saving, the change is there and the
+  request can still answer with an error.
+- **Connections to the database come back after they were cut**, for example when Postgres restarts under load. Some of them
+  stayed unusable until a restart. In rare cases one still does (docs/KNOWN-ISSUES.md, "Operations").
+- **Text is no longer lost when a page is closed and opened again while the server is still storing it.** In rare cases, mostly when
+  the database was slow, the server then kept the page twice: people in it did not see each other's text, and some of what
+  was typed during that time could be overwritten. Text stored before that was not affected.
+
+### Changed
+- Many changes that wait for each other no longer hold up everybody's reading. In our test, with 20 changes waiting in one
+  workspace, lists and search in another answered within a few hundredths of a second; before, they waited 20 to 30 seconds.
+  Changes still wait in line.
+- The server uses up to 14 pooled database connections instead of 10. The bundled Postgres has room for them; a Postgres of your own
+  needs `max_connections` of 20 or more (docs/OPERATIONS.md, "Database timeouts").
+
 ## [0.28.2] - 2026-12-25
 
 ### Fixed

@@ -33,7 +33,7 @@ import {
   queryCellKeys,
 } from '@inkling/shared'
 import type { ChartAggregateInput, ChartAxisDTO, ChartDataDTO, ChartDimension, ChartItem, CollectionField, ViewConfig } from '@inkling/shared'
-import { db } from '../db/index'
+import { db, readTransaction } from '../db/index'
 import { collections, pages, users } from '../db/schema'
 import { AppError } from '../errors'
 import { computeFormulas, isWorkspaceMember, resolveRelations } from '../collectionRelations'
@@ -182,7 +182,7 @@ export async function aggregateCollection(target: CollectionChartTarget, input: 
 
   let raw: { id: string; title: string | null; props: Record<string, unknown> | null }[]
   try {
-    raw = await db.transaction(async (tx) => {
+    raw = await readTransaction(async (tx) => {
       await tx.execute(sql.raw(`SET LOCAL statement_timeout = ${AGGREGATE_STATEMENT_TIMEOUT_MS}`))
       await tx.execute(sql.raw('SET LOCAL jit = off'))
       return (await tx.execute(sql`

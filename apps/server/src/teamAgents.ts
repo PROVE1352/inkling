@@ -446,6 +446,7 @@ const peopleOf = (v: unknown): string[] =>
  * when the agent's person is no longer in the cell. Returns the newly assigned connections per field.
  */
 export async function normalizeAgentProps(
+  exec: Pick<Exec, 'execute'>,
   workspaceId: string,
   fields: PersonFieldLike[],
   oldProps: Record<string, unknown>,
@@ -463,7 +464,7 @@ export async function normalizeAgentProps(
     const v = props[key]
     if (v === null) continue
     if (typeof v !== 'string') throw agentRefError(`"${key}" expects a connection (<userId>/grant:<id>, grant:<id> or g:xxxxxxxx)`)
-    const [conn] = await resolveAgentRefs(workspaceId, [v], db, rowId)
+    const [conn] = await resolveAgentRefs(workspaceId, [v], exec, rowId)
     // Assigning an agent assigns its person: the cell becomes that person unless the same write
     // names the cell's people itself, which must then include them.
     const named = fid in props && props[fid] !== null ? peopleOf(props[fid]) : []

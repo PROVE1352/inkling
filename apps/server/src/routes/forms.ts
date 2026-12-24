@@ -183,10 +183,10 @@ async function requireFormView(viewId: string, userId: string) {
   return { view, page, role }
 }
 
-async function generateFormToken(): Promise<string> {
+async function generateFormToken(tx: Pick<typeof db, 'select'>): Promise<string> {
   for (let i = 0; i < 5; i++) {
     const token = randomBytes(16).toString('base64url')
-    const [clash] = await db
+    const [clash] = await tx
       .select({ v: collectionFormLinks.viewId })
       .from(collectionFormLinks)
       .where(eq(collectionFormLinks.tokenHash, hashShareToken(token)))
@@ -248,7 +248,7 @@ export async function registerFormRoutes(app: FastifyInstance): Promise<void> {
       if (policy.publicSharingDisabled) {
         throw new AppError(403, 'PUBLIC_SHARING_DISABLED', 'Public web links are turned off in this workspace')
       }
-      const fresh = await generateFormToken()
+      const fresh = await generateFormToken(tx)
       const values = {
         tokenHash: hashShareToken(fresh),
         tokenEnc: protectSecret('share-token', fresh, tokenAad(view.id)),

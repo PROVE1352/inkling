@@ -161,15 +161,20 @@ export interface TapConfig {
 const TAP_TTL_MS = 60_000
 const tapCache = new Map<string, { at: number; cfg: TapConfig | null }>()
 
-/** Enabled, unblocked integration of a workspace with its event kinds; null = post nothing. */
-export async function tapConfig(workspaceId: string): Promise<TapConfig | null> {
+/**
+ * Enabled, unblocked integration of a workspace with its event kinds; null = post nothing. Asked in the
+ * notify consumer's transaction: what is not in memory is read in a savepoint of it.
+ */
+export async function tapConfig(tx: Pick<typeof db, 'transaction'>, workspaceId: string): Promise<TapConfig | null> {
   const hit = tapCache.get(workspaceId)
   if (hit && Date.now() - hit.at < TAP_TTL_MS) return hit.cfg
-  const [r] = await db
-    .select({ enabled: slackIntegrations.enabled, events: slackIntegrations.events, blocked: slackIntegrations.blockedReason })
-    .from(slackIntegrations)
-    .where(eq(slackIntegrations.workspaceId, workspaceId))
-    .limit(1)
+  const [r] = await tx.transaction((sp) =>
+    sp
+      .select({ enabled: slackIntegrations.enabled, events: slackIntegrations.events, blocked: slackIntegrations.blockedReason })
+      .from(slackIntegrations)
+      .where(eq(slackIntegrations.workspaceId, workspaceId))
+      .limit(1),
+  )
   const events = r ? eventsOf(r.events) : []
   const cfg = r && r.enabled === '1' && !r.blocked && events.length ? { events: new Set(events) } : null
   tapCache.set(workspaceId, { at: Date.now(), cfg })

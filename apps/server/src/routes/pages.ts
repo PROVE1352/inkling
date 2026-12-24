@@ -194,10 +194,10 @@ async function shareChartsStatus(
 }
 type SubtreePageRef = { id: string; kind: string; title: string; workspaceId: string }
 
-async function generateUniqueShareToken(): Promise<string> {
+async function generateUniqueShareToken(tx: Pick<typeof db, 'select'>): Promise<string> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const token = randomBytes(16).toString('base64url')
-    const clash = await db
+    const clash = await tx
       .select({ id: pages.id })
       .from(pages)
       .where(eq(pages.shareToken, hashShareToken(token)))
@@ -803,7 +803,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
             : null
       // A scheduled link opens before it expires (docs/adr/1844-*).
       assertShareWindow(requestedStart, shareExpiresAt)
-      const token = await generateUniqueShareToken()
+      const token = await generateUniqueShareToken(tx)
       await tx
         .update(pages)
         .set({

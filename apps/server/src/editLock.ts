@@ -77,7 +77,7 @@ export const CAP_AUTO = 8
 export const CAP_DIRECT = 16
 const CAP_ALL = CAP_EDIT | CAP_COMMENT
 
-type Exec = Pick<typeof db, 'execute'>
+type Exec = Pick<typeof db, 'execute' | 'select'>
 
 interface Override {
   s: string
@@ -278,9 +278,9 @@ export function nodePresets(node: LockNode): { people: LockPeople; agents: LockA
   }
 }
 
-async function peopleNames(ids: string[]): Promise<Map<string, string>> {
+async function peopleNames(exec: Exec, ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map()
-  const rows = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))
+  const rows = await exec.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))
   return new Map(rows.map((r) => [r.id, r.name]))
 }
 
@@ -293,10 +293,10 @@ function blockingNode(chain: LockNode[], actor: AccessActor, bit: number): LockN
 }
 
 /** 403 PAGE_LOCKED naming who can edit and what to do instead (phrased for people and agents). */
-export async function pageLockedError(chain: LockNode[], actor: AccessActor, bit = CAP_EDIT): Promise<AppError> {
+export async function pageLockedError(exec: Exec, chain: LockNode[], actor: AccessActor, bit = CAP_EDIT): Promise<AppError> {
   const node = blockingNode(chain, actor, bit)
   const presets = nodePresets(node)
-  const names = await peopleNames([...(node.ownerId ? [node.ownerId] : []), ...presets.editorIds])
+  const names = await peopleNames(exec, [...(node.ownerId ? [node.ownerId] : []), ...presets.editorIds])
   const editors: LockPersonDTO[] = []
   if (node.ownerId && names.has(node.ownerId)) editors.push({ id: node.ownerId, name: names.get(node.ownerId)! })
   for (const id of presets.editorIds) {
@@ -305,7 +305,7 @@ export async function pageLockedError(chain: LockNode[], actor: AccessActor, bit
   // A guest is not told who the workspace's editors are (names of members, docs/adr/1252-*), nor the
   // title of a lock node above the pages shared with them.
   if (actor.role === 'guest') {
-    const inside = (await pageIdsInRange([node.id], actor.userId)).has(node.id)
+    const inside = (await pageIdsInRange(exec, [node.id], actor.userId)).has(node.id)
     const t = inside ? `"${node.title || 'Untitled'}"` : 'This page'
     return new AppError(403, 'PAGE_LOCKED', `${t} is locked for editing. You can still read it${bit === CAP_COMMENT ? '' : ' and comment'}.`, undefined, {
       lockedPageId: inside ? node.id : null,
@@ -393,7 +393,7 @@ async function confirmGrantDenied(exec: Exec, leaf: string, actor: AccessActor, 
 /** Throws PAGE_LOCKED for `leaf` unless a fresh (uncached) walk grants `bit` after all. */
 async function confirmDenied(exec: Exec, leaf: string, actor: AccessActor, bit: number): Promise<void> {
   const fresh = (await lockChains(exec, [leaf])).get(leaf) ?? []
-  if (!(effectiveCaps(fresh, actor) & bit)) throw await pageLockedError(fresh, actor, bit)
+  if (!(effectiveCaps(fresh, actor) & bit)) throw await pageLockedError(exec, fresh, actor, bit)
 }
 
 /** Locked pages strictly below `rootId` (capped walk). */
@@ -423,7 +423,7 @@ export async function assertCan(
   // of suggestionRight and every browser/background caller pass through.
   if ((opts.bit ?? CAP_EDIT) & CAP_EDIT && !opts.person) {
     const ws = acl?.workspaceId ?? (await workspaceOfPage(exec, pageId))
-    if (ws) await assertNotDemoted(ws)
+    if (ws) await assertNotDemoted(ws, exec)
   }
 }
 
@@ -474,8 +474,8 @@ export async function assertAllEditable(exec: Exec, pageIds: string[], actor: Ac
 }
 
 /** Role of `userId` in the workspace of `pageId` (null = not a member). */
-export async function roleForPage(pageId: string, userId: string): Promise<WorkspaceRole | null> {
-  const [row] = await db
+export async function roleForPage(exec: Exec, pageId: string, userId: string): Promise<WorkspaceRole | null> {
+  const [row] = await exec
     .select({ role: workspaceMembers.role })
     .from(pages)
     .innerJoin(workspaceMembers, and(eq(workspaceMembers.workspaceId, pages.workspaceId), eq(workspaceMembers.userId, userId)))
@@ -567,7 +567,7 @@ export async function pageLockStatus(pageId: string, actor: AccessActor): Promis
   const chain = (await lockChains(db, [pageId])).get(pageId) ?? []
   const root = chain[chain.length - 1] ?? null
   const presets = root ? nodePresets(root) : null
-  const names = await peopleNames(root ? [...(root.ownerId ? [root.ownerId] : []), ...presets!.editorIds] : [])
+  const names = await peopleNames(db, root ? [...(root.ownerId ? [root.ownerId] : []), ...presets!.editorIds] : [])
   const person = (id: string): LockPersonDTO | null => (names.has(id) ? { id, name: names.get(id)! } : null)
   // People rows (docs/adr/1251-*): the caller's level here, intersected with the lock bits.
   const level = (await nearestGrantLevel(pageId, actor.userId)) ?? null
@@ -578,7 +578,7 @@ export async function pageLockStatus(pageId: string, actor: AccessActor): Promis
     locked: !!root,
     own: target.editLocked,
     // the lock may come from above a range-limited connection's subtree: no title then (docs/adr/1202-*)
-    lockRoot: root ? { id: root.id, title: (await pageIdsInRange([root.id], actor.userId)).has(root.id) ? root.title : '' } : null,
+    lockRoot: root ? { id: root.id, title: (await pageIdsInRange(db, [root.id], actor.userId)).has(root.id) ? root.title : '' } : null,
     owner: root?.ownerId && actor.role !== 'guest' ? person(root.ownerId) : null,
     editors: presets && actor.role !== 'guest'
       ? presets.editorIds
@@ -678,7 +678,7 @@ export async function applyLockChange(tx: Tx, target: LockTarget, input: SetPage
   }
 
   let changed = false
-  const names = await peopleNames([...new Set([...prev.editorIds, ...next.editorIds])])
+  const names = await peopleNames(tx, [...new Set([...prev.editorIds, ...next.editorIds])])
   const nm = (ids: string[]) => ids.map((id) => names.get(id) ?? id)
   // editorIds beside the names: account deletion removes a person's name from these rows by id only
   // (account/deletion.ts AUDIT_NAME_ID_PAIRS); the audit screen does not show them.

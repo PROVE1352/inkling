@@ -7,8 +7,8 @@ import { useAdminStatus, type StatusItem } from './api'
 import { freshProblems, markShown, readSeen, writeSeen } from './seen'
 import { problemText } from './text'
 
-// One-line server status banner for admins (docs/adr/1230-*, 1233-*). Mounted at the top of the
-// app shell (AppLayout). All clear → renders nothing. Warnings/problems → one line with the first
+// One-line server status banner for admins (docs/adr/1230-*, 1233-*). Mounted by AppLayout over the page,
+// just below its top bar: the status arrives after the page is drawn, and a line above it moved everything down. All clear → renders nothing. Warnings/problems → one line with the first
 // problem, a count and a link to Admin; it shows the same problem at most once a day and can be
 // closed. Not shown on the admin page itself, which has the full cards.
 export function AdminStatusBanner() {
@@ -63,29 +63,32 @@ export function AdminStatusBanner() {
     <div
       role="status"
       data-testid="admin-status-banner"
-      className={`flex shrink-0 items-center gap-2 border-b py-1.5 pl-4 pr-14 text-xs text-ink ${
-        error ? 'border-red-500/30 bg-red-500/10' : 'border-amber-500/30 bg-amber-500/10'
+      className={`nd-pop absolute left-1/2 top-[3.25rem] z-20 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 overflow-hidden rounded-lg border bg-app shadow-lg sm:max-w-[min(40rem,calc(100%-2rem))] ${
+        error ? 'border-red-500/30' : 'border-amber-500/30'
       }`}
     >
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${error ? 'bg-red-500' : 'bg-amber-500'}`} aria-hidden />
-      <span className="min-w-0 flex-1 truncate" title={shown.map(problemText).join('\n')}>
-        {text}
-      </span>
-      <Link
-        to={wsId ? `/w/${wsId}/admin` : '/'}
-        className="shrink-0 rounded-md px-2 py-0.5 text-accent transition-colors duration-150 hover:bg-hover"
-      >
-        {tr('adminStatus.banner.details')}
-      </Link>
-      <button
-        type="button"
-        onClick={() => setShown(null)}
-        aria-label={tr('adminStatus.banner.dismiss')}
-        title={tr('adminStatus.banner.dismiss')}
-        className="shrink-0 rounded-md p-0.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-      >
-        <XIcon size={14} />
-      </button>
+      {/* the tint is on its own box: the page must not show through */}
+      <div className={`flex items-center gap-2 py-1 pl-3 pr-1 text-xs text-ink ${error ? 'bg-red-500/10' : 'bg-amber-500/10'}`}>
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${error ? 'bg-red-500' : 'bg-amber-500'}`} aria-hidden />
+        <span className="min-w-0 flex-1 truncate" title={shown.map(problemText).join('\n')}>
+          {text}
+        </span>
+        <Link
+          to={wsId ? `/w/${wsId}/admin` : '/'}
+          className="shrink-0 rounded-md px-2 py-0.5 text-accent transition-colors duration-150 hover:bg-hover"
+        >
+          {tr('adminStatus.banner.details')}
+        </Link>
+        <button
+          type="button"
+          onClick={() => setShown(null)}
+          aria-label={tr('adminStatus.banner.dismiss')}
+          title={tr('adminStatus.banner.dismiss')}
+          className="shrink-0 rounded-md p-2 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
+        >
+          <XIcon size={14} />
+        </button>
+      </div>
     </div>
   )
 }

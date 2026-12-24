@@ -74,7 +74,8 @@ function repeatSuffix(n: NotificationDTO): string | null {
   return t('notifications.times', { count: c })
 }
 
-// Global notification bell (M13) — all my notifications regardless of workspace. Placed at the AppLayout level.
+// Global notification bell (M13) — all my notifications regardless of workspace. Placed by AppLayout over the
+// screen below the banners, in the space every top bar leaves at its right end (pr-14).
 export function NotificationBell({ wsId }: { wsId: string }) {
   useT()
   const navigate = useNavigate()
@@ -101,10 +102,9 @@ export function NotificationBell({ wsId }: { wsId: string }) {
   }
 
   return (
-    // Notch/punch-hole devices: #root is inset by the safe area, so inset the fixed bell by the same amount (matches the header's pr-14 slot).
     <div
       ref={ref}
-      className="fixed right-[calc(env(safe-area-inset-right)+0.75rem)] top-[calc(env(safe-area-inset-top)+0.375rem)] z-30"
+      className="absolute right-3 top-0 z-30 flex h-12 items-center"
     >
       <button
         type="button"
@@ -112,20 +112,20 @@ export function NotificationBell({ wsId }: { wsId: string }) {
         aria-label={t('notifications.title')}
         aria-expanded={open}
         title={t('notifications.title')}
-        className={`relative flex h-9 w-9 items-center justify-center rounded-md border border-line bg-app/80 backdrop-blur transition-colors duration-150 hover:bg-hover ${
-          open ? 'text-accent' : 'text-sub hover:text-ink'
+        className={`relative rounded-md p-1.5 transition-colors duration-150 hover:bg-hover hover:text-ink ${
+          open ? 'bg-hover text-ink' : 'text-sub'
         }`}
       >
-        <BellIcon size={17} />
+        <BellIcon size={18} />
         {unread > 0 && (
-          <span className="nd-pop absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-none text-white">
+          <span className="nd-pop absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-none text-white">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="nd-pop absolute right-0 top-full mt-1 w-80 max-w-[calc(100vw-1.5rem)] origin-top-right overflow-hidden rounded-md border border-line bg-app shadow-xl">
+        <div className="nd-pop absolute right-0 top-full w-80 max-w-[calc(100vw-1.5rem)] origin-top-right overflow-hidden rounded-md border border-line bg-app shadow-xl">
           <div className="flex items-center justify-between border-b border-line px-3 py-2">
             <span className="text-sm font-semibold text-ink">{t('notifications.title')}</span>
             <button

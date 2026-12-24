@@ -192,10 +192,29 @@ function uuidArray(ids: string[]): string {
   return `{${ids.join(',')}}`
 }
 
+/** A file of a page that is about to be deleted forever, with who could see that page. */
+export interface AttachedFile {
+  id: string
+  pageId: string
+  scope: 'shared' | 'private'
+  createdBy: string | null
+}
+
+/** What becomes of those files: `remove` is deleted; `refused` counts the ones among them another page names. */
+export interface FilesSettled {
+  remove: string[]
+  refused: number
+}
+
 /**
- * Hard-deletes the soft-deleted subtrees rooted at `rootIds` and returns the ids of files that were
- * attached to them plus the number of pages removed (rows and blobs are the caller's to remove after commit). Must run inside the
- * tree lock of the workspace(s) involved.
+ * Hard-deletes the soft-deleted subtrees rooted at `rootIds` with the rows of their files, and
+ * returns the ids of those files (the blobs are the caller's to unlink after the commit) plus the
+ * number of pages removed. Must run inside the tree lock of the workspace(s) involved.
+ *
+ * Files that other pages use are kept (docs/adr/2606-*): `settle` moves them and names the ones to
+ * delete. Call it through `purgePages` (fileUses.ts). Without `settle` (account deletion, which
+ * deletes every private page of the person) files of private pages go, and a file of a shared page
+ * loses its page but stays.
  *
  * The walk only follows rows that are themselves in the trash (A-M10): a live page that ended up
  * under a trashed parent (e.g. created by a request that raced the delete before the tree lock
@@ -205,8 +224,12 @@ function uuidArray(ids: string[]): string {
 export async function purgeDeletedSubtrees(
   tx: Exec,
   rootIds: string[],
-): Promise<{ fileIds: string[]; purged: number }> {
-  if (rootIds.length === 0) return { fileIds: [], purged: 0 }
+  settle: (attached: AttachedFile[]) => Promise<FilesSettled> = async (attached) => ({
+    remove: attached.filter((f) => f.scope === 'private').map((f) => f.id),
+    refused: 0,
+  }),
+): Promise<{ fileIds: string[]; purged: number; refused: number }> {
+  if (rootIds.length === 0) return { fileIds: [], purged: 0, refused: 0 }
   const cte = sql`WITH RECURSIVE descendants AS (
       SELECT id, 0 AS depth FROM pages
        WHERE id = ANY(${uuidArray(rootIds)}::uuid[]) AND deleted_at IS NOT NULL
@@ -214,6 +237,12 @@ export async function purgeDeletedSubtrees(
       SELECT p.id, d.depth + 1 FROM pages p JOIN descendants d ON p.parent_id = d.id
        WHERE d.depth < ${TREE_MAX_DEPTH} AND p.deleted_at IS NOT NULL
     )`
+  const attached = (await tx.execute(sql`
+    ${cte}
+    SELECT f.id, f.page_id AS "pageId", p.scope, p.created_by AS "createdBy"
+      FROM files f JOIN pages p ON p.id = f.page_id WHERE f.page_id IN (SELECT id FROM descendants)
+  `)) as unknown as AttachedFile[]
+  const files = await settle(attached)
   // A live page moved to the root leaves the lock chain of its old ancestors: new access version
   // (docs/adr/1071-*), taken before any page row of this transaction is written.
   const orphans = (await tx.execute(sql`
@@ -229,13 +258,12 @@ export async function purgeDeletedSubtrees(
        WHERE parent_id IN (SELECT id FROM descendants) AND deleted_at IS NULL
     `)
   }
-  const attached = (await tx.execute(sql`
-    ${cte}
-    SELECT f.id FROM files f WHERE f.page_id IN (SELECT id FROM descendants)
-  `)) as unknown as { id: string }[]
+  // In this transaction: a file row that outlived its page would be readable by every member
+  // (page_id is ON DELETE SET NULL).
+  if (files.remove.length) await tx.execute(sql`DELETE FROM files WHERE id = ANY(${uuidArray(files.remove)}::uuid[])`)
   const deleted = (await tx.execute(sql`
     ${cte}
     DELETE FROM pages WHERE id IN (SELECT id FROM descendants) RETURNING id
   `)) as unknown as { id: string }[]
-  return { fileIds: attached.map((r) => r.id), purged: deleted.length }
+  return { fileIds: files.remove, purged: deleted.length, refused: files.refused }
 }

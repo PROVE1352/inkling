@@ -4,7 +4,7 @@ import { and, count, eq, inArray, ne, sql, type SQL } from 'drizzle-orm'
 import { withAdminLock } from '../accounts'
 import { bumpAcl } from '../aclVersion'
 import { db } from '../db/index'
-import { files, notifications, pages, signupKeys, users, workspaceMembers } from '../db/schema'
+import { notifications, pages, signupKeys, users, workspaceMembers } from '../db/schema'
 import { env } from '../env'
 import { AppError, badRequest, forbidden, notFound } from '../errors'
 import { lockWorkspaceMembers } from '../helpers'
@@ -243,6 +243,8 @@ export async function deleteAccount(userId: string, opts: DeleteAccountOptions):
     }
 
     // Private pages (and the trash's copies of them) elsewhere: deleted now, with their attachments.
+    // Nobody else could see those files and every private page of the account goes, so no other page can
+    // take them (docs/adr/2606-*).
     const priv = (await tx.execute(sql`
       UPDATE pages SET deleted_at = coalesce(deleted_at, now())
        WHERE created_by = ${userId} AND scope = 'private'
@@ -251,10 +253,7 @@ export async function deleteAccount(userId: string, opts: DeleteAccountOptions):
     if (priv.length > 0) {
       const ids = priv.map((p) => p.id)
       const res = await purgeDeletedSubtrees(tx, ids)
-      if (res.fileIds.length > 0) {
-        await tx.delete(files).where(inArray(files.id, res.fileIds))
-        blobIds.push(...res.fileIds)
-      }
+      blobIds.push(...res.fileIds)
       await tx.execute(sql`DELETE FROM page_changes WHERE page_id = ANY(${pgUuids(ids)}::uuid[])`)
     }
     // The change log keeps no foreign key to users or pages: private-page entries go, others lose the author.

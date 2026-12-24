@@ -1077,6 +1077,12 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2597](2597-renamed-sections-are-re-keyed-not-resent.md) | Renamed sections are re-keyed, not resent | Accepted |
 | [2598](2598-sidebar-dividers-are-a-page-attribute.md) | Sidebar dividers are an attribute of the page below them | Accepted |
 
+## 2600–2609 Webhook targets and kept files (0.28)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2606](2606-files-other-pages-use-outlive-their-page.md) | Files that other pages use outlive the page they were uploaded to | Accepted |
+
 ## 099x Client updates
 
 | ADR | Title | Status |

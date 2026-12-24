@@ -171,7 +171,7 @@ Which top-of-sidebar menus a person shows and in what order, stored on the accou
 |---|---|---|
 | GET | `/api/pages/:id/backlinks` | `{ pages: PageMetaDTO[], sections? }`: live pages that link to this page (membership checked, updatedAt desc). `sections` (0.17, only when a source has section links): see "v0.17.0 additions" |
 | POST | `/api/pages/:id/restore` | `{ page }`: sets `deleted_at=null` on the page and its descendants. If the parent is still deleted, `parentId=null` (moved to the root). 400 if the target is not deleted |
-| DELETE | `/api/pages/:id/purge` | 204: hard delete (cascade). Allowed **only for deleted (trashed) pages**, otherwise 400 |
+| DELETE | `/api/pages/:id/purge` | 204: hard delete (cascade). Allowed **only for deleted (trashed) pages**, otherwise 400. Files of the page that other pages of the workspace use move to one of them instead of being deleted, when nobody gains access by it (0.28, docs/adr/2606-*). 409 `PURGE_BUSY` (nothing deleted, try again) when the workspace keeps changing faster than those pages can be found |
 | GET | `/api/workspaces/:id/trash` | `{ pages: PageMetaDTO[] }`: all deleted pages (flat), deletedAt desc |
 | GET | `/api/workspaces/:id/search?q=` | `{ pages: PageMetaDTO[] }`: title ILIKE substring match (escaped), live pages only, limit 20, updatedAt desc. Empty q → empty array |
 

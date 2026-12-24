@@ -2,14 +2,15 @@ import { unlink } from 'node:fs/promises'
 import { sweepExpiredLeases } from './leases'
 import { handBackConnections } from './teamAgents'
 import path from 'node:path'
-import { and, eq, inArray, lt, or, sql } from 'drizzle-orm'
+import { and, eq, lt, or, sql } from 'drizzle-orm'
 import { db, relaxStatementTimeout } from './db/index'
-import { files, notifications, sessions } from './db/schema'
+import { notifications, sessions } from './db/schema'
 import { env } from './env'
+import { logSafeError } from './errors'
 import { purgeExpiredOAuth } from './oauth'
 import { purgeExpiredApiTokens } from './apiTokens'
 import { purgeExpiredAccountTokens } from './accounts'
-import { purgeDeletedSubtrees, withTreeLock } from './pageTree'
+import { purgePages } from './fileUses'
 import { purgeExpiredWorkspaces } from './workspaceDeletion'
 import { limits, workspaceRestoreDays } from './limits'
 import { runRegisteredHousekeepingTasks } from './restrictedExtras'
@@ -53,7 +54,7 @@ export async function purgeOldAuditEvents(now: Date, maxBatches = 20): Promise<n
  *   - Read notifications: there is no delete API, so read notifications older than 90 days are removed.
  *   - Trash: pages in the trash longer than their workspace's trash retention (default 30 days,
  *     docs/adr/0950-*) are permanently deleted.
- *     Same order as manual permanent deletion (routes/pages.ts purge): collect attachment ids -> delete pages -> file rows + blobs.
+ *     Same order as manual permanent deletion (routes/pages.ts purge): keep files other pages use (docs/adr/2606-*) -> delete the other file rows + pages -> blobs.
  *   - Workspaces soft-deleted longer ago than WORKSPACE_RESTORE_DAYS (default 30) are permanently deleted (docs/adr/0910-*).
  *   - Change feed rows older than CHANGE_FEED_RETENTION_DAYS (docs/adr/0932-*), in bounded batches.
  *   - Audit events older than their workspace's audit retention (default 90 days, docs/adr/0946-*).
@@ -81,22 +82,26 @@ export async function purgeOldTrash(now: Date, log: (msg: string) => void): Prom
      GROUP BY p.workspace_id
   `)) as unknown as { workspaceId: string; ids: string }[]
   let purged = 0
-  const attached: { id: string }[] = []
   for (const r of roots) {
-    const res = await withTreeLock(r.workspaceId, async (tx) => {
-      await relaxStatementTimeout(tx)
-      return purgeDeletedSubtrees(tx, r.ids.split(',').filter(Boolean))
-    })
-    purged += res.purged
-    for (const id of res.fileIds) attached.push({ id })
-  }
-
-  const fileIds = attached.map((r) => r.id)
-  if (fileIds.length > 0) {
+    const ids = r.ids.split(',').filter(Boolean)
+    let fileIds: string[]
     try {
-      await db.delete(files).where(inArray(files.id, fileIds))
+      const res = await purgePages(r.workspaceId, ids, async (tx) => {
+        await relaxStatementTimeout(tx)
+        // Looking for other uses of the files takes a while: a page restored and trashed again since
+        // the selection above starts its time in the trash over.
+        const still = (await tx.execute(sql`
+          SELECT id FROM pages WHERE id = ANY(${`{${ids.join(',')}}`}::uuid[]) AND deleted_at < ${now.toISOString()}::timestamptz
+        `)) as unknown as { id: string }[]
+        return still.map((p) => p.id)
+      })
+      purged += res.purged
+      fileIds = res.fileIds
+      if (res.refused) log(`[inkling] trash cleanup: deleted ${res.refused} attachment(s) that only pages with a wider audience still name (docs/adr/2606-*)`)
     } catch (err) {
-      log(`[inkling] trash cleanup: failed to delete attachment file rows: ${String(err)}`)
+      // One workspace must not keep the others from being cleaned; it is tried again next hour.
+      log(`[inkling] trash cleanup: a workspace was skipped: ${String(logSafeError(err))}`)
+      continue
     }
     for (const fid of fileIds) {
       try {

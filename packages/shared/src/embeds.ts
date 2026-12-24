@@ -368,7 +368,7 @@ export type WebhookKind = 'slack' | 'discord' | 'generic'
 export type WebhookEvent = 'mention' | 'comment' | 'reminder' | 'page_created' | 'review_due' | 'assigned' | 'agent_digest' | 'page_updated'
 export const WEBHOOK_EVENTS: readonly WebhookEvent[] = ['mention', 'comment', 'reminder', 'page_created', 'review_due', 'assigned', 'agent_digest', 'page_updated']
 
-/** What a hook, an incoming webhook or a Discord channel is tied to: a page, or one section of it. */
+/** What a webhook is tied to: a page, or one section of it (docs/adr/2600-*). */
 export interface PageTargetDTO {
   pageId: string
   title: string

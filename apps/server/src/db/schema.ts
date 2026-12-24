@@ -1038,8 +1038,6 @@ export * from './schema-plugins'
 export * from './schema-collections'
 export * from './schema-sync'
 export * from './schema-webhooks'
-// Incoming webhooks and Discord channel links (docs/adr/2603-*, 2604-*)
-export * from './schema-incoming'
 export * from './schema-editLock'
 export * from './schema-notifications'
 export * from './schema-twoFactor'

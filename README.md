@@ -17,7 +17,6 @@
 </p>
 
 <p align="center">
-  <a href="https://demo.inkling.kro.kr/register">Live demo</a> ·
   <a href="https://prove1352.github.io/inkling/tour/">Tour without an account</a> ·
   <a href="https://prove1352.github.io/inkling/">Site</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·

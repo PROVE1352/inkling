@@ -16,7 +16,6 @@
 </p>
 
 <p align="center">
-  <a href="https://demo.inkling.kro.kr/register">데모 서버</a> ·
   <a href="https://prove1352.github.io/inkling/ko/tour/">가입 없이 둘러보기</a> ·
   <a href="https://prove1352.github.io/inkling/ko/">소개 사이트</a> ·
   <a href="docs/GUIDE.ko.md">사용 설명서</a> ·

@@ -93,7 +93,7 @@ describe('[db] open tabs of a trashed page', { skip: !HAS_DB }, async () => {
   const xml = (doc: Doc | undefined) => doc?.getXmlFragment('document').toString() ?? ''
   const live = (id: string) => xml(collab.hocuspocus.documents.get(id))
   /** Appends to the page's first text. */
-  function type(doc: Doc, text: string): void {
+  function typeText(doc: Doc, text: string): void {
     const find = (n: unknown): InstanceType<typeof Y.XmlText> | null => {
       if (n instanceof Y.XmlText) return n
       if (n instanceof Y.XmlElement || n instanceof Y.XmlFragment) {
@@ -131,7 +131,7 @@ describe('[db] open tabs of a trashed page', { skip: !HAS_DB }, async () => {
     const onOther = openTab(m.cookie, other.id)
     await until(() => onParent.synced && onChild.synced && onOther.synced, 'the tabs synced')
 
-    type(onChild.doc, ' before')
+    typeText(onChild.doc, ' before')
     await until(() => live(child.id).includes('before'), 'the edit reached the server')
     assert.equal((await stored(child.id)).includes('before'), false, 'still inside the store debounce')
 
@@ -140,8 +140,8 @@ describe('[db] open tabs of a trashed page', { skip: !HAS_DB }, async () => {
     assert.ok((await stored(child.id)).includes('before'), 'stored when the request answers')
     await until(() => onParent.provider.authorizedScope === 'readonly' && onChild.provider.authorizedScope === 'readonly', 'both tabs told they are read-only')
 
-    type(onChild.doc, ' during')
-    type(onOther.doc, ' elsewhere')
+    typeText(onChild.doc, ' during')
+    typeText(onOther.doc, ' elsewhere')
     await until(() => live(other.id).includes('elsewhere'), 'another page still takes edits')
     await new Promise((r) => setTimeout(r, 200))
     assert.equal(live(child.id).includes('during'), false, 'a trashed page takes no edits')
@@ -155,7 +155,7 @@ describe('[db] open tabs of a trashed page', { skip: !HAS_DB }, async () => {
     await until(() => live(child.id).includes('during'), 'the same tab writes again, with what it typed meanwhile')
     assert.equal(onChild.provider.authorizedScope, 'read-write')
     assert.deepEqual(onChild.denied, [])
-    type(onParent.doc, ' after')
+    typeText(onParent.doc, ' after')
     await until(() => live(parent.id).includes('after'), 'the parent takes edits again')
   })
 })

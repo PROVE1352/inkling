@@ -6,6 +6,7 @@ import { CheckIcon, FileTextIcon, SearchIcon } from '../../Icons'
 import { useCellTabIndex } from '../gridContext'
 import { useCollectionRefs } from '../refsContext'
 import { S } from '../strings'
+import { CellPopup } from './CellPopup'
 
 /** Resolve linked-row titles: collection refs (context) first, else the target's option list. */
 function useRefLookup(field: CollectionField, ids: string[]) {
@@ -89,25 +90,6 @@ export function RelationCell({
   }, [q])
 
   const close = useCallback(() => setOpen(false), [])
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close()
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close()
-    }
-    const id = window.setTimeout(() => {
-      document.addEventListener('mousedown', onDown)
-      document.addEventListener('keydown', onKey)
-    }, 0)
-    return () => {
-      window.clearTimeout(id)
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open, close])
-
   const toggle = (id: string) => {
     if (single) {
       onCommit(ids.includes(id) ? null : [id])
@@ -120,7 +102,7 @@ export function RelationCell({
   const optionRows = (options.data?.rows ?? []).filter((r) => !(single && r.id === rowId))
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref}>
       <button
         type="button"
         data-cell-edit
@@ -132,7 +114,7 @@ export function RelationCell({
         <RelationChips field={field} value={value} />
       </button>
       {open && (
-        <div data-cell-popup className="absolute left-0 top-full z-40 mt-1 w-64 overflow-hidden rounded-md border border-line bg-app shadow-xl">
+        <CellPopup anchorRef={ref} onClose={close} className="w-64">
           <div className="flex items-center gap-1.5 border-b border-line px-2 py-1.5">
             <SearchIcon size={14} className="text-sub" />
             <input
@@ -170,7 +152,7 @@ export function RelationCell({
             })}
             {options.data?.more && <p className="px-3 py-1.5 text-[11px] text-sub">{S.relationMore}</p>}
           </div>
-        </div>
+        </CellPopup>
       )}
     </div>
   )

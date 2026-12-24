@@ -40,10 +40,10 @@ import type { SectionClaimDTO, SuggestionDTO } from '@inkling/shared'
 import { registerStructureTools } from './mcpTools/structureTools'
 import { annotateCharts, registerChartTools } from './mcpTools/chartTools'
 import { annotateDbViews } from './mcpTools/dbViewTools'
-import { appliesLine, flaggedRules, largeLine, loadAgentContext, pageFacts, pageSuspiciousLine, withApplies } from './mcpTools/agentContext'
+import { appliesLine, contextAfterWrite, flaggedRules, largeLine, loadAgentContext, pageFacts, pageSuspiciousLine, withApplies } from './mcpTools/agentContext'
 import { suspiciousNote } from './context/injectionScan'
 import { cleanStrings, cleanText, UNTRUSTED_JSON_NOTE, wrapUntrusted } from './mcpTools/trust'
-import { call, jsonUntrusted, text, ToolError, wrap, wrapWrite } from './mcpTools/core'
+import { AfterWrite, call, jsonUntrusted, text, ToolError, wrap, wrapWrite } from './mcpTools/core'
 import type { ToolCtx } from './mcpTools/core'
 import { meterTools } from './mcpTools/meter'
 import { COMPACT_LEGEND, renderCompactSearch, renderCompactTree, searchJson } from './mcpTools/compactList'
@@ -116,21 +116,6 @@ function safeFilenameTitle(title: string): string {
   // eslint-disable-next-line no-control-regex
   const s = title.replace(/[/\\"\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim()
   return s || 'Untitled'
-}
-
-function multipartMd(filenameTitle: string, markdown: string): { payload: Buffer; contentType: string } {
-  const boundary = `----inkling${randomBytes(12).toString('hex')}`
-  const encoded = encodeURIComponent(`${filenameTitle}.md`)
-  const head =
-    `--${boundary}\r\n` +
-    `Content-Disposition: form-data; name="file"; filename="${filenameTitle}.md"; filename*=UTF-8''${encoded}\r\n` +
-    `Content-Type: text/markdown\r\n\r\n`
-  const payload = Buffer.concat([
-    Buffer.from(head, 'utf8'),
-    Buffer.from(markdown, 'utf8'),
-    Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'),
-  ])
-  return { payload, contentType: `multipart/form-data; boundary=${boundary}` }
 }
 
 /** list_pages rendering (exported for tests): legacy JSON or compact indented lines, with a depth limit. */
@@ -662,30 +647,18 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
         page = created.page
         placed = created.defaultParent
       } else {
-        const fileTitle = safeFilenameTitle(title)
-        const { payload, contentType } = multipartMd(fileTitle, markdown ?? '')
-        const res = await call(ctx, 'POST', `/api/workspaces/${workspaceId}/import`, {
-          payload,
-          headers: { 'content-type': contentType },
-          // a private page is imported at the top level on purpose, then moved to the private section
-          query: parentId ? { parentId } : isPrivate ? { parentId: 'root' } : undefined,
+        // One request, one transaction (docs/adr/2611-*): section, exact title and body together.
+        const r = await call(ctx, 'POST', `/api/workspaces/${workspaceId}/documents`, {
+          json: { title, ...(markdown ? { markdown } : {}), ...(parentId ? { parentId } : {}), ...(isPrivate ? { scope: 'private' } : {}) },
         })
-        const answer = res.json() as { pages: PageMetaDTO[]; defaultParent?: DefaultParentDTO }
-        const created = answer.pages[0]
-        if (!created) throw new ToolError('Could not create the page')
-        placed = answer.defaultParent
-        page = created
-        // If the title had characters a filename can't carry (/ etc.), restore the real title; move to the private section if requested
-        const patch: Record<string, unknown> = {}
-        if (created.title !== title) patch.title = title
-        if (isPrivate) patch.scope = 'private'
-        if (Object.keys(patch).length) {
-          const r = await call(ctx, 'PATCH', `/api/pages/${created.id}`, { json: patch })
-          page = (r.json() as { page: PageMetaDTO }).page
-        }
+        const created = r.json() as { page: PageMetaDTO; defaultParent?: DefaultParentDTO }
+        page = created.page
+        placed = created.defaultParent
       }
+      const done = new AfterWrite()
       // statuses of the people the body mentions (docs/adr/1846-*); absent when none has one
-      const status = markdown ? await mentionStatusLine(page.workspaceId, markdown) : null
+      const status = markdown ? await done.read('statuses of the people mentioned', () => mentionStatusLine(page.workspaceId, markdown), null) : null
+      const applies = appliesLine(await contextAfterWrite(ctx, [page.id], done))
       return jsonUntrusted(
         {
           id: page.id,
@@ -697,8 +670,9 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
           url: pageUrl(ctx, page),
           ...(status ? { status: status.replace(/^status: /, '') } : {}),
           ...(placed ? { placed: placedText(placed) } : {}),
+          ...done.json(),
         },
-        appliesLine(await loadAgentContext(ctx, [page.id])),
+        applies,
       )
     }),
   )
@@ -811,9 +785,10 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
         bodiesBefore && bodiesBefore.length >= 3
           ? await currentBlocks(writeId).then((b) => replaceHint(bodiesBefore, splitSections(b).map((s) => s.text)), () => null)
           : null
-      const ac = await loadAgentContext(ctx, [writeId])
+      const done = new AfterWrite()
+      const ac = await contextAfterWrite(ctx, [writeId], done)
       const large = largeLine(ac, writeId)
-      const mentioned = await mentionStatusLineForPage(writeId, markdown)
+      const mentioned = await done.read('statuses of the people mentioned', () => mentionStatusLineForPage(writeId, markdown), null)
       const where =
         target?.rotated
           ? `Appended to the end of subpage "${cleanText(titleOf(target))}" (pageId=${target.pageId}), not to the page you addressed: ` +
@@ -831,7 +806,8 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
             (large ? `\n${large}` : '') +
             // statuses of the people the Markdown mentions (docs/adr/1846-*)
             (mentioned ? `\n${mentioned}` : '') +
-            (hint ? `\n${hint}` : ''),
+            (hint ? `\n${hint}` : '') +
+            (done.note() ? `\nPage ${writeId}.${done.tail()}` : ''),
         ),
       )
     }),
@@ -850,7 +826,9 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
     wrapWrite(ctx, async ({ pageId, title }) => {
       const r = await call(ctx, 'PATCH', `/api/pages/${pageId}`, { json: { title } })
       const page = (r.json() as { page: PageMetaDTO }).page
-      return jsonUntrusted({ id: page.id, title: page.title }, appliesLine(await loadAgentContext(ctx, [page.id])))
+      const done = new AfterWrite()
+      const applies = appliesLine(await contextAfterWrite(ctx, [page.id], done))
+      return jsonUntrusted({ id: page.id, title: page.title, ...done.json() }, applies)
     }),
   )
 
@@ -876,10 +854,9 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
       }
       const r = await call(ctx, 'PATCH', `/api/pages/${pageId}`, { json: body })
       const page = (r.json() as { page: PageMetaDTO }).page
-      return jsonUntrusted(
-        { id: page.id, title: titleOf(page), parentId: page.parentId, section: sectionOf(page) },
-        appliesLine(await loadAgentContext(ctx, [page.id])),
-      )
+      const done = new AfterWrite()
+      const applies = appliesLine(await contextAfterWrite(ctx, [page.id], done))
+      return jsonUntrusted({ id: page.id, title: titleOf(page), parentId: page.parentId, section: sectionOf(page), ...done.json() }, applies)
     }),
   )
 
@@ -888,13 +865,13 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
     {
       title: 'Move to trash',
       description:
-        'Move a page (and everything under it) to the trash. It can be restored from the trash in the web app until the trash retention period of its workspace ends (30 days by default). ' +
+        'Move a page (and everything under it) to the trash. restore_page brings it back while the workspace keeps its trash (30 days by default). ' +
         'There is no permanent-delete tool.',
       inputSchema: { pageId: idArg('page').describe('Page id') },
     },
     wrapWrite(ctx, async ({ pageId }) => {
       await call(ctx, 'DELETE', `/api/pages/${pageId}`)
-      return text('Moved to the trash (restorable from the trash in the web app until the trash retention period of its workspace ends, 30 days by default).')
+      return text('Moved to the trash (restore_page, or the trash in the web app, brings it back until the trash retention period of its workspace ends, 30 days by default).')
     }),
   )
 

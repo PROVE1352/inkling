@@ -15,11 +15,15 @@ import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { fieldTypeSchema, rollupFnSchema, selectOptionSchema, UNIQUE_ID_PREFIX_RE, updateFieldsSchema } from '@inkling/shared'
 import type { CollectionField, PageMetaDTO, SelectOption } from '@inkling/shared'
-import { call, text, ToolError, wrapWrite, idArg } from './core'
+import { and, eq, isNull, sql } from 'drizzle-orm'
+import { db } from '../db/index'
+import { pages } from '../db/schema'
+import { visibleTo } from '../pageDto'
+import { AfterWrite, call, text, ToolError, wrapWrite, idArg } from './core'
 import type { McpServer, ToolCtx } from './core'
 import { inferWorkspace, WORKSPACE_REQUIRED_IF_MANY } from './idArgs'
 import { resolvePageRef } from './shortIds'
-import { loadAgentContext, withApplies } from './agentContext'
+import { contextAfterWrite, runAsConnection, withApplies } from './agentContext'
 import { cleanText, wrapUntrusted } from './trust'
 
 const COLORS = selectOptionSchema.shape.color.options
@@ -56,10 +60,10 @@ interface CollectionDef {
   fields: CollectionField[]
 }
 
-async function loadDef(ctx: ToolCtx, collectionId: string): Promise<CollectionDef> {
+async function loadDef(ctx: ToolCtx, collectionId: string): Promise<CollectionDef & { version?: string }> {
   const res = await call(ctx, 'GET', `/api/pages/${collectionId}/collection`, { query: { rows: '0' } })
-  const { collection } = res.json() as { collection: CollectionDef }
-  return collection
+  const { collection, fieldsVersion } = res.json() as { collection: CollectionDef; fieldsVersion?: string }
+  return { ...collection, version: fieldsVersion }
 }
 
 /** Target definitions of relation specs (visible collections only; same answer for hidden and missing). */
@@ -175,7 +179,7 @@ function validate(fields: CollectionField[]): CollectionField[] {
   return r.data.fields as CollectionField[]
 }
 
-/** Field by name (case-insensitive) or #id. */
+/** Field by name (case-insensitive) or id (`#id` as printed, or bare; a name wins over a bare id). */
 function findField(fields: CollectionField[], ref: string): CollectionField {
   const r = ref.trim()
   if (r.startsWith('#')) {
@@ -184,6 +188,8 @@ function findField(fields: CollectionField[], ref: string): CollectionField {
   }
   const hits = fields.filter((x) => x.name.toLowerCase() === r.toLowerCase())
   if (hits.length === 1) return hits[0]
+  const bare = hits.length ? undefined : fields.find((x) => x.id === r)
+  if (bare) return bare
   if (hits.length > 1) throw new ToolError(`${hits.length} properties are named "${cleanText(r)}"; use #id (${hits.map((h) => `#${h.id}`).join(', ')}). Nothing was written.`)
   throw new ToolError(`No property "${cleanText(r)}". Properties: ${fields.map((f) => cleanText(f.name)).join(', ') || '(none)'}. Nothing was written.`)
 }
@@ -197,6 +203,7 @@ const changeSpec = z.object({
   // option lists in the create_collection form, checked in the handler (docs/adr/1945-*: one copy in the tool list)
   options: z.array(z.unknown()).max(50).optional().describe('select/multiSelect: the full option list, names or { name, color } (existing names keep their ids and colors)'),
   addOptions: z.array(z.unknown()).max(50).optional().describe('select/multiSelect: options to add, as in options'),
+  renameOptions: z.record(z.string(), z.string()).optional().describe('{ "old name": "new name" }; rows keep them'), // length: validate()
   removeOptions: z.array(z.string().trim().min(1).max(60)).max(50).optional().describe('select/multiSelect: option names to remove'),
   twoWay: z.boolean().optional().describe('relation: turn two-way on or off'),
 })
@@ -230,6 +237,37 @@ function parseOptions(raw: unknown[], where: string): z.infer<typeof optionSpec>
   return p.data
 }
 
+/**
+ * renameOptions (0.28.1): new names under the same ids, so the rows keep their values. All at once, so
+ * two options can swap names; a name that ends up on two options is refused.
+ */
+function renamedOptions(f: CollectionField, names: Record<string, string>): SelectOption[] {
+  const have = f.options ?? []
+  const to = new Map<string, string>()
+  for (const [from, name] of Object.entries(names)) {
+    const o = have.find((x) => x.name.toLowerCase() === from.trim().toLowerCase())
+    if (!o) throw new ToolError(`"${cleanText(f.name)}" has no option "${cleanText(from)}". Options: ${have.map((x) => `"${cleanText(x.name)}"`).join(', ') || '(none)'}. Nothing was written.`)
+    to.set(o.id, name.trim())
+  }
+  const out = have.map((o) => ({ ...o, name: to.get(o.id) ?? o.name }))
+  const seen = new Set<string>()
+  for (const o of out) {
+    const k = o.name.toLowerCase()
+    if (seen.has(k)) throw new ToolError(`"${cleanText(f.name)}" would have two options named "${cleanText(o.name)}". Nothing was written.`)
+    seen.add(k)
+  }
+  return out
+}
+
+/** What a change takes from cells, for the handler to count the rows it touches (docs/adr/2613-*). */
+export interface Loss {
+  field: CollectionField
+  /** The options that go; null = the property's type changes. */
+  options: SelectOption[] | null
+  /** The caller named what goes (removeOptions, a new type); false = left out of a full `options` list. */
+  asked: boolean
+}
+
 export function applyChanges(
   current: CollectionField[],
   ops: {
@@ -240,9 +278,10 @@ export function applyChanges(
   },
   targets: Map<string, CollectionField[]>,
   self: string,
-): { fields: CollectionField[]; summary: string[] } {
+): { fields: CollectionField[]; summary: string[]; losses: Loss[] } {
   let fields = current.map((f) => ({ ...f, ...(f.options ? { options: [...f.options] } : {}), ...(f.relation ? { relation: { ...f.relation } } : {}) }))
   const summary: string[] = []
+  const losses: Loss[] = []
   for (const ref of ops.remove ?? []) {
     const f = findField(fields, ref)
     const users = fields.filter((x) => x.type === 'rollup' && x.rollup?.relationFieldId === f.id && !(ops.remove ?? []).some((r) => findField(current, r).id === x.id))
@@ -264,17 +303,26 @@ export function applyChanges(
         throw new ToolError(`"${cleanText(f.name)}": relation and rollup types cannot be switched; remove the property and add a new one. Nothing was written.`)
       }
       summary.push(`"${f.name}" type ${f.type} → ${c.type} (stored values stay; values that do not fit the new type are not shown)`)
+      losses.push({ field: { ...f }, options: null, asked: true })
       f.type = c.type
       if (c.type !== 'select' && c.type !== 'multiSelect') delete f.options
       else f.options ??= []
     }
     const isSelect = f.type === 'select' || f.type === 'multiSelect'
-    if ((c.options || c.addOptions || c.removeOptions) && !isSelect) {
+    if ((c.options || c.addOptions || c.removeOptions || c.renameOptions) && !isSelect) {
       throw new ToolError(`"${cleanText(f.name)}" is not a select or multiSelect property: it has no options. Nothing was written.`)
     }
+    if (c.renameOptions && Object.keys(c.renameOptions).length) {
+      f.options = renamedOptions(f, c.renameOptions)
+      summary.push(`"${f.name}" options renamed: ${Object.entries(c.renameOptions).map(([a, b]) => `"${a}" → "${b}"`).join(', ')}`)
+    }
     if (c.options) {
-      f.options = toOptions(c.options, f.options ?? [])
-      summary.push(`"${f.name}" options set (${f.options.length})`)
+      const old = f.options ?? []
+      f.options = toOptions(c.options, old)
+      const kept = new Set(f.options.map((o) => o.id))
+      const gone = old.filter((o) => !kept.has(o.id))
+      if (gone.length) losses.push({ field: { ...f }, options: gone, asked: false })
+      summary.push(`"${f.name}" options set (${f.options.length})${gone.length ? `, without ${gone.map((o) => `"${o.name}"`).join(', ')} (no row had it)` : ''}`)
     }
     if (c.addOptions?.length) {
       const have = f.options ?? []
@@ -289,6 +337,7 @@ export function applyChanges(
       const drop = new Set(c.removeOptions.map((n) => n.toLowerCase()))
       const missing = c.removeOptions.filter((n) => !(f.options ?? []).some((o) => o.name.toLowerCase() === n.toLowerCase()))
       if (missing.length) throw new ToolError(`"${cleanText(f.name)}" has no option ${missing.map((m) => `"${cleanText(m)}"`).join(', ')}. Nothing was written.`)
+      losses.push({ field: { ...f }, options: (f.options ?? []).filter((o) => drop.has(o.name.toLowerCase())), asked: true })
       f.options = (f.options ?? []).filter((o) => !drop.has(o.name.toLowerCase()))
       summary.push(`"${f.name}" options removed: ${c.removeOptions.join(', ')} (rows keep the stored value but show it empty)`)
     }
@@ -311,8 +360,49 @@ export function applyChanges(
     fields = [...first, ...fields.filter((f) => !ids.has(f.id))]
     summary.push('reordered')
   }
-  return { fields, summary }
+  return { fields, summary, losses }
 }
+
+const rowCount = (n: number) => `${n} row${n === 1 ? '' : 's'}`
+
+/** Live rows holding one of these options (or, for a type change, any value) in the property. */
+async function rowsHolding(ctx: ToolCtx, collectionId: string, l: Loss): Promise<number> {
+  const cell = sql`${pages.props} -> ${l.field.id}::text`
+  // `@>` matches a select cell ("id") and a multiSelect cell (["id", …]) alike
+  const holds = l.options
+    ? sql`EXISTS (SELECT 1 FROM jsonb_array_elements(${JSON.stringify(l.options.map((o) => o.id))}::jsonb) AS o(id) WHERE ${cell} @> o.id)`
+    : sql`${cell} IS NOT NULL AND ${cell} <> 'null'::jsonb`
+  const [r] = await runAsConnection(ctx, () =>
+    db.select({ n: sql<number>`count(*)::int` }).from(pages).where(and(eq(pages.parentId, collectionId), isNull(pages.deletedAt), visibleTo(ctx.user.id), holds)),
+  )
+  return r?.n ?? 0
+}
+
+/**
+ * Cells a change would leave blank (docs/adr/2613-*). An `options` list that leaves out an option rows
+ * still hold is refused — most often the caller meant to rename it; a removal it asked for by name goes
+ * through, and the answer says how many rows it blanked.
+ */
+async function checkLosses(ctx: ToolCtx, collectionId: string, losses: Loss[]): Promise<string[]> {
+  const notes: string[] = []
+  for (const l of losses) {
+    const n = await rowsHolding(ctx, collectionId, l)
+    if (!n) continue
+    const name = cleanText(l.field.name)
+    const gone = (l.options ?? []).map((o) => `"${cleanText(o.name)}"`).join(', ')
+    if (!l.asked) {
+      throw new ToolError(
+        `"${name}": the options list leaves out ${gone}, which ${rowCount(n)} still ${n === 1 ? 'holds' : 'hold'}; those cells would turn blank. ` +
+          'To rename an option use renameOptions { "old": "new" }; to drop it on purpose use removeOptions. Nothing was written.',
+      )
+    }
+    notes.push(l.options ? `Note: ${rowCount(n)} held ${gone} in "${name}"; those cells show nothing for it now.` : `Note: ${rowCount(n)} had a value in "${name}" before its type changed; values that do not fit are not shown.`)
+  }
+  return notes
+}
+
+/** How often update_fields starts over when someone else changes the properties at the same moment. */
+const FIELDS_TRIES = 4
 
 export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
   server.registerTool(
@@ -346,7 +436,8 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
         })
       ).json() as { page: PageMetaDTO; defaultParent?: DefaultParentDTO }
       const id = created.page.id
-      let stored: CollectionField[]
+      const done = new AfterWrite()
+      let stored: CollectionField[] | null
       if (mapped) {
         try {
           const res = await call(ctx, 'PUT', `/api/pages/${id}/collection/fields`, { json: { fields: mapped } })
@@ -368,17 +459,19 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
           )
         }
       } else {
-        stored = (await loadDef(ctx, id)).fields
+        stored = await done.read('the default properties (query_rows describe=true)', async () => (await loadDef(ctx, id)).fields, null)
       }
-      const ac = await loadAgentContext(ctx, [id])
+      const ac = await contextAfterWrite(ctx, [id], done)
+      const missing = done.note()
       return text(
         withApplies(
           ac,
           [
-            `Created collection ${id} (workspace ${created.page.workspaceId}${created.page.parentId ? `, under ${created.page.parentId}` : ''}) with ${stored.length} propert${stored.length === 1 ? 'y' : 'ies'} and a table view.`,
+            `Created collection ${id} (workspace ${created.page.workspaceId}${created.page.parentId ? `, under ${created.page.parentId}` : ''}) with ${stored ? `${stored.length} propert${stored.length === 1 ? 'y' : 'ies'}` : 'the default properties'} and a table view.`,
             ...(created.defaultParent ? [placedText(created.defaultParent)!] : []),
-            wrapUntrusted([`Collection "${created.page.title || 'Untitled'}"`, '- Title (title)', ...fieldLines(stored)].join('\n'), { source: 'rows', id }),
+            wrapUntrusted([`Collection "${created.page.title || 'Untitled'}"`, '- Title (title)', ...fieldLines(stored ?? [])].join('\n'), { source: 'rows', id }),
             'Add rows with create_row; query_rows describe=true shows the schema.',
+            ...(missing ? [missing] : []),
           ].join('\n'),
         ),
       )
@@ -391,9 +484,9 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
       title: 'Update collection properties',
       description:
         "Change a collection's properties: add (same specs as create_collection), change (rename, switch between simple " +
-        'types, set/add/remove select options, two-way on/off), remove (property names or #id; the values stay stored in the ' +
+        'types, set/add/rename/remove select options, two-way on/off), remove (property names or #id; the values stay stored in the ' +
         'rows but are no longer shown), order (names to put first). Applied together in one write; on any error nothing is ' +
-        'written. Existing option names keep their ids, so row values survive renames of other options.',
+        'written. A new name in options is a new option; renameOptions renames.',
       inputSchema: {
         collectionId: idArg('page').describe('Collection page id'),
         // the create_collection spec, checked in the handler (docs/adr/1945-*: one copy in the tool list)
@@ -416,18 +509,36 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
           ...(addOptions ? { addOptions: parseOptions(addOptions, `change[${i}].addOptions`) } : {}),
         }
       })
-      const def = await loadDef(ctx, collectionId)
       const targets = await loadTargets(ctx, add ?? [], collectionId)
-      const { fields, summary } = applyChanges(def.fields, { add, change, remove, order }, targets, collectionId)
-      const res = await call(ctx, 'PUT', `/api/pages/${collectionId}/collection/fields`, { json: { fields: validate(fields) } })
-      const stored = (res.json() as { collection: CollectionDef }).collection.fields
-      const ac = await loadAgentContext(ctx, [collectionId])
+      // The route replaces the whole list, so the change is applied to the list as it is now and written
+      // only if it is still that one (docs/adr/2613-*); a person's edit in between is read and kept.
+      let stored: CollectionField[] = []
+      let summary: string[] = []
+      let notes: string[] = []
+      for (let attempt = 1; ; attempt++) {
+        const def = await loadDef(ctx, collectionId)
+        const next = applyChanges(def.fields, { add, change, remove, order }, targets, collectionId)
+        notes = await checkLosses(ctx, collectionId, next.losses)
+        summary = next.summary
+        const res = await call(ctx, 'PUT', `/api/pages/${collectionId}/collection/fields`, {
+          json: { fields: validate(next.fields), baseVersion: def.version },
+          passStatuses: attempt < FIELDS_TRIES ? [409] : [],
+        })
+        if (res.statusCode === 409) continue
+        stored = (res.json() as { collection: CollectionDef }).collection.fields
+        break
+      }
+      const done = new AfterWrite()
+      const ac = await contextAfterWrite(ctx, [collectionId], done)
+      const missing = done.note()
       return text(
         withApplies(
           ac,
           [
             `Updated the properties of collection ${collectionId}.`,
             wrapUntrusted([`Changes: ${summary.join('; ')}`, '- Title (title)', ...fieldLines(stored)].join('\n'), { source: 'rows', id: collectionId }),
+            ...notes,
+            ...(missing ? [missing] : []),
           ].join('\n'),
         ),
       )

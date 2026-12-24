@@ -408,7 +408,7 @@ Current §체크리스트 (v=54b8bd8b3ec8):
         <h2 id="connect-title">주소 하나에, 사람마다 자기 계정으로</h2>
         <p>
           MCP 서버는 앱에 들어 있고 주소는 <code>https://&lt;도메인&gt;/mcp</code>입니다. 사람마다 OAuth 2.1로 자기
-          클라이언트를 연결하기 때문에, 에이전트는 연결한 사람이 웹에서 볼 수 있는 것만 봅니다. 도구는 48개입니다.
+          클라이언트를 연결하기 때문에, 에이전트는 연결한 사람이 웹에서 볼 수 있는 것만 봅니다. 도구는 49개입니다.
         </p>
       </div>
       {{FIG:connect}}
@@ -432,7 +432,7 @@ Current §체크리스트 (v=54b8bd8b3ec8):
         </div></li>
         <li class="step"><div>
           <h3>필요하면 도구 수 줄이기</h3>
-          <p>core 프로필로 연결하는 명령입니다. 도구가 48개 대신 32개만 보이고, 세션마다 드는 도구 목록이 약 13,200토큰에서 약 7,900토큰으로 줄어듭니다. 나머지 도구는 <code>more_tools</code>로 한 번 더 부르면 씁니다.</p>
+          <p>core 프로필로 연결하는 명령입니다. 도구가 49개 대신 32개만 보이고, 세션마다 드는 도구 목록이 약 13,200토큰에서 약 7,900토큰으로 줄어듭니다. 나머지 도구는 <code>more_tools</code>로 한 번 더 부르면 씁니다.</p>
           <div class="term" data-copy><pre><code><span class="k">claude</span> mcp add --transport http inkling "https://notes.example.com/mcp?profile=core"</code></pre></div>
         </div></li>
       </ol>
@@ -451,7 +451,7 @@ Current §체크리스트 (v=54b8bd8b3ec8):
     <div class="wrap">
       <h3 class="table-title">자주 쓰는 도구</h3>
       <div class="table-scroll"><table class="tools"><thead><tr><th>도구</th><th>종류</th><th>하는 일</th></tr></thead><tbody><tr><td><code>find_context</code></td><td>읽기</td><td>내 워크스페이스 전체에서 순위대로 고른 섹션을 토큰 예산 안에 담아 줍니다. 결과마다 페이지 id, §앵커, 버전이 붙습니다. 처음 부르는 도구입니다.</td></tr><tr><td><code>read_page</code></td><td>읽기</td><td>페이지를 Markdown으로 읽습니다. <code>outline=true</code>는 섹션 목록, <code>section=…</code>은 섹션 하나입니다.</td></tr><tr><td><code>patch_section</code></td><td>쓰기</td><td><code>baseVersion</code>과 함께 섹션 하나를 고칩니다. 버전이 지났으면 지금 내용과 함께 충돌을 돌려줍니다.</td></tr><tr><td><code>claim_section</code></td><td>쓰기</td><td>이 연결이 섹션을 맡아 작업 중이라고 표시합니다. 최대 30분입니다.</td></tr><tr><td><code>list_suggestions</code></td><td>읽기</td><td>제안한 수정과 그 결과.</td></tr><tr><td><code>inbox</code></td><td>읽기</td><td>아직 확인하지 않은 멘션, 답글, 배정, 제안 결과.</td></tr><tr><td><code>catch_up</code></td><td>읽기</td><td>에이전트가 없던 동안 일어난 일을 중요한 순서로.</td></tr><tr><td><code>changes_since</code></td><td>읽기</td><td>커서 이후 바뀐 내용을 섹션 단위 diff로.</td></tr><tr><td><code>get_instructions</code></td><td>읽기</td><td>잠긴 지침 페이지에 적힌 워크스페이스의 에이전트 규칙.</td></tr><tr><td><code>trash_page</code></td><td>쓰기</td><td>휴지통으로 옮깁니다. 30일 안에 되살릴 수 있고, 영구 삭제 도구는 없습니다.</td></tr></tbody></table></div>
-      <p class="method">도구는 모두 48개이고 <code>?profile=core</code>로 연결하면 32개가 보입니다. 전체 목록과 인자는 <a href="{{DOC:MCP}}#what-it-can-do-tools">MCP 연결 문서</a>{{EN:MCP}}(<a href="{{MD:MCP}}">Markdown 원문</a>{{EN:MCP}})에 있습니다.</p>
+      <p class="method">도구는 모두 49개이고 <code>?profile=core</code>로 연결하면 32개가 보입니다. 전체 목록과 인자는 <a href="{{DOC:MCP}}#what-it-can-do-tools">MCP 연결 문서</a>{{EN:MCP}}(<a href="{{MD:MCP}}">Markdown 원문</a>{{EN:MCP}})에 있습니다.</p>
     </div>
   </section>
 

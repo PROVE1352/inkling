@@ -135,6 +135,30 @@ export async function assertAgentMayRewrite(page: { id: string; workspaceId: str
   )
 }
 
+/**
+ * Changes of a database that take something away (docs/adr/2610-*): cells and properties have no
+ * suggestion form, so where agent edits wait for a person (a policy other than direct) an agent may add
+ * rows, pages, views and properties but not change stored cells, or remove or retype properties.
+ * `policy`: the page's effective policy; null for a person.
+ */
+export function agentChangeRefused(policy: EffectivePolicy | null, what: string): AppError | null {
+  if (!policy || policy.level === 'direct') return null
+  return new AppError(
+    403,
+    'PAGE_LOCKED',
+    `This database follows the agent edit policy (${policy.level === 'auto' ? 'auto-accept' : 'review'}, ${ruleText(policy.label)}): ` +
+      `agents may add rows, properties and views, but ${what} needs a person and cannot be left as a suggestion. ` +
+      'Tell the user which change is needed, they can make it in the web app',
+    undefined,
+    { lockedPageId: policy.source === 'lock' ? policy.label.replace(/^page:/, '') : null, editors: [] },
+  )
+}
+
+/** The effective policy when an agent connection is asking, null for people (docs/adr/2610-*). */
+export async function agentPolicyOf(page: { id: string; workspaceId: string }): Promise<EffectivePolicy | null> {
+  return currentAgent() ? effectivePolicy(page) : null
+}
+
 /** "the workspace rule" / "the rule of page <id>" (agent text, inbox excerpts). */
 export function ruleText(label: string): string {
   return label === 'workspace' ? 'the workspace rule' : `the rule of page ${label.replace(/^page:/, '')}`

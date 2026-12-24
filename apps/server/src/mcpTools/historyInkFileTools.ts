@@ -19,7 +19,7 @@ import { INK_MAX_TILES, renderInk } from '../ink/render'
 import type { StoredStroke } from '../ink/render'
 import { findVisiblePage } from '../pageDto'
 import { loadAgentContext, pageFacts, runAsConnection, withApplies } from './agentContext'
-import { call, text, ToolError, wrap, wrapWrite, idArg } from './core'
+import { AfterWrite, call, text, ToolError, wrap, wrapWrite, idArg } from './core'
 import type { ToolCtx } from './core'
 import { inferWorkspace, WORKSPACE_REQUIRED_IF_MANY } from './idArgs'
 import { attr, cleanText, wrapUntrusted } from './trust'
@@ -310,7 +310,12 @@ export function registerVersionTools(server: McpServer, ctx: ToolCtx): void {
       const target = before.snapshots.find((s) => s.id === version)
       if (!target) throw new ToolError('version not found; use list_versions for valid ids')
       const done = (await call(ctx, 'POST', `/api/pages/${pageId}/snapshots/${version}/restore`)).json() as { before?: string | null }
-      const { snapshots } = (await call(ctx, 'GET', `/api/pages/${pageId}/snapshots`)).json() as { snapshots: SnapshotDTO[] }
+      const after = new AfterWrite()
+      const snapshots = await after.read(
+        'the version that undoes this restore (list_versions)',
+        async () => ((await call(ctx, 'GET', `/api/pages/${pageId}/snapshots`)).json() as { snapshots: SnapshotDTO[] }).snapshots,
+        [] as SnapshotDTO[],
+      )
       const known = new Set(before.snapshots.map((s) => s.id))
       // The version equal to the page right before the restore (docs/adr/2181-*): the agent's previous
       // AI step when nothing changed since, else the "Before restore" row this restore stored.
@@ -323,6 +328,8 @@ export function registerVersionTools(server: McpServer, ctx: ToolCtx): void {
             `restore_version(pageId, version=${saved.id}) undoes this restore.`,
         )
       }
+      const note = after.note()
+      if (note) lines.push(note)
       return text(lines.join('\n'))
     }),
   )

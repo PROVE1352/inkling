@@ -181,6 +181,9 @@ export function fieldResolver(fields: CollectionField[]): FieldResolver {
           pos,
         )
       }
+      // a property id without the # (as create_view configs hold it); names win
+      const bare = byId.get(name)
+      if (bare) return { kind: 'field', name: bare.name, field: bare }
       throw new FilterError(
         `Unknown field "${name}". Valid fields: ${names().join(', ')}. Quote names with special characters ("My field") or use #fieldId.`,
         pos,

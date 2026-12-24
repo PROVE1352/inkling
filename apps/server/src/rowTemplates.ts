@@ -16,7 +16,7 @@ import { assertWorkspaceRoom } from './quota/room'
 import { and, asc, eq, inArray, max, sql } from 'drizzle-orm'
 import * as Y from 'yjs'
 import type { CollectionField, RowDTO, RowTemplateDTO, TemplateCursorDTO, TemplateInputDTO, WorkspaceAccessRole } from '@inkling/shared'
-import { COLLECTION_MAX_ROWS, fillAutoProps, ROW_TEMPLATE_BODY_MAX_BYTES, ROW_TEMPLATE_DATE_RE, ROW_TEMPLATES_MAX } from '@inkling/shared'
+import { AGENT_PROP_PREFIX, agentPropKey, COLLECTION_MAX_ROWS, fillAutoProps, ROW_TEMPLATE_BODY_MAX_BYTES, ROW_TEMPLATE_DATE_RE, ROW_TEMPLATES_MAX } from '@inkling/shared'
 import { db } from './db/index'
 import { collectionRowTemplates, collections, pageDocs, pages, workspaces } from './db/schema'
 import { AppError, badRequest, notFound } from './errors'
@@ -33,6 +33,8 @@ import { actorOf, withEditActor } from './context/attribution'
 import { nonMemberPersonIds, normalizeRelationWrite, syncPairedLinks } from './collectionRelations'
 import { actorFor, assertAllEditable } from './editLock'
 import { sanitizeBatchProps } from './routes/collectionsExt'
+import { connectionKey } from './leases'
+import { normalizeAgentProps } from './teamAgents'
 import { parseDateValue } from './collectionQuery/filter'
 import { autoSourceColumns } from './collectionQuery/autoValues'
 import { enqueueAssignments, newAssignees, taskAssignments } from './notify/producers'
@@ -210,7 +212,7 @@ export function mergeBody(stored: Uint8Array | null, update: Uint8Array): Buffer
 
 export interface CreateRowArgs {
   collection: PageRow
-  user: Pick<AuthUser, 'id' | 'name' | 'via' | 'automation'>
+  user: Pick<AuthUser, 'id' | 'name' | 'via' | 'automation' | 'grantId' | 'tokenId'>
   role: WorkspaceAccessRole
   /** undefined = the collection's default; null = empty row; id = that template. */
   template: string | null | undefined
@@ -248,7 +250,15 @@ export async function createRow(a: CreateRowArgs): Promise<CreateRowResult> {
 
   // Explicit values: the batch rules, non-members → 400. Relation values are written below in the
   // row's own transaction (docs/adr/1524-*), with the same rules as PATCH /pages/:id/props.
-  const explicit = sanitizeBatchProps(new Map(fields.map((f) => [f.id, f])), a.props).set
+  // An agent connection next to a person cell (docs/adr/1864-*, 2612-*) is checked and stored with the
+  // row, by the rules of PATCH /pages/:id/props; a refused one makes no row. The collection stands in for the
+  // row in the range check: a new row is reached exactly when its collection is.
+  const given = { ...(a.props ?? {}) }
+  const withAgent = Object.keys(given).some((k) => k.startsWith(AGENT_PROP_PREFIX))
+  if (withAgent && a.role === 'guest') throw new AppError(403, 'GUEST_PERSON', 'Guests cannot assign people')
+  const agentAssigned = withAgent ? await normalizeAgentProps(coll.workspaceId, fields, {}, given, coll.id) : []
+  const explicit = sanitizeBatchProps(new Map(fields.map((f) => [f.id, f])), given).set
+  for (const x of agentAssigned) explicit[agentPropKey(x.fieldId)] = given[agentPropKey(x.fieldId)]
   const relationWrites = fields.filter(
     (f) => f.type === 'relation' && f.relation?.targetPageId && a.props?.[f.id] !== undefined && a.props[f.id] !== null,
   )
@@ -351,16 +361,21 @@ export async function createRow(a: CreateRowArgs): Promise<CreateRowResult> {
     if (state) await tx.insert(pageDocs).values({ pageId: created.id, state })
     // Person defaults and values are assignments (docs/adr/1000-*); webhooks like POST /pages.
     // Both commit with the row (docs/adr/1150-*).
-    queued = await enqueueAssignments(
-      tx,
-      taskAssignments({
+    // A person assigned together with their agent hears about it as the agent's person (docs/adr/1863-*).
+    queued = await enqueueAssignments(tx, [
+      ...taskAssignments({
         workspaceId: coll.workspaceId,
         rowId: created.id,
         actorId: a.user.id,
         via: a.user.via ?? null,
-        changes: newAssignees(fields, {}, props),
+        changes: newAssignees(fields, {}, props)
+          .map((c) => ({ ...c, userIds: c.userIds.filter((u) => !agentAssigned.some((x) => x.field === c.field && x.conn.userId === u)) }))
+          .filter((c) => c.userIds.length),
       }),
-    )
+      ...agentAssigned
+        .filter((x) => x.conn.key !== connectionKey(a.user))
+        .map((x) => ({ workspaceId: coll.workspaceId, pageId: created.id, actorId: a.user.id, via: a.user.via ?? null, kind: 'task_assigned' as const, userIds: [x.conn.userId], field: x.field, connection: x.conn.key })),
+    ])
     if (created.scope === 'shared') {
       const n = await enqueueWebhookEvent(tx, { type: 'page_created', workspaceId: coll.workspaceId, pageId: created.id, actorId: a.user.id })
       if (n > 0) queued = [...queued, 'webhook']

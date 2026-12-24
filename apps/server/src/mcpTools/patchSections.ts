@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { call, text, ToolError, wrapWrite } from './core'
+import { AfterWrite, call, text, ToolError, wrapWrite } from './core'
 import type { McpServer, ToolCtx } from './core'
-import { largeLine, loadAgentContext, withApplies } from './agentContext'
+import { contextAfterWrite, largeLine, loadAgentContext, withApplies } from './agentContext'
 import { pageRef, resolvePageRef } from './shortIds'
 import { cleanText, wrapUntrusted } from './trust'
 import type { SectionConflict } from '../routes/sectionBatch'
@@ -99,13 +99,14 @@ export function registerPatchSectionsTool(server: McpServer, ctx: ToolCtx): void
         return { isError: true, content: [{ type: 'text', text: renderSectionConflicts(pageId, body) }] }
       }
       const r = res.json() as BatchOk
-      const ac = await loadAgentContext(ctx, [pageId])
+      const done = new AfterWrite()
+      const ac = await contextAfterWrite(ctx, [pageId], done)
       const large = largeLine(ac, pageId)
       const parts = r.results.map((x) => (x.section ? `§${x.section.anchor} v=${x.section.version}` : `edit ${x.index + 1}: section removed`))
       const moved = r.results
         .filter((x) => x.movedFrom && x.section)
         .map((x) => `moved_to: §${x.section!.anchor} (edit ${x.index + 1}: the heading was renamed; "${cleanText(x.movedFrom!)}" no longer exists)`)
-      return text(withApplies(ac, [`Done: ${edits.length} edits. ${parts.join('; ')}.`, ...moved, ...(large ? [large] : [])].join('\n')))
+      return text(withApplies(ac, [`Done: ${edits.length} edits. ${parts.join('; ')}.`, ...moved, ...(large ? [large] : []), ...(done.note() ? [`Page ${pageId}.`, done.note()!] : [])].join('\n')))
     }),
   )
 }

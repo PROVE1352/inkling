@@ -120,6 +120,8 @@ describe('tools/list (docs/adr/1945-*)', () => {
     // 13,245 → 13,303 tok (52,932 → 53,162 chars), under the same cap.
     // 0.26: create_workspace (docs/adr/2596-*) and one sentence on the agents' default place on the five
     // tools that create pages (docs/adr/2592-*): 13,303 → 13,483 tok (53,162 → 53,881 chars).
+    // 0.28.1: renameOptions on update_fields (docs/adr/2613-*), repository paths and old wording taken out:
+    // 13,483 → 13,489 tok (53,881 → 53,907 chars), under the same cap.
     assert.ok(tokens < 13_500, `tools/list ~${tokens} tok`)
   })
 

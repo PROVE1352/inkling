@@ -65,6 +65,7 @@ const ROUTES: Record<string, Entry> = {
   'POST /workspaces/:id/templates/import': { via: 'routes/templates.ts' }, // insertTemplate
   'POST /workspaces/:id/import': { via: 'md/importer.ts' }, // also md/notionImport.ts
   'POST /workspaces/:id/import-folder': { via: 'md/importer.ts' },
+  'POST /workspaces/:id/documents': { via: 'md/importer.ts' }, // createMarkdownPage
   'POST /pages/:id/split': { via: 'routes/splitPage.ts' }, // insertChildren
   'POST /pages/:id/rotation/target': { via: 'routes/splitPage.ts' }, // insertChildren
   'POST /pages/:id/collection/sheet-sync/run': { via: 'routes/sheetSync.ts' },

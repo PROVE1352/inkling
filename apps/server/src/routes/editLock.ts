@@ -120,7 +120,7 @@ export async function agentContextFor(
   const acl = aclColumns(sql`pages.workspace_id`)
   // Visible, live pages in live workspaces the caller belongs to (and that do not block this agent).
   const rows = (await db.execute(sql`
-    SELECT pages.id, pages.workspace_id AS "workspaceId", m.role,
+    SELECT pages.id, pages.workspace_id AS "workspaceId", pages.kind, m.role,
            cu.name AS "createdBy", lc.seq IS NOT NULL AS "hasChange",
            au.name AS "editorName",
            -- a page an agent created through an import (create_page with Markdown): its page_added row
@@ -146,6 +146,7 @@ export async function agentContextFor(
   `)) as unknown as {
     id: string
     workspaceId: string
+    kind: string
     role: 'owner' | 'admin' | 'member'
     createdBy: string | null
     hasChange: boolean
@@ -188,6 +189,11 @@ export async function agentContextFor(
         // under an "auto"/"review" policy edits become suggestions: 'suggest' (+ 'auto' when rules may accept them)
         can: (() => {
           const level = demoted.has(r.workspaceId) ? 'review' : (policies.get(r.id)?.level ?? 'direct')
+          // A database takes no suggestions (docs/adr/2610-*): under a policy an agent may still add rows,
+          // properties and views; a suggest-only connection or an agents lock may write nothing there.
+          if (r.kind === 'collection' && level !== 'direct') {
+            return ['read', ...(c & CAP_COMMENT ? ['comment'] : []), ...(c & CAP_EDIT && !demoted.has(r.workspaceId) ? ['add'] : [])].join(',')
+          }
           const edit = c & CAP_EDIT && level === 'direct' ? ['edit'] : c & (CAP_EDIT | CAP_SUGGEST) ? ['suggest', ...(level === 'auto' ? ['auto'] : [])] : []
           return ['read', ...(c & CAP_COMMENT ? ['comment'] : []), ...edit].join(',')
         })(),

@@ -215,7 +215,7 @@ claude mcp add --transport http inkling https://notes.example.com/mcp
 # then in Claude Code: /mcp → inkling → Authenticate
 ```
 
-In claude.ai: Settings → Connectors → Add custom connector, same URL. The 48 tools (32 with `?profile=core`,
+In claude.ai: Settings → Connectors → Add custom connector, same URL. The 49 tools (32 with `?profile=core`,
 which reaches the rest through `more_tools`) and a guide for agents are in [docs/MCP.md](docs/MCP.md). The
 usual flow:
 

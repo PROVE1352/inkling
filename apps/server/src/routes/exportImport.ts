@@ -13,12 +13,12 @@ import { z } from 'zod'
 import { getUser, requireUser } from '../auth'
 import { db } from '../db/index'
 import { workspaces } from '../db/schema'
-import { AppError, badRequest, forbidden, notFound } from '../errors'
+import { AppError, badRequest, forbidden, logSafeError, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { recordTokenRead } from '../agentTaint'
 import { recordAudit, roleMeets } from '../workspaceAdmin'
 import { exportPageCanvas, exportPageMd, exportZip } from '../md/exporter'
-import { importEntries, importMarkdown, importZip, loadZip } from '../md/importer'
+import { createMarkdownPage, importEntries, importMarkdown, importZip, loadZip } from '../md/importer'
 import { AGENT_IMPORT_MAX_ZIP_BYTES, agentImportRules } from '../agentImport'
 import type { ImportEntry, ImportStats } from '../md/importer'
 import { importLimits, mbLabel } from '../md/importLimits'
@@ -52,6 +52,17 @@ const importQuerySchema = z.object({
   /** zip only: 'notion' = Notion "Markdown & CSV" export, 'markdown' = plain folder zip, default = detect */
   source: z.enum(['auto', 'markdown', 'notion']).optional(),
 })
+
+const createDocumentSchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  markdown: z.string().max(1_000_000).optional(),
+  /** null = the top level on purpose (a token's page skips the agents' default place, docs/adr/2592-*). */
+  parentId: z.uuid().nullable().optional(),
+  /** Top level only (default shared); a page under a parent takes the parent's section. */
+  scope: z.enum(['shared', 'private']).optional(),
+})
+/** Above this a document is converted in a heavy-job slot, like an import (other body writes take at most 1 MiB of JSON). */
+const HEAVY_DOCUMENT_BYTES = 1024 * 1024
 
 function isTooLargeError(err: unknown): boolean {
   const e = err as { code?: string; statusCode?: number } | null
@@ -399,6 +410,42 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
       } finally {
         await rm(tmpDir, { recursive: true, force: true }).catch(() => {})
       }
+    },
+  )
+
+  // One document from Markdown in a JSON body (docs/adr/2611-*): what MCP create_page calls. Unlike the
+  // import below, the section is chosen here (a private page is private from its first moment), the
+  // title is taken as given, and it is not a bulk job: its own limit per minute, and only a body above
+  // HEAVY_DOCUMENT_BYTES takes a heavy-job slot.
+  app.post(
+    '/workspaces/:id/documents',
+    {
+      preHandler: requireUser,
+      // 1,000,000 characters are up to 6 MB as JSON (every character escaped)
+      bodyLimit: 6 * 1024 * 1024 + 64 * 1024,
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    },
+    async (req, reply) => {
+      const user = getUser(req)
+      const id = idParam(req.params)
+      const role = await requireMembership(id, user.id)
+      const body = createDocumentSchema.parse(req.body)
+      if (body.parentId && body.scope === 'private') throw badRequest('scope is only for a page at the top level; under a parent the parent\'s section is used')
+      const scope: PageScope = body.scope ?? 'shared'
+      const defaultParent = body.parentId ? null : await agentDefaultParent(req, id, { explicitTop: body.parentId === null, scope })
+      const parentId = body.parentId ?? defaultParent?.id ?? null
+      if (parentId) {
+        const parent = await findVisiblePage(parentId, user.id)
+        if (!parent || parent.workspaceId !== id) throw badRequest('Parent page is invalid')
+      } else assertTopLevelInRange(id, user.id)
+      const create = () => createMarkdownPage({ workspaceId: id, parentId, userId: user.id, scope, role, title: body.title, markdown: body.markdown ?? '', via: user.via })
+      const page =
+        Buffer.byteLength(body.markdown ?? '') > HEAVY_DOCUMENT_BYTES
+          ? await heavyJobs.run(user.id, 'import', create, clientGoneSignal(reply.raw))
+          : await create()
+      // The page is committed: a failure to label its change-log row must not read as "not created".
+      await markCreatedVia([page.id], user).catch((err) => req.log.error({ err: logSafeError(err) }, 'documents: provenance not recorded'))
+      return { page: toPageDTO(page), ...(defaultParent ? { defaultParent } : {}) }
     },
   )
 

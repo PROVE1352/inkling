@@ -2210,3 +2210,27 @@ Sidebar dividers (docs/adr/2598-*); migration 0066.
   no version, no reindex.
 - **DTOs**: `PageMetaDTO` adds `dividerBefore?: true` and `dividerLabel?: string`, present only when set.
 - **MCP**: unchanged.
+
+## v0.28.1 changes
+
+MCP fixes (docs/adr/2610-* to 2614-*). No migration.
+
+- **New route**: `POST /api/workspaces/:id/documents { title (1–300), markdown? (≤ 1,000,000 characters), parentId?: uuid | null,
+  scope?: 'shared' | 'private' }` → `{ page, defaultParent? }`. One document from Markdown, created with its section and
+  body in one transaction. Members only. `scope` is for the top level (`private` together with `parentId` is 400).
+  Without `parentId` a token's shared page goes under the agents' default place; `parentId: null` keeps the top level.
+  60/min; a body over 1 MiB waits for a heavy-job slot like an import (503 `HEAVY_JOBS_BUSY`, 429
+  `HEAVY_JOBS_PER_USER`). MCP `create_page` uses it (docs/adr/2611-*).
+- **Property list version**: `GET /api/pages/:id/collection` adds `fieldsVersion` (not for guests).
+  `PUT /api/pages/:id/collection/fields` takes an optional `baseVersion` and answers 409 `FIELDS_CHANGED
+  { currentVersion }` when the stored list is another one; its answer adds `fieldsVersion`. Without `baseVersion` it
+  works as before (docs/adr/2613-*).
+- **Rows**: `POST /api/pages/:id/collection/rows` accepts `agent:<fieldId>` in `props` with the rules of
+  `PATCH /api/pages/:id/props` (400 for a connection that may not be assigned; no row is made). It was dropped before
+  (docs/adr/2612-*).
+- **Agent edit policy**: for agent connections under `auto` or `review`, `PATCH /api/pages/:id/props`,
+  `PATCH /api/pages/:id/collection/rows/batch`, and a `PUT …/collection/fields` that removes or retypes a property,
+  removes an option or changes a relation answer 403 `PAGE_LOCKED` (docs/adr/2610-*).
+- **Browser session only now** (a token gets 403): `POST` and `DELETE /api/collection-views/:id/form-link`, every
+  `/api/workspaces/:id/slack…` route, `POST /api/slack/link/preview` and `/confirm`. `GET …/form-link` stays open
+  (docs/adr/2614-*).

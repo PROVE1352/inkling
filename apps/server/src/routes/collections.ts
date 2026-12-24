@@ -40,6 +40,8 @@ import { z } from 'zod'
 import { idParam, requireMembership, requireMembershipAcl } from '../helpers'
 import { gateWrite } from '../aclVersion'
 import { assertAgentAllowed } from '../agentAccess'
+import { agentChangeRefused, agentPolicyOf } from '../autoAccept'
+import { fieldsVersion, takenAway } from '../collectionFields'
 import { findVisiblePage, pageColumns, toRowDTO, visibleTo } from '../pageDto'
 import { memberOrGuestSql } from '../pageGrants'
 import { enqueueAssignments, newAssignees, taskAssignments } from '../notify/producers'
@@ -63,7 +65,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /**
  * Optional optimistic-concurrency check for PATCH /pages/:id/props (docs/adr/0934-*): the row
- * version from GET /pages/:id/collection/query or GET /pages/:id/row. Parsed separately so the
+ * version from GET /pages/:id/collection/query or GET /pages/:id/row; for PUT …/collection/fields the
+ * `fieldsVersion` of GET /pages/:id/collection (docs/adr/2613-*). Parsed separately so the
  * shared updatePropsSchema (and the web app, which never sends it) stays unchanged.
  */
 const baseVersionSchema = z.object({ baseVersion: z.string().min(1).max(64).optional().transform(versionArg) })
@@ -214,9 +217,11 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     }
 
     const collection = await loadCollectionDTO(id)
+    // for PUT …/collection/fields with baseVersion (docs/adr/2613-*); guests do not edit properties
+    const version = page.role === 'guest' ? {} : { fieldsVersion: fieldsVersion(collection.fields) }
     // ?rows=0 → definition only (field pickers for relation/rollup targets)
     if ((req.query as { rows?: string } | undefined)?.rows === '0') {
-      return { collection, rows: [], refs: {} }
+      return { collection, rows: [], refs: {}, ...version }
     }
     // Collection access is already guarded. Rows (children) inherit the parent's scope, but apply
     // visibleTo once more defensively so nobody else's private rows leak.
@@ -227,7 +232,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
       .orderBy(asc(pages.sortOrder), asc(pages.createdAt))
 
     const { fields, ...seen } = await rowsForViewer(page, collection.fields, rows, user.id)
-    return { collection: { ...collection, fields }, ...seen }
+    return { collection: { ...collection, fields }, ...seen, ...version }
   })
 
   // Replace all fields
@@ -239,6 +244,9 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     await assertPageEditable(id, user.id, { role, acl })
 
     const body = updateFieldsSchema.parse(req.body)
+    const { baseVersion } = baseVersionSchema.parse(req.body)
+    // an agent where edits wait for a person: adding is open, taking away is not (docs/adr/2610-*)
+    const policy = await agentPolicyOf(page)
     await assertWorkspaceGrowth(db, page.workspaceId, jsonBytes(body.fields)) // full workspace: LIMIT_STORAGE, and the bytes count at once (docs/adr/2533-*)
     const ids = body.fields.map((f) => f.id)
     if (new Set(ids).size !== ids.length) {
@@ -276,6 +284,14 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
                  ORDER BY page_id FOR UPDATE`,
           )) as unknown as { pageId: string; fields: unknown }[]
           const oldFields = (locked.find((r) => r.pageId === id)?.fields ?? []) as CollectionField[]
+          // the whole list is replaced: a caller that read an older one must not undo what came since (docs/adr/2613-*)
+          const currentVersion = fieldsVersion(oldFields)
+          if (baseVersion !== undefined && baseVersion !== currentVersion) {
+            throw new AppError(409, 'FIELDS_CHANGED', 'The properties changed since you read them', undefined, { currentVersion })
+          }
+          const taken = policy ? takenAway(oldFields, body.fields as CollectionField[]) : null
+          const refused = taken ? agentChangeRefused(policy, taken) : null
+          if (refused) throw refused
           const fields = await applyFieldsUpdate(tx, page, oldFields, body.fields, user.id)
           await tx
             .update(collections)
@@ -290,7 +306,8 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
       throw err
     }
 
-    return { collection: await loadCollectionDTO(id) }
+    const collection = await loadCollectionDTO(id)
+    return { collection, fieldsVersion: fieldsVersion(collection.fields) }
   })
 
   // Add a view
@@ -397,6 +414,10 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     // by assertPageEditable like for any page.
     const { role, acl } = await requireMembershipAcl(target.workspaceId, user.id, { guests: true })
     await assertPageEditable(id, user.id, { role, acl })
+
+    // stored cells are not an agent's to overwrite where its edits wait for a person (docs/adr/2610-*)
+    const refused = agentChangeRefused(await agentPolicyOf({ id, workspaceId: target.workspaceId }), 'changing the cells of an existing row')
+    if (refused) throw refused
 
     const body = updatePropsSchema.parse(req.body)
     const { baseVersion } = baseVersionSchema.parse(req.body)

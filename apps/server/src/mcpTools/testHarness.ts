@@ -21,11 +21,22 @@ import { blocksToStateBuffer } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
 import { buildMcpServer } from '../mcp'
 import { sha256 } from '../oauth'
+import { rateLimitKey } from '../rateLimitKey'
 import type { ToolCtx } from './core'
 
-export async function buildTestApp(): Promise<FastifyInstance> {
+/** `rateLimit`: the request limits of index.ts too (most suites run without them). */
+export async function buildTestApp(opts: { rateLimit?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify()
   await app.register(import('@fastify/cookie'))
+  if (opts.rateLimit) {
+    await app.register(import('@fastify/rate-limit'), {
+      global: true,
+      max: 300,
+      timeWindow: '1 minute',
+      errorResponseBuilder: () => new AppError(429, 'RATE_LIMITED', 'Too many requests. Try again in a minute.'),
+      keyGenerator: rateLimitKey,
+    })
+  }
   await app.register(import('@fastify/multipart'), { limits: { fileSize: 25 * 1024 * 1024, files: 300 } })
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof AppError) {
@@ -103,6 +114,42 @@ export async function buildTestApp(): Promise<FastifyInstance> {
   await (await import('../routes/files')).registerFileDownloadRoute(app)
   await app.ready()
   return app
+}
+
+type Injected = Awaited<ReturnType<FastifyInstance['inject']>>
+export interface InjectCall {
+  method: string
+  url: string
+}
+
+/**
+ * The same app with a hook around every request a tool makes (`ctx.app` of connectMcp): `before` may
+ * answer instead of the route (a 429, a lost connection), `after` runs when the route has answered.
+ */
+export function interceptApp(
+  app: FastifyInstance,
+  hooks: { before?: (r: InjectCall) => unknown; after?: (r: InjectCall, res: Injected) => unknown },
+): FastifyInstance {
+  const inject = async (o: InjectCall) => {
+    const instead = await hooks.before?.(o)
+    if (instead) return instead as Injected
+    const res = (await app.inject(o as never)) as unknown as Injected
+    await hooks.after?.(o, res)
+    return res
+  }
+  return new Proxy(app, {
+    get(t, p) {
+      if (p === 'inject') return inject
+      const v = Reflect.get(t, p, t) as unknown
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v
+    },
+  })
+}
+
+/** An error answer as the app would send it. */
+export function errorAnswer(statusCode: number, code: string, message = 'Too many requests. Try again in a minute.') {
+  const body = { error: { code, message } }
+  return { statusCode, body: JSON.stringify(body), json: () => body }
 }
 
 const tag = () => randomUUID().slice(0, 8)

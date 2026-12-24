@@ -118,21 +118,6 @@ function safeFilenameTitle(title: string): string {
   return s || 'Untitled'
 }
 
-function multipartMd(filenameTitle: string, markdown: string): { payload: Buffer; contentType: string } {
-  const boundary = `----inkling${randomBytes(12).toString('hex')}`
-  const encoded = encodeURIComponent(`${filenameTitle}.md`)
-  const head =
-    `--${boundary}\r\n` +
-    `Content-Disposition: form-data; name="file"; filename="${filenameTitle}.md"; filename*=UTF-8''${encoded}\r\n` +
-    `Content-Type: text/markdown\r\n\r\n`
-  const payload = Buffer.concat([
-    Buffer.from(head, 'utf8'),
-    Buffer.from(markdown, 'utf8'),
-    Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'),
-  ])
-  return { payload, contentType: `multipart/form-data; boundary=${boundary}` }
-}
-
 /** list_pages rendering (exported for tests): legacy JSON or compact indented lines, with a depth limit. */
 export function renderPageList(
   all: PageMetaDTO[],
@@ -662,27 +647,13 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
         page = created.page
         placed = created.defaultParent
       } else {
-        const fileTitle = safeFilenameTitle(title)
-        const { payload, contentType } = multipartMd(fileTitle, markdown ?? '')
-        const res = await call(ctx, 'POST', `/api/workspaces/${workspaceId}/import`, {
-          payload,
-          headers: { 'content-type': contentType },
-          // a private page is imported at the top level on purpose, then moved to the private section
-          query: parentId ? { parentId } : isPrivate ? { parentId: 'root' } : undefined,
+        // One request, one transaction (docs/adr/2611-*): section, exact title and body together.
+        const r = await call(ctx, 'POST', `/api/workspaces/${workspaceId}/documents`, {
+          json: { title, ...(markdown ? { markdown } : {}), ...(parentId ? { parentId } : {}), ...(isPrivate ? { scope: 'private' } : {}) },
         })
-        const answer = res.json() as { pages: PageMetaDTO[]; defaultParent?: DefaultParentDTO }
-        const created = answer.pages[0]
-        if (!created) throw new ToolError('Could not create the page')
-        placed = answer.defaultParent
-        page = created
-        // If the title had characters a filename can't carry (/ etc.), restore the real title; move to the private section if requested
-        const patch: Record<string, unknown> = {}
-        if (created.title !== title) patch.title = title
-        if (isPrivate) patch.scope = 'private'
-        if (Object.keys(patch).length) {
-          const r = await call(ctx, 'PATCH', `/api/pages/${created.id}`, { json: patch })
-          page = (r.json() as { page: PageMetaDTO }).page
-        }
+        const created = r.json() as { page: PageMetaDTO; defaultParent?: DefaultParentDTO }
+        page = created.page
+        placed = created.defaultParent
       }
       // statuses of the people the body mentions (docs/adr/1846-*); absent when none has one
       const status = markdown ? await mentionStatusLine(page.workspaceId, markdown) : null

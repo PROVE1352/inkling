@@ -2,7 +2,7 @@ import { assertWorkspaceRoom, fileLimitBytes, fileStorageOverhead } from '../quo
 import { dropFiles } from '../quota/files'
 import { and, asc, eq, isNull, max } from 'drizzle-orm'
 import JSZip from 'jszip'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { db } from '../db/index'
@@ -164,36 +164,57 @@ export async function buildTitleResolver(
 // ---------------------------------------------------------------------------
 
 export async function importMarkdown(args: ImportArgs): Promise<PageRow[]> {
-  const { buffer, filename, workspaceId, parentId, userId, role } = args
-  const title = path.parse(filename).name || 'Untitled'
-  const body = stripFrontmatter(buffer.toString('utf8'))
+  const { buffer, filename, ...rest } = args
+  return [await createMarkdownPage({ ...rest, title: path.parse(filename).name || 'Untitled', markdown: buffer.toString('utf8') })]
+}
+
+/**
+ * One document page from Markdown (a single-file import, POST /workspaces/:id/documents). The page
+ * row, its section and its body commit in one transaction (docs/adr/2611-*): a private page is never
+ * shared for a moment, and a body that cannot be converted leaves no empty page behind.
+ */
+export async function createMarkdownPage(args: {
+  workspaceId: string
+  parentId: string | null
+  userId: string
+  /** Section at the top level; under a parent the parent's section is used. */
+  scope: PageScope
+  role: WorkspaceRole
+  title: string
+  markdown: string
+  /** The client the page was made through (pages.created_via), when the caller knows it. */
+  via?: string | null
+}): Promise<PageRow> {
+  const { workspaceId, parentId, userId, role, title, markdown } = args
+  const id = randomUUID()
+  // `[[title]]` of the page itself resolves to it, so the id is chosen before the body is built.
+  const resolveTitle = await buildTitleResolver(workspaceId, new Map([[title.toLowerCase(), id]]), userId)
+  // `# <title>` as the first line would repeat the page title (md/titleHeading.ts)
+  let blocks = dropLeadingTitleHeading(await markdownToBlocks(stripFrontmatter(markdown), resolveTitle), title)
+  if (blocks.length === 0) blocks = EMPTY_BLOCKS
+  const state = blocksToStateBuffer(blocks)
 
   const page = await withTreeLock(workspaceId, async (tx) => {
     const scope = parentId
       ? (await assertPlacement(tx, { workspaceId, parentId, role, userId }))[0].scope
       : args.scope
     const sortOrder = await nextSortOrderBase(tx, workspaceId, parentId)
-    await assertWorkspaceRoom(tx, workspaceId, { pages: 1, bytes: buffer.length }) // docs/adr/2505-*
+    await assertWorkspaceRoom(tx, workspaceId, { pages: 1, bytes: Buffer.byteLength(markdown) }) // docs/adr/2505-*
     const [row] = await tx
       .insert(pages)
-      .values({ workspaceId, parentId, kind: 'doc', scope, title, sortOrder, createdBy: userId })
+      .values({ id, workspaceId, parentId, kind: 'doc', scope, title, sortOrder, createdBy: userId, createdVia: args.via ? args.via.slice(0, 100) : null })
       .returning(pageColumns)
+    await tx.insert(pageDocs).values({ pageId: id, state })
     return row
   })
 
-  const batchMap = new Map<string, string>([[title.toLowerCase(), page.id]])
-  const resolveTitle = await buildTitleResolver(workspaceId, batchMap, userId)
-  // `# <file name>` as the first line would repeat the page title (md/titleHeading.ts)
-  let blocks = dropLeadingTitleHeading(await markdownToBlocks(body, resolveTitle), title)
-  if (blocks.length === 0) blocks = EMPTY_BLOCKS
-  await db.insert(pageDocs).values({ pageId: page.id, state: blocksToStateBuffer(blocks) })
   await reindexPageLinks(page.id, blocks)
   await reindexPageText(page.id, blocks)
   await reindexPageChunks(page.id, blocks)
   await reindexPageTags(page.id, blocks)
   await reindexPageTasks(page.id, blocks)
 
-  return [page]
+  return page
 }
 
 // ---------------------------------------------------------------------------

@@ -35,7 +35,7 @@ describe('uploads through a connection', () => {
     for (const r of ['/api/pages/:id/section', '/api/pages/:id/sections', '/api/pages/:id/content', '/api/pages/:id/comments', '/api/comments/:id', '/api/pages/:id/claims', '/api/suggestions/:id/withdraw', '/api/inbox/ack', '/api/later', '/api/later/:id']) {
       assert.ok(open(r), r)
     }
-    for (const r of ['/api/pages', '/api/pages/:id', '/api/files', '/api/pages/:id/props', '/api/pages/:id/collection/rows', '/api/pages/:id/restore', '/api/workspaces/:id/import', '/api/suggestions/:id/accept', '/api/pages/:id/rotation/target']) {
+    for (const r of ['/api/pages', '/api/pages/:id', '/api/files', '/api/pages/:id/props', '/api/pages/:id/collection/rows', '/api/pages/:id/restore', '/api/workspaces/:id/import', '/api/workspaces/:id/documents', '/api/suggestions/:id/accept', '/api/pages/:id/rotation/target']) {
       assert.ok(!open(r), r)
     }
   })

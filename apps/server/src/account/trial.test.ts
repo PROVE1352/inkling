@@ -91,6 +91,7 @@ const TRIAL_ALLOWED: Record<string, keyof typeof WHY> = {
   'DELETE /templates/:id': 'CONTENT',
   'POST /workspaces/:id/import': 'CONTENT',
   'POST /workspaces/:id/import-folder': 'CONTENT',
+  'POST /workspaces/:id/documents': 'CONTENT',
   'POST /files': 'CONTENT',
   'POST /changes/:seq/revert': 'CONTENT',
   'POST /pages/:id/revert': 'CONTENT',

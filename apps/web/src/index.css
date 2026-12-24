@@ -421,6 +421,9 @@ select:disabled {
 }
 .nd-tree-kids {
   display: grid;
+  /* Without the 0 minimum the column is as wide as the longest title: rows run past the sidebar, titles
+     are cut without an ellipsis and the + and ⋯ buttons at the row's end are out of sight. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
   animation: nd-rows-open var(--dur-slow) var(--ease-out) backwards;
 }

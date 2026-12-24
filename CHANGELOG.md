@@ -42,6 +42,7 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 - Escape closes the bell, workspace, new-item, view and sort menus and the properties dialog, one layer at a time.
 - A new database row scrolls into view with its title ready for typing, and a renamed row shows its new title at once.
 - Tall table rows keep their column lines and can be clicked over their whole height.
+- Public pages: list text lines up with its bullet, number or box.
 - A busy server (429, 5xx) or no answer no longer sends you to the login screen; the app says so and tries again
   (docs/adr/2615-*).
 - A page in the trash takes no more edits from tabs that still have it open; they write again after a restore

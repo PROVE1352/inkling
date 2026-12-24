@@ -1141,6 +1141,10 @@ html[data-resizing] .nd-sidebar-shell {
 .nd-public-body p {
   margin: 0.5em 0;
 }
+/* A list item's text is a <p> too: with that margin it sat 8px below its bullet, number or box. */
+.nd-public-body [data-content-type$='ListItem'] > .bn-inline-content {
+  margin: 0;
+}
 .nd-public-body ul,
 .nd-public-body ol {
   margin: 0.5em 0;

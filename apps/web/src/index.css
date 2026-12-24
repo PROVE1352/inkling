@@ -516,6 +516,16 @@ select:disabled {
 .bn-container {
   --bn-colors-editor-background: transparent;
 }
+/* One typeface: the body, the slash menu and the toolbars used BlockNote's own list (Inter, SF Pro …) beside
+   a Pretendard title. BlockNote's stylesheet loads after this file, so :root raises the weight of the rule. */
+:root .bn-root,
+:root .bn-mantine {
+  --bn-font-family: var(--font-sans);
+  --mantine-font-family: var(--font-sans);
+}
+:root .bn-default-styles {
+  font-family: var(--font-sans);
+}
 .bn-container .bn-editor {
   background-color: transparent;
   color: var(--color-ink);

@@ -261,12 +261,12 @@ function TableRow({
     <div
       role="row"
       aria-rowindex={rowIndex + 2}
-      className={`grid border-b border-line hover:bg-hover/40 ${
+      className={`grid border-b border-line/60 hover:bg-hover/40 ${
         fixed ? '[&_.flex-wrap]:flex-nowrap [&_.flex-wrap]:overflow-hidden' : ''
       }`}
       style={fixed ? { ...gridStyle, height: ROW_H } : gridStyle}
     >
-      <div {...cell(0)} className={`border-r border-line ${focusCls} ${selCls(0)}`} onMouseDown={(e) => onCellDown(e, rowIndex, 0)}>
+      <div {...cell(0)} className={`border-r border-line/60 ${focusCls} ${selCls(0)}`} onMouseDown={(e) => onCellDown(e, rowIndex, 0)}>
         <TitleCell
           row={row}
           wsId={handlers.wsId}
@@ -279,7 +279,7 @@ function TableRow({
         <div
           key={f.id}
           {...cell(ci + 1)}
-          className={`min-w-0 border-r border-line ${focusCls} ${selCls(ci + 1)}`}
+          className={`min-w-0 border-r border-line/60 ${focusCls} ${selCls(ci + 1)}`}
           // Windowed rows are one line high: wrapped values (multi-select chips, long text) are
           // clipped, so expose the full value as a tooltip (docs/adr/0709-*).
           title={
@@ -417,7 +417,8 @@ export function TableView({
   const widths = localWidths ?? serverWidths
   const tracks = useMemo(() => columnTracks(cols, widths), [cols, widths])
   const gridStyle: React.CSSProperties = { gridTemplateColumns: tracks.template }
-  const gridMinWidth = `var(--tc-min, ${tracks.minWidth}px)`
+  // plus the table's own left and right border, so the columns keep the widths they were given
+  const gridMinWidth = `calc(var(--tc-min, ${tracks.minWidth}px) + 2px)`
 
   const commitWidth = (fieldId: string | null, width: number | null) => {
     const next = withColumnWidth({ ...view.config, ...widths }, fieldId, width)
@@ -817,14 +818,14 @@ export function TableView({
           <div
             role="row"
             aria-rowindex={1}
-            className="grid border-y border-line bg-side/40 text-xs font-medium text-sub"
+            className="grid overflow-clip rounded-t-[var(--radius-md)] border border-line bg-side/40 text-xs font-medium text-sub"
             style={{ ...gridStyle, minWidth: gridMinWidth }}
           >
             <div
               data-col={0}
               role="columnheader"
               aria-colindex={1}
-              className="relative flex min-w-0 items-center border-r border-line px-2.5 py-1.5"
+              className="relative flex min-w-0 items-center border-r border-line/60 px-2.5 py-1.5"
             >
               <span className="truncate">{t('table.title')}</span>
               {resizeHandle(0, t('table.title'))}
@@ -841,7 +842,7 @@ export function TableView({
                   role="columnheader"
                   aria-colindex={ci + 2}
                   aria-sort={s ? (s.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                  className="relative flex min-w-0 border-r border-line"
+                  className="relative flex min-w-0 border-r border-line/60"
                 >
                   {readOnly ? (
                     <div className="flex min-w-0 flex-1 items-center gap-1 px-2.5 py-1.5">
@@ -889,9 +890,19 @@ export function TableView({
             if (headScrollRef.current) headScrollRef.current.scrollLeft = e.currentTarget.scrollLeft
           }}
         >
-          <div style={{ minWidth: gridMinWidth }}>
+          {/* The outer corners are round (the header has the top two); the cells stay square, so what is
+              outside a corner is cut off here. The border is on the content, not on the scroller, which runs
+              out into the page's margins. Read-only: no "new row" line at the end, so the last row meets the
+              corner. Its line would double the border, and its first cell follows the curve: the selection
+              and the focus ring stay whole. */}
+          <div className="overflow-clip rounded-b-[var(--radius-md)] border border-t-0 border-line" style={{ minWidth: gridMinWidth }}>
             {/* rows */}
-            <div ref={listRef} role="rowgroup" style={{ paddingTop: win.padTop, paddingBottom: win.padBottom }}>
+            <div
+              ref={listRef}
+              role="rowgroup"
+              className={readOnly ? '[&>:last-child]:border-b-0 [&>:last-child>:first-child]:rounded-bl-[calc(var(--radius-md)-1px)]' : undefined}
+              style={{ paddingTop: win.padTop, paddingBottom: win.padBottom }}
+            >
               {visible.map((row, i) => (
                 <TableRow
                   key={row.id}
@@ -910,7 +921,7 @@ export function TableView({
             </div>
 
             {display.length === 0 && (
-              <div className="border-b border-line px-3 py-4 text-sm text-sub">
+              <div className={`px-3 py-4 text-sm text-sub ${readOnly ? '' : 'border-b border-line/60'}`}>
                 {rows.length === 0 ? t('table.noRows') : t('table.noMatches')}
               </div>
             )}

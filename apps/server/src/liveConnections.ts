@@ -132,7 +132,6 @@ export async function closeWorkspaceConnections(workspaceId: string): Promise<nu
  * left alone. Returns how many sockets were closed.
  */
 export async function reconnectReadOnlyWorkspaceConnections(workspaceId: string): Promise<number> {
-  if (!instance) return 0
   const open = openPageDocNames()
   if (!open.length) return 0
   try {
@@ -140,31 +139,73 @@ export async function reconnectReadOnlyWorkspaceConnections(workspaceId: string)
       .select({ id: pages.id })
       .from(pages)
       .where(and(eq(pages.workspaceId, workspaceId), inArray(pages.id, open)))
-    const inWs = new Set(rows.map((r) => r.id))
-    let n = 0
-    const sockets = new Set<{ close: (code?: number, reason?: string) => void }>()
-    for (const [name, doc] of instance.documents) {
-      if (!inWs.has(name)) continue
-      for (const conn of doc.getConnections()) {
-        if (!conn.readOnly) continue
-        // The socket itself, as collab.ts reconnectForSchema does: Connection.close only detaches the
-        // document on the server and tells the client nothing. One browser socket carries all its
-        // documents (and the inbox), and they all reconnect at once.
-        const ws = (conn as unknown as { webSocket?: { close: (code?: number, reason?: string) => void } }).webSocket
-        if (ws) sockets.add(ws)
-      }
-    }
-    for (const ws of sockets) {
-      try {
-        ws.close(RECONNECT_CODE, 'storage-room')
-        n++
-      } catch (err) {
-        console.error('[inkling] reconnecting collab socket failed', err)
-      }
-    }
-    return n
+    return reconnectReadOnly(new Set(rows.map((r) => r.id)), 'storage-room')
   } catch (err) {
     console.error('[inkling] reconnectReadOnlyWorkspaceConnections failed', err)
+    return 0
+  }
+}
+
+/** Closes the sockets of read-only connections to `docs` with an ordinary close. Returns how many. */
+function reconnectReadOnly(docs: Set<string>, reason: string): number {
+  if (!instance || !docs.size) return 0
+  let n = 0
+  const sockets = new Set<{ close: (code?: number, reason?: string) => void }>()
+  for (const [name, doc] of instance.documents) {
+    if (!docs.has(name)) continue
+    for (const conn of doc.getConnections()) {
+      if (!conn.readOnly) continue
+      // The socket itself, as collab.ts reconnectForSchema does: Connection.close only detaches the
+      // document on the server and tells the client nothing. One browser socket carries all its
+      // documents (and the inbox), and they all reconnect at once.
+      const ws = (conn as unknown as { webSocket?: { close: (code?: number, reason?: string) => void } }).webSocket
+      if (ws) sockets.add(ws)
+    }
+  }
+  for (const ws of sockets) {
+    try {
+      ws.close(RECONNECT_CODE, reason)
+      n++
+    } catch (err) {
+      console.error('[inkling] reconnecting collab socket failed', err)
+    }
+  }
+  return n
+}
+
+/**
+ * Pages went to the trash (docs/adr/2617-*): their live connections become read-only at once, so nothing
+ * more they send is applied, and each client is told its new scope with the message that normally answers
+ * its authentication. The sockets stay: closing them (4403) would leave the tab denied until a reload,
+ * also after a restore. What someone types meanwhile stays unsent in their tab. Never throws.
+ */
+export function freezePageConnections(pageIds: string[]): number {
+  if (!instance) return 0
+  let n = 0
+  for (const id of new Set(pageIds)) {
+    for (const conn of instance.documents.get(id)?.getConnections() ?? []) {
+      if (conn.readOnly) continue
+      conn.readOnly = true
+      n++
+      try {
+        conn.send(new OutgoingMessage(id).writeAuthenticated(true).toUint8Array())
+      } catch {
+        // socket already closing
+      }
+    }
+  }
+  return n
+}
+
+/**
+ * Pages came back from the trash: their read-only connections reconnect and are authorised anew, which
+ * gives back exactly what each person may do now (locks and roles may have changed). Never throws.
+ */
+export function thawPageConnections(pageIds: string[]): number {
+  try {
+    return reconnectReadOnly(new Set(pageIds), 'page-restored')
+  } catch (err) {
+    console.error('[inkling] thawPageConnections failed', err)
     return 0
   }
 }
@@ -284,7 +325,7 @@ export async function closeConnectionsLosingPrivateAccess(pageIds: string[]): Pr
   })
 }
 
-/** Every connection to the given documents (pages trashed or purged). */
+/** Every connection to the given documents (their lock or instructions changed, or they were rewritten). */
 export function closePageConnections(pageIds: string[]): number {
   const set = new Set(pageIds)
   return closeWhere((name) => set.has(name))

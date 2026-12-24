@@ -1,5 +1,5 @@
 import { assertWorkspaceRoom } from '../quota/room'
-import { assertPlacement, lockTree } from '../pageTree'
+import { assertPlacement, lockTree, type Tx } from '../pageTree'
 import { assertCan, assertPageEditable } from '../editLock'
 /**
  * Google Sheets read sync — EXPERIMENTAL (`EXPERIMENTAL_FEATURES=sheets-sync`).
@@ -33,7 +33,7 @@ import {
 } from '@inkling/shared'
 import type { CollectionField, SelectOption, SheetSyncDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
-import { db } from '../db/index'
+import { db, retryOnDeadlock } from '../db/index'
 import { collections, collectionSheetSyncs, pages, workspaceMembers } from '../db/schema'
 import { AppError, badRequest, conflict, notFound } from '../errors'
 import { idParam } from '../helpers'
@@ -196,6 +196,9 @@ export function planSync(
   return { fields: next, fieldsChanged, inserts, updates, unchanged }
 }
 
+/** How a sync gets its CSV. Tests put their own sheet here. */
+export const sheetSource = { fetchCsv: fetchSheetCsv }
+
 /** Fetch the published CSV through the SSRF guard. */
 async function fetchSheetCsv(url: string): Promise<string> {
   if (!url.startsWith('https://docs.google.com/spreadsheets/')) throw new SyncError('URL not allowed')
@@ -274,27 +277,17 @@ export async function runSheetSync(pageId: string): Promise<SyncStats | null> {
       if (e instanceof SecretUnreadableError) throw new SyncError('The sheet URL cannot be decrypted (APP_SECRET_KEY is missing or changed). Save the sync settings again.')
       throw e
     }
-    const text = await fetchSheetCsv(url)
+    const text = await sheetSource.fetchCsv(url)
     const parsed = parseCsv(text, { maxRows: IMPORT_MAX_ROWS + 1 })
     if (parsed.truncated) throw new SyncError(`The sheet has more than ${IMPORT_MAX_ROWS} rows`)
 
-    const fields = (
-      (await db.select({ fields: collections.fields }).from(collections).where(eq(collections.pageId, pageId)).limit(1))[0]
-        ?.fields ?? []
-    ) as CollectionField[]
-    const existing = await db
-      .select({ id: pages.id, title: pages.title, props: pages.props })
-      .from(pages)
-      .where(and(eq(pages.parentId, pageId), isNull(pages.deletedAt), visibleTo(ownerId)))
-    const plan = planSync(
-      parsed.rows,
-      fields,
-      existing.map((r) => ({ ...r, props: (r.props ?? {}) as Record<string, unknown> })),
-      { keyColumn: sync.keyColumn, titleColumn: sync.titleColumn },
-    )
-
-    await db.transaction(async (tx) => {
-      if (plan.inserts.length) {
+    // The fetch may have taken 20 s: the columns and rows are read here, after it, in the transaction that
+    // writes them. The collection row is locked first, as PUT /collection/fields locks it, so a column
+    // edited meanwhile is part of the plan instead of being overwritten (A-M13, docs/adr/2618-*).
+    // Lock order: tree, collection, rows. The tree lock is only for new rows, which the plan tells after
+    // the collection is locked: such a run starts over with the tree lock (null) having written nothing.
+    const writePlan = async (tx: Tx, withTree: boolean) => {
+      if (withTree) {
         // New rows are a tree change: take the workspace tree lock first and make sure the
         // collection is still live (docs/adr/0800-*).
         await lockTree(tx, page.workspaceId)
@@ -306,6 +299,22 @@ export async function runSheetSync(pageId: string): Promise<SyncStats | null> {
           publicRule: false,
         })
       }
+      const [current] = await tx
+        .select({ fields: collections.fields })
+        .from(collections)
+        .where(eq(collections.pageId, pageId))
+        .for('update')
+      const existing = await tx
+        .select({ id: pages.id, title: pages.title, props: pages.props })
+        .from(pages)
+        .where(and(eq(pages.parentId, pageId), isNull(pages.deletedAt), visibleTo(ownerId)))
+      const plan = planSync(
+        parsed.rows,
+        (current?.fields ?? []) as CollectionField[],
+        existing.map((r) => ({ ...r, props: (r.props ?? {}) as Record<string, unknown> })),
+        { keyColumn: sync.keyColumn, titleColumn: sync.titleColumn },
+      )
+      if (plan.inserts.length && !withTree) return null
       if (plan.fieldsChanged) {
         await tx.update(collections).set({ fields: plan.fields, updatedAt: new Date() }).where(eq(collections.pageId, pageId))
       }
@@ -344,7 +353,11 @@ export async function runSheetSync(pageId: string): Promise<SyncStats | null> {
           WHERE pages.id = x.id AND pages.parent_id = ${pageId} AND pages.deleted_at IS NULL
         `)
       }
-    })
+      return plan
+    }
+    const run = (withTree: boolean) => retryOnDeadlock(() => db.transaction((tx) => writePlan(tx, withTree)))
+    const plan = (await run(false)) ?? (await run(true))
+    if (!plan) throw new Error('unreachable: a run with the tree lock always has a plan')
 
     const stats: SyncStats = { inserted: plan.inserts.length, updated: plan.updates.length, unchanged: plan.unchanged }
     await db

@@ -297,6 +297,10 @@ export default {
   'notionImport.open': 'Open',
 
   // a screen that failed to draw (components/AppErrorBoundary.tsx, docs/adr/2324-*)
+  'authWait.title': 'Could not reach the server',
+  'authWait.busyTitle': 'Too many requests right now',
+  'authWait.body': 'Your sign-in could not be checked yet. This screen tries again by itself; you can also retry now.',
+  'authWait.toLogin': 'Go to the sign-in screen',
   'crash.title': 'This screen could not be shown',
   'crash.body': 'Something went wrong while drawing it. Reloading the page usually fixes this.',
   'crash.chunk': 'Part of the app could not be loaded: the connection dropped or a new version was installed. Reload the page.',

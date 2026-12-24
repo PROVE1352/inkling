@@ -7,7 +7,9 @@ import {
   useJoinWorkspace,
   useMe,
 } from '../api'
-import { FullScreenSpinner, Spinner } from '../components/Spinner'
+import { Spinner } from '../components/Spinner'
+import { authGate } from '../lib/authGate'
+import { AuthWait } from '../components/AuthWait'
 import { useT } from '../i18n'
 
 // /join/:code — outside RequireAuth. Signed-out visitors go to /login carrying next.
@@ -20,11 +22,12 @@ export function JoinWorkspace() {
   const join = useJoinWorkspace()
   const [error, setError] = useState<string | null>(null)
 
-  if (me.isLoading) return <FullScreenSpinner />
+  const gate = authGate(me)
   // Attach next so sign-in returns to this link.
-  if (me.isError || !me.data) {
+  if (gate === 'login') {
     return <Navigate to={`/login?next=${encodeURIComponent(`/join/${code}`)}`} replace />
   }
+  if (gate !== 'ok') return <AuthWait me={me} />
 
   const submit = () => {
     setError(null)

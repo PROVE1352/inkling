@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useSearchParams } from 'react-router'
 import { ApiError, useMe, useOAuthAuthorize, useOAuthClientInfo } from '../api'
-import { FullScreenSpinner, Spinner } from '../components/Spinner'
+import { Spinner } from '../components/Spinner'
+import { authGate } from '../lib/authGate'
+import { AuthWait } from '../components/AuthWait'
 import { fmtList, useT } from '../i18n'
 import type { AccessRange } from '@inkling/shared'
 import { RangePicker } from '../components/RangePicker'
@@ -36,11 +38,12 @@ export function OAuthAuthorize() {
   const [loopbackUrl, setLoopbackUrl] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
-  if (me.isLoading) return <FullScreenSpinner />
-  if (!me.data) {
+  const gate = authGate(me)
+  if (gate === 'login') {
     const next = `${location.pathname}${location.search}`
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />
   }
+  if (gate !== 'ok' || !me.data) return <AuthWait me={me} />
 
   const decide = (decision: 'allow' | 'deny') => {
     authorize.mutate(

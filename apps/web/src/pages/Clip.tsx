@@ -3,7 +3,9 @@ import { Navigate, useLocation, useNavigate } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import type { ClipLookupDTO, ClipMode, ClipRequest, ClipResultDTO, PageMetaDTO, WorkspaceDTO } from '@inkling/shared'
 import { api, ApiError, useMe, usePages, useWorkspaces } from '../api'
-import { FullScreenSpinner, Spinner } from '../components/Spinner'
+import { Spinner } from '../components/Spinner'
+import { authGate } from '../lib/authGate'
+import { AuthWait } from '../components/AuthWait'
 import { useT } from '../i18n'
 import {
   CLIP_STASH,
@@ -119,8 +121,9 @@ export function Clip() {
     }
   }, [])
 
-  if (me.isLoading) return <FullScreenSpinner />
-  if (me.isError || !me.data) return <Navigate to={loginTarget(location.search)} replace />
+  const gate = authGate(me)
+  if (gate === 'login') return <Navigate to={loginTarget(location.search)} replace />
+  if (gate !== 'ok') return <AuthWait me={me} />
   return (
     <Shell>
       <ClipForm initial={query} />

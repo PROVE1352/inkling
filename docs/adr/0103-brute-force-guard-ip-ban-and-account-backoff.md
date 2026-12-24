@@ -23,7 +23,7 @@ The site is public. `@fastify/rate-limit` only caps request rate; it does not di
 
 ## Trade-offs
 - Counters reset on restart (bans do not).
-- A successful login resets the IP counter, so an attacker with one valid account can interleave logins; the per-account backoff still applies to the targeted account.
+- A successful login reset the IP counter, so an attacker with one valid account could interleave logins. Changed by [ADR 2616](2616-a-login-takes-back-only-its-own-failures.md).
 - Users behind one NAT share a ban. `forgot-password` counts every submission, so >10 requests in 15 min from one IP bans it.
 - Trusting private ranges means a host on the same private network could spoof XFF; acceptable for the documented topology, configurable otherwise.
 

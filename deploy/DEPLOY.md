@@ -240,7 +240,8 @@ and each repeat ban grows to 1 hour → 6 hours → 24 hours (cap) (the level re
 last ban). While banned, only the auth and token routes return 429 + `Retry-After` (the regular API
 for logged-in users is not blocked). IPv6 is counted per /64. Accounts are never locked; once an
 account passes 5 failures, only the delay before the next attempt grows: 1 s, 2 s, 4 s… up to 5
-minutes. A success resets the counters.
+minutes. A success resets that account's counter and takes back its own failures from the IP;
+failures against other accounts count until they are 15 minutes old.
 
 - The real client IP is taken only from `X-Forwarded-For` added by a front proxy matching
   `TRUST_PROXY`. Default `loopback,uniquelocal` — connections coming through Caddy on the same host

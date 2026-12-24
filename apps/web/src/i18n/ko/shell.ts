@@ -284,6 +284,10 @@ export default {
   'notionImport.open': '열기',
 
   // 그리지 못한 화면 (components/AppErrorBoundary.tsx, docs/adr/2324-*)
+  'authWait.title': '서버에 연결하지 못했습니다',
+  'authWait.busyTitle': '지금 요청이 많습니다',
+  'authWait.body': '로그인 상태를 아직 확인하지 못했습니다. 잠시 뒤 자동으로 다시 시도합니다. 지금 바로 다시 시도할 수도 있습니다.',
+  'authWait.toLogin': '로그인 화면으로 가기',
   'crash.title': '이 화면을 표시하지 못했습니다',
   'crash.body': '화면을 그리다가 문제가 생겼습니다. 페이지를 새로고침하면 대개 해결됩니다.',
   'crash.chunk': '앱의 일부를 불러오지 못했습니다. 연결이 끊겼거나 새 버전이 설치되었습니다. 페이지를 새로고침하세요.',

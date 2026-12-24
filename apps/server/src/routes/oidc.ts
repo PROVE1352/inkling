@@ -16,7 +16,7 @@ import { db } from '../db/index'
 import { oidcLoginStates, userIdentities, users, workspaceMembers, workspaces } from '../db/schema'
 import { env } from '../env'
 import { AppError, forbidden } from '../errors'
-import { assertNotBanned, recordFailure, recordSuccess } from '../guard'
+import { assertNotBanned, recordFailure } from '../guard'
 import { generateInviteCodeColumns } from '../helpers'
 import { requestLocale } from '../i18n'
 import {
@@ -412,7 +412,7 @@ export async function registerOidcRoutes(app: FastifyInstance): Promise<void> {
         const q2 = returnTo !== '/' ? `?${new URLSearchParams({ next: returnTo }).toString()}` : ''
         return reply.redirect(`/login${q2}#totp=${encodeURIComponent(challenge)}`, 302)
       }
-      recordSuccess(req)
+      // No recordSuccess: only a bad state counts here, and it names no account (docs/adr/2616-*).
       await promoteIfNoAdmin(account.id)
       const { token, expiresAt } = await createSession(account.id)
       setSessionCookie(reply, token, expiresAt)

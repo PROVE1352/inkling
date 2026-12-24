@@ -3,7 +3,9 @@ import { Navigate, useNavigate, useParams } from 'react-router'
 import { ApiError, useLogout, useMe } from '../api'
 import { useAcceptPageInvite, usePageInvite } from '../pageAccessApi'
 import { levelLabel } from '../lib/pageAccess'
-import { FullScreenSpinner, Spinner } from '../components/Spinner'
+import { Spinner } from '../components/Spinner'
+import { authGate } from '../lib/authGate'
+import { AuthWait } from '../components/AuthWait'
 import { useT } from '../i18n'
 
 // /invite/page/:token — an invitation to one page tree for an address without an account
@@ -19,9 +21,10 @@ export function PageInvite() {
   const logout = useLogout()
   const [error, setError] = useState<string | null>(null)
 
-  if (me.isLoading) return <FullScreenSpinner />
+  const gate = authGate(me)
   const here = `/invite/page/${token}`
-  if (me.isError || !me.data) return <Navigate to={`/login?next=${encodeURIComponent(here)}`} replace />
+  if (gate === 'login') return <Navigate to={`/login?next=${encodeURIComponent(here)}`} replace />
+  if (gate !== 'ok' || !me.data) return <AuthWait me={me} />
 
   const submit = () => {
     setError(null)

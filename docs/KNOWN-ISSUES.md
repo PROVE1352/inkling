@@ -8,7 +8,6 @@ For the deployment hardening checklist see [OPERATIONS.md](OPERATIONS.md). To re
 
 ## Security
 
-- **Medium** (C-L2, TODO #4) A successful login resets the IP-wide failure counter, so an attacker with one valid account can interleave its logins to keep guessing other accounts. Fix: reset only that account's counter and let the IP counter decay.
 - **Medium** (C-L14, TODO #6) A single-use signup key stays valid forever as a password-recovery code for the account that used it. Since docs/adr/1110-* it is stored only as SHA-256 and never shown again once used, but it still works. Fix: expire recovery after a period, or revoke it in the admin screen.
 - **Medium** (C-L9) The collaboration socket has no limits on message rate, awareness payload size, documents per socket or accumulated Yjs size; awareness user names can be spoofed. Fix: token bucket and size checks in `beforeHandleMessage`, server-side awareness identity. Since 0.25.4 a color that is not `#rgb`/`#rrggbb` is replaced and a name that is not text is dropped, on the server and in the web app; names and the `cursor` field are still not checked (AWARE-1).
 - **Medium** (C-M11) `pnpm audit --prod` reported vulnerable dependencies (fastify, @fastify/static, @fastify/busboy, MCP SDK, drizzle-orm, zod, @tiptap/core, prosemirror-view). Addressed in the dependency phase; re-run `pnpm audit --prod` before release.
@@ -29,7 +28,6 @@ For the deployment hardening checklist see [OPERATIONS.md](OPERATIONS.md). To re
 - **Info** (TODO, docs/adr/0977-*) `content.suspicious` audit dedupe is best effort: two concurrent re-indexes of one page can record the same rule twice.
 - **Info** (TODO, docs/adr/0950-*) The export policy gates only the whole-workspace zip; any member can still export single pages they can see (by design: agent reads and copy/paste allow it anyway).
 - **Low** (C-L11, last item) The vault-sync manifest hash (`sync.ts`) includes titles of linked pages the caller cannot see, which leaks that they changed.
-- **Low** (TODO, P-server leftover) An open collaboration socket on a page that is moved to the trash stays connected and writable.
 - **Low** (TODO #5) Login failure counters live in memory and reset on restart (IP bans themselves persist in `ip_bans`). Accepted for a single instance.
 - **Low** (C-Info) Session TTL is a fixed 30 days with no idle expiry.
 - **Low** (C-Info) With delegated login enabled, a typo in a local account's email sends the password to the upstream auth server.
@@ -67,7 +65,6 @@ For the deployment hardening checklist see [OPERATIONS.md](OPERATIONS.md). To re
 - **Low** (A-Low) Collection fields `PUT` has no version / 412 either; concurrent schema edits last-write-wins.
 - **Medium** (A-M6) Vault-sync `PUT` compares metadata and then overwrites it later (TOCTOU) while the document is already written, so a race leaves a partial write. Fix: integer `meta_version` CAS; never await a DirectConnection while holding a row lock.
 - **Medium** (A-M9) A DirectConnection can attach to a document that Hocuspocus is unloading, and the edit may be lost.
-- **Medium** (A-M13) Sheet sync reads collection fields, fetches the sheet, then writes the fields back, overwriting schema edits made in between. Fix: re-read under `FOR UPDATE` and merge.
 - **Medium** (B-M3, A-Low) File upload and import insert the DB row before writing the file (not atomic); a crash leaves rows without files or orphan files. Fix: tmp file + rename, then insert; free-space check; orphan sweep.
 - **Medium** (TODO, DB extension) Collection import runs in chunks and is not atomic; a failure leaves a partial collection. Fix: roll back the created collection or tag rows with an import session id.
 - **Low** (A-Low) Two concurrent "create share link" requests can create two tokens. Fix: coalesce on conflict.
@@ -567,7 +564,6 @@ Workspace groups and archive
 
 Integration
 - **Low** (ROWNUM-1, docs/adr/2320-*, 2140-*) A row inserted while another transaction is adding an ID property to its database may stay without a number (measured: 0 of 3 rows inserted during the change; 2 of 5 rows of an insert transaction open around it). It gets none later; editing the ID property again (remove and add) numbers such rows. Same in 0.17; not fixed in 0.18 because the fix (a share lock on the collection row for every row under any parent) costs more than the race is worth.
-- **Low** (AUTH-429) When `/api/auth/me` is answered with 429 (the limit of 300 requests a minute), the app sends you to the login screen although the session is still valid; reloading brings you back. Seen when browser checks opened pages quickly many times in a row. Unchanged in 0.18; candidate: retry on 429 and 5xx instead of going to the login screen.
 - **Info** (CARET-1, docs/adr/2322-*) Menus at the caret were placed with unit tests and a 390 × 600 window, not on a phone with its keyboard up (the room is measured on `visualViewport`). The open animation's origin stays top-left when a menu opens upwards.
 - ~~**Info** (CHECK-W17) In one of six full browser-check runs of the release tree, opening a page with a database view in a new tab showed a white page (no text, no spinner); ten runs of only that step and five other full runs passed. Cause unknown (the app or the check's timing); the check now records console errors, failed requests and the page state when it happens.~~ Resolved in part in 0.19 by docs/adr/2324-*: the cause is still unknown, but a screen that cannot be drawn now shows a notice with a Reload button instead of a white page (WHITE-1).
 

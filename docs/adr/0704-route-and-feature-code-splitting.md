@@ -14,7 +14,7 @@ database views, Admin, calendars, Shiki's regex engine.
   prefetched on idle after the shell mounts.
 - `PageView`: `CollectionView` and `CanvasView` (React Flow + d3) are lazy; `RightPanel`'s
   `LocalGraph` (d3-force engine) loads when its section opens.
-- Entry trimming: `requestPropsFocus` moved to `lib/propsFocus.ts` (the shell imported all of
+- Entry trimming: the request that opens a panel section lives in `lib/panelSections.ts` (the shell imported all of
   RightPanel for it); the plugin iframe host loads on first plugin command; the inbox channel
   imports yjs/Hocuspocus on demand.
 - Code blocks: `lib/codeBlockOptions.ts` replaces `@blocknote/code-block`'s options. The upstream
@@ -53,5 +53,5 @@ Old builds' lazy chunks must stay reachable or fail cleanly → 0706.
 
 ## References
 - apps/web/src/App.tsx, apps/web/src/pages/PageView.tsx:70-74, apps/web/src/components/RightPanel.tsx (LocalGraph)
-- apps/web/src/lib/codeBlockOptions.ts, apps/web/src/lib/propsFocus.ts, apps/web/src/plugins/integration.tsx
+- apps/web/src/lib/codeBlockOptions.ts, apps/web/src/lib/panelSections.ts, apps/web/src/plugins/integration.tsx
 - apps/web/src/components/AppLayout.tsx (`InboxRealtime`)

@@ -223,9 +223,12 @@ presentation mode the button is shown but cannot be pressed.
 
 ### Right panel
 
-The panel button at the top right of a page opens the right panel: **Properties**, **Outline**, **Comments**,
-**Backlinks**, **Unlinked mentions** (text that names this page but isn't linked yet), **Outgoing links**,
-**Tags**, **Aliases**, **Local graph** and **History**. ⌘; jumps to the properties.
+The panel button at the top right of a page opens the right panel: **Outline**, **Comments** and **Properties**
+(word and character counts are there too). The rest is folded under **Links and history**: **Backlinks**, owner
+and review, **Unlinked mentions** (text that names this page but isn't linked yet), **Outgoing links**, **Tags**,
+**Local graph**, **Aliases** and **History**. What you open and close is remembered on the device; a section with
+nothing in it stays closed and shows 0. A long outline scrolls inside its section. ⌘; jumps to the properties,
+and **Version history** in the command palette (⌘P) opens the panel at History.
 
 ### Reading long pages
 

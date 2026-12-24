@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { CollectionField, PageMetaDTO } from '@inkling/shared'
 import { isPersonLikeType } from '@inkling/shared'
@@ -17,8 +17,18 @@ import {
   useUpdatePage,
   useUpdateProps,
 } from '../api'
-import { t, useT } from '../i18n'
-import { consumePropsFocus } from '../lib/propsFocus'
+import { fmtNumber, t, useT } from '../i18n'
+import {
+  consumePanelSection,
+  loadPanelSections,
+  OPEN_PANEL_EVENT,
+  openPanelSection,
+  panelSectionShown,
+  savePanelSections,
+  type PanelSection,
+  type PanelSections,
+} from '../lib/panelSections'
+import { useMediaQuery } from '../lib/useMediaQuery'
 import { reloadOnceForStaleChunk } from '../lib/pwa'
 import { revealBlock } from '../lib/headingFolds'
 import { computeOutline, type Outline } from '../lib/docOutline'
@@ -33,6 +43,7 @@ import { HistoryModal, snapLabel } from './HistoryModal'
 import { PageChanges } from './PageChanges'
 import { PageReviewCard } from './PageReview'
 import { SaveAsTemplateModal } from './SaveAsTemplateModal'
+import { useWordCounts } from './WordCount'
 import {
   ChevronRightIcon,
   HistoryIcon,
@@ -44,6 +55,7 @@ import {
 } from './Icons'
 
 const EMPTY_OUTLINE: Outline = { headings: [], outgoingIds: [], tags: [] }
+const NONE_OPENED: ReadonlySet<PanelSection> = new Set()
 
 // ---------------------------------------------------------------------------
 // Accordion section
@@ -55,22 +67,30 @@ function Section({
   open,
   onToggle,
   children,
-  anchor,
+  id,
+  nested = false,
 }: {
   title: string
+  /** Shown next to the title. Undefined: not known yet, or nothing to count. */
   count?: number
   open: boolean
   onToggle: () => void
   children: React.ReactNode
-  /** Marker used by the shortcut (⌘;) to find this section */
-  anchor?: string
+  /** Marks the section for a request that opens it from elsewhere (lib/panelSections.ts) */
+  id: PanelSection
+  /** Inside "Links and history": no rule between sections, a lighter title, and the count shown at 0 too
+      (an empty section stays closed, so the 0 is what says that there is nothing) */
+  nested?: boolean
 }) {
   return (
-    <div className="border-b border-line" data-panel-section={anchor}>
+    <div className={nested ? '' : 'border-b border-line'} data-panel-section={id}>
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-sub hover:text-ink"
+        aria-expanded={open}
+        className={`flex w-full items-center gap-1.5 text-left text-xs text-sub hover:text-ink pointer-coarse:min-h-11 ${
+          nested ? 'py-1.5 pl-5 pr-3 font-medium' : 'px-3 py-2 font-semibold uppercase tracking-wide'
+        }`}
       >
         <span
           className={`inline-flex transition-transform duration-200 ease-out ${
@@ -80,7 +100,7 @@ function Section({
           <ChevronRightIcon size={13} />
         </span>
         <span className="flex-1">{title}</span>
-        {count !== undefined && count > 0 && (
+        {count !== undefined && (count > 0 || nested) && (
           <span className="text-[11px] font-normal text-sub" title={t('rightPanel.itemCount', { count })}>
             {count}
           </span>
@@ -88,55 +108,18 @@ function Section({
       </button>
       {/* Smooth collapse/expand via a grid-rows 0fr↔1fr transition (avoids animating height) */}
       <div
+        // closed: out of the Tab order and out of find-in-page's and screen readers' way
+        inert={!open}
         className={`grid transition-[grid-template-rows] duration-[180ms] ease-out ${
           open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="px-3 pb-3">{children}</div>
+          <div className={id === 'more' ? 'pb-2' : nested ? 'pb-2 pl-[2.35rem] pr-3' : 'px-3 pb-3'}>{children}</div>
         </div>
       </div>
     </div>
   )
-}
-
-const SECTION_KEYS = [
-  'outline',
-  'comments',
-  'backlinks',
-  'unlinked',
-  'outgoing',
-  'tags',
-  'localGraph',
-  'aliases',
-  'history',
-  'props',
-  'review',
-] as const
-type SectionKey = (typeof SECTION_KEYS)[number]
-
-function loadSectionState(): Record<SectionKey, boolean> {
-  const def: Record<SectionKey, boolean> = {
-    outline: true,
-    comments: true,
-    backlinks: true,
-    // Unlinked mentions / local graph start collapsed — fetch and the heavy graph mount only happen when opened.
-    unlinked: false,
-    outgoing: true,
-    tags: true,
-    localGraph: false,
-    aliases: true,
-    history: true,
-    props: true,
-    review: true,
-  }
-  try {
-    const raw = localStorage.getItem('inkling:rightPanel:sections')
-    if (raw) return { ...def, ...(JSON.parse(raw) as Partial<Record<SectionKey, boolean>>) }
-  } catch {
-    // ignore
-  }
-  return def
 }
 
 // Alias chip editor — Enter/comma adds, x removes → updatePage({ aliases }). Read-only (edit lock): chips only.
@@ -220,9 +203,6 @@ function AliasEditor({
   )
 }
 
-// ⌘; "add property" request flag lives in lib/propsFocus.ts (kept out of the entry chunk).
-export { requestPropsFocus } from '../lib/propsFocus'
-
 // Force-directed local graph (d3-force engine) — its own chunk, loaded when the section opens.
 const LocalGraph = lazy(() => import('./graph/LocalGraph').then((m) => ({ default: m.LocalGraph }), reloadOnceForStaleChunk))
 
@@ -302,18 +282,28 @@ export function RightPanel({
     return id
   }
 
-  const [sections, setSections] = useState<Record<SectionKey, boolean>>(loadSectionState)
-  const toggleSection = (key: SectionKey) => {
+  const [sections, setSections] = useState<PanelSections>(loadPanelSections)
+  // Empty sections of the fold opened on this page (panelSectionShown). On another page they fold again.
+  const [opened, setOpened] = useState<{ pageId: string; keys: ReadonlySet<PanelSection> }>({ pageId: page.id, keys: new Set() })
+  const openedHere = opened.pageId === page.id ? opened.keys : NONE_OPENED
+  const markOpened = (key: PanelSection, on: boolean) =>
+    setOpened((prev) => {
+      const keys = new Set(prev.pageId === page.id ? prev.keys : [])
+      if (on) keys.add(key)
+      else keys.delete(key)
+      return { pageId: page.id, keys }
+    })
+  const shown = (key: PanelSection, count?: number) => panelSectionShown(sections, key, !count, openedHere)
+  // Remembers what the reader opened and closed; opening an empty one counts for this page.
+  const setSection = (key: PanelSection, open: boolean) => {
+    markOpened(key, open)
     setSections((prev) => {
-      const next = { ...prev, [key]: !prev[key] }
-      try {
-        localStorage.setItem('inkling:rightPanel:sections', JSON.stringify(next))
-      } catch {
-        // ignore
-      }
+      const next = { ...prev, [key]: open }
+      savePanelSections(next)
       return next
     })
   }
+  const toggleSection = (key: PanelSection) => setSection(key, !sections[key])
 
   // Follow edits: recompute outline/outgoing links/tags on editor.onChange, debounced 300ms
   const [docTick, setDocTick] = useState(0)
@@ -332,41 +322,44 @@ export function RightPanel({
 
   const showDocSections = !!editor && page.kind === 'doc'
 
-  // ⌘; → expand the properties section and scroll it into view (focus the first input if any)
+  // A request from elsewhere (⌘;, a comment badge, the "Version history" command) → open the section, and the
+  // fold it is in, and scroll to it. ⌘; also goes to the first property's input.
+  const markOpenedRef = useRef(markOpened)
+  markOpenedRef.current = markOpened
   useEffect(() => {
     const consume = () => {
-      if (!consumePropsFocus()) return
+      const key = consumePanelSection()
+      if (!key) return
+      markOpenedRef.current(key, true)
       setSections((prev) => {
-        if (prev.props) return prev
-        const next = { ...prev, props: true }
-        try {
-          localStorage.setItem('inkling:rightPanel:sections', JSON.stringify(next))
-        } catch {
-          // ignore
-        }
+        const next = openPanelSection(prev, key)
+        if (next !== prev) savePanelSections(next)
         return next
       })
+      const box = () => document.querySelector<HTMLElement>(`[data-panel-section="${key}"]`)
       requestAnimationFrame(() => {
-        const el = document.querySelector<HTMLElement>('[data-panel-section="props"]')
+        const el = box()
         el?.scrollIntoView({ block: 'nearest' })
-        el?.querySelector<HTMLElement>('input, textarea, [tabindex="0"]')?.focus()
+        if (key === 'props') el?.querySelector<HTMLElement>('input, textarea, [tabindex="0"]')?.focus()
       })
+      // a section of the fold gets its place when the fold has opened
+      if (box()?.parentElement?.closest('[data-panel-section]')) window.setTimeout(() => box()?.scrollIntoView({ block: 'start' }), 220)
     }
     consume()
-    window.addEventListener('inkling:open-props', consume)
-    return () => window.removeEventListener('inkling:open-props', consume)
+    window.addEventListener(OPEN_PANEL_EVENT, consume)
+    return () => window.removeEventListener(OPEN_PANEL_EVENT, consume)
   }, [])
 
   // History — fetched only for doc pages with the section open. Previews the 5 most recent.
   const [historyOpen, setHistoryOpen] = useState(false)
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
   const [historyInitialSid, setHistoryInitialSid] = useState<string | null>(null)
-  const snapshots = useSnapshots(page.id, showDocSections && sections.history && !guest)
+  const snapshots = useSnapshots(page.id, showDocSections && sections.more && sections.history && !guest)
   const recentSnapshots = (snapshots.data ?? []).slice(0, 5)
 
   // Unlinked mentions and local graph are doc-only (no editor needed). Unlinked mentions are fetched only when the section is open.
   const isDoc = page.kind === 'doc'
-  const unlinked = useUnlinked(page.id, isDoc && sections.unlinked && !guest)
+  const unlinked = useUnlinked(page.id, isDoc && sections.more && sections.unlinked && !guest)
   const openHistory = (sid: string | null) => {
     setHistoryInitialSid(sid)
     setHistoryOpen(true)
@@ -396,7 +389,23 @@ export function RightPanel({
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
+  const counts = useWordCounts(isDoc && !guest && sections.props ? editor : null)
+  const wide = useMediaQuery('(min-width: 768px)')
+
   if (!open) return null
+
+  const wordRows = counts && (
+    <>
+      <div className="flex justify-between gap-2">
+        <dt className="text-sub">{tr('rightPanel.words')}</dt>
+        <dd className="tabular-nums text-ink">{fmtNumber(counts.words)}</dd>
+      </div>
+      <div className="flex justify-between gap-2">
+        <dt className="text-sub">{tr('rightPanel.chars')}</dt>
+        <dd className="tabular-nums text-ink">{fmtNumber(counts.chars)}</dd>
+      </div>
+    </>
+  )
 
   const content = (
     <>
@@ -416,15 +425,19 @@ export function RightPanel({
         <Section
           title={tr('outline.title')}
           count={headings.length}
+          id="outline"
           open={sections.outline}
           onToggle={() => toggleSection('outline')}
         >
           {headings.length === 0 ? (
             <p className="text-xs text-sub">{tr('outline.empty')}</p>
           ) : (
-            <ul className="flex flex-col gap-0.5">
+            <ul
+              // about twelve lines, then it scrolls inside: the comments under it stay on the first screen
+              className="flex max-h-[17.5rem] flex-col gap-0.5 overflow-y-auto overscroll-contain"
+            >
               {headings.map((h, i) => (
-                <li key={`${h.id}-${i}`}>
+                <li key={`${h.id}-${i}`} className="shrink-0">
                   <button
                     type="button"
                     onClick={() => scrollToBlock(h.id)}
@@ -445,6 +458,7 @@ export function RightPanel({
         <Section
           title={tr('rightPanel.comments')}
           count={comments.data?.length ?? 0}
+          id="comments"
           open={sections.comments}
           onToggle={() => toggleSection('comments')}
         >
@@ -458,226 +472,10 @@ export function RightPanel({
         </Section>
       )}
 
-      <Section
-        title={tr('backlinks.title')}
-        count={backlinks.data?.length ?? 0}
-        open={sections.backlinks}
-        onToggle={() => toggleSection('backlinks')}
-      >
-        {(backlinks.data?.length ?? 0) === 0 ? (
-          <p className="text-xs text-sub">{tr('common.none')}</p>
-        ) : (
-          <ul className="flex flex-col gap-0.5">
-            {backlinks.data!.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  onClick={() => navigate(`/w/${wsId}/p/${p.id}`)}
-                  className="flex w-full items-center gap-1.5 truncate py-0.5 text-left text-xs text-ink hover:text-accent"
-                >
-                  <span className="shrink-0 leading-none"><PageIconGlyph page={p} size={13} /></span>
-                  <span className="min-w-0 flex-1 truncate">{p.title || tr('common.untitled')}</span>
-                </button>
-                {/* which headings of this page its section links name (docs/adr/2101-*) */}
-                {(backlinkSections.data?.[p.id] ?? []).map((s) => (
-                  <p
-                    key={`${s.status}:${s.heading}`}
-                    className={`truncate pl-5 text-[11px] ${s.status === 'missing' ? 'text-red-600 dark:text-red-400' : 'text-sub'}`}
-                    title={s.heading}
-                  >
-                    # {s.status === 'missing' ? tr('sectionLink.backlinkMissing', { heading: s.heading }) : s.heading}
-                  </p>
-                ))}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-
-      {/* Document owner and last review (docs/adr/0951-*) */}
-      {page.kind !== 'folder' && !guest && (
-        <Section
-          title={tr('review.section')}
-          open={sections.review}
-          onToggle={() => toggleSection('review')}
-        >
-          {sections.review && <PageReviewCard wsId={wsId} page={page} readOnly={readOnly} />}
-        </Section>
-      )}
-
-      {isDoc && !guest && (
-        <Section
-          title={tr('backlinks.unlinked')}
-          count={unlinked.data?.length ?? 0}
-          open={sections.unlinked}
-          onToggle={() => toggleSection('unlinked')}
-        >
-          {!sections.unlinked ? null : unlinked.isLoading ? (
-            <p className="text-xs text-sub">{tr('common.loading')}</p>
-          ) : (unlinked.data?.length ?? 0) === 0 ? (
-            <p className="text-xs text-sub">{tr('common.none')}</p>
-          ) : (
-            <ul className="flex flex-col gap-0.5">
-              {unlinked.data!.map((p) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/w/${wsId}/p/${p.id}`)}
-                    className="flex w-full items-center gap-1.5 truncate py-0.5 text-left text-xs text-ink hover:text-accent"
-                  >
-                    <span className="shrink-0 leading-none"><PageIconGlyph page={p} size={13} /></span>
-                    <span className="min-w-0 flex-1 truncate">{p.title || tr('common.untitled')}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-      )}
-
-      {showDocSections && (
-        <Section
-          title={tr('rightPanel.outgoing')}
-          count={outgoingIds.length}
-          open={sections.outgoing}
-          onToggle={() => toggleSection('outgoing')}
-        >
-          {outgoingIds.length === 0 ? (
-            <p className="text-xs text-sub">{tr('common.none')}</p>
-          ) : (
-            <ul className="flex flex-col gap-0.5">
-              {outgoingIds.map((id) => {
-                const target = byId.get(id)
-                return (
-                  <li key={id}>
-                    {target ? (
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/w/${wsId}/p/${id}`)}
-                        className="flex w-full items-center gap-1.5 truncate py-0.5 text-left text-xs text-ink hover:text-accent"
-                      >
-                        <span className="shrink-0 leading-none"><PageIconGlyph page={target} size={13} /></span>
-                        <span className="min-w-0 flex-1 truncate">
-                          {target.title || tr('common.untitled')}
-                        </span>
-                      </button>
-                    ) : (
-                      <span className="flex items-center gap-1.5 py-0.5 text-xs text-sub/70">
-                        <LinkIcon size={12} /> {tr('rightPanel.deletedPage')}
-                      </span>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </Section>
-      )}
-
-      {showDocSections && !guest && (
-        <Section
-          title={tr('rightPanel.tags')}
-          count={tags.length}
-          open={sections.tags}
-          onToggle={() => toggleSection('tags')}
-        >
-          {tags.length === 0 ? (
-            <p className="text-xs text-sub">{tr('common.none')}</p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {tags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  // The body stores '#tag' literally, so prefix the hash for an exact full-text search hit.
-                  onClick={() => onOpenSearch(`#${tag}`)}
-                  className="rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent hover:opacity-80"
-                >
-                  #{tag}
-                </button>
-              ))}
-            </div>
-          )}
-        </Section>
-      )}
-
-      {isDoc && !guest && (
-        <Section
-          title={tr('localGraph.title')}
-          open={sections.localGraph}
-          onToggle={() => toggleSection('localGraph')}
-        >
-          {/* Mounted only when open — avoids the graph/layout computation cost */}
-          {sections.localGraph ? (
-            <Suspense fallback={null}>
-              <LocalGraph wsId={wsId} focusId={page.id} />
-            </Suspense>
-          ) : null}
-        </Section>
-      )}
-
-      {!guest && (
-      <Section
-        title={tr('rightPanel.aliases')}
-        count={(page.aliases ?? []).length}
-        open={sections.aliases}
-        onToggle={() => toggleSection('aliases')}
-      >
-        <AliasEditor wsId={wsId} page={page} readOnly={readOnly} />
-      </Section>
-      )}
-
-      {showDocSections && !guest && (
-        <Section
-          title={tr('rightPanel.history')}
-          count={snapshots.data?.length ?? 0}
-          open={sections.history}
-          onToggle={() => toggleSection('history')}
-        >
-          {snapshots.isLoading ? (
-            <p className="text-xs text-sub">{tr('common.loading')}</p>
-          ) : recentSnapshots.length === 0 ? (
-            <p className="text-xs text-sub">{tr('rightPanel.noVersions')}</p>
-          ) : (
-            <div className="flex flex-col gap-0.5">
-              <ul className="flex flex-col">
-                {recentSnapshots.map((s) => (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      onClick={() => openHistory(s.id)}
-                      className="flex w-full items-center gap-2 rounded py-1 text-left hover:bg-hover"
-                      title={snapLabel(s.label)}
-                    >
-                      <HistoryIcon size={12} className="shrink-0 text-sub" />
-                      <span className="min-w-0 flex-1 truncate text-xs text-ink">
-                        {snapLabel(s.label)}
-                      </span>
-                      <span className="shrink-0 text-[11px] text-sub">
-                        {relativeTime(s.createdAt)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                onClick={() => openHistory(null)}
-                className="mt-1 self-start text-xs text-accent hover:underline"
-              >
-                {tr('rightPanel.viewAll')}
-              </button>
-            </div>
-          )}
-          {/* Recent changes with "revert" for agent edits (docs/adr/1620-*) */}
-          {sections.history && <PageChanges wsId={wsId} pageId={page.id} readOnly={readOnly} />}
-        </Section>
-      )}
-
       {!guest && (
       <Section
         title={tr('rightPanel.properties')}
-        anchor="props"
+        id="props"
         count={parentIsCollection ? collFields.length : undefined}
         open={sections.props}
         onToggle={() => toggleSection('props')}
@@ -711,6 +509,7 @@ export function RightPanel({
                   </div>
                 </div>
               ))}
+              {wordRows && <dl className="flex flex-col gap-1.5 text-xs">{wordRows}</dl>}
             </div>
           )
         ) : (
@@ -746,6 +545,7 @@ export function RightPanel({
                 <dt className="text-sub">{tr('rightPanel.backlinkCount')}</dt>
                 <dd className="text-ink">{backlinks.data?.length ?? 0}</dd>
               </div>
+              {wordRows}
             </dl>
             {/* A scope change carries the subtree: the edit lock denies it (docs/adr/0970-*) */}
             {!readOnly && (
@@ -784,25 +584,262 @@ export function RightPanel({
         )}
       </Section>
       )}
+      {/* The rest behind one fold, closed until opened */}
+      <Section title={tr('rightPanel.more')} id="more" open={sections.more} onToggle={() => toggleSection('more')}>
+        <Section
+          title={tr('backlinks.title')}
+          count={backlinks.data?.length}
+          open={shown('backlinks', backlinks.data?.length)}
+          id="backlinks"
+          nested
+          onToggle={() => setSection('backlinks', !shown('backlinks', backlinks.data?.length))}
+        >
+          {(backlinks.data?.length ?? 0) === 0 ? (
+            <p className="text-xs text-sub">{tr('common.none')}</p>
+          ) : (
+            <ul className="flex flex-col gap-0.5">
+              {backlinks.data!.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/w/${wsId}/p/${p.id}`)}
+                    className="flex w-full items-center gap-1.5 truncate py-0.5 text-left text-xs text-ink hover:text-accent"
+                  >
+                    <span className="shrink-0 leading-none"><PageIconGlyph page={p} size={13} /></span>
+                    <span className="min-w-0 flex-1 truncate">{p.title || tr('common.untitled')}</span>
+                  </button>
+                  {/* which headings of this page its section links name (docs/adr/2101-*) */}
+                  {(backlinkSections.data?.[p.id] ?? []).map((s) => (
+                    <p
+                      key={`${s.status}:${s.heading}`}
+                      className={`truncate pl-5 text-[11px] ${s.status === 'missing' ? 'text-red-600 dark:text-red-400' : 'text-sub'}`}
+                      title={s.heading}
+                    >
+                      # {s.status === 'missing' ? tr('sectionLink.backlinkMissing', { heading: s.heading }) : s.heading}
+                    </p>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        {/* Document owner and last review (docs/adr/0951-*) */}
+        {page.kind !== 'folder' && !guest && (
+          <Section
+            title={tr('review.section')}
+            open={sections.review}
+            id="review"
+            nested
+            onToggle={() => toggleSection('review')}
+          >
+            {sections.more && sections.review && <PageReviewCard wsId={wsId} page={page} readOnly={readOnly} />}
+          </Section>
+        )}
+
+        {isDoc && !guest && (
+          <Section
+            title={tr('backlinks.unlinked')}
+            count={unlinked.data?.length}
+            open={shown('unlinked', unlinked.data?.length)}
+            id="unlinked"
+            nested
+            onToggle={() => setSection('unlinked', !shown('unlinked', unlinked.data?.length))}
+          >
+            {!sections.unlinked ? null : unlinked.isLoading ? (
+              <p className="text-xs text-sub">{tr('common.loading')}</p>
+            ) : (unlinked.data?.length ?? 0) === 0 ? (
+              <p className="text-xs text-sub">{tr('common.none')}</p>
+            ) : (
+              <ul className="flex flex-col gap-0.5">
+                {unlinked.data!.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/w/${wsId}/p/${p.id}`)}
+                      className="flex w-full items-center gap-1.5 truncate py-0.5 text-left text-xs text-ink hover:text-accent"
+                    >
+                      <span className="shrink-0 leading-none"><PageIconGlyph page={p} size={13} /></span>
+                      <span className="min-w-0 flex-1 truncate">{p.title || tr('common.untitled')}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        )}
+
+        {showDocSections && (
+          <Section
+            title={tr('rightPanel.outgoing')}
+            count={outgoingIds.length}
+            open={shown('outgoing', outgoingIds.length)}
+            id="outgoing"
+            nested
+            onToggle={() => setSection('outgoing', !shown('outgoing', outgoingIds.length))}
+          >
+            {outgoingIds.length === 0 ? (
+              <p className="text-xs text-sub">{tr('common.none')}</p>
+            ) : (
+              <ul className="flex flex-col gap-0.5">
+                {outgoingIds.map((id) => {
+                  const target = byId.get(id)
+                  return (
+                    <li key={id}>
+                      {target ? (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/w/${wsId}/p/${id}`)}
+                          className="flex w-full items-center gap-1.5 truncate py-0.5 text-left text-xs text-ink hover:text-accent"
+                        >
+                          <span className="shrink-0 leading-none"><PageIconGlyph page={target} size={13} /></span>
+                          <span className="min-w-0 flex-1 truncate">
+                            {target.title || tr('common.untitled')}
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="flex items-center gap-1.5 py-0.5 text-xs text-sub/70">
+                          <LinkIcon size={12} /> {tr('rightPanel.deletedPage')}
+                        </span>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </Section>
+        )}
+
+        {showDocSections && !guest && (
+          <Section
+            title={tr('rightPanel.tags')}
+            count={tags.length}
+            open={shown('tags', tags.length)}
+            id="tags"
+            nested
+            onToggle={() => setSection('tags', !shown('tags', tags.length))}
+          >
+            {tags.length === 0 ? (
+              <p className="text-xs text-sub">{tr('common.none')}</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {tags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    // The body stores '#tag' literally, so prefix the hash for an exact full-text search hit.
+                    onClick={() => onOpenSearch(`#${tag}`)}
+                    className="rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent hover:opacity-80"
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            )}
+          </Section>
+        )}
+
+        {isDoc && !guest && (
+          <Section
+            title={tr('localGraph.title')}
+            open={sections.localGraph}
+            id="localGraph"
+            nested
+            onToggle={() => toggleSection('localGraph')}
+          >
+            {/* Mounted only when open — avoids the graph/layout computation cost */}
+            {sections.more && sections.localGraph ? (
+              <Suspense fallback={null}>
+                <LocalGraph wsId={wsId} focusId={page.id} />
+              </Suspense>
+            ) : null}
+          </Section>
+        )}
+
+        {!guest && (
+        <Section
+          title={tr('rightPanel.aliases')}
+          count={(page.aliases ?? []).length}
+          open={shown('aliases', (page.aliases ?? []).length)}
+          id="aliases"
+          nested
+          onToggle={() => setSection('aliases', !shown('aliases', (page.aliases ?? []).length))}
+        >
+          <AliasEditor wsId={wsId} page={page} readOnly={readOnly} />
+        </Section>
+        )}
+
+        {showDocSections && !guest && (
+          <Section
+            title={tr('rightPanel.history')}
+            count={snapshots.data?.length}
+            open={shown('history', snapshots.data?.length)}
+            id="history"
+            nested
+            onToggle={() => setSection('history', !shown('history', snapshots.data?.length))}
+          >
+            {snapshots.isLoading ? (
+              <p className="text-xs text-sub">{tr('common.loading')}</p>
+            ) : recentSnapshots.length === 0 ? (
+              <p className="text-xs text-sub">{tr('rightPanel.noVersions')}</p>
+            ) : (
+              <div className="flex flex-col gap-0.5">
+                <ul className="flex flex-col">
+                  {recentSnapshots.map((s) => (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        onClick={() => openHistory(s.id)}
+                        className="flex w-full items-center gap-2 rounded py-1 text-left hover:bg-hover"
+                        title={snapLabel(s.label)}
+                      >
+                        <HistoryIcon size={12} className="shrink-0 text-sub" />
+                        <span className="min-w-0 flex-1 truncate text-xs text-ink">
+                          {snapLabel(s.label)}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-sub">
+                          {relativeTime(s.createdAt)}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => openHistory(null)}
+                  className="mt-1 self-start text-xs text-accent hover:underline"
+                >
+                  {tr('rightPanel.viewAll')}
+                </button>
+              </div>
+            )}
+            {/* Recent changes with "revert" for agent edits (docs/adr/1620-*) */}
+            {sections.more && sections.history && <PageChanges wsId={wsId} pageId={page.id} readOnly={readOnly} />}
+          </Section>
+        )}
+
+      </Section>
     </>
   )
 
   return (
     <>
-      {/* Desktop: fixed 280px on the right — nd-enter when opened */}
-      <aside className="nd-enter hidden w-[280px] shrink-0 overflow-y-auto border-l border-line transition-colors duration-200 md:block">
-        {content}
-      </aside>
-
-      {/* Mobile: right overlay drawer (backdrop fade + panel slides in from the right) */}
-      <div className="fixed inset-0 z-40 md:hidden">
-        <div className="nd-backdrop absolute inset-0 bg-black/40" onClick={onClose} />
-        <aside className="nd-drawer-r absolute inset-y-0 right-0 w-[320px] max-w-[88%] overflow-y-auto border-l border-line bg-app pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-xl transition-colors duration-200">
+      {wide ? (
+        // Desktop: fixed 280px on the right — nd-enter when opened
+        <aside className="nd-enter w-[280px] shrink-0 overflow-y-auto border-l border-line transition-colors duration-200">
           {content}
         </aside>
-      </div>
+      ) : (
+        // Mobile: right overlay drawer (backdrop fade + panel slides in from the right)
+        <div className="fixed inset-0 z-40">
+          <div className="nd-backdrop absolute inset-0 bg-black/40" onClick={onClose} />
+          <aside className="nd-drawer-r absolute inset-y-0 right-0 w-[320px] max-w-[88%] overflow-y-auto border-l border-line bg-app pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-xl transition-colors duration-200">
+            {content}
+          </aside>
+        </div>
+      )}
 
-      {/* History modal — a portal, so mounted only once (content is rendered twice) */}
+      {/* History modal — a portal */}
       {historyOpen && (
         <HistoryModal
           open

@@ -49,6 +49,7 @@ import {
   TextSearchIcon,
   TrashIcon,
 } from './Icons'
+import { useDismiss } from '../lib/useDismiss'
 import { usePluginCommandItems } from '../plugins/integration'
 import { en } from '../i18n/en'
 import { ko } from '../i18n/ko'
@@ -108,6 +109,7 @@ const COMMAND_ICONS: Record<string, ReactNode> = {
   'page.split': icon16(SplitIcon),
   'page.present': icon16(PresentIcon),
   'page.agentView': icon16(TextSearchIcon),
+  'page.history': icon16(HistoryIcon),
   'page.verify': icon16(VerifiedIcon),
   'page.exportPdf': icon16(PrinterIcon),
   'editor.duplicateBlock': icon16(CopyIcon),
@@ -249,6 +251,10 @@ export function CommandPalette({ open, onClose, wsId }: { open: boolean; onClose
     listRef.current?.querySelector(`[data-index="${selected}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [selected])
 
+  // also when the focus is not in the search box
+  const boxRef = useRef<HTMLDivElement>(null)
+  useDismiss(boxRef, open, onClose, false)
+
   if (!open) return null
 
   const optionId = (i: number) => `${listId}-opt-${i}`
@@ -270,6 +276,7 @@ export function CommandPalette({ open, onClose, wsId }: { open: boolean; onClose
       }}
     >
       <div
+        ref={boxRef}
         role="dialog"
         aria-modal="true"
         aria-label={t('shortcuts.commandPalette')}

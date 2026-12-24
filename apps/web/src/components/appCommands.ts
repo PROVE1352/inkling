@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { useCreatePage, usePages } from '../api'
 import { useDailyNote } from '../lib/dailyNote'
 import { useNewPage } from '../lib/newPage'
-import { requestPropsFocus } from '../lib/propsFocus'
+import { requestPanelSection } from '../lib/panelSections'
 import { useCommand } from '../lib/shortcuts'
 import { getTheme, setTheme, type Theme } from '../lib/theme'
 import { toISODate } from '../lib/time'
@@ -106,7 +106,7 @@ export function useAppCommands({
   useCommand('app.mcp', go('/settings/connections'), member)
 
   // ⌘; — the right panel opens at the properties section (PageView listens)
-  useCommand('page.properties', requestPropsFocus, () => onPage())
+  useCommand('page.properties', () => requestPanelSection('props'), () => onPage())
   // F2 outside the tree: select the page title. The tree's own F2 (rename the row) runs first.
   useCommand(
     'page.renameTitle',

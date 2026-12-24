@@ -12,7 +12,7 @@ export default {
   'wsSettings.tabAudit': '감사 로그',
   'wsSettings.tabReview': '검토',
   'wsSettings.tabWebhooks': '웹훅',
-  'wsSettings.tabDanger': '위험 구역',
+  'wsSettings.tabDanger': '나가기·삭제',
   'wsSettings.readOnlyNote': '이 설정은 소유자만 바꿀 수 있습니다. 나에게 적용되는 값을 볼 수 있습니다.',
   'wsSettings.saveFailed': '설정을 저장하지 못했습니다.',
   'wsSettings.groupWorkspace': '워크스페이스',

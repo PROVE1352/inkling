@@ -7,6 +7,9 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+### Changed
+- Workspace settings: "Danger zone" is now called "Leave or delete".
+
 ## [0.28.0] - 2026-12-24
 
 ### Added

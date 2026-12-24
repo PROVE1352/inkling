@@ -1233,7 +1233,7 @@ open another page. When you report it, copy the text under **Details**. If the a
 with a reload link appears after 12 seconds.
 
 **How do I leave a workspace?**
-Workspace settings → **Danger zone** → **Leave workspace**. Your private pages there go to the trash. If you are
+Workspace settings → **Leave or delete** → **Leave workspace**. Your private pages there go to the trash. If you are
 the only owner and there are other members, transfer ownership first. If you are the only member, leaving deletes the
 workspace with its pages and files and cannot be undone: type its name and press **Leave and delete**, or choose
 **Delete, restorable for N days** instead.

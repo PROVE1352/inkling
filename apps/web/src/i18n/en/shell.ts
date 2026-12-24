@@ -227,7 +227,7 @@ export default {
   'toast.undo': 'Undo',
 
   // Workspace danger zone: leave / transfer ownership / delete / restore (docs/adr/0910-*, 0911-*)
-  'wsDanger.section': 'Danger zone',
+  'wsDanger.section': 'Leave or delete',
   'wsDanger.leave': 'Leave workspace',
   'wsDanger.transfer': 'Transfer ownership…',
   'wsDanger.delete': 'Delete workspace…',

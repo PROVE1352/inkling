@@ -221,7 +221,7 @@ export default {
 
   'toast.undo': '실행취소',
 
-  'wsDanger.section': '위험 구역',
+  'wsDanger.section': '나가기·삭제',
   'wsDanger.leave': '워크스페이스 나가기',
   'wsDanger.transfer': '소유권 넘기기…',
   'wsDanger.delete': '워크스페이스 삭제…',

@@ -11,7 +11,7 @@ export default {
   'wsSettings.tabAudit': 'Audit log',
   'wsSettings.tabReview': 'Review',
   'wsSettings.tabWebhooks': 'Webhooks',
-  'wsSettings.tabDanger': 'Danger zone',
+  'wsSettings.tabDanger': 'Leave or delete',
   'wsSettings.readOnlyNote': 'Only owners can change these settings. You can see what applies to you.',
   'wsSettings.saveFailed': "Couldn't save the setting.",
   'wsSettings.groupWorkspace': 'Workspace',

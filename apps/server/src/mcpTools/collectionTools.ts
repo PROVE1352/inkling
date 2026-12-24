@@ -14,10 +14,10 @@ import { sanitizeBatchProps } from '../routes/collectionsExt'
 import { opsHelp } from '../collectionQuery/filter'
 import { describeField, mapWrite, needsMembers, ValueError } from '../collectionQuery/values'
 import type { MappedWrite, Member } from '../collectionQuery/values'
-import { call, text, ToolError, wrap, wrapWrite, idArg } from './core'
+import { AfterWrite, call, text, ToolError, wrap, wrapWrite, idArg } from './core'
 import { connectionKey } from '../leases'
 import type { McpServer, ToolCtx } from './core'
-import { loadAgentContext, pageFacts, withApplies } from './agentContext'
+import { contextAfterWrite, loadAgentContext, pageFacts, withApplies } from './agentContext'
 import { cleanText, wrapUntrusted } from './trust'
 import { agentPropKey, parseUniqueId, subItemsField } from '@inkling/shared'
 import type { AutomationDTO } from '@inkling/shared'
@@ -145,7 +145,7 @@ function droppedLinks(fields: CollectionField[], sent: Record<string, string[]>,
     const lost = ids.filter((id) => !kept.has(id))
     if (lost.length) {
       const name = fields.find((f) => f.id === fid)?.name ?? fid
-      notes.push(`Note: ${lost.length} link(s) in "${name}" were ignored (not a visible row of the target collection): ${lost.join(', ')}`)
+      notes.push(`Note: ${lost.length} link(s) in "${cleanText(name)}" were ignored (not a visible row of the target collection): ${lost.join(', ')}`)
     }
   }
   return notes
@@ -292,8 +292,9 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       // statuses of the people in the shown person cells, once, last (docs/adr/1846-*); none = no line
       const others = (r.people ?? []).filter((id) => id !== ctx.user.id)
       const status = others.length ? await peopleStatusLine(r.workspaceId, others) : null
+      const can = pageFacts(ac, r.collection.id).can
       const lines = [
-        `collection ${r.collection.id}; can: ${pageFacts(ac, r.collection.id).can}`,
+        `collection ${r.collection.id}; can: ${can}${/\badd\b/.test(can) ? ' (rows, properties and views; changing cells or removing properties needs a person)' : ''}`,
         wrapUntrusted(data.join('\n'), { source: 'rows', id: r.collection.id }),
         `${r.rows.length} row(s)${r.nextCursor ? ', more available' : ''}`,
         r.nextCursor ? `next cursor: ${r.nextCursor}` : '(end of results)',
@@ -345,13 +346,17 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       }
       const out = res.json() as { row: { props: Record<string, unknown> }; version: string }
       const changed = Object.entries(properties).map(([k, v]) => `${k} = ${JSON.stringify(v)}`)
-      const status = await assignedStatusLine(cur.workspaceId, cur.fields, mapped.props, out.row.props, ctx.user.id)
+      const done = new AfterWrite()
+      const status = await done.read('statuses of the people assigned', () => assignedStatusLine(cur.workspaceId, cur.fields, mapped.props, out.row.props, ctx.user.id), null)
+      const ac = await contextAfterWrite(ctx, [rowId], done)
+      const missing = done.note()
       return text(
-        withApplies(await loadAgentContext(ctx, [rowId]), [
+        withApplies(ac, [
           `Updated row ${rowId} in "${cleanText(cur.collection.title || 'Untitled')}". New version: ${out.version}`,
           `Set: ${changed.join('; ')}`,
           ...droppedLinks(cur.fields, rel, out.row.props),
           ...(status ? [status] : []),
+          ...(missing ? [missing] : []),
         ].join('\n')),
       )
     }),
@@ -368,7 +373,7 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
         'Returns the new row id and version.',
       inputSchema: {
         collectionId: idArg('page').describe('Collection page id'),
-        title: z.string().max(500).optional().describe('Row title (default: the template\'s title pattern)'),
+        title: z.string().max(300).optional().describe('Row title (default: the template\'s title pattern)'),
         properties: z.record(z.string().max(100), z.unknown()).optional().describe('{ "Property name": value }'),
         template: z.string().max(100).optional().describe('Row template name or id; "none" = empty row; omitted = default template'),
         inputs: z.record(z.string().max(200), z.string().max(2000)).optional().describe('{ "Prompt": "answer" } for {{input:…}} prompts'),
@@ -414,23 +419,23 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       ).json() as CreateRowResultDTO
       const rowId = created.row?.id
       if (!rowId) throw new ToolError('The row was not created')
-      // Agent assignments (docs/adr/1864-*) are checked by the props route, not by row creation.
-      const agentProps = Object.fromEntries(Object.entries(props).filter(([k]) => k.startsWith('agent:')))
-      let stored = (created.row.props ?? {}) as Record<string, unknown>
-      if (Object.keys(agentProps).length) {
-        stored = ((await call(ctx, 'PATCH', `/api/pages/${rowId}/props`, { json: { props: agentProps } })).json() as { row: { props: Record<string, unknown> } }).row.props
-      }
-      const status = await assignedStatusLine(def.workspaceId, fields, props, stored, ctx.user.id)
-      const notes = droppedLinks(fields, relLinks, (created.row.props ?? {}) as Record<string, unknown>)
-      const row = await getRow(ctx, rowId)
+      // The row is there: from here on nothing may turn the answer into an error, or the agent adds it twice.
+      const done = new AfterWrite()
+      const stored = (created.row.props ?? {}) as Record<string, unknown>
+      const status = await done.read('statuses of the people assigned', () => assignedStatusLine(def.workspaceId, fields, props, stored, ctx.user.id), null)
+      const notes = droppedLinks(fields, relLinks, stored)
+      const row = await done.read("the row's version and values (query_rows)", () => getRow(ctx, rowId), null)
+      const ac = await contextAfterWrite(ctx, [rowId], done)
+      const missing = done.note()
       const used = tpls.templates.find((t) => t.id === created.templateId)
       return text(
-        withApplies(await loadAgentContext(ctx, [rowId]), [
-          `Created row ${rowId} in "${cleanText(def.collection.title || 'Untitled')}". Version: ${row.row.version}`,
+        withApplies(ac, [
+          `Created row ${rowId} in "${cleanText(def.collection.title || 'Untitled')}".${row ? ` Version: ${row.row.version}` : ''}`,
           used ? `Template: ${cleanText(used.name)} (${used.id})` : 'Template: none (empty row)',
-          wrapUntrusted(rowLines(row.columns, row.row.cells), { source: 'rows', id: rowId }),
+          ...(row ? [wrapUntrusted(rowLines(row.columns, row.row.cells), { source: 'rows', id: rowId })] : []),
           ...notes,
           ...(status ? [status] : []),
+          ...(missing ? [missing] : []),
         ].join('\n')),
       )
     }),

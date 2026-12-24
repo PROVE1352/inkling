@@ -77,7 +77,7 @@ const NEXT_STEP: Record<number, string> = {
   403: 'you are not a member of that workspace or lack permission; use list_workspaces for valid workspace ids',
   409: 'the content changed since you read it; re-read it and retry',
   412: 'the content changed since you read it; re-read it and retry',
-  429: 'rate limited; wait a minute before retrying',
+  429: 'rate limited, so this request wrote nothing; wait a minute before retrying',
   503: 'the server is busy; wait a minute and retry the same call once',
 }
 
@@ -255,13 +255,49 @@ export function jsonUntrusted(v: Record<string, unknown> | unknown[], applies?: 
   return text(JSON.stringify(untrustedObject(v, applies)))
 }
 
+/**
+ * What a tool reads after its write is done (docs/adr/2612-*): instructions that apply, statuses of
+ * people, the row as stored. The write is committed, so a refused or failed read (a 429, a revoked
+ * token) must not turn the answer into an error: the agent would send the write again. `read` gives
+ * the fallback instead and remembers what is missing; `note()` is the line that says so, or null.
+ */
+export class AfterWrite {
+  private readonly missed: string[] = []
+
+  async read<T>(what: string, fn: () => Promise<T>, fallback: T): Promise<T> {
+    try {
+      return await fn()
+    } catch (err) {
+      if (!(err instanceof ToolError)) console.error('[inkling] MCP tool: read after a write failed', err)
+      if (!this.missed.includes(what)) this.missed.push(what)
+      return fallback
+    }
+  }
+
+  note(): string | null {
+    return this.missed.length ? `Note: this is written, do not send it again. Not shown because reading it back failed: ${this.missed.join(', ')}.` : null
+  }
+
+  /** `\n<note>` for text answers, '' when nothing is missing. */
+  tail(): string {
+    const n = this.note()
+    return n ? `\n${n}` : ''
+  }
+
+  /** `{ note }` for JSON answers, {} when nothing is missing. */
+  json(): { note?: string } {
+    const n = this.note()
+    return n ? { note: n } : {}
+  }
+}
+
 /** Tool handler wrapper: turns ToolError/validation errors into an isError result */
-export function wrap<A>(fn: (args: A) => Promise<CallToolResult>) {
+export function wrap<A>(fn: (args: A) => Promise<CallToolResult>, unexpected = 'Internal server error') {
   return async (args: A): Promise<CallToolResult> => {
     try {
       return await fn(args)
     } catch (err) {
-      const msg = err instanceof ToolError ? err.message : 'Internal server error'
+      const msg = err instanceof ToolError ? err.message : unexpected
       if (!(err instanceof ToolError)) console.error('[inkling] MCP tool error', err)
       return { isError: true, content: [{ type: 'text', text: `Error: ${msg}` }] }
     }
@@ -279,8 +315,11 @@ export function wrapWrite<A>(ctx: ToolCtx, fn: (args: A) => Promise<CallToolResu
   return wrap<A>(async (args) => {
     if (!ctx.canWrite) throw new ToolError(READ_ONLY_MESSAGE)
     return fn(args)
-  })
+  }, UNKNOWN_WRITE_MESSAGE)
 }
+
+/** An unexpected failure in a write tool: whether the write went through is not known. */
+export const UNKNOWN_WRITE_MESSAGE = 'Internal server error: this may or may not have been written; read it before you try again'
 
 /**
  * An id argument (docs/adr/1940-*): a plain string in the tool list; full id or 8+ hex prefix,

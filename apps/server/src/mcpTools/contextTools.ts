@@ -7,10 +7,10 @@ import { normalizeContextQuery } from '../context/contextCache'
 import { reviewFactsFor } from '../review'
 import { countReads } from '../pageReads'
 import type { ReviewFacts } from '../review'
-import { call, idArg, text, ToolError, uuid, wrap, wrapWrite } from './core'
+import { AfterWrite, call, idArg, text, ToolError, uuid, wrap, wrapWrite } from './core'
 import type { ToolCtx } from './core'
 import type { AgentContextDTO } from '../routes/editLock'
-import { appliesLineByWorkspace, flaggedRules, largeLine, loadAgentContext, pageFacts, pageSuspiciousLine, withApplies, wsLabel } from './agentContext'
+import { appliesLineByWorkspace, contextAfterWrite, flaggedRules, largeLine, loadAgentContext, pageFacts, pageSuspiciousLine, withApplies, wsLabel } from './agentContext'
 import { LARGE_PAGE_HINT } from '../context/largePage'
 import { groupSpans, queryGroups, searchText } from '../context/rank'
 import { suspiciousNote } from '../context/injectionScan'
@@ -447,7 +447,7 @@ export function registerContextTools(server: McpServer, ctx: ToolCtx): void {
         markdown: z.string().max(1_000_000).optional().describe('Markdown to write (not needed for delete)'),
         mode: z.enum(['replace', 'append', 'prepend', 'insert_after', 'delete']).describe('How to apply the markdown'),
         baseVersion: z.string().trim().max(64).optional().describe('Section version you based the edit on (v=…)'),
-        suggest: z.boolean().optional().describe('true: do not write; leave it as a suggestion for a person (docs/adr/1531-*)'),
+        suggest: z.boolean().optional().describe('true: do not write; leave it as a suggestion for a person'),
       },
     },
     wrapWrite(ctx, async ({ pageId, section, markdown, mode, baseVersion: baseRaw, suggest }) => {
@@ -472,11 +472,12 @@ export function registerContextTools(server: McpServer, ctx: ToolCtx): void {
         return { isError: true, content: [{ type: 'text', text: await sectionConflictText(ctx, pageId, body.error.message, cur) }] }
       }
       const r = res.json() as { section: { anchor: string; headingPath: string; version: string } | null; movedFrom?: string }
-      const ac = await loadAgentContext(ctx, [pageId])
+      const done = new AfterWrite()
+      const ac = await contextAfterWrite(ctx, [pageId], done)
       const large = largeLine(ac, pageId)
       // statuses of the people the Markdown mentions (docs/adr/1846-*)
-      const mentioned = mode === 'delete' ? null : await mentionStatusLineForPage(pageId, markdown)
-      const tail = (large ? `\n${large}` : '') + (mentioned ? `\n${mentioned}` : '')
+      const mentioned = mode === 'delete' ? null : await done.read('statuses of the people mentioned', () => mentionStatusLineForPage(pageId, markdown), null)
+      const tail = (large ? `\n${large}` : '') + (mentioned ? `\n${mentioned}` : '') + (done.note() ? `\nPage ${pageId}.${done.tail()}` : '')
       // An old anchor after a heading rename was followed to the section's new anchor (docs/adr/1501-*).
       const moved = r.movedFrom && r.section ? `\nmoved_to: §${r.section.anchor} (the heading was renamed; "${r.movedFrom}" no longer exists)` : ''
       if (!r.section) {

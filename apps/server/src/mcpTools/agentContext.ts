@@ -7,6 +7,7 @@ import { getBearerUser } from '../oauth'
 import { runInRange } from '../tokenRange'
 import type { RangeScope } from '../tokenRange'
 import { ToolError } from './core'
+import type { AfterWrite } from './core'
 import { instructionWorkspaces } from '../agentInstructions'
 import type { ToolCtx } from './core'
 import { cleanText, editPhrase } from './trust'
@@ -64,6 +65,11 @@ export async function loadAgentContext(
   // the applies line names each instruction's workspace (C-mcp M1; titles alone can be copied)
   if (ac.applies.length) ac.appliesWs = await instructionWorkspaces(ac.applies.map((a) => a.pageId))
   return ac
+}
+
+/** loadAgentContext after a finished write (docs/adr/2612-*): a failure is noted, not thrown. */
+export function contextAfterWrite(ctx: ToolCtx, ids: string[], done: AfterWrite): Promise<AgentContextDTO> {
+  return done.read('the instructions that apply here (get_instructions)', () => loadAgentContext(ctx, ids), { pages: [], applies: [] })
 }
 
 /** The agent context with the workspaces of its instruction pages (loadAgentContext fills it). */

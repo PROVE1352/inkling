@@ -179,6 +179,101 @@ describe('[db] MCP fixes 0.28.1', { skip: !HAS_DB }, async () => {
   })
 
   // -------------------------------------------------------------------------
+  describe('D2 a finished write is a success', () => {
+    it('create_row: the row id comes back when the reads after it are refused, so nobody adds it twice', async () => {
+      const c = await collection()
+      let made = false
+      const m = await connect({
+        app: h.interceptApp(app, {
+          before: (r) => (made ? h.errorAnswer(429, 'RATE_LIMITED') : undefined),
+          after: (r) => {
+            if (r.method === 'POST' && /\/collection\/rows$/.test(r.url)) made = true
+          },
+        }),
+      })
+      const r = await m.tool('create_row', { collectionId: c, title: 'only one', properties: { Status: 'Todo', Owner: 'this connection' } })
+      const rows = await rowsOf(c)
+      assert.equal(rows.length, 1)
+      assert.equal(r.isError, false, r.text)
+      assert.ok(r.text.includes(rows[0].id), r.text)
+      assert.match(r.text, /do not send it again/)
+      // the person's connection next to the cell is stored with the row, not by a second write
+      const owner = await field(c, 'Owner')
+      const props = rows[0].props as Record<string, unknown>
+      assert.equal(props[owner.id], alice.id)
+      assert.match(String(props[`agent:${owner.id}`]), /grant:/)
+    })
+
+    it('create_row: a connection that may not be assigned writes no row', async () => {
+      const c = await collection()
+      const r = await A.tool('create_row', { collectionId: c, title: 'x', properties: { Owner: 'g:00000000' } })
+      assert.equal(r.isError, true, r.text)
+      assert.equal((await rowsOf(c)).length, 0)
+    })
+
+    // Every tool that reads something after its write: the connection's token stops working right after it.
+    const cases: { name: string; last: RegExp; run: (m: Mcp) => Promise<{ text: string; isError: boolean }>; id?: () => string }[] = []
+    let target = ''
+    const add = (name: string, last: RegExp, run: (m: Mcp) => Promise<{ text: string; isError: boolean }>) => cases.push({ name, last, run })
+    add('create_page', /^POST /, (m) => m.tool('create_page', { workspaceId: ws.id, title: 'after', markdown: 'x' }))
+    add('rename_page', /^PATCH /, async (m) => m.tool('rename_page', { pageId: target, title: 'renamed' }))
+    add('move_page', /^PATCH /, async (m) => m.tool('move_page', { pageId: target, parentId: null }))
+    add('update_page', /^POST .*\/content$/, async (m) => m.tool('update_page', { pageId: target, mode: 'append', markdown: 'more' }))
+    add('patch_section', /^POST .*\/section$/, async (m) => m.tool('patch_section', { pageId: target, section: 'plan', mode: 'append', markdown: 'more' }))
+    add('patch_sections', /^POST .*\/sections$/, async (m) => m.tool('patch_sections', { pageId: target, edits: [{ section: 'plan', mode: 'append', markdown: 'more' }] }))
+    add('create_collection', /^PUT .*\/collection\/fields$/, (m) => m.tool('create_collection', { workspaceId: ws.id, title: 'after', fields: [{ name: 'N', type: 'number' }] }))
+    add('create_collection (default properties)', /^POST \/api\/pages$/, (m) => m.tool('create_collection', { workspaceId: ws.id, title: 'after', fields: [] }))
+    add('update_fields', /^PUT .*\/collection\/fields$/, async (m) => m.tool('update_fields', { collectionId: await collection(), add: [{ name: 'New', type: 'text' }] }))
+    add('create_view', /^POST .*\/collection\/views$/, async (m) => m.tool('create_view', { collectionId: await collection(), type: 'chart', name: 'By status', chart: { kind: 'bar', groupBy: 'Status' } }))
+    add('update_row', /^PATCH .*\/props$/, async (m) => {
+      const id = await row(await collection(), 'r')
+      return m.tool('update_row', { rowId: id, properties: { Notes: 'n' }, baseVersion: await rowVersion(id) })
+    })
+    for (const c of cases) {
+      it(`${c.name}: succeeds and says what it could not read`, async () => {
+        target = (JSON.parse((await A.tool('create_page', { workspaceId: ws.id, title: 'T', markdown: '## Plan\n\nx' })).text) as { id: string }).id
+        let m: Mcp
+        let wrote = false
+        m = await connect({
+          user: alice, // no grant on the user: the context after the write looks the token up again
+          app: h.interceptApp(app, {
+            after: (r, res) => {
+              if (!wrote && c.last.test(`${r.method} ${r.url}`) && res.statusCode < 300) {
+                wrote = true
+                m.ctx.token = 'gone'
+              }
+            },
+          }),
+        })
+        const r = await c.run(m)
+        assert.ok(wrote, `the write went through: ${r.text}`)
+        assert.equal(r.isError, false, r.text)
+        assert.match(r.text, /do not send it again/)
+        assert.match(r.text, UUID)
+      })
+    }
+
+    it('errors before the write say that nothing was written, or that it is not known', async () => {
+      const m = await connect({ app: h.interceptApp(app, { before: () => h.errorAnswer(429, 'RATE_LIMITED') }) })
+      const r = await m.tool('rename_page', { pageId: randomUUID(), title: 'x' })
+      assert.equal(r.isError, true)
+      assert.match(r.text, /this request wrote nothing/)
+      const broken = await connect({
+        app: h.interceptApp(app, {
+          before: () => {
+            throw new Error('socket hang up')
+          },
+        }),
+      })
+      const e = await broken.tool('rename_page', { pageId: randomUUID(), title: 'x' })
+      assert.equal(e.isError, true)
+      assert.match(e.text, /may or may not have been written; read it before you try again/)
+      const read = await broken.tool('list_workspaces')
+      assert.equal(read.text, 'Error: Internal server error')
+    })
+  })
+
+  // -------------------------------------------------------------------------
   describe('D5 several documents', () => {
     const conn = async () => h.connectMcp(limited, { ...alice, via: 'Alice Agent' }, await h.mintToken(alice, 'notes', 'Alice Agent'))
     it('five at once and thirty in a minute are all created; a limit against floods stays', async () => {

@@ -1,6 +1,6 @@
 # 1627. Section marks come from the change log: the newest row per section, people and agents alike
 
-- Status: Accepted
+- Status: Accepted (0.28.1: the reader's own changes have no mark, `visibleMarks` in the web; the route is unchanged)
 - Date: 2026-11-24
 
 ## Context

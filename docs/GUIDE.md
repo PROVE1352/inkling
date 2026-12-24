@@ -903,8 +903,8 @@ In **Activity** or in the page's side panel (**History › Recent changes**), ch
 workspace, and a period. The preview shows what will be reverted and what stays because someone edited it afterwards.
 Reverting is saved as your own change (a "Before revert" version is kept) and can be undone with **Undo revert**.
 
-Next to a section heading, a small mark shows who changed that section last: the agent sign and the app's name
-when an agent did, the person's initials otherwise. Hover it for the name and the time; click it for what changed and
+Next to a section heading, a small mark shows that someone else or an agent changed that section last: the agent sign
+and the app's name when an agent did, the person's initials otherwise. What you typed yourself has no mark. Hover it for the name and the time; click it for what changed and
 **Revert this change**, which opens the same preview. The mark comes from the change history, so it shows up a little
 after a change: up to half a minute for an agent's edit while the page is open, up to about a minute after typing.
 Sections nobody changed in the last 30 days have none. No mark

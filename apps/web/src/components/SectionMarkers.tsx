@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { SectionProvenanceDTO } from '@inkling/shared'
 import { FOLDS_EVENT } from '../lib/headingFolds'
 import { toRevertSource, visibleMarks } from '../lib/sectionProvenance'
+import { useMe } from '../api'
 import { qkSectionProvenance, useSectionProvenance } from '../sectionProvenanceApi'
 import { usePageSuggestions } from '../suggestionsApi'
 import { useT } from '../i18n'
@@ -25,8 +26,8 @@ interface Marker {
   provenance: SectionProvenanceDTO | null
 }
 
-// Next to a section heading (docs/adr/1530-*, 1535-*, 1627-*): who changed the section last (an agent
-// sign + client name or a person's initials; opens a popover with "Revert this change"), "✎ 2
+// Next to a section heading (docs/adr/1530-*, 1535-*, 1627-*): who changed the section last, when that
+// was not the reader (an agent sign + client name or a person's initials; opens a popover with "Revert this change"), "✎ 2
 // suggested" (opens the suggestions dialog) and "Claude is working on this section" while an agent
 // connection claims it. Display only: people are never blocked by a claim. Positioned like
 // CommentBadges, in the scroll container's content coordinates (a portal), never inside the editor's DOM.
@@ -44,6 +45,7 @@ export function SectionMarkers({
   const queryClient = useQueryClient()
   const q = usePageSuggestions(pageId)
   const prov = useSectionProvenance(pageId)
+  const meId = useMe().data?.id
   const [markers, setMarkers] = useState<Marker[]>([])
   const [tick, setTick] = useState(0)
   // The open popover is remembered by heading block, not by change: a merged edit gets a new seq,
@@ -53,7 +55,7 @@ export function SectionMarkers({
 
   const empty = () => ({ suggestions: 0, claim: null, provenance: null })
   const byBlock = new Map<string, Omit<Marker, 'top' | 'left' | 'maxWidth'>>()
-  for (const p of visibleMarks(prov.data?.sections ?? [])) {
+  for (const p of visibleMarks(prov.data?.sections ?? [], meId)) {
     byBlock.set(p.blockId!, { blockId: p.blockId!, ...empty(), provenance: p })
   }
   for (const s of q.data?.suggestions ?? []) {
@@ -146,12 +148,25 @@ export function SectionMarkers({
     window.addEventListener('resize', onResize)
     window.addEventListener(FOLDS_EVENT, onResize)
     const first = window.setTimeout(onResize, 150)
+    // The body also changes size with the window as it is: the right panel or the sidebar opens, an image
+    // loads. The marks are not part of the editor's size, so placing them never triggers this again.
+    let frame = 0
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(onResize)
+    })
+    const box = containerRef.current
+    if (box) ro.observe(box)
+    const body = box?.querySelector('.bn-editor')
+    if (body) ro.observe(body)
     return () => {
       window.removeEventListener('resize', onResize)
       window.removeEventListener(FOLDS_EVENT, onResize)
       window.clearTimeout(first)
+      cancelAnimationFrame(frame)
+      ro.disconnect()
     }
-  }, [pageId])
+  }, [pageId, editor, containerRef])
 
   const container = containerRef.current
   // The dialog outlives the mark (a revert can change or remove it), so it is not inside the portal.

@@ -831,3 +831,8 @@ Security fixes of the 0.25.3 review (docs/adr/2572-* .. 2585-*). What was not cl
 - **Low** (FILE-USE-1, docs/adr/2606-*) A file is still deleted with its page when every other page that uses it has a wider audience (a private page's copy moved to the shared section, a private page saved as a template, a copy published on its own). While the original is in the trash, its files answer 404 in the copies too.
 - **Info** (WH-DIGEST-1, docs/adr/2600-*) The daily digests take the workspace's first 50 pages and then keep those in a webhook's scope, so in a very busy workspace a page in scope can be missing from them.
 - **Low** (DEPS-28) Five advisories are open in packages held by others: `@tiptap/core` (two) and `parse5` under the pinned editor stack, `unzipper` and `uuid` under `exceljs` in the web app. They need the editor upgrade or a replacement of `exceljs`.
+
+## Added in 0.28.1
+- **Info** (FIELDS-1, docs/adr/2613-*) The web app does not send `baseVersion` yet, so two people editing a database's properties at the same moment still overwrite each other. Agents' `update_fields` is safe.
+- **Info** (ROW-SHIFT-1, docs/adr/2619-*) A database row opened by its address shows its properties a moment after the page, and the text moves down once.
+- **Info** (REVIEW-CELL-1, docs/adr/2610-*) In a workspace that reviews agents' edits an agent cannot propose a new cell value; it is told to ask the person. There is no suggestion form for cells.

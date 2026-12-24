@@ -1103,6 +1103,7 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2616](2616-a-login-takes-back-only-its-own-failures.md) | A login takes back only its own failures from the IP counter | Accepted |
 | [2617](2617-trashed-pages-take-no-live-edits.md) | A trashed page takes no live edits, and its open tabs come back with a restore | Accepted |
 | [2618](2618-sheet-sync-plans-after-the-fetch.md) | Sheet sync plans on the columns and rows as they are after the fetch | Accepted |
+| [2619](2619-one-row-is-read-alone.md) | A row's page reads its row, not the whole database | Accepted |
 
 ## 099x Client updates
 

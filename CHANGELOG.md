@@ -7,8 +7,58 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+### Added
+- **A database row's page shows its properties under the title**, in the order of the database's first view, with the
+  same editors as the table: the first five, the rest behind a button. They were only at the bottom of the side panel.
+- **Workspace home** lists recently edited pages, what is due today and what was saved for later. ⌘K starts with recent
+  pages instead of an empty box.
+- Database toolbar: "Properties" shows and hides the view's properties (and the ones on gallery cards); adding and
+  editing them is below in the same list. It was inside sort and filter.
+- MCP `update_fields`: `renameOptions` renames options by name and rows keep them (docs/adr/2613-*).
+- API: `POST /api/workspaces/:id/documents`, `GET /api/pages/:id/row?raw=1`, `fieldsVersion` and `baseVersion` for a
+  database's property list. See docs/API.md, "v0.28.1 changes".
+
 ### Changed
+- **Rounder and quieter.** Menus, lists, dialogs, tables and buttons share one set of corners and inset rows; menus
+  open in 120 ms (docs/adr/1280-*, 1281-*).
+- **Shorter menus.** The page's ⋯ menu and the sidebar row's menu keep the everyday items; the rest (present, split
+  into subpages, export, pin, divider, …) is behind "More" in the same menu, and the page tools are palette commands too.
+- **Sidebar foot**: trash and settings stay; admin, invite link, shortcuts and signing out open from your name.
+- Text, buttons and counts reach a contrast of 4.5:1 in both themes, and the editor uses the app's typeface.
+- The mark beside a heading shows only where someone else or an agent wrote last. The connection dot shows only when
+  the connection is lost, in words.
+- Databases: list view leaves out values that do not fit instead of cutting them, and uses a second line on phones;
+  view tabs stay on one line; the properties dialog has one line per property; a gallery without covers has no empty
+  picture area; check cells are square.
+- Phones: larger areas to press, no shortcut keys, no word count over the text.
 - Workspace settings: "Danger zone" is now called "Leave or delete".
+- Opening a database row reads that row, not the whole database (2,000 rows: 914 KB to 0.7 KB, docs/adr/2619-*).
+- **Agents in workspaces that review edits**: they can add rows, pages, views, properties and options, but changing the
+  cells of a row or removing a property is refused with `PAGE_LOCKED`; it used to go through unreviewed. A lock with
+  "agents: edit directly" on a database allows it (docs/adr/2610-*).
+
+### Fixed
+- Dragging from the blank below or beside the text selects it, so Backspace deletes it. The drag marked nothing before.
+- Escape closes the bell, workspace, new-item, view and sort menus and the properties dialog, one layer at a time.
+- A new database row scrolls into view with its title ready for typing, and a renamed row shows its new title at once.
+- Tall table rows keep their column lines and can be clicked over their whole height.
+- A busy server (429, 5xx) or no answer no longer sends you to the login screen; the app says so and tries again
+  (docs/adr/2615-*).
+- A page in the trash takes no more edits from tabs that still have it open; they write again after a restore
+  (docs/adr/2617-*).
+- Sheet sync keeps property changes made while the sheet was being fetched (docs/adr/2618-*).
+- MCP: `create_page` makes private pages private from the first moment; a finished write never answers with an error;
+  `update_fields` keeps a property someone adds meanwhile and refuses to blank cells by leaving out an option;
+  `create_view` takes property names in every config key and refuses unknown ones (docs/adr/2611-* .. 2613-*).
+
+### Security
+- A successful login takes back only its own failures from the per-address counter, so one valid account no longer
+  resets the limit on guessing others (docs/adr/2616-*).
+- Making or removing a public form link and all Slack settings need a signed-in browser; an agent's token gets 403
+  (docs/adr/2614-*).
+
+- No migration, no new setting and no new dependency. Agents do not need to reconnect; a session that was already open
+  sees the new tool descriptions after `/mcp` reconnect or in a new conversation.
 
 ## [0.28.0] - 2026-12-24
 

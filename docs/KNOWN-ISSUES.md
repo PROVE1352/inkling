@@ -65,7 +65,6 @@ For the deployment hardening checklist see [OPERATIONS.md](OPERATIONS.md). To re
 - **Low** (A-Low) Collection fields `PUT` has no version / 412 either; concurrent schema edits last-write-wins.
 - **Medium** (A-M6) Vault-sync `PUT` compares metadata and then overwrites it later (TOCTOU) while the document is already written, so a race leaves a partial write. Fix: integer `meta_version` CAS; never await a DirectConnection while holding a row lock.
 - **Medium** (A-M9) A DirectConnection can attach to a document that Hocuspocus is unloading, and the edit may be lost.
-- **Medium** (A-M13) Sheet sync reads collection fields, fetches the sheet, then writes the fields back, overwriting schema edits made in between. Fix: re-read under `FOR UPDATE` and merge.
 - **Medium** (B-M3, A-Low) File upload and import insert the DB row before writing the file (not atomic); a crash leaves rows without files or orphan files. Fix: tmp file + rename, then insert; free-space check; orphan sweep.
 - **Medium** (TODO, DB extension) Collection import runs in chunks and is not atomic; a failure leaves a partial collection. Fix: roll back the created collection or tag rows with an import session id.
 - **Low** (A-Low) Two concurrent "create share link" requests can create two tokens. Fix: coalesce on conflict.

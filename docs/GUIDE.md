@@ -551,7 +551,7 @@ app, member, page or kind of change, and open **Show changes** to see a diff. Ch
 ### Members
 
 Workspace menu → **Members** to see members, add people you already share another workspace with, and copy or
-regenerate the invite link. **Copy invite link** is also at the bottom of the sidebar.
+regenerate the invite link. **Copy invite link** is also in the menu under your name, at the bottom of the sidebar.
 
 ### Your status
 
@@ -1054,9 +1054,9 @@ n of them (the page list gets shorter while it is open), and again (**Show less*
 window the open list scrolls, with a "k more below" row at the bottom. On a short screen the trash, shortcuts, settings and account rows
 become one row of icons at the bottom.
 
-The account block at the bottom (your name, email, invite link and sign out) folds to the row with your name: click
-the arrow next to it. This browser remembers the choice for you; it starts unfolded. The server's terms and contact
-links stay visible either way, and the short-screen row of icons is unchanged.
+At the bottom are Trash, Settings and your name. Click the name for Admin (administrators only), the invite link, the
+shortcut list and signing out. The server's terms and contact links stay visible under the name; on a short screen,
+where the bottom is one row of icons, they are in that menu.
 
 ⌘\ hides or shows the whole sidebar. To make it wider or narrower, drag its right edge (200–480 px);
 double-click the edge to go back to 260 px. With the edge focused, ←/→ change the width (Shift for bigger steps).

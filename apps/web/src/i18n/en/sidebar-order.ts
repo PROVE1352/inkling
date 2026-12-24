@@ -28,8 +28,6 @@ export default {
   'agentDefault.none': 'Top level (not set)',
   'agentDefault.clear': 'Clear',
 
-  'sidebar.accountCollapse': 'Hide account details',
-  'sidebar.accountExpand': 'Show account details',
 
   'notifications.agentWorkspace': 'An agent created the workspace "{workspace}" for you',
 }

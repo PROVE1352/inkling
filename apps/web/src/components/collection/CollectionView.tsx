@@ -97,6 +97,8 @@ export function CollectionView({
     open?: boolean
   } | null>(null)
   const deletePage = useDeletePage(wsId)
+  // the row the last "new row" made, until the table has shown it (or gave up waiting)
+  const [createdRow, setCreatedRow] = useState<{ id: string; until: number } | null>(null)
 
   const [fieldsOpen, setFieldsOpen] = useState(false)
   const [activeViewId, setActiveViewId] = useState<string | null>(null)
@@ -273,6 +275,7 @@ export function CollectionView({
         onSuccess: (r) => {
           setAskInputs(null)
           if (open) navigate(`/w/${wsId}/p/${r.row.id}`)
+          else if (view?.type === 'table') setCreatedRow({ id: r.row.id, until: Date.now() + 15000 })
         },
       },
     )
@@ -516,6 +519,8 @@ export function CollectionView({
           creatingRow={createRow.isPending}
           collectionId={pageId}
           onCreateSubItem={parentField && !readOnly ? onCreateSubItem : undefined}
+          createdRow={createdRow}
+          onCreatedRowShown={() => setCreatedRow(null)}
         />
       ) : null}
 

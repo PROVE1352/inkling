@@ -140,6 +140,7 @@ export default {
   'table.clickToSort': 'Click to sort',
   'table.deleteRowConfirm': 'Move this row to the trash?',
   'table.newRow': 'New row',
+  'table.newRowFiltered': "The new row was added, but this view's filters hide it.",
   'table.noMatches': 'No rows match the filters.',
   'table.noRows': 'No rows yet.',
   'table.openRowPage': 'Open row as a page',

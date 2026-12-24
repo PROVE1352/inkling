@@ -140,6 +140,7 @@ export default {
   'table.clickToSort': '클릭하여 정렬',
   'table.deleteRowConfirm': '이 행을 삭제할까요? 휴지통으로 이동합니다.',
   'table.newRow': '새 행',
+  'table.newRowFiltered': '새 행을 만들었습니다. 이 보기의 필터 조건에 맞지 않아 여기에는 나오지 않습니다.',
   'table.noMatches': '조건에 맞는 행이 없습니다.',
   'table.noRows': '행이 없습니다.',
   'table.openRowPage': '행 페이지 열기',

@@ -21,6 +21,7 @@ import {
 } from '../../lib/columnWidths'
 import { parseClipboardGrid, toHtmlTable, toTsv, viewGrid } from '../../lib/spreadsheet'
 import { matchCommand } from '../../lib/shortcuts'
+import { toast } from '../../lib/toast'
 import { scrollParent, useWindowedRows } from '../../lib/useWindowedRows'
 import { ConfirmPopover } from '../ConfirmPopover'
 import {
@@ -246,7 +247,7 @@ function TableRow({
 }) {
   const selCls = (c: number) => (inSel(sel, rowIndex, c) ? 'bg-accent-soft/60 ring-1 ring-inset ring-accent/50' : '')
   // a grid cell (docs/adr/1407-*): one Tab stop for the whole table, the arrows move between cells; the
-  // scroll margin keeps a focused cell clear of the sticky header strip
+  // scroll margins keep a focused cell clear of the sticky header strip and of the pane's bottom edge
   const cell = (c: number) => ({
     role: 'gridcell',
     'aria-colindex': c + 1,
@@ -255,7 +256,7 @@ function TableRow({
     tabIndex: tabCell === c ? 0 : -1,
   })
   const focusCls =
-    'scroll-mt-10 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
+    'scroll-mb-12 scroll-mt-10 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
   return (
     <div
       role="row"
@@ -335,6 +336,8 @@ export function TableView({
   creatingRow,
   collectionId,
   onCreateSubItem,
+  createdRow,
+  onCreatedRowShown,
 }: {
   view: CollectionViewDTO
   fields: CollectionField[]
@@ -348,6 +351,9 @@ export function TableView({
   collectionId?: string
   /** "Add sub-item" in a row's menu (nested tables); omit to hide it */
   onCreateSubItem?: (parentRowId: string) => void
+  /** a row this screen just created: scrolled to, with its title open for typing, once it is in the rows */
+  createdRow?: { id: string; until: number } | null
+  onCreatedRowShown?: () => void
 }) {
   const t = useT()
   const navigate = useNavigate()
@@ -484,7 +490,6 @@ export function TableView({
   // the latest requested cell, ahead of the DOM focus while a windowed row is still being rendered: a
   // held arrow key keeps counting from here instead of from the cell that still has the focus
   const focusRef = useRef<{ r: number; c: number } | null>(null)
-  const newRowRef = useRef<{ before: Set<string>; until: number } | null>(null)
   const colCount = cols.length + 1
 
   const onCellDown = useCallback((e: React.MouseEvent, r: number, c: number) => {
@@ -550,24 +555,27 @@ export function TableView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, win.start, win.end])
 
-  // ⌘Enter / Enter on the last row: the new row's title opens for typing once the row arrives
-  const newRow = () => {
-    newRowRef.current = { before: new Set(display.map((d) => d.id)), until: Date.now() + 15000 }
-    onCreateRow()
-  }
+  // A new row (the buttons, ⌘Enter, Enter on the last row, "Add sub-item"): its title opens for typing
+  // once the row arrives. The wait ends by itself after a while.
   useEffect(() => {
-    const p = newRowRef.current
-    if (!p) return
-    if (Date.now() > p.until) {
-      newRowRef.current = null
+    if (!createdRow) return
+    if (Date.now() > createdRow.until) {
+      onCreatedRowShown?.()
       return
     }
-    const i = display.findIndex((d) => !p.before.has(d.id))
-    if (i < 0) return
-    newRowRef.current = null
+    const i = display.findIndex((d) => d.id === createdRow.id)
+    if (i < 0) {
+      // it arrived but the view's filters leave it out: say so, or the button seems to do nothing
+      if (rows.some((d) => d.id === createdRow.id) && !filtered.some((d) => d.id === createdRow.id)) {
+        onCreatedRowShown?.()
+        toast({ message: t('table.newRowFiltered') })
+      }
+      return
+    }
+    onCreatedRowShown?.()
     focusCell(i, 0, { edit: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [display])
+  }, [display, createdRow])
 
   /** Delete/Backspace: empties every cell in the selection (computed rollups are skipped). */
   const clearCells = (r: number, c: number) => {
@@ -638,12 +646,12 @@ export function TableView({
       }
       if (input && e.key === 'Enter') {
         if (m('table.newRow')) {
-          if (!readOnly) newRow()
+          if (!readOnly) onCreateRow()
           return
         }
         if (e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return
         e.preventDefault()
-        if (r >= display.length - 1 && !readOnly) newRow()
+        if (r >= display.length - 1 && !readOnly) onCreateRow()
         else focusCell(r + 1, c)
         return
       }
@@ -707,7 +715,7 @@ export function TableView({
     if (m('table.newRow')) {
       if (readOnly) return
       e.preventDefault()
-      newRow()
+      onCreateRow()
       return
     }
     if (m('table.openRow')) {

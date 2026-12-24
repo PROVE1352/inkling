@@ -21,6 +21,8 @@ export default {
   'page.bookmark': 'Add to favorites',
   'page.unbookmark': 'Remove from favorites',
   'page.penMode': 'Pen mode',
+  'page.menuOn': 'On',
+  'page.moreTools': 'More',
   'page.penModeOff': 'Turn off pen mode',
   'page.penModeOffHint': 'Turn off pen mode (Esc)',
   'page.penModeHint': 'Pen mode — write on the page with a pen',

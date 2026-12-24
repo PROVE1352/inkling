@@ -1,10 +1,11 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { PageMetaDTO } from '@inkling/shared'
 import { useT } from '../i18n'
 import { MenuShortcut, ariaKeys } from './MenuShortcut'
 import {
   AgentIcon,
-  CheckIcon,
   CanvasIcon,
+  ChevronDownIcon,
   CopyIcon,
   DatabaseIcon,
   DividerIcon,
@@ -23,36 +24,7 @@ import {
   WidthIcon,
 } from './Icons'
 
-// Action menu items for a tree row (shared). The ⋯ dropdown and the right-click context menu use the same items.
-// Positioning/motion belong to the wrapper (panel div); this only renders the list of buttons.
-// Delete moves to trash immediately, without confirmation, plus an undo toast (onDelete). The caller closes the menu via onClose.
-export function PageRowMenu({
-  page,
-  isFolder,
-  isBookmarked,
-  onToggleBookmark,
-  onRename,
-  onAddChild,
-  onMove,
-  onDuplicate,
-  onSaveTemplate,
-  onExpandCanvas,
-  onToggleFullWidth,
-  onExport,
-  onNotion,
-  onShare,
-  onLock,
-  onDelete,
-  onClose,
-  onTogglePin,
-  onToggleChildSort,
-  onToggleAgentDefault,
-  onDividerAdd,
-  onDividerRename,
-  onDividerRemove,
-  isAgentDefault = false,
-  guest = false,
-}: {
+type RowMenuProps = {
   page: PageMetaDTO
   isFolder: boolean
   isBookmarked: boolean
@@ -92,159 +64,250 @@ export function PageRowMenu({
    * rename, add a subpage or folder (on pages they can edit) and full width.
    */
   guest?: boolean
-}) {
+}
+
+// Action menu items for a tree row (shared). The ⋯ dropdown and the right-click context menu use the same items.
+// Positioning/motion belong to the wrapper (panel div); this only renders the list of buttons.
+// The everyday items show at once; the occasional ones open in place behind "More", as in the page's ⋯ menu.
+// Delete moves to trash immediately, without confirmation, plus an undo toast (onDelete). The caller closes the menu via onClose.
+export function PageRowMenu({
+  page,
+  isFolder,
+  isBookmarked,
+  onToggleBookmark,
+  onRename,
+  onAddChild,
+  onMove,
+  onDuplicate,
+  onSaveTemplate,
+  onExpandCanvas,
+  onToggleFullWidth,
+  onExport,
+  onNotion,
+  onShare,
+  onLock,
+  onDelete,
+  onClose,
+  onTogglePin,
+  onToggleChildSort,
+  onToggleAgentDefault,
+  onDividerAdd,
+  onDividerRename,
+  onDividerRemove,
+  isAgentDefault = false,
+  guest = false,
+}: RowMenuProps) {
   const t = useT()
-  const item = 'flex w-full items-center gap-2 whitespace-nowrap px-3 py-1.5 text-left text-sm text-ink hover:bg-hover'
-  const run = (fn: () => void) => () => {
-    onClose()
-    fn()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  // The arrow keys work as soon as it is open, with no item marked yet; the focus goes back when it closes.
+  useEffect(() => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const list = listRef.current
+    // next frame: the wrapper is still being placed and a hidden box cannot take the focus
+    const id = requestAnimationFrame(() => list?.focus({ preventScroll: true }))
+    return () => {
+      cancelAnimationFrame(id)
+      const now = document.activeElement
+      if ((!now || now === document.body || list?.contains(now)) && before?.isConnected) before.focus({ preventScroll: true })
+    }
+  }, [])
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // the menu is a portal of its row: without this the tree would move, open or delete the row as well
+    if (e.key !== 'Escape' && !e.metaKey && !e.ctrlKey) e.stopPropagation()
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
+    const at = items.indexOf(document.activeElement as HTMLElement)
+    if (e.key === 'ArrowRight' && items[at]?.hasAttribute('data-more')) setMoreOpen(true)
+    else if (e.key === 'ArrowLeft' && moreOpen) {
+      items.find((el) => el.hasAttribute('data-more'))?.focus()
+      setMoreOpen(false)
+    } else if (e.key === 'ArrowDown') items[(at + 1) % items.length]?.focus()
+    else if (e.key === 'ArrowUp') items[at <= 0 ? items.length - 1 : at - 1]?.focus()
+    else if (e.key === 'Home') items[0]?.focus()
+    else if (e.key === 'End') items[items.length - 1]?.focus()
+    else return
+    e.preventDefault()
   }
 
-  if (guest) {
-    return (
-      <>
-        <button type="button" onClick={run(onRename)} className={item}>
-          <EditIcon size={15} /> {t('common.rename')}
-        </button>
-        <button type="button" onClick={run(() => onAddChild('doc'))} className={item}>
-          <PlusIcon size={15} /> {t('rowMenu.subpage')}
-        </button>
-        <button type="button" onClick={run(() => onAddChild('folder'))} className={item}>
-          <FolderPlusIcon size={15} /> {t('rowMenu.subfolder')}
-        </button>
-        {(page.kind === 'doc' || page.kind === 'collection') && (
-          <button type="button" onClick={run(onToggleFullWidth)} className={item}>
-            <WidthIcon size={15} />
-            <span className="flex-1">{t('rowMenu.fullWidth')}</span>
-            {page.fullWidth && <CheckIcon size={14} />}
-          </button>
-        )}
-      </>
-    )
-  }
+  // Same look as the page's ⋯ menu (PageHeaderMenu)
+  const row =
+    'flex min-h-11 w-full items-center gap-2.5 px-3 text-left text-sm transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-none sm:min-h-9'
+  const stateText = <span className="shrink-0 pl-2 text-xs font-medium text-accent">{t('page.menuOn')}</span>
+  const item = (it: RowMenuItem) => (
+    <button
+      key={it.label}
+      type="button"
+      role={it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+      aria-checked={it.checked}
+      aria-keyshortcuts={it.shortcut ? ariaKeys(it.shortcut) : undefined}
+      onClick={() => {
+        onClose()
+        it.onSelect()
+      }}
+      className={`${row} ${it.danger ? 'text-red-600' : 'text-ink'}`}
+    >
+      <span className={`flex w-5 shrink-0 justify-center ${it.danger ? '' : it.checked ? 'text-accent' : 'text-sub'}`}>{it.icon}</span>
+      <span className="min-w-0 flex-1 truncate">{it.label}</span>
+      {it.checked && stateText}
+      {it.shortcut && <MenuShortcut id={it.shortcut} className="max-sm:hidden" />}
+    </button>
+  )
+
+  const { main, more, last } = rowMenuItems({
+    page,
+    isFolder,
+    isBookmarked,
+    isAgentDefault,
+    guest,
+    t,
+    act: {
+      onToggleBookmark,
+      onRename,
+      onAddChild,
+      onMove,
+      onDuplicate,
+      onSaveTemplate,
+      onExpandCanvas,
+      onToggleFullWidth,
+      onExport,
+      onNotion,
+      onShare,
+      onLock,
+      onDelete,
+      onTogglePin,
+      onToggleChildSort,
+      onToggleAgentDefault,
+      onDividerAdd,
+      onDividerRename,
+      onDividerRemove,
+    },
+  })
 
   return (
-    <>
-      <button type="button" onClick={run(onToggleBookmark)} className={item}>
-        <span className={`text-[15px] leading-none ${isBookmarked ? 'text-amber-500' : ''}`}>
-          {isBookmarked ? '★' : '☆'}
-        </span>{' '}
-        {isBookmarked ? t('rowMenu.removeFavorite') : t('rowMenu.addFavorite')}
-      </button>
-      {onTogglePin && (
-        <button type="button" onClick={run(onTogglePin)} className={item}>
-          <PinIcon size={15} /> {page.pinned ? t('rowMenu.unpin') : t('rowMenu.pin')}
-        </button>
-      )}
-      <button type="button" onClick={run(onRename)} className={item} aria-keyshortcuts={ariaKeys('tree.rename')}>
-        <EditIcon size={15} /> {t('common.rename')}
-        <MenuShortcut id="tree.rename" />
-      </button>
-      {page.dividerBefore
-        ? onDividerRename &&
-          onDividerRemove && (
-            <>
-              <button type="button" onClick={run(onDividerRename)} className={item}>
-                <DividerIcon size={15} /> {t('rowMenu.dividerRename')}
-              </button>
-              <button type="button" onClick={run(onDividerRemove)} className={item}>
-                <DividerIcon size={15} /> {t('rowMenu.dividerRemove')}
-              </button>
-            </>
-          )
-        : onDividerAdd && (
-            <button type="button" onClick={run(onDividerAdd)} className={item}>
-              <DividerIcon size={15} /> {t('rowMenu.dividerAdd')}
-            </button>
-          )}
-      <button type="button" onClick={run(() => onAddChild('doc'))} className={item}>
-        <PlusIcon size={15} /> {t('rowMenu.subpage')}
-      </button>
-      <button type="button" onClick={run(() => onAddChild('folder'))} className={item}>
-        <FolderPlusIcon size={15} /> {t('rowMenu.subfolder')}
-      </button>
-      <button type="button" onClick={run(() => onAddChild('collection'))} className={item}>
-        <DatabaseIcon size={15} /> {t('rowMenu.subdatabase')}
-      </button>
-      <button type="button" onClick={run(onMove)} className={item}>
-        <MoveIcon size={15} /> {t('rowMenu.moveTo')}
-      </button>
-      {onToggleChildSort && page.kind !== 'collection' && (
-        <button type="button" onClick={run(onToggleChildSort)} className={item} role="menuitemcheckbox" aria-checked={page.childSort === 'title'}>
-          <SortTitleIcon size={15} />
-          <span className="flex-1">{t('rowMenu.sortByTitle')}</span>
-          {page.childSort === 'title' && <CheckIcon size={14} />}
-        </button>
-      )}
-      {onToggleAgentDefault && page.scope !== 'private' && page.kind !== 'collection' && (
-        <button type="button" onClick={run(onToggleAgentDefault)} className={item} role="menuitemcheckbox" aria-checked={isAgentDefault}>
-          <AgentIcon size={15} />
-          <span className="flex-1">{t('rowMenu.agentDefault')}</span>
-          {isAgentDefault && <CheckIcon size={14} />}
-        </button>
-      )}
-      <button type="button" onClick={run(onDuplicate)} className={item}>
-        <CopyIcon size={15} /> {t('common.duplicate')}
-      </button>
-      {page.kind === 'doc' && (
-        <button type="button" onClick={run(onSaveTemplate)} className={item}>
-          <TemplateIcon size={15} /> {t('rowMenu.saveAsTemplate')}
-        </button>
-      )}
-      {page.kind === 'doc' && (
-        <button type="button" onClick={run(onExpandCanvas)} className={item}>
-          <CanvasIcon size={15} /> {t('rowMenu.expandToCanvas')}
-        </button>
-      )}
-      {(page.kind === 'doc' || page.kind === 'collection') && (
-        <button type="button" onClick={run(onToggleFullWidth)} className={item}>
-          <WidthIcon size={15} />
-          <span className="flex-1">{t('rowMenu.fullWidth')}</span>
-          {page.fullWidth && <CheckIcon size={14} />}
-        </button>
-      )}
-      {!isFolder &&
-        (page.kind === 'canvas' ? (
-          <button type="button" onClick={run(() => onExport('canvas'))} className={item}>
-            <DownloadIcon size={15} /> {t('rowMenu.exportCanvas')}
+    <div ref={listRef} role="menu" aria-label={t('tree.menu')} tabIndex={-1} onKeyDown={onKeyDown} className="outline-none">
+      <div role="group">{main.map(item)}</div>
+      {more.length > 0 && (
+        <div role="group" className="mt-1 border-t border-line pt-1">
+          <button
+            type="button"
+            role="menuitem"
+            aria-expanded={moreOpen}
+            data-more
+            data-testid="row-more-tools"
+            onClick={() => setMoreOpen((v) => !v)}
+            className={`${row} text-ink`}
+          >
+            <span className="flex w-5 shrink-0 justify-center text-sub">
+              <span className={`flex transition-transform duration-150 ${moreOpen ? '' : '-rotate-90'}`}>
+                <ChevronDownIcon size={16} />
+              </span>
+            </span>
+            <span className="min-w-0 flex-1 truncate">{t('page.moreTools')}</span>
+            {!moreOpen && more.some((it) => it.checked) && stateText}
           </button>
-        ) : (
-          <button type="button" onClick={run(() => onExport('md'))} className={item}>
-            <DownloadIcon size={15} /> {t('rowMenu.exportMd')}
-          </button>
-        ))}
-      <button type="button" onClick={run(() => onExport('zip'))} className={item}>
-        <DownloadIcon size={15} /> {t('rowMenu.exportZip')}
-      </button>
-      {(page.kind === 'doc' || page.kind === 'collection') && (
-        <button type="button" onClick={run(onNotion)} className={item}>
-          <UploadIcon size={15} /> {t('rowMenu.sendToNotion')}
-        </button>
+          {moreOpen && more.map(item)}
+        </div>
       )}
-      {onShare &&
-        page.scope !== 'private' &&
-        (page.kind === 'doc' || page.kind === 'collection' || page.kind === 'folder') && (
-          <button type="button" onClick={run(onShare)} className={item}>
-            <LinkIcon size={15} /> {t('rowMenu.shareToWeb')}
-          </button>
-        )}
-      {onLock && page.scope !== 'private' && (
-        <button type="button" onClick={run(onLock)} className={item}>
-          <LockIcon size={15} />
-          <span className="flex-1">{t('rowMenu.editLock')}</span>
-          {page.editLocked && <CheckIcon size={14} />}
-        </button>
+      {last.length > 0 && (
+        <div role="group" className="mt-1 border-t border-line pt-1">
+          {last.map(item)}
+        </div>
       )}
-      <div className="my-1 border-t border-line" />
-      <button
-        type="button"
-        onClick={run(onDelete)}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-red-600 hover:bg-hover"
-        aria-keyshortcuts={ariaKeys('tree.delete')}
-      >
-        <TrashIcon size={15} /> {t('common.delete')}
-        <MenuShortcut id="tree.delete" />
-      </button>
-    </>
+    </div>
   )
+}
+
+type RowMenuItem = {
+  label: string
+  icon: ReactNode
+  /** a state that can be on: said at the end of the item */
+  checked?: boolean
+  shortcut?: string
+  danger?: boolean
+  onSelect: () => void
+}
+
+type Actions = Omit<RowMenuProps, 'page' | 'isFolder' | 'isBookmarked' | 'isAgentDefault' | 'guest' | 'onClose'>
+
+/** What the menu of a row offers: the everyday items, what "More" holds, and delete at the very end. */
+function rowMenuItems({
+  page,
+  isFolder,
+  isBookmarked,
+  isAgentDefault,
+  guest,
+  t,
+  act,
+}: {
+  page: PageMetaDTO
+  isFolder: boolean
+  isBookmarked: boolean
+  isAgentDefault: boolean
+  guest: boolean
+  t: ReturnType<typeof useT>
+  act: Actions
+}): { main: RowMenuItem[]; more: RowMenuItem[]; last: RowMenuItem[] } {
+  const rename = { label: t('common.rename'), icon: <EditIcon size={15} />, onSelect: act.onRename }
+  const subpage = { label: t('rowMenu.subpage'), icon: <PlusIcon size={15} />, onSelect: () => act.onAddChild('doc') }
+  const subfolder = { label: t('rowMenu.subfolder'), icon: <FolderPlusIcon size={15} />, onSelect: () => act.onAddChild('folder') }
+  const fullWidth: RowMenuItem[] =
+    page.kind === 'doc' || page.kind === 'collection'
+      ? [{ label: t('rowMenu.fullWidth'), icon: <WidthIcon size={15} />, checked: !!page.fullWidth, onSelect: act.onToggleFullWidth }]
+      : []
+  // four items at most: nothing to fold away
+  if (guest) return { main: [rename, subpage, subfolder, ...fullWidth], more: [], last: [] }
+
+  const isDoc = page.kind === 'doc'
+  const shared = page.scope !== 'private'
+  const main: RowMenuItem[] = [
+    {
+      label: isBookmarked ? t('rowMenu.removeFavorite') : t('rowMenu.addFavorite'),
+      icon: <span className={`text-[15px] leading-none ${isBookmarked ? 'text-amber-500' : ''}`}>{isBookmarked ? '★' : '☆'}</span>,
+      onSelect: act.onToggleBookmark,
+    },
+    { ...rename, shortcut: 'tree.rename' },
+    subpage,
+    { label: t('rowMenu.moveTo'), icon: <MoveIcon size={15} />, onSelect: act.onMove },
+    { label: t('common.duplicate'), icon: <CopyIcon size={15} />, onSelect: act.onDuplicate },
+  ]
+  if (act.onShare && shared && (isDoc || page.kind === 'collection' || page.kind === 'folder'))
+    main.push({ label: t('rowMenu.shareToWeb'), icon: <LinkIcon size={15} />, onSelect: act.onShare })
+
+  const more: RowMenuItem[] = []
+  if (act.onTogglePin) more.push({ label: page.pinned ? t('rowMenu.unpin') : t('rowMenu.pin'), icon: <PinIcon size={15} />, onSelect: act.onTogglePin })
+  if (page.dividerBefore) {
+    if (act.onDividerRename && act.onDividerRemove)
+      more.push(
+        { label: t('rowMenu.dividerRename'), icon: <DividerIcon size={15} />, onSelect: act.onDividerRename },
+        { label: t('rowMenu.dividerRemove'), icon: <DividerIcon size={15} />, onSelect: act.onDividerRemove },
+      )
+  } else if (act.onDividerAdd) more.push({ label: t('rowMenu.dividerAdd'), icon: <DividerIcon size={15} />, onSelect: act.onDividerAdd })
+  more.push(subfolder, { label: t('rowMenu.subdatabase'), icon: <DatabaseIcon size={15} />, onSelect: () => act.onAddChild('collection') })
+  if (act.onToggleChildSort && page.kind !== 'collection')
+    more.push({ label: t('rowMenu.sortByTitle'), icon: <SortTitleIcon size={15} />, checked: page.childSort === 'title', onSelect: act.onToggleChildSort })
+  if (isDoc) more.push({ label: t('rowMenu.saveAsTemplate'), icon: <TemplateIcon size={15} />, onSelect: act.onSaveTemplate })
+  if (!isFolder)
+    more.push(
+      page.kind === 'canvas'
+        ? { label: t('rowMenu.exportCanvas'), icon: <DownloadIcon size={15} />, onSelect: () => act.onExport('canvas') }
+        : { label: t('rowMenu.exportMd'), icon: <DownloadIcon size={15} />, onSelect: () => act.onExport('md') },
+    )
+  more.push({ label: t('rowMenu.exportZip'), icon: <DownloadIcon size={15} />, onSelect: () => act.onExport('zip') })
+  if (act.onLock && shared)
+    more.push({ label: t('rowMenu.editLock'), icon: <LockIcon size={15} />, checked: !!page.editLocked, onSelect: act.onLock })
+  // rarely used: at the very end
+  if (act.onToggleAgentDefault && shared && page.kind !== 'collection')
+    more.push({ label: t('rowMenu.agentDefault'), icon: <AgentIcon size={15} />, checked: isAgentDefault, onSelect: act.onToggleAgentDefault })
+  if (isDoc) more.push({ label: t('rowMenu.expandToCanvas'), icon: <CanvasIcon size={15} />, onSelect: act.onExpandCanvas })
+  more.push(...fullWidth)
+  if (isDoc || page.kind === 'collection')
+    more.push({ label: t('rowMenu.sendToNotion'), icon: <UploadIcon size={15} />, onSelect: act.onNotion })
+
+  return {
+    main,
+    more,
+    last: [{ label: t('common.delete'), icon: <TrashIcon size={15} />, shortcut: 'tree.delete', danger: true, onSelect: act.onDelete }],
+  }
 }

@@ -23,6 +23,8 @@ export default {
   'page.bookmark': '즐겨찾기에 추가',
   'page.unbookmark': '즐겨찾기 해제',
   'page.penMode': '필기 모드',
+  'page.menuOn': '켜짐',
+  'page.moreTools': '더 보기',
   'page.penModeOff': '필기 모드 끄기',
   'page.penModeOffHint': '필기 모드 끄기 (Esc)',
   'page.penModeHint': '필기 모드 — 본문 위에 펜으로 쓰기',

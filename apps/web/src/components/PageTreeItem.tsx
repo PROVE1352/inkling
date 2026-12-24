@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import {
@@ -37,6 +37,19 @@ import {
 } from './Icons'
 import { isMod } from '../lib/platform'
 import { usePresence } from '../lib/motion'
+
+/** A menu that grows ("More") moves up as far as it must to stay on screen. */
+function keepOnScreen(el: HTMLElement, move: Dispatch<SetStateAction<{ left: number; top: number } | null>>): () => void {
+  const ro = new ResizeObserver(() =>
+    move((p) => {
+      if (!p) return p
+      const top = Math.max(8, Math.min(p.top, window.innerHeight - el.offsetHeight - 8))
+      return top === p.top ? p : { ...p, top }
+    }),
+  )
+  ro.observe(el)
+  return () => ro.disconnect()
+}
 
 // Memoized: a row re-renders only when its node (structurally shared — PageTree.buildTreeShared)
 // or its own flags (useTreeRow) change (docs/adr/0708-*).
@@ -196,10 +209,18 @@ export const PageTreeItem = memo(function PageTreeItem({
         setMenuOpen(false)
       }
     }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setMenuOpen(false)
+    }
     const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
+    document.addEventListener('keydown', onKey, true)
     return () => {
       window.clearTimeout(id)
       document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey, true)
     }
   }, [menuOpen])
 
@@ -217,6 +238,7 @@ export const PageTreeItem = memo(function PageTreeItem({
     let top = r.bottom + 4
     if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4)
     setMenuPos({ left, top })
+    return keepOnScreen(el, setMenuPos)
   }, [menuOpen])
 
   // Context menu: keep it on screen (position corrected before paint in useLayoutEffect).
@@ -228,6 +250,7 @@ export const PageTreeItem = memo(function PageTreeItem({
     const left = Math.max(8, Math.min(ctxMenu.x, window.innerWidth - w - 8))
     const top = Math.max(8, Math.min(ctxMenu.y, window.innerHeight - h - 8))
     setCtxPos({ left, top })
+    return el ? keepOnScreen(el, setCtxPos) : undefined
   }, [ctxMenu])
 
   // Context menu: close on outside click/Esc.
@@ -237,14 +260,17 @@ export const PageTreeItem = memo(function PageTreeItem({
       if (ctxRef.current && !ctxRef.current.contains(e.target as Node)) setCtxMenu(null)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCtxMenu(null)
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setCtxMenu(null)
     }
     const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    document.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey, true)
     return () => {
       window.clearTimeout(id)
       document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onKey, true)
     }
   }, [ctxMenu])
 
@@ -527,6 +553,8 @@ export const PageTreeItem = memo(function PageTreeItem({
                 type="button"
                 onClick={() => setMenuOpen((v) => !v)}
                 aria-label={t('tree.menu')}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
                 title={t('tree.menu')}
                 className="flex h-6 w-6 items-center justify-center rounded hover:bg-hover hover:text-ink"
               >
@@ -545,7 +573,7 @@ export const PageTreeItem = memo(function PageTreeItem({
                       top: menuPos?.top ?? 0,
                       visibility: menuPos ? 'visible' : 'hidden',
                     }}
-                    className={`nd-pop fixed z-50 max-h-[min(80dvh,26rem)] w-max min-w-48 max-w-[calc(100vw-1rem)] origin-top-right overflow-y-auto rounded-md border border-line bg-app py-1 shadow-xl ${menuPresence.leaving ? 'nd-out' : ''}`}
+                    className={`nd-pop fixed z-50 max-h-[calc(100dvh-1rem)] w-60 max-w-[calc(100vw-1rem)] origin-top-right overflow-y-auto rounded-md border border-line bg-app py-1 shadow-xl ${menuPresence.leaving ? 'nd-out' : ''}`}
                   >
                     <PageRowMenu {...menuActions} onClose={() => setMenuOpen(false)} />
                   </div>,
@@ -567,7 +595,7 @@ export const PageTreeItem = memo(function PageTreeItem({
               top: ctxPos?.top ?? lastCtx.current.y,
               visibility: ctxPos ? 'visible' : 'hidden',
             }}
-            className={`nd-pop fixed z-50 max-h-[calc(100dvh-1rem)] w-max min-w-48 max-w-[calc(100vw-1rem)] origin-top-left overflow-y-auto rounded-md border border-line bg-app py-1 shadow-xl ${ctxPresence.leaving ? 'nd-out' : ''}`}
+            className={`nd-pop fixed z-50 max-h-[calc(100dvh-1rem)] w-60 max-w-[calc(100vw-1rem)] origin-top-left overflow-y-auto rounded-md border border-line bg-app py-1 shadow-xl ${ctxPresence.leaving ? 'nd-out' : ''}`}
           >
             {inMulti && !guest ? (
               <>

@@ -46,6 +46,7 @@ import { useIsGuest } from '../../lib/useGuest'
 import { CollectionReadOnlyContext } from './readOnlyContext'
 import { CollectionRefsContext } from './refsContext'
 import { SheetSyncModal } from './SheetSyncModal'
+import { PropertiesMenu } from './PropertiesMenu'
 import { S } from './strings'
 import { TableView } from './TableView'
 import { TimelineView } from './TimelineView'
@@ -393,13 +394,12 @@ export function CollectionView({
                   members={memberNames}
                   onUpdateConfig={onUpdateConfig}
                 />
-                <button
-                  type="button"
-                  onClick={() => setFieldsOpen(true)}
-                  className="rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
-                >
-                  {t('collection.properties')}
-                </button>
+                <PropertiesMenu
+                  view={view}
+                  fields={fields}
+                  onUpdateConfig={onUpdateConfig}
+                  onManage={() => setFieldsOpen(true)}
+                />
               </>
             )}
             {!readOnly && (

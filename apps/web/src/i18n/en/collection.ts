@@ -42,6 +42,7 @@ export default {
   'fields.deleteOption': 'Delete option',
   'fields.empty': 'No properties yet.',
   'fields.fallbackName': 'Property',
+  'fields.manage': 'Add or edit properties…',
   'fields.moveDown': 'Move down',
   'fields.moveUp': 'Move up',
   'fields.newFieldName': 'New property',

@@ -1,6 +1,6 @@
 # 템플릿
 
-템플릿을 쓰면 페이지 하나, 또는 여러 페이지로 된 구조 전체를 내용이 미리 채워진 채로 만들 수 있습니다. **새 페이지 ▾ › 템플릿에서 시작**(`New page ▾ → Start from template`)이나 명령 팔레트에서 갤러리를 엽니다. 템플릿을 고르고 질문에 답한 뒤 **만들기**(`Create`)를 누르면 됩니다. English: [TEMPLATES.md](TEMPLATES.md).
+템플릿을 쓰면 페이지 하나, 또는 여러 페이지로 된 구조 전체를 내용이 미리 채워진 채로 만들 수 있습니다. **새 페이지 ▾ › 템플릿에서 새 페이지**(`New page ▾ → Start from template`)이나 명령 팔레트에서 갤러리를 엽니다. 템플릿을 고르고 질문에 답한 뒤 **만들기**(`Create`)를 누르면 됩니다. English: [TEMPLATES.md](TEMPLATES.md).
 
 설계 기록은 [ADR 0920](adr/0920-template-model.md)(모델과 정리), [0921](adr/0921-structure-templates-atomic-instantiation.md)(구조), [0922](adr/0922-template-variables.md)(변수), [0923](adr/0923-templater-compatibility-no-code.md)(Templater), [0924](adr/0924-template-file-format.md)(파일), [0925](adr/0925-template-gallery-visibility-mcp.md)(갤러리, 공개 범위, MCP)에 있습니다.
 

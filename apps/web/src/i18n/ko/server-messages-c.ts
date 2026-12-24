@@ -48,7 +48,7 @@ export default {
   'Page access is changed in the web app only': '페이지 권한은 웹 앱에서만 바꿀 수 있습니다',
   'Private pages are their author’s only': '개인 페이지는 작성자만 볼 수 있습니다',
   'Owners and admins always have full access': '소유자와 관리자는 항상 전체 권한입니다',
-  'Guests can have view, comment or edit access': '게스트에게는 보기, 코멘트, 편집 권한만 줄 수 있습니다',
+  'Guests can have view, comment or edit access': '게스트에게는 보기, 댓글, 편집 권한만 줄 수 있습니다',
   'A page can have at most 100 people of its own': '한 페이지에 따로 추가할 수 있는 사람은 최대 100명입니다',
   'Ask someone with full access to change your own access': '내 권한은 전체 권한이 있는 다른 사람에게 바꿔 달라고 하세요',
   'Only people with full access to this page can change members’ access':
@@ -64,13 +64,13 @@ export default {
   'You have view access to this page, so you cannot edit it. Ask someone with full access to change your access.':
     '이 페이지는 볼 수만 있어서 편집할 수 없습니다. 권한을 바꾸려면 전체 권한이 있는 사람에게 요청하세요.',
   'You have view access to this page, so you cannot comment on it. Ask someone with full access to change your access.':
-    '이 페이지는 볼 수만 있어서 코멘트를 달 수 없습니다. 권한을 바꾸려면 전체 권한이 있는 사람에게 요청하세요.',
+    '이 페이지는 볼 수만 있어서 댓글을 달 수 없습니다. 권한을 바꾸려면 전체 권한이 있는 사람에게 요청하세요.',
   'You have comment access to this page, so you cannot edit it. Ask someone with full access to change your access.':
-    '이 페이지는 코멘트만 달 수 있어서 편집할 수 없습니다. 권한을 바꾸려면 전체 권한이 있는 사람에게 요청하세요.',
+    '이 페이지는 댓글만 달 수 있어서 편집할 수 없습니다. 권한을 바꾸려면 전체 권한이 있는 사람에게 요청하세요.',
   'You have no access to this page, so you cannot edit it. Ask someone with full access to change your access.':
     '이 페이지에 권한이 없어 편집할 수 없습니다. 권한을 받으려면 전체 권한이 있는 사람에게 요청하세요.',
   'You have no access to this page, so you cannot comment on it. Ask someone with full access to change your access.':
-    '이 페이지에 권한이 없어 코멘트를 달 수 없습니다. 권한을 받으려면 전체 권한이 있는 사람에게 요청하세요.',
+    '이 페이지에 권한이 없어 댓글을 달 수 없습니다. 권한을 받으려면 전체 권한이 있는 사람에게 요청하세요.',
   // scheduled links, page verification, member status (docs/adr/1840-*, 1844-*, 1845-*)
   'Pick a start before the expiry': '만료 시각보다 앞선 시작 시각을 고르세요',
   'Pick a start within ten years': '10년 안의 시작 시각을 고르세요',

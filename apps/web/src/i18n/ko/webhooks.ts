@@ -8,7 +8,7 @@ export default {
   'webhooks.genericUrlLabel': '받을 주소 (https)',
   'webhooks.genericUrlPlaceholder': 'https://example.com/inkling-events',
   'webhooks.genericHint':
-    '요청마다 X-Inkling-Signature 헤더에 HMAC-SHA256 서명이 붙습니다. 이벤트에는 id, 이름, 제목, 링크만 들어가고 코멘트 본문은 보내지 않습니다. 검증 방법은 docs/WEBHOOKS.md를 보세요.',
+    '요청마다 X-Inkling-Signature 헤더에 HMAC-SHA256 서명이 붙습니다. 이벤트에는 id, 이름, 제목, 링크만 들어가고 댓글 본문은 보내지 않습니다. 검증 방법은 docs/WEBHOOKS.md를 보세요.',
   'webhooks.secretTitle': '서명 비밀',
   'webhooks.secretOnce': '지금 복사해 두세요. 다시 보여 주지 않습니다. 받는 쪽에서 X-Inkling-Signature를 확인할 때 씁니다.',
   'webhooks.copy': '복사',

@@ -1,4 +1,4 @@
-// 폼 뷰와 수식 필드 문구 (docs/adr/1820-*, 1823-*).
+// 폼 보기와 수식 속성 문구 (docs/adr/1820-*, 1823-*).
 export default {
   'field.typeFormula': '수식',
   'formula.expression': '수식',

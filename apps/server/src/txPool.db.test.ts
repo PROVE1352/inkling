@@ -1,7 +1,9 @@
 // Sixteen of the same request at once: more than the pool has connections (14). A request
 // that holds a transaction and asks the pool for a second connection stops the whole server then, for as
 // long as lock_timeout or idle_in_transaction_session_timeout lets the others hold theirs (10 or 60 s).
+// It also cuts the connections of everyone on the database, so no other file may use it meanwhile.
 // Run: cd apps/server && DATABASE_URL=postgres://… node ../../scripts/run-tests.mjs --db txPool
+// run-tests: db-exclusive
 process.env.PUBLIC_URL ||= 'https://notes.example.com/'
 process.env.APP_SECRET_KEY ||= 'test-app-secret-key-0123456789-abcdefghij'
 

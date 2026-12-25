@@ -83,7 +83,9 @@ full, so a truncated or corrupt file is detected.
 **Restore test (weekly by default).** The newest set is restored into a temporary database
 (`inkling_restoretest`) on the same Postgres server, every table's row count is compared with the
 manifest, the archive entry count is compared, and the database is dropped. This temporarily needs
-about the database's size again on the database server's disk and adds load for a short time.
+about the database's size again on the database server's disk and adds load for a short time. When the disk
+does not have that much free (plus the write-ahead log and `BACKUP_MIN_FREE_MB`), the test is skipped, Admin ›
+Backups says why, and the next backup tries again ([ADR 2793](adr/2793-the-restore-test-asks-for-disk-space-first.md)).
 Run one by hand with `./deploy/backup.sh restore-test`.
 
 **Locking.** Backup runs, restore tests and restores take an exclusive `flock` on
@@ -167,7 +169,7 @@ storage could corrupt a set (the sha256 check would notice, unless they rewrote 
 - **Download** streams a set as an uncompressed `.tar` (admins only, browser session only).
 - A red banner appears when the newest run failed, the last restore test or remote copy failed, or
   the sidecar has not reported for 10 minutes. Each such problem also creates an in-app notification
-  for every admin and, when SMTP is configured, an email.
+  for every admin, a push to the devices where they turned push on and, when SMTP is configured, an email.
 
 ## Restoring
 

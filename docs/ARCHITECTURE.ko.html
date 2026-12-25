@@ -16,14 +16,14 @@
   <meta property="og:title" content="Inkling 구조 · Inkling">
   <meta property="og:description" content="서버, 동시 편집, 웹 앱이 어떻게 맞물리는지.">
   <meta property="og:url" content="https://prove1352.github.io/inkling/docs/ARCHITECTURE.ko.html">
-  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/ko/doc-light.png">
+  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
-  <meta property="og:image:alt" content="위키링크와 할 일이 있는 회의록. 오른쪽 패널에 개요, 백링크, 나가는 링크, 태그가 보입니다">
+  <meta property="og:image:alt" content="에이전트가 제안한 편집 1개가 검토를 기다리는 출시 계획 문서. 고친 섹션에 표시가 있고 사이드바에는 AI에게 비공개라는 구분선이 있습니다">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Inkling 구조 · Inkling">
   <meta name="twitter:description" content="서버, 동시 편집, 웹 앱이 어떻게 맞물리는지.">
-  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/ko/doc-light.png">
+  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
   <meta property="og:locale" content="ko_KR">
   <link rel="alternate" type="text/markdown" href="ARCHITECTURE.ko.md" title="이 문서의 Markdown 원문">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -44,9 +44,9 @@
   </div>
 </header>
 <div class="docs-layout has-toc">
-  <nav class="docs-side" aria-label="문서 목록"><h2>Inkling 쓰기</h2><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li></ul><h2>서버 운영</h2><ul><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li></ul><h2>연동</h2><ul><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li></ul><h2>프로젝트</h2><ul><li><a href="ARCHITECTURE.ko.html" aria-current="page">구조</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul><h2>그 밖의 문서</h2><ul><li><a href="DEMO.ko.html">DEMO</a></li></ul><h2>GitHub에서</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">설계 결정(ADR) <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">기여 안내 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">보안 정책 <span class="en-mark">(영어)</span></a></li></ul></nav>
+  <nav class="docs-side" aria-label="문서 목록"><h2>Inkling 쓰기</h2><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li></ul><h2>서버 운영</h2><ul><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li></ul><h2>연동</h2><ul><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li></ul><h2>프로젝트</h2><ul><li><a href="ARCHITECTURE.ko.html" aria-current="page">구조</a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul><h2>그 밖의 문서</h2><ul><li><a href="DEMO.ko.html">DEMO</a></li></ul><h2>GitHub에서</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">설계 결정(ADR) <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">기여 안내 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">보안 정책 <span class="en-mark">(영어)</span></a></li></ul></nav>
   <main id="main" class="prose">
-    <details class="docs-pick"><summary>문서 목록</summary><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li><li><a href="DEMO.ko.html">DEMO</a></li></ul></details>
+    <details class="docs-pick"><summary>문서 목록</summary><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li><li><a href="DEMO.ko.html">DEMO</a></li></ul></details>
     <header class="doc-head"><p class="doc-kicker">프로젝트</p><h1 id="inkling-구조">Inkling 구조</h1><p class="doc-desc">서버, 동시 편집, 웹 앱이 어떻게 맞물리는지.</p><p class="doc-meta doc-meta-top">이 문서는 저장소의 <code>docs/ARCHITECTURE.ko.md</code>을 그대로 옮겼습니다. <a href="ARCHITECTURE.ko.md" type="text/markdown">Markdown 원문</a></p></header><p>English: <a href="ARCHITECTURE.html">ARCHITECTURE.md</a>.</p>
 <p><a id="overview"></a></p>
 <h2 id="개요">개요</h2>
@@ -75,6 +75,13 @@
   HP -- &quot;debounced Yjs state&quot; --&gt; PG
   ST --&gt; VOL
 </code></pre>
+<p>저장소는 네 부분으로 나뉩니다.</p>
+<ul>
+<li>서버(<code>apps/server</code>): Node 22와 Fastify 5(<code>/api</code> 아래 REST), <code>/collab</code>에서 Yjs 협업을 맡는 Hocuspocus, PostgreSQL 16 위의 Drizzle ORM(마이그레이션은 부팅할 때 적용), OAuth 서버가 딸린 <code>/mcp</code> 엔드포인트가 있습니다.</li>
+<li>웹(<code>apps/web</code>): React 19, Vite, Tailwind CSS 4로 만들었고, 에디터는 BlockNote, 캔버스는 React Flow, 그래프는 d3-force를 씁니다.</li>
+<li>CLI(<code>apps/cli</code>): 셸을 쓰는 AI 에이전트와 볼트 동기화에 쓰는 <code>inklingctl</code>입니다(<a href="https://github.com/PROVE1352/inkling/blob/main/apps/cli/README.md">README</a>).</li>
+<li>공용 패키지(<code>packages/shared</code>): 서버와 웹이 같이 쓰는 zod 스키마, DTO, 쿼리 파서가 있습니다.</li>
+</ul>
 <p><a id="why-a-crdt-yjs"></a></p>
 <h2 id="왜-crdtyjs인가">왜 CRDT(Yjs)인가</h2>
 <p>동시 편집에서 가장 중요한 문제는 &quot;두 사람이 같은 문단을 동시에 고치면 누구 것이 남는가&quot;입니다. Yjs는 CRDT(Conflict-free Replicated Data Type)이기 때문에 <strong>업데이트가 어떤 순서로 도착하든 모든 클라이언트가 같은 결과에 이릅니다</strong>. 서버는 누가 맞는지 판정하지 않고, 중계하고 저장하는 일만 합니다(Hocuspocus). 그래서 이런 점이 좋습니다.</p>
@@ -118,7 +125,7 @@
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.23.0</span>
+    <span>Inkling v0.29.1</span>
     <nav aria-label="바닥글">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록</a>

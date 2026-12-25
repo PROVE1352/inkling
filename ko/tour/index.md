@@ -164,10 +164,10 @@ list_suggestions(pageId) shows it; withdraw_suggestion(id) takes it back; a new 
 
 ## 5. 편집 잠금
 
-페이지를 잠그고 에이전트를 "코멘트만"으로 두면 에이전트의 쓰기는 PAGE_LOCKED로 거절됩니다. 노트 위의 잠금 단추를 누른 다음 실행해 보세요.
+페이지를 잠그고 에이전트를 "댓글만"으로 두면 에이전트의 쓰기는 PAGE_LOCKED로 거절됩니다. 노트 위의 잠금 단추를 누른 다음 실행해 보세요.
 
 ```text
-# (사람) 이 페이지를 잠그고 에이전트를 "코멘트만"으로 둠
+# (사람) 이 페이지를 잠그고 에이전트를 "댓글만"으로 둠
 
 › find_context(query: "출시 체크리스트 상태 페이지")
 1 result(s) for "출시 체크리스트 상태 페이지", ~47/3500 tokens

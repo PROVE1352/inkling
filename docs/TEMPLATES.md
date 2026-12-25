@@ -35,6 +35,7 @@ English and Korean; you get the one matching your language.
 | Project kickoff | Projects | Document | Why, goals, scope, milestones, team, risks, working agreements. |
 | Brainstorm | Docs | Document | Question, constraints, ground rules, ideas, themes, shortlist, next steps. |
 | Retrospective (KPT) | Docs | Document | Keep / Problem / Try and action items. Asks which period you are looking back on. |
+| Handoff | Docs | Document | For finishing or handing over work: what changed, what was checked and the result, what did not work and why, what was not checked, the next step, how to undo it, links to sources. Agents: `create_from_template(template="handoff")` (0.29). |
 | Reading list | Personal | Structure (2) | A database with a gallery "shelf", a board by status and a table; asks what you are reading now and creates its notes page. |
 | Weekly review | Personal | Structure (9) | Review page titled with the ISO week + a **Habits** table with a row per weekday. |
 
@@ -188,10 +189,11 @@ pages/p5.canvas
 - `kind` is `doc`, `folder`, `collection` or `canvas`. Documents point at a Markdown file,
   canvases at a JSON Canvas (`.canvas`) file whose file cards use another page's `ref` as `file`.
 - Pages refer to each other by `ref` (`p0`, `p1`, …), never by database id: relation targets,
-  relation values in `props`, canvas cards. `[[Title]]` links in Markdown resolve to the
+  relation values in `props`, rows in view filters, canvas cards. `[[Title]]` links in Markdown resolve to the
   template's own pages first, then to pages of the workspace you import into that you can see.
 - Fields and views use the same shapes as the API (`CollectionField`, `ViewConfig`). A relation
-  whose target is not in the template imports as a text field; person values are dropped.
+  whose target is not in the template is written without `relation` and imports as a text field; its
+  rollups, person values and filters on a person or on a row outside the template are left out.
 
 ## Row templates
 
@@ -259,5 +261,5 @@ REST routes are listed in [API.md → Templates](API.md#templates). MCP clients 
 
 Row templates: `GET`/`POST /api/pages/:id/collection/row-templates`, `GET`/`PATCH`/`DELETE
 /api/collection-row-templates/:id`, and `POST /api/pages/:id/collection/rows` to create one row
-(`template` omitted → the default, `null` → an empty row). MCP `create_row` takes `template` (a
+(`template` omitted → the default, `null` → an empty row). MCP `create_rows` takes `template` (a
 name or id, or `"none"`) and `inputs`; `query_rows` with `describe: true` lists the templates.

@@ -6,12 +6,13 @@ Discord webhooks are configured in the same place but get a chat message, not th
 
 Decisions behind this design: [ADR 1190](adr/1190-generic-webhooks-and-signatures.md) (payload,
 signature, secrets, SSRF), [ADR 1191](adr/1191-webhook-delivery-records-and-resend.md) (delivery list,
-resend), [ADR 1192](adr/1192-generic-webhook-auto-disable.md) (auto-disable). Delivery itself goes
+resend), [ADR 1192](adr/1192-generic-webhook-auto-disable.md) (auto-disable), [ADR 2600](adr/2600-webhooks-tied-to-a-page-or-a-section.md)
+(scope), [ADR 2601](adr/2601-page-updated-batches-in-the-outbox.md) (page and section changes). Delivery itself goes
 through the transactional outbox ([ADR 1081](adr/1081-notifications-and-webhooks-through-the-outbox.md)).
 
 ## Setting one up
 
-Workspace settings → **Webhooks** → type **Generic (JSON)**, enter the URL, pick the events, **Add
+Workspace settings → **Integrations** → **Webhooks** → type **Generic (JSON)**, enter the URL, pick the events, **Add
 webhook**. The signing secret (`whsec_…`) is shown **once**, right after it is created. Store it with
 the receiver; Inkling never shows it again (you can create a new one, see [Rotating the
 secret](#rotating-the-secret)).
@@ -24,6 +25,37 @@ to the address that was checked, so a DNS change between check and connect canno
 
 **Send test event** posts a `type: "test"` event right away, so you can check the signature code
 before real events arrive.
+
+## Scope: the workspace, a page or a section
+
+A webhook of any kind (Slack, Discord, generic) covers one of these; choose it when adding the webhook, or
+later with **Change scope**:
+
+| Scope | What it sends |
+|---|---|
+| **Whole workspace** | The ticked events of every shared page. **Page or section changes** is not available here. |
+| **One page** | The ticked events of that page only; with **Include subpages**, also of every page below it, by where the pages are at the moment of sending. The daily digests list only pages inside the scope, and are not sent when none is. |
+| **One section** | Changes of the text under one heading, including the headings below it. Nothing else. |
+
+Only pages of the shared section can be chosen. A section is remembered by its heading block, so renaming
+the heading changes nothing. When the page goes to the trash or becomes private, or the heading is
+deleted, the webhook sends **nothing** and its entry in the settings says why; it never falls back to the
+page or the workspace. Deleting the page for good deletes the webhook. Automations and buttons that name a webhook
+reach it whatever its scope.
+
+### Page or section changes (`page_updated`)
+
+- Changes are collected: one delivery goes out when nobody has changed the page for **a minute**, and at the
+  latest **five minutes** after the first change while people keep editing. Typing itself is noticed within
+  about half a minute, so expect a message one to two minutes after the last keystroke. Each page has its own batch.
+- Only the body counts. Titles, properties, moving a page, and moving a section to another place in the page do not. Text that was changed
+  back before the batch is sent is left out, and a batch with nothing left is not sent.
+- A new page's first body belongs to its creation (`page_created`), so it is no change, unless the
+  page itself is the webhook's page or had been empty for more than five minutes.
+- The message names the people, the page and the sections, never their text. If several people typed at the same time, all of
+  them are listed.
+- At most 100 pages of a workspace can be waiting at once; changes of further pages are dropped until some
+  are sent.
 
 ## The request
 
@@ -83,6 +115,7 @@ Events (the same list as for Slack and Discord; a webhook receives only the ones
 | `reminder` | A page's due date is today | `page` |
 | `page_created` | A page was created in the shared section (sent 20 s later; dropped if it was moved to private or deleted meanwhile) | `page` |
 | `assigned` | A member became a document owner or was put in a person cell | `page`, `users: [{ id, name }]`, `field` (the person field's name, or `owner`) |
+| `page_updated` | The body of the webhook's page or section changed, collected as described [above](#page-or-section-changes-page_updated). Only for webhooks with a page or section scope | `page`, `sections: [{ anchor, heading, change }]` (≤ 20; `change` is `added`, `modified` or `removed`; `heading` is empty for the text above the first heading), `sectionsTotal`, `editors: [{ id, name, via }]` (≤ 20), `url` (the section when a single one changed, or the webhook's section, otherwise the page). `actor` is the last known editor, `occurredAt` the time of the first change |
 | `review_due` | Daily: shared documents past their review date | `pages: [{ id, title, url, owner }]` (≤ 50), `total`, `url` (review screen) |
 | `agent_digest` | Daily: shared pages AI connections edited in the last day | `pages: [{ id, title, url, owner: null }]` (≤ 50), `total`, `url` (activity screen) |
 | `test` | **Send test event** | `actor` = the owner who pressed it, `url` (workspace) |

@@ -16,14 +16,14 @@
   <meta property="og:title" content="Backups and restore · Inkling">
   <meta property="og:description" content="Schedules, encryption, GFS retention, restore tests, rclone copies.">
   <meta property="og:url" content="https://prove1352.github.io/inkling/docs/BACKUP.html">
-  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/en/doc-light.png">
+  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
-  <meta property="og:image:alt" content="A meeting-notes page with wiki links and tasks; the right panel shows the outline, backlinks, outgoing links and tags">
+  <meta property="og:image:alt" content="A launch plan with one edit suggested by an agent waiting for review, a mark on the section it changed, and a line named Not for AI in the sidebar">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Backups and restore · Inkling">
   <meta name="twitter:description" content="Schedules, encryption, GFS retention, restore tests, rclone copies.">
-  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/en/doc-light.png">
+  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
   <meta property="og:locale" content="en_US">
   <link rel="alternate" type="text/markdown" href="BACKUP.md" title="This page as Markdown">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -44,9 +44,9 @@
   </div>
 </header>
 <div class="docs-layout has-toc">
-  <nav class="docs-side" aria-label="Documentation"><h2>Using Inkling</h2><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li></ul><h2>Running a server</h2><ul><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="BACKUP.html" aria-current="page">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li></ul><h2>Integrating</h2><ul><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li></ul><h2>Project</h2><ul><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul><h2>More</h2><ul><li><a href="DEMO.html">DEMO</a></li></ul><h2>On GitHub</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">Design decisions (ADRs)</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">Security policy</a></li></ul></nav>
+  <nav class="docs-side" aria-label="Documentation"><h2>Using Inkling</h2><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li></ul><h2>Running a server</h2><ul><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="BACKUP.html" aria-current="page">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li></ul><h2>Integrating</h2><ul><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li></ul><h2>Project</h2><ul><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul><h2>More</h2><ul><li><a href="DEMO.html">DEMO</a></li></ul><h2>On GitHub</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">Design decisions (ADRs)</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">Security policy</a></li></ul></nav>
   <main id="main" class="prose">
-    <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li><li><a href="DEMO.html">DEMO</a></li></ul></details>
+    <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li><li><a href="DEMO.html">DEMO</a></li></ul></details>
     <header class="doc-head"><p class="doc-kicker">Running a server</p><h1 id="backups-and-restore">Backups and restore</h1><p class="doc-desc">Schedules, encryption, GFS retention, restore tests, rclone copies.</p><p class="doc-meta doc-meta-top">Rendered from <code>docs/BACKUP.md</code> in the repository. <a href="BACKUP.md" type="text/markdown">Markdown source</a></p></header><p>Inkling ships a <code>backup</code> sidecar service in <code>compose.yaml</code>. It is <strong>on by default</strong>: once a day it
 dumps the database, archives the data volume (uploaded files, plugins), verifies the result, keeps
 a grandfather-father-son (GFS) history, test-restores a set once a week and, optionally, copies
@@ -97,7 +97,9 @@ full, so a truncated or corrupt file is detected.</p>
 <p><strong>Restore test (weekly by default).</strong> The newest set is restored into a temporary database
 (<code>inkling_restoretest</code>) on the same Postgres server, every table&#39;s row count is compared with the
 manifest, the archive entry count is compared, and the database is dropped. This temporarily needs
-about the database&#39;s size again on the database server&#39;s disk and adds load for a short time.
+about the database&#39;s size again on the database server&#39;s disk and adds load for a short time. When the disk
+does not have that much free (plus the write-ahead log and <code>BACKUP_MIN_FREE_MB</code>), the test is skipped, Admin ›
+Backups says why, and the next backup tries again (<a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/2793-the-restore-test-asks-for-disk-space-first.md">ADR 2793</a>).
 Run one by hand with <code>./deploy/backup.sh restore-test</code>.</p>
 <p><strong>Locking.</strong> Backup runs, restore tests and restores take an exclusive <code>flock</code> on
 <code>/backups/.lock</code>; a second run exits immediately. The kernel releases the lock when a process dies,
@@ -165,7 +167,7 @@ a few seconds. The button is disabled while a run is queued or running.</li>
 <li><strong>Download</strong> streams a set as an uncompressed <code>.tar</code> (admins only, browser session only).</li>
 <li>A red banner appears when the newest run failed, the last restore test or remote copy failed, or
 the sidecar has not reported for 10 minutes. Each such problem also creates an in-app notification
-for every admin and, when SMTP is configured, an email.</li>
+for every admin, a push to the devices where they turned push on and, when SMTP is configured, an email.</li>
 </ul>
 <h2 id="restoring">Restoring</h2>
 <p>Restore is CLI only. <code>deploy/restore.sh</code> talks to the running <code>backup</code> service, which has the tools
@@ -218,7 +220,7 @@ dump loads and is complete, but not that <em>you</em> can bring the service back
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.23.0</span>
+    <span>Inkling v0.29.1</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>

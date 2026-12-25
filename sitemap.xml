@@ -31,6 +31,16 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/BACKUP.html"/>
   </url>
   <url>
+    <loc>https://prove1352.github.io/inkling/docs/COMPARISON.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/COMPARISON.html"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/COMPARISON.ko.html"/>
+  </url>
+  <url>
+    <loc>https://prove1352.github.io/inkling/docs/COMPARISON.ko.html</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/COMPARISON.ko.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/COMPARISON.html"/>
+  </url>
+  <url>
     <loc>https://prove1352.github.io/inkling/docs/DEMO.html</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/DEMO.html"/>
     <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/DEMO.ko.html"/>

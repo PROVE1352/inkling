@@ -17,13 +17,42 @@
 - [ ] 가입 키: `NODE_ENV=production`에서는 `SIGNUP_REQUIRE_KEY=0`을 직접 넣지 않는 한 가입할 때 가입 키가 필요합니다. 첫 관리자의 키는 `./deploy/signup-key.sh new "<name>"`으로 만듭니다(서버가 부팅할 때 이 방법을 로그에 남깁니다).
 - [ ] OpenID Connect 로그인(선택, [deploy/DEPLOY.ko.md](../deploy/DEPLOY.ko.md#3-g-openid-connect-sign-in-optional)의 3-G): 제공자 쪽에 `<PUBLIC_URL>/api/auth/oidc/callback`을 등록하고 `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`을 넣으세요. 이 중 일부만 넣었거나 `PUBLIC_URL`이 없으면 부팅이 멈춥니다. 이 로그인에는 가입 키가 적용되지 않으므로 `OIDC_AUTO_CREATE=1`을 쓸 때는 `OIDC_ALLOWED_DOMAINS`도 넣으세요. 제공자가 이메일 주소를 확인해 주는 곳이 아니라면 `OIDC_LINK_EXISTING=0`으로 두시고(docs/adr/1161-*), 워크스페이스의 2단계 인증이 제공자 쪽 인증을 믿어도 될지 정하세요(`OIDC_REQUIRE_MFA`, docs/adr/1162-*). 빈 인스턴스에서 `OIDC_AUTO_CREATE`를 켜기 전에 첫 관리자로 비밀번호 로그인을 한 번 해 두세요.
 - [ ] 의미 검색(선택, 기본 꺼짐, 5절): find_context가 뜻으로도 순위를 매기게 하고 싶을 때만 `EMBEDDING_URL`과 `EMBEDDING_MODEL`을 넣으세요. 청크(색인 단위로 나눈 글 조각)의 글이 그 주소로 나갑니다. 호스팅 제공자를 쓰면 그곳은 제3자이므로, 노트가 이 기계 밖으로 나가면 안 될 때는 로컬 모델 서버를 쓰는 편이 낫습니다. 둘 중 하나만 넣으면 꺼진 채로 있고 부팅 때 경고를 한 번 남깁니다(docs/adr/1740-*).
-- [ ] Slack 앱(선택, 6절): 도메인 이름으로 된 `PUBLIC_URL`(링크 미리보기와 `/inkling link` URL에 씁니다)과 `APP_SECRET_KEY`가 필요합니다. `APP_SECRET_KEY`가 없으면 봇 토큰과 서명 비밀값이 암호화되지 않은 채 저장되고, 설정 화면에 경고가 나옵니다. Slack용 환경 변수는 따로 없습니다. 워크스페이스 소유자가 각자 만든 앱의 토큰과 비밀값을 워크스페이스 설정 → Slack(`Workspace settings → Slack`)에 붙여 넣습니다.
+- [ ] Slack 앱(선택, 6절): 도메인 이름으로 된 `PUBLIC_URL`(링크 미리보기와 `/inkling link` URL에 씁니다)과 `APP_SECRET_KEY`가 필요합니다. `APP_SECRET_KEY`가 없으면 봇 토큰과 서명 비밀값이 암호화되지 않은 채 저장되고, 설정 화면에 경고가 나옵니다. Slack용 환경 변수는 따로 없습니다. 워크스페이스 소유자가 각자 만든 앱의 토큰과 비밀값을 워크스페이스 설정 → 연결 → Slack(`Workspace settings → Integrations → Slack`)에 붙여 넣습니다.
 - [ ] `TZ`를 사용자들이 사는 시간대로 정하세요(알림, 데일리 노트, 백업 일정, GFS 보관 구간이 이 값을 씁니다). compose 기본값은 `UTC`이고, 한국에서 쓰는 서버라면 `TZ=Asia/Seoul`로 둡니다.
 - [ ] `DEFAULT_LOCALE`(`en` | `ko`, 기본 `en`)을 정하세요. 언어를 고르지 않은 사용자에게 가는 메일과 기본 템플릿의 언어이고, 브라우저 언어보다 먼저 쓰는 웹 화면 기본값입니다(docs/adr/0901-*, 0903-*). 한국에서 쓰는 서버라면 `DEFAULT_LOCALE=ko`로 둡니다.
 - [ ] 서버 환경 변수는 모두 `compose.yaml`이 `${X:-}` 형태로 넘기므로 `.env`에 적기만 하면 됩니다(`.env` 파일 자체는 이미지에 복사되지 않습니다). `compose.override.yaml`을 쓰신다면 그 파일이 필요한 `environment:` 항목을 덮어쓰지 않는지 확인하세요.
 - [ ] 돌고 있는 컨테이너에서 `NODE_ENV=production`인지 확인하세요. 이 값은 `WEBHOOK_TEST_ALLOW_LOOPBACK` 같은 루프백 테스트 스위치도 꺼 줍니다.
 - [ ] `BACKUP_PASSPHRASE`를 정하고 서버 밖에 보관하세요. 잃어버리면 암호화된 백업 세트를 복구할 수 없습니다.
 - [ ] 외부 사본을 설정하세요(`deploy/compose.backup-rclone.yaml`). 로컬 백업 세트는 데이터베이스와 같은 디스크에 있습니다.
+
+<a id="installing-from-a-panel-portainer-coolify"></a>
+### 패널에서 설치하기 (Portainer, Coolify)
+
+[examples/compose.panel.yaml](../examples/compose.panel.yaml)은 compose 파일을 붙여 넣어 설치하는 패널용 파일 한 개입니다. 저장소를 받지 않아도 됩니다. 배포 이미지, Postgres 16, 볼륨 두 개, 헬스체크가 들어 있고, 메모리 상한은 `compose.yaml`과 같으며 core dump는 꺼 두었습니다.
+
+1. `openssl rand -hex 32`로 비밀 값 두 개를 만듭니다. 하나는 `POSTGRES_PASSWORD`, 하나는 `APP_SECRET_KEY`입니다. 비밀번호는 데이터베이스 URL에 들어가므로 16진수 문자만 쓰세요. `APP_SECRET_KEY`는 서버 밖에도 한 부 보관합니다.
+2. 파일을 붙여 넣고 변수를 채웁니다. 필수는 `POSTGRES_PASSWORD`, `APP_SECRET_KEY`, `PUBLIC_URL`(사람들이 열 https 주소)입니다. 선택은 `INKLING_VERSION`(예: `0.23.0`, 비우면 latest), `INKLING_PORT`, `TZ`, `DEFAULT_LOCALE`, 메일 설정, `compose.yaml`의 메모리 변수입니다.
+   - Portainer: Stacks → Add stack → 이름 → Web editor에 파일을 붙여 넣고, Environment variables에 변수를 넣은 뒤(Load variables from .env file로 불러와도 됩니다) Deploy the stack을 누릅니다.
+   - Coolify: 새 Docker Compose Empty 리소스를 만들고 파일을 붙여 넣습니다. Coolify는 파일의 `${VAR}`를 모두 Environment Variables에 보여 주고, 필수 변수(`${VAR:?}`)가 비어 있으면 배포하지 않습니다.
+3. HTTPS. 평문 HTTP 포트를 인터넷에 열지 마세요.
+   - Coolify: Domains → Add domain에서 `app` 서비스를 고르고, 도메인을 컨테이너 포트와 함께 적습니다. 예: `https://notes.example.com:3000`. 뒤에 붙인 포트는 Coolify 프록시가 요청을 컨테이너의 어느 포트로 보낼지 정하는 값이고, 사람들은 그대로 보통 HTTPS 포트로 접속합니다. 프록시는 스택 안의 네트워크로 컨테이너에 붙고, Coolify 문서는 도메인 뒤에 있는 서비스에 `ports:`를 두지 말라고 하니 `app`의 `ports:` 두 줄은 지워도 됩니다.
+   - Portainer에는 프록시가 없습니다. 기본값에서 앱은 호스트의 `127.0.0.1:3000`에서 받으므로 호스트에서 도는 프록시(Caddy, nginx)는 붙을 수 있습니다. 다른 컨테이너에 있는 프록시는 붙지 못하니 그 프록시를 스택의 네트워크에 연결하세요. 대신 포트를 모든 인터페이스에 열고(`INKLING_PORT=3000`) 방화벽에 맡기면 안 됩니다. Docker가 공개한 포트는 ufw 규칙을 거치지 않고 지나갑니다([Docker, Packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/)).
+   - 프록시가 해 줄 일은 [deploy/Caddyfile](../deploy/Caddyfile)에 있습니다. `/collab` WebSocket까지 모두 3000번 포트로 보내면 됩니다. 저장소를 받아 쓴다면 Caddy 오버레이가 이 일을 합니다([deploy/DEPLOY.ko.md](../deploy/DEPLOY.ko.md) "3-B").
+4. 앱 로그를 엽니다. 한 번만 쓰는 `<PUBLIC_URL>/setup?code=…` 링크가 찍혀 있고, 거기서 만든 계정이 관리자입니다([deploy/DEPLOY.ko.md](../deploy/DEPLOY.ko.md) "3-C"). 다른 사람의 가입 키는 관리 화면에서 만듭니다.
+
+`compose.yaml`과 비교해 이 파일에 없는 것은 다음과 같습니다.
+
+- 백업 서비스. 이 서비스는 `deploy/backup`의 스크립트를 돌리는데, 파일 한 개로는 그 스크립트를 실어 올 수 없습니다. 그래서 관리 화면에 "백업 서비스"(`Backup service`)가 주황색으로 나옵니다. 호스트에서 직접 백업하세요. 예를 들어 cron에서 패널에 보이는 컨테이너 이름으로 아래 명령을 돌리고, 만든 파일은 서버 밖으로 복사합니다.
+
+  ```bash
+  docker exec <db container> pg_dump -Fc > inkling-db.dump
+  docker exec <app container> tar -czf - -C /data . > inkling-data.tar.gz
+  ```
+
+  백업 세트에 들어가는 파일 두 개와 같은 내용입니다([BACKUP.ko.md](BACKUP.ko.md) "백업 세트에 들어 있는 것"). 두 명령은 시험용 스택에서 한 번 돌려 봤고, 이 파일로 손수 복원하는 것은 해 보지 않아 여기서 설명하지 않습니다.
+- 호스트에 여는 데이터베이스 포트, 소스 빌드, `deploy/*.sh` 스크립트.
+
+볼륨 이름은 `<stack>_inkling-db`, `<stack>_inkling-data`입니다. 프로젝트 이름이 같고 `INKLING_DATA_NAME=inkling`일 때 `compose.yaml`이 붙이는 이름과 같습니다. 2026-11-25에 이미지 0.23.0과 Docker Compose 5.5로 arm64 Mac에서 `config`, `up`, `/api/health`, `/api/version`, `/api/health/ready`, 로그의 설정 링크를 확인했습니다. Portainer나 Coolify 안에서 직접 띄워 보지는 않았고, 위 순서는 두 패널의 문서를 따른 것입니다([Portainer, Add a new stack](https://docs.portainer.io/user/docker/stacks/add), [Coolify, Docker Compose](https://coolify.io/docs/knowledge-base/docker/compose), 둘 다 2026-11-25에 읽음). CasaOS도 compose 파일을 가져오지만, 서비스 두 개와 변수가 있는 파일을 어떻게 다루는지는 확인하지 않았습니다.
 
 <a id="resource-limits"></a>
 ### 자원 한도
@@ -33,17 +62,37 @@
 - [ ] 컨테이너 메모리: `APP_MEM_LIMIT` / `NODE_OPTIONS`와 `PG_MEM_LIMIT` / `PG_SHM_SIZE`(1절과 2절 참고). 백업 사이드카는 256m입니다.
 - [ ] 기본 `compose.yaml`의 서비스들은 `x-logging` 앵커를 함께 씁니다. 오버레이 파일(Caddy, rclone)에서는 이 앵커를 가져다 쓸 수 없으니, 그 서비스들에는 `logging:` 블록을 따로 넣으세요.
 - [ ] 가져오기 한도: 폴더 깊이는 32까지이고, 가져오기 한 번에 만드는 페이지 수는 `IMPORT_MAX_PAGES`(기본 5000)까지입니다. zip 항목은 실제로 풀린 바이트로 잽니다. 크기 한도는 환경 변수로 바꿀 수 있습니다: `IMPORT_MAX_UPLOAD_MB`(25), `IMPORT_MAX_UNPACKED_MB`(50), `IMPORT_MAX_ENTRY_MB`(25), `IMPORT_MAX_FILES`(300). 노션 내보내기를 받으려고 이 값을 올리면 최대 메모리 사용량이 대략 업로드 크기만큼 늘어납니다(안에 분할 압축 파일이 들어 있으면 두 배). docs/adr/0961-*을 보세요.
-- [ ] 무거운 작업 한도(docs/adr/1240-*): 가져오기(Markdown, zip, Notion, 폴더), zip 내보내기, 하위 트리 복제는 `HEAVY_JOBS_MAX`개의 자리 중 하나를 차지합니다(기본 2. 메모리 768 MB 미만 컨테이너이거나 `IMPORT_MAX_*` 한도를 올렸다면 `1`로 두세요). 나머지 작업은 `HEAVY_JOBS_QUEUE_MAX`(16)개까지 들어가는 공정한 대기열에서 최대 `HEAVY_JOBS_WAIT_MS`(60000) 동안 기다리고, 그래도 차례가 오지 않으면 `Retry-After`와 함께 `503 HEAVY_JOBS_BUSY`를 받습니다. 한 사람이 돌리거나 기다릴 수 있는 작업은 `HEAVY_JOBS_PER_USER`(2)개이고, 하나 더 하려고 하면 `429 HEAVY_JOBS_PER_USER`를 받습니다. zip 내보내기는 다운로드가 끝나거나 클라이언트 연결이 끊길 때까지 자리를 잡고 있습니다. 이 한도들은 프로세스마다 따로 적용됩니다.
+- [ ] 무거운 작업 한도(docs/adr/1240-*): 가져오기(Markdown, zip, Notion, 폴더, 템플릿 파일), zip 내보내기, 하위 트리 복제는 `HEAVY_JOBS_MAX`개의 자리 중 하나를 차지합니다(기본 2. 메모리 768 MB 미만 컨테이너이거나 `IMPORT_MAX_*` 한도를 올렸다면 `1`로 두세요). 나머지 작업은 `HEAVY_JOBS_QUEUE_MAX`(16)개까지 들어가는 공정한 대기열에서 최대 `HEAVY_JOBS_WAIT_MS`(60000) 동안 기다리고, 그래도 차례가 오지 않으면 `Retry-After`와 함께 `503 HEAVY_JOBS_BUSY`를 받습니다. 한 사람이 돌리거나 기다릴 수 있는 작업은 `HEAVY_JOBS_PER_USER`(2)개이고, 하나 더 하려고 하면 `429 HEAVY_JOBS_PER_USER`를 받습니다. zip 내보내기는 다운로드가 끝나거나 클라이언트 연결이 끊길 때까지 자리를 잡고 있습니다. 이 한도들은 프로세스마다 따로 적용됩니다.
+
+<a id="measured-resource-use"></a>
+### 실제로 잰 자원 사용량
+
+2026-11-25에 서버 한 대에서 `docker stats --no-stream`으로 쟀습니다. 서버는 arm64(aarch64) 4코어, 메모리 24 GB(Oracle Cloud의 Ampere A1 인스턴스)이고, Inkling 인스턴스 두 개가 함께 돌고 있었습니다. 컨테이너마다 한 번씩, 인스턴스가 쉬고 있을 때 읽은 값입니다.
+
+| | 인스턴스 A | 인스턴스 B | `compose.yaml`의 상한 |
+|---|---|---|---|
+| 데이터 | 계정 13개, 페이지 485개, 색인 조각 7,351개, 10일 넘게 가동 | 계정 2개, 페이지 12개 | |
+| 앱 컨테이너 | 약 127 MiB | 약 120 MiB | `APP_MEM_LIMIT`, 기본 768m(`NODE_OPTIONS`로 V8 힙 512 MB) |
+| Postgres 16 컨테이너 | 약 182 MiB | 약 60 MiB | `PG_MEM_LIMIT`, 기본 512m |
+| 백업 컨테이너 | 약 2 MiB | 약 2 MiB | 256m |
+| 데이터베이스 볼륨 | 352 MB | – | |
+| 데이터 볼륨(업로드) | 92 MB | – | |
+
+- 그 서버에서 직접 빌드한 앱 이미지는 582 MB였습니다. 배포 이미지 `ghcr.io/prove1352/inkling`의 크기는 그 서버에서 재지 않았습니다.
+- 재지 않은 것: 사람들이 편집하는 중, 가져오기·zip 내보내기·주간 복원 테스트 중, 에이전트가 큰 페이지를 다시 쓰는 중의 최댓값(17절 "큰 페이지의 메모리"), 그리고 다른 기계(amd64 서버, 라즈베리 파이, 작은 VPS 등).
+- 상한은 넘지 못하게 막는 값이지 미리 잡아 두는 메모리가 아니고, 기본값을 더하면 1 GB가 넘습니다. 배포 이미지를 쓰면 서버에서 빌드하지 않으므로([DEPLOY.ko.md](../deploy/DEPLOY.ko.md#image-or-source-build)) 소스 빌드에 드는 메모리는 필요 없습니다. 돌아가는 앱이 얼마나 작은 서버에서 버티는지는 재지 않았습니다.
 
 <a id="database-timeouts"></a>
 ### 데이터베이스 타임아웃
 
-앱은 풀의 모든 연결에 `statement_timeout` 15초, `idle_in_transaction_session_timeout` 60초, `lock_timeout` 10초를 걸고, 연결할 때 `connect_timeout` 10초를 씁니다. 이 값들을 역할(role)이나 데이터베이스 단위로 걸지는 **마세요**. 백업 사이드카의 `pg_dump`도 같은 역할을 쓰기 때문입니다. 백업 스크립트는 `statement_timeout=0`을 담은 `PGOPTIONS`를 export합니다.
+앱은 풀의 모든 연결에 `statement_timeout` 15초, `idle_in_transaction_session_timeout` 60초, `lock_timeout` 10초를 걸고, 연결할 때 `connect_timeout` 10초를 씁니다. `lock_timeout`까지 기다린 요청(워크스페이스에서 다른 큰 이동·가져오기·삭제가 진행 중)은 아무것도 바꾸지 않고 `Retry-After`가 붙은 `503 WORKSPACE_BUSY`를 받습니다. 이 값들을 역할(role)이나 데이터베이스 단위로 걸지는 **마세요**. 백업 사이드카의 `pg_dump`도 같은 역할을 쓰기 때문입니다. 백업 스크립트는 `statement_timeout=0`을 담은 `PGOPTIONS`를 export합니다.
+
+앱은 데이터베이스 연결을 최대 16개 씁니다(풀 14개와 전용 연결 2개, 풀은 0.28.2까지 10개). 백업할 때 하나를 더 씁니다. 함께 설치되는 Postgres는 100개까지 받으므로 그대로 두면 됩니다. 따로 운영하는 Postgres를 쓴다면 `max_connections`를 20 이상으로 두고, 다른 프로그램이 쓰는 만큼 더하세요.
 
 <a id="shutdown-and-crashes"></a>
 ### 종료와 크래시
 
-- `compose.yaml`의 `app`에는 `stop_grace_period: 30s`가 걸려 있습니다. SIGTERM을 받으면 앱은 협업 연결 업그레이드를 더 받지 않고, 열린 문서를 저장하고(최대 10초), HTTP를 닫고(시간 제한 있음), 선택 기능인 의미 색인기를 멈춘 뒤(2초. 진행 중인 임베딩 요청은 버립니다) 데이터베이스 풀을 닫습니다. 25초가 지나면 감시 타이머가 프로세스를 강제로 끝냅니다.
+- `compose.yaml`의 `app`에는 `stop_grace_period: 30s`가 걸려 있습니다. SIGTERM을 받으면 앱은 협업 연결 업그레이드를 더 받지 않고, 열린 문서를 저장하고(최대 10초), 진행 중인 자동화 실행을 마치게 하고(신호부터 최대 13초. 기다리던 실행은 다시 켠 뒤 이어집니다), HTTP를 닫고(시간 제한 있음), 선택 기능인 의미 색인기를 멈춘 뒤(2초. 진행 중인 임베딩 요청은 버립니다) 데이터베이스 풀을 닫습니다. 25초가 지나면 감시 타이머가 프로세스를 강제로 끝냅니다.
 - `unhandledRejection`은 로그만 남기고 프로세스는 계속 돕니다. `uncaughtException`은 로그를 남긴 뒤 위의 정상 종료 절차를 시작하고, 컨테이너 재시작 정책이 앱을 다시 띄웁니다.
 - 0.15.1부터는 재시도까지 다 실패한 문서 저장을 백그라운드에서 다시 시도합니다(5초부터 두 배씩 늘려 최대 60초 간격). 저장되지 않은 변경이 있는 페이지는 마지막 편집자가 나간 뒤에도 저장에 성공할 때까지 메모리에 남습니다. 단일 인스턴스 잠금은 열린 문서를 저장한 뒤 맨 마지막에 풉니다(9절, docs/adr/1921-*, 1925-*).
 - 크래시나 강제 종료(OOM, 정전, `docker kill`)가 나면 마지막 2–10초 동안 입력한 내용은 여전히 잃습니다. 저장을 잠깐씩 모아서 하기 때문입니다(debounce). 정상 종료는 먼저 모두 저장합니다. 크래시 때문에 색인 작업을 잃은 페이지는 다음 부팅 때 다시 색인합니다(9절).
@@ -60,7 +109,7 @@
 <a id="reading-the-status-summary"></a>
 ### 상태 요약 읽기
 
-관리자는 **관리자**(`Admin`) 화면 맨 위에서 서버 상태 요약을 보고, 손볼 것이 있으면 앱 맨 위에 한 줄짜리 배너가 뜹니다(docs/adr/1230-*, 1233-*). 같은 데이터를 `GET /api/admin/status`로도 받을 수 있습니다(관리자의 브라우저 세션에서만 됩니다. `?refresh=1`을 붙이면 5분 캐시를 건너뜁니다).
+관리자는 **관리자**(`Admin`) 화면 맨 위에서 서버 상태 요약을 보고, 손볼 것이 있으면 앱 맨 아래에 한 줄짜리 배너가 뜹니다(docs/adr/1230-*, 1233-*). 같은 데이터를 `GET /api/admin/status`로도 받을 수 있습니다(관리자의 브라우저 세션에서만 됩니다. `?refresh=1`을 붙이면 5분 캐시를 건너뜁니다).
 
 - **색.** 초록은 정상, 주황은 경고, 빨강은 문제이고, 회색은 꺼져 있거나 이 서버에서 설정하지 않은 항목입니다. 회색 줄은 배너를 띄우지 않습니다. `NODE_ENV=production`이 아니면 설정 점검 항목(비밀 키, `PUBLIC_URL`, 쿠키, 가입, 데이터베이스 비밀번호, 사이드카 없음)은 회색으로 나옵니다. 프로덕션 서버를 위한 점검이기 때문입니다.
 - **배너**는 첫 번째 문제와 나머지 문제가 몇 개인지 보여 줍니다. 같은 문제(항목 + 단계)는 관리자와 브라우저마다 하루에 한 번만 보여 주고, 새 문제나 경고에서 문제로 올라간 항목은 바로 보여 줍니다. 관리자 화면을 열면 본 것으로 칩니다. 배너를 닫으면 그 세션 동안은 보이지 않습니다.
@@ -70,7 +119,7 @@
 |---|---|---|
 | 백업 · 백업 서비스 (`Backups · Backup service`) | 사이드카의 하트비트(60초마다)입니다. 10분 동안 소식이 없으면 빨강이 됩니다. | `docker compose ps backup`, `docker compose logs backup`([BACKUP.ko.md](BACKUP.ko.md#troubleshooting)의 문제 해결 절). |
 | 백업 · 마지막 백업 (`Backups · Last backup`) | 예약 실행을 한 번 놓치면(마지막 실행이 일정 간격 × 2 + 1시간보다 오래되면) 주황, 마지막 실행이 실패했거나 가장 최근 세트가 7일보다 오래되면 빨강입니다. | 관리자 › 백업에 실패 메시지가 나옵니다. 원인을 고친 뒤 **지금 백업**(`Back up now`)을 누르세요. |
-| 백업 · 검증 / 복원 테스트 (`Backups · Verification / Restore test`) | 마지막 확인이 실패하면 빨강입니다. 복원 테스트는 `BACKUP_RESTORE_TEST_DAYS` × 2보다 오래되면 주황입니다. | `./deploy/backup.sh restore-test`, [BACKUP.ko.md](BACKUP.ko.md#what-a-backup-set-contains)의 복원 테스트 설명. |
+| 백업 · 검증 / 복원 테스트 (`Backups · Verification / Restore test`) | 마지막 확인이 실패하면 빨강입니다. 복원 테스트는 `BACKUP_RESTORE_TEST_DAYS` × 2보다 오래되거나 디스크 공간이 모자라 건너뛰면 주황입니다. | `./deploy/backup.sh restore-test`, [BACKUP.ko.md](BACKUP.ko.md#what-a-backup-set-contains)의 복원 테스트 설명. |
 | 백업 · 외부 사본 / 암호화 (`Backups · Off-site copy / Encryption`) | `BACKUP_RCLONE_REMOTE`가 없으면 회색입니다(그래도 3-2-1 규칙을 생각하면 고칠 만합니다). 암호화는 암호화하지 않은 세트를 외부로 복사할 때만 주황입니다. 암호 문구 자체는 화면에 나오지 않습니다. | [BACKUP.ko.md](BACKUP.ko.md#off-site-copies-with-rclone)의 외부 사본, [암호화](BACKUP.ko.md#encryption) 절. |
 | 저장 공간 · 데이터 디스크 (`Storage · Data disk`) | `DATA_DIR` 볼륨의 남은 공간입니다. 2 × (데이터베이스 + 업로드)나 10 %보다 적으면 주황, 512 MB나 3 %보다 적으면 빨강입니다. | 데이터베이스가 공간을 다 쓰기 전에 공간을 비우거나 디스크를 늘리세요("장애 대응" 절). |
 | 저장 공간 · 백업 디스크 (`Storage · Backup disk`) | 마지막 세트 × 2 + `BACKUP_MIN_FREE_MB`보다 적으면 주황, 다음 실행이 들어갈 자리가 없으면 빨강입니다. "데이터와 같은 디스크"(`Same disk as the data`)는 디스크 하나에 둘 다 있다는 뜻입니다. | `BACKUP_KEEP_*`를 낮추거나, 백업 볼륨을 옮기거나, 외부 사본을 더하세요. |
@@ -103,6 +152,10 @@ docker compose logs --tail 50 app  #    check the migration result and "Server l
 - 소스 빌드에서 배포 이미지로 옮겨도 데이터는 바뀌지 않습니다. 다만 데이터베이스를 마지막으로 마이그레이션한 코드보다 오래된 릴리스는 받지 마세요. 최신 릴리스 이후의 `main`으로 빌드한 설치라면 다음 릴리스가 나올 때까지 기다려야 합니다.
 - 이전 버전으로 내릴 수는 없습니다. 오래된 릴리스는 더 새 스키마를 모르기 때문입니다. 되돌리려면 1번에서 받은 백업을 복원하고 `INKLING_VERSION`을 예전 릴리스로 고정하세요.
   0.5.0부터는 이 점이 더 중요합니다. 페이지 상태를 Yjs V2로 쓰고 공유 링크, 초대 코드, 가입 키를 해시로 보관하는데, 0.4.x는 이것을 읽지 못합니다. 되돌린 뒤에도 최근 편집을 살려야 한다면 서버를 멈추고 `apps/server/scripts/states-to-v1.ts`를 실행하세요(먼저 `--dry-run`으로 해 보세요). 이때 기존 공유 링크, 초대 코드, 가입 키는 더 이상 쓸 수 없게 됩니다(docs/adr/1101-*, 1110-*).
+  0.29에서 0.28로 되돌려도 AI 연결은 유지됩니다. 0.28은 자기 규칙으로 갱신하므로, 답을 놓친 뒤 다시 시도하면 전처럼 연결이 끊기고 바로 앞의 refresh token만 도난으로 봅니다(docs/adr/2790-*).
+  **0.28은 페이지별 AI 권한을 모릅니다. 0.29에서 AI에게 숨긴 페이지가 모두 다시 보이고**, 읽기만 하게 둔 페이지도 고칠 수 있게 됩니다(docs/adr/2768-*). 되돌리기 전에, 그 페이지를 보면 안 되는 연결과 API 토큰을 설정 › 연결에서 끊거나, 페이지를 에이전트에게 막아 둔 별도 워크스페이스로 옮기세요.
+  0.28은 '투표' 속성을 모르기 때문에, 투표 속성이 있는 데이터베이스에서 속성을 저장하면 400으로 답합니다. 되돌리기 전에 그 속성을 '숫자'로 바꾸거나(표 수는 남습니다) 삭제하세요.
+  0.28은 공개 폼의 마감 날짜도 모릅니다. 날짜가 지나 닫힌 폼이 다시 응답을 받으므로, 되돌리기 전에 그 폼의 공개 링크를 끄세요.
 - 모든 릴리스는 이미지를 내기 전에, 그 전의 모든 릴리스에서 데이터가 든 채로 업그레이드하는 테스트를 거칩니다(`.github/workflows/upgrade.yml`, docs/adr/1052-*).
 - 0.14 → 0.15는 마이그레이션 4개를 적용합니다(`drizzle.__drizzle_migrations`의 행이 43개에서 47개로 늘어납니다): `0043_v015_slack`, `0044_wave13_forms`, `0045_wave13_verify_present_status`, `0046_wave13_team_agents`. 넷 다 테이블, nullable 열, 상수 기본값이 있는 열(Postgres 11 이상에서는 메타데이터만 바뀝니다), 값이 모두 NULL인 열의 인덱스를 더할 뿐이고, 기존 행을 채우는 작업(backfill)이 없어서 부팅 트랜잭션 안에서 돌려도 안전합니다. 꼭 넣어야 하는 새 환경 변수는 없습니다.
 - 0.15 → 0.15.1은 마이그레이션 1개를 적용합니다(47 → 48행). `0047_v0151_index_stamp`는 nullable 열 `page_chunk_index.doc_updated_at`을 더하고, 기존 행은 `page_docs.updated_at` 값으로 채웁니다(UPDATE 한 번, 페이지마다 한 행). 그래서 첫 부팅 때 다시 색인하는 페이지가 없습니다. 0.15 프로세스가 정상 종료했다는 전제입니다(0.15는 SIGTERM을 받으면 대기 중인 색인 작업을 마저 처리합니다). `docker compose up -d app`은 그렇게 멈춥니다. 새로 생긴 선택 설정은 `SINGLE_INSTANCE`, `SINGLE_INSTANCE_WAIT`입니다(9절). 예전 서버와 동기화하던 볼트는 따로 할 일이 없습니다. 업그레이드 뒤 첫 `inklingctl sync`가 마지막 동기화 이후 바뀐 페이지를 다시 읽고, 로컬에서 고친 노트를 한 번 합칩니다. 이때 아무것도 덮어쓰지 않고 충돌로 표시하지도 않습니다(docs/adr/1920-*).
@@ -168,7 +221,7 @@ docker compose pull app && docker compose up -d  #    or `up -d --build` for sou
 
 | 환경 변수 | 값 | 기본값 | 효과 |
 |---|---|---|---|
-| `UPDATE_MODE` | `prompt`, `force` | `prompt` | `prompt`: 모든 화면에 "새 버전이 있습니다 · 새로고침"(`A new version is available · Reload`) 배너를 띄웁니다. `force`: 그 탭의 문서 편집을 서버가 받았다고 확인했고, 진행 중인 요청이 없고, 사용자가 3초 동안 아무것도 하지 않으면 탭이 저절로 새로고침합니다. 예전 번들로 막 연 탭은 바로 새로고침합니다. 2분 동안 안전한 때가 오지 않거나 자동 새로고침을 막 한 뒤라면 대신 배너를 보여 줍니다(docs/adr/0991-*, 0992-*). |
+| `UPDATE_MODE` | `prompt`, `force` | `prompt` | `prompt`: 새 버전을 다 받은 뒤 모든 화면에 "새 버전이 있습니다 · 새로고침"(`A new version is available · Reload`) 배너를 띄웁니다. `force`: 그 탭의 문서 편집을 서버가 받았다고 확인했고, 진행 중인 요청이 없고, 사용자가 3초 동안 아무것도 하지 않으면 탭이 저절로 새로고침합니다. 예전 번들로 막 연 탭은 바로 새로고침합니다. 2분 동안 안전한 때가 오지 않거나 자동 새로고침을 막 한 뒤라면 대신 배너를 보여 줍니다(docs/adr/0991-*, 0992-*). |
 | `UPDATE_CHECK` | `github` 또는 비움 | 비움(꺼짐) | 하루 한 번(관리자가 그날 처음 들어올 때) 서버 버전을 GitHub의 최신 릴리스와 비교해서, 관리자 화면에 "Inkling X.Y.Z is available"을 보여 줍니다. 요청에는 저장소 경로만 들어가고 이 인스턴스에 관한 정보는 아무것도 보내지 않습니다(docs/adr/0994-*). |
 | `UPDATE_CHECK_REPO` | `owner/name` | `PROVE1352/inkling` | `UPDATE_CHECK=github`일 때 확인할 저장소입니다. |
 | `INKLING_BUILD` | 빌드 인자 / 환경 변수 | 빌드 때 정해진 해시 | Docker에서는 `docker build --build-arg INKLING_BUILD=$(git rev-parse --short HEAD) .`로 빌드에 이름표를 붙입니다. 실행 중에는 `WEB_DIST`에 `build.json`이 없을 때만 대신 쓰입니다. |
@@ -188,6 +241,14 @@ docker compose pull app && docker compose up -d  #    or `up -d --build` for sou
 
 - 관리자가 계정을 강제로 지우면 그 사용자의 개인 페이지는 소유자 없이 휴지통으로 갑니다. 관리자를 포함해 아무도 볼 수 없고, 30일 뒤 완전히 지워집니다. 그 사용자가 어떤 워크스페이스의 유일한 소유자라면 409로 거절되니, 소유권을 먼저 넘기세요.
 - 이 동작이 생기기 전의 예전 버전에서 만들어진, 소유자 없는 개인 페이지는 계속 숨겨진 채로 남고 지워지지 않습니다.
+- 0.25.4부터 `./deploy/signup-key.sh`로 만든 가입 키는 28자(4자씩 7묶음)입니다. 관리 화면에서 만드는 키는 여전히 16자입니다.
+  둘 다 받고, 전에 만든 키도 그대로 씁니다.
+- `./deploy/reset-password.sh`는 그 계정의 로그인을 전부 끊습니다. 브라우저 세션뿐 아니라 MCP·에이전트 연결, API 토큰,
+  iCal 주소까지 지우는데, 앱에서 비밀번호를 바꿀 때와 같습니다. 이미 열려 있는 편집기 탭은 `docker compose restart app`을
+  할 때까지 붙어 있습니다.
+- 0.25.4부터 이메일로 페이지를 공유할 때, 그 주소의 계정이 인증되지 않았고 워크스페이스의 멤버나 게스트도 아니면 행을
+  바로 만들지 않고 초대를 보냅니다. 그전에 이런 계정이 받은 행은 남아 있으니, 업그레이드한 뒤 워크스페이스마다 게스트
+  목록을 한 번 봐 두세요.
 
 - OpenID Connect: 한 사람이 연결한 로그인은 `user_identities`(발급자, subject, 사용자)에 들어 있습니다. 앱에는 아직 "연결 끊기"가 없으니, 잘못 연결된 것은 `DELETE FROM user_identities WHERE user_id = '<id>' AND issuer = '<issuer>'`로 지우세요. `OIDC_ISSUER`를 바꿔도 기존 연결은 옮겨지지 않습니다. 사람들이 설정 › 계정(`Settings › Account`)에서 다시 연결하거나, `OIDC_LINK_EXISTING=1`이면 확인된 이메일로 연결됩니다.
 
@@ -373,7 +434,7 @@ Docker: 컨테이너 안에서 `localhost`는 컨테이너 자신입니다. Dock
 Inkling 워크스페이스마다 자기 Slack 앱을 연결할 수 있습니다(docs/adr/1800-*). 중앙에서 운영하는 Inkling 앱은 없고 `.env`에 넣는 Slack 설정도 없습니다. 워크스페이스 소유자가 자기 Slack 워크스페이스에 앱을 만들고 그 인증 정보를 붙여 넣습니다.
 
 1. `PUBLIC_URL`(링크 미리보기와 `/inkling link` URL에 필요합니다)과 `APP_SECRET_KEY`를 넣으세요. `APP_SECRET_KEY`가 없으면 토큰과 비밀값이 암호화되지 않은 채 저장되고, 설정 화면에 경고가 나옵니다.
-2. Inkling에서 워크스페이스 설정 → Slack(`Workspace settings → Slack`, 소유자만)을 열고 매니페스트(JSON)를 복사합니다.
+2. Inkling에서 워크스페이스 설정 → 연결 → Slack(`Workspace settings → Integrations → Slack`, 소유자만)을 열고 매니페스트(JSON)를 복사합니다.
 3. https://api.slack.com/apps 에서 `Create New App` → `From an app manifest` → Slack 워크스페이스 선택 → 매니페스트 붙여 넣기 → `Create` 순서로 누릅니다. Slack이 어떤 항목을 받아 주지 않으면 페이지에 나온 값으로 앱을 직접 만드세요. 슬래시 명령 `/inkling`과 그 명령 URL, 봇 이벤트 `link_shared`, `app_uninstalled`, `tokens_revoked`를 넣은 `Event Subscriptions` 요청 URL, `PUBLIC_URL`의 호스트로 정한 `App unfurl domain`, 봇 스코프 `chat:write chat:write.public commands links:read links:write users:read users:read.email`을 넣으면 됩니다.
 4. `Install to Workspace`를 누릅니다. **OAuth & Permissions → Bot User OAuth Token**(`xoxb-…`)과 **Basic Information → Signing Secret**을 복사합니다.
 5. Inkling으로 돌아와 둘을 붙여 넣고, 채널 **ID**(채널 세부정보 맨 아래의 `C…`)를 넣고, 보낼 업데이트를 고른 뒤 저장합니다(이때 Inkling이 `auth.test`를 호출합니다). 비공개 채널이라면 먼저 그 채널에서 `/invite @<app name>`을 실행하세요.
@@ -466,7 +527,7 @@ Slack은 매니페스트로 앱을 만들 때, 토큰과 비밀값이 Inkling에
 ### 의심 텍스트를 읽은 뒤 제안만 하기 (docs/adr/2040-* .. 2043-*)
 
 - 연결(OAuth, 에이전트 연결 토큰, 개인 API 토큰)이 인젝션 탐지 규칙에 걸린 텍스트를 받으면, 마지막으로 그런 텍스트를 읽은 때부터 60분 동안 제안만 쓸 수 있습니다. 그 밖의 쓰기는 `403 CONNECTION_SUGGEST_ONLY`로 거절됩니다. 업그레이드하면 모든 워크스페이스에서 켜져 있습니다.
-- 워크스페이스마다 끌 수 있습니다: 워크스페이스 설정 › 연결된 에이전트 › 의심 텍스트(`Workspace settings › Connected agents › Suspicious content`, 소유자와 관리자). 연결 하나만 일찍 풀어 주려면 그 연결의 주인이 설정 › 연결(`Settings › Connections`)에서 **편집 다시 허용**(`Allow edits again`)을 누르거나, 워크스페이스 소유자·관리자가 팀 에이전트 보드에서 **여기서 편집 다시 허용**(`Allow edits here`)을 누릅니다(그 워크스페이스에 있던 내용을 읽은 경우).
+- 워크스페이스마다 끌 수 있습니다: 워크스페이스 설정 › 연결된 에이전트 › 의심 텍스트(`Workspace settings › Connected agents › Suspicious content`, 소유자와 관리자). 연결 하나만 일찍 풀어 주려면 그 연결의 주인이 설정 › 연결(`Settings › Connections`)에서 **편집 다시 허용**(`Allow edits again`)을 누르거나, 워크스페이스 소유자·관리자가 팀 에이전트 보드에서 **여기서 편집 다시 허용**(`Allow edits here`)을 누릅니다(그 워크스페이스에 있던 내용을 읽은 경우). 0.25.4부터 관리자가 풀어 준 것은 그 워크스페이스 안에서만 효력이 있고, 모든 곳에서 풀 수 있는 사람은 연결의 주인뿐입니다(docs/adr/2572-*).
 - 감사 로그에는 `agent.tainted`(원본 페이지나 파일, 걸린 규칙. 텍스트 자체는 남기지 않습니다)와 `agent.taint_released`가 남습니다. 거절된 쓰기는 하나하나 기록하지 않습니다.
 - 매시간 도는 정리 작업이 30일보다 오래된 `connection_taints` 행을 지웁니다.
 - 탐지 규칙은 짧은 영어·한국어 문구 목록입니다. 놓치는 것도 있고 잘못 걸리는 것도 조금 있습니다(긴 16진수 id가 든 CSV가 `encoded-blob`에 걸릴 수 있습니다). 어떤 워크스페이스의 내용이 자꾸 걸린다면 서버 전체가 아니라 그 워크스페이스에서 이 기능을 끄세요.
@@ -483,6 +544,8 @@ Slack은 매니페스트로 앱을 만들 때, 토큰과 비밀값이 Inkling에
 
 - `read_file`은 `unpdf` 1.9.1(pdf.js를 담고 있고 Node 22 이상이 필요합니다)로 PDF의 텍스트 층을 읽습니다. 빌드된 이미지 안에서 이 패키지는 약 2.5 MB입니다.
 - 호출마다 잠깐 쓰고 버리는 워커 스레드에서 파싱합니다. 힙 상한은 256 MB, 실제 경과 시간 제한은 10초이고, 프로세스당 동시에 PDF 두 개까지만 파싱합니다(더 오면 자리가 날 때까지 기다립니다). 20 MB를 넘는 파일은 파싱하지 않고(메타데이터만), 호출 한 번에 최대 50페이지까지 읽습니다. 설정할 것은 없습니다. OCR은 하지 않으므로 스캔한 PDF에서는 텍스트가 나오지 않습니다.
+- 0.25.4부터 워커는 ArrayBuffer 메모리도 128 MB 아래로 묶습니다(`PDF_LIMITS.bufferMb`). 풀면 그보다 커지는 PDF는 프로세스를
+  키우지 않고 "PDF buffer budget exceeded"로 실패합니다.
 
 <a id="11-local-trial-setup-link-zips-versions-and-diagrams-017"></a>
 ## 11. 로컬 체험, 설정 링크, zip, 버전, 다이어그램 (0.17)
@@ -549,7 +612,7 @@ Slack은 매니페스트로 앱을 만들 때, 토큰과 비밀값이 Inkling에
 - **키.** 만들어진 개인 키는 구독 엔드포인트, 구독의 인증 비밀값과 마찬가지로 `APP_SECRET_KEY`로 암호화합니다(`APP_SECRET_KEY`를 넣기 전에 쓴 행은 다음 부팅 때 암호화합니다). VAPID 키를 바꾸면(나중에 환경 변수 한 쌍을 넣거나 키를 새로 만들게 되면) 모든 구독이 무효가 됩니다. 예전 구독으로 가는 전송은 버리고 그 행을 지우며, 기기는 사람이 앱을 열 때 다시 구독합니다. 키는 데이터베이스 안에 있습니다. 서버가 다른 데이터베이스(다른 인스턴스의 것이나 새 것)를 가리키게 하거나 그 행을 지우면 다른 키가 됩니다. 반대로 이 데이터베이스 자신의 백업을 복원하면, 같은 `APP_SECRET_KEY`를 넣어 두는 한 키가 그대로 유지됩니다(`APP_SECRET_KEY`는 서버 밖, 백업과도 다른 곳에 사본을 두세요). 새로 만든 키로 처음부터 다시 시작하려면 `DELETE FROM push_vapid_keys;`를 실행하고 재시작하세요. 서버 상태에 "VAPID 키 문제 (stored_unreadable)"(`VAPID key problem (stored_unreadable)`)가 나오면 `APP_SECRET_KEY`가 없거나 바뀐 것입니다. 원래 값을 되돌려 넣거나 그 행을 지우세요. `env_incomplete` / `env_invalid`가 나오면 환경 변수 한 쌍을 고치세요.
 - **구독**은 그것을 만든 로그인 세션에 속하고, 세션과 함께 지워집니다(로그아웃, 비밀번호 변경, 관리자의 세션 취소, 30일 만료). 한 사람당 기기는 최대 20대입니다.
 - **전송:** outbox 토픽은 `push`이고, 프로세스당 동시에 요청 4개까지 보냅니다. 재시도는 10초 → 30초 → 90초 → … 순서로 간격을 늘립니다(최대 30분 간격, 5번 시도, 푸시 서비스가 보낸 Retry-After를 따름). 404/410을 받거나 10번 연달아 실패하면 그 기기를 지웁니다. 푸시 서비스에서의 TTL은 24시간입니다. 한 페이지나 스레드에서 30초 안에 몰려 생긴 알림은 기기마다 푸시 하나로 보냅니다. 한 사람에게 대기 중인 푸시는 최대 100개이고, 넘치면 새로 생긴 것을 버립니다. 서버 상태 › 웹 푸시(`Server status › Web push`)를 지켜보세요.
-- **무엇이 푸시되나.** 푸시는 알림 행을 따라갑니다. 보낼 때 그 사람의 푸시 종류 설정(멘션, 담당 지정, 답글, 코멘트, 승인, 리마인더. `updates`는 기본으로 꺼져 있습니다)과 페이지 공개 범위를 다시 확인합니다. 자동화 알림(규칙의 "알리기" 동작과 "다섯 번 실패해서 꺼짐")은 멘션으로 푸시되고, `Alice via automation: Ping reviewer mentioned you in "Draft 3"`처럼 적힙니다(실패한 규칙 알림에는 사람이 없어서 `automation: <rule> mentioned you in "<database>"`가 됩니다). 시스템 알림(`workspace_added`, `workspace_deleted`, `webhook_disabled`, `backup_failed`, `large_page`)은 종 모양 알림 목록에만 나옵니다. 자기 워크스페이스 목록에서 어떤 워크스페이스를 보관해도 그 워크스페이스의 푸시는 멈추지 않습니다.
+- **무엇이 푸시되나.** 푸시는 알림 행을 따라갑니다. 보낼 때 그 사람의 푸시 종류 설정(멘션, 담당 지정, 답글, 댓글, 승인, 리마인더. `updates`는 기본으로 꺼져 있습니다)과 페이지 공개 범위를 다시 확인합니다. 자동화 알림(규칙의 "알리기" 동작과 "다섯 번 실패해서 꺼짐")은 멘션으로 푸시되고, `Alice via automation: Ping reviewer mentioned you in "Draft 3"`처럼 적힙니다(실패한 규칙 알림에는 사람이 없어서 `automation: <rule> mentioned you in "<database>"`가 됩니다). 백업 실패(`backup_failed`)는 종류 설정과 상관없이 푸시를 켠 모든 관리자에게 갑니다. 나머지 시스템 알림(`workspace_added`, `workspace_deleted`, `webhook_disabled`, `large_page`)은 종 모양 알림 목록에만 나옵니다. 자기 워크스페이스 목록에서 어떤 워크스페이스를 보관해도 그 워크스페이스의 푸시는 멈추지 않습니다.
 
 <a id="database-automations-and-buttons-docsadr2240---2244-"></a>
 ### 데이터베이스 자동화와 버튼 (docs/adr/2240-* .. 2244-*)
@@ -557,7 +620,7 @@ Slack은 매니페스트로 앱을 만들 때, 토큰과 비밀값이 Inkling에
 - 규칙 실행은 변경 로그 소비자가 대기열에 넣습니다. 쓰기 경로들이 이미 남기고 있는 이벤트를 보고 넣는 것이고, 실행은 outbox 토픽 `automation`으로 합니다. 대기 중인 행과 끝난 행이 `outbox`에 있고, 끝난 행은 다른 토픽과 마찬가지로 7일 동안 남는데 이것이 "날짜 도달" 규칙의 중복 실행도 막아 줍니다. 서버 상태에 "데이터베이스 자동화"(`Database automations`)가 나옵니다("상태 요약 읽기" 절).
 - 프로세스마다 타이머가 15분마다(부팅 뒤 첫 실행은 20초 뒤) 서버의 현지 날짜 기준으로 "날짜 도달" 규칙을 대기열에 넣습니다. 그날이 지난 뒤에 켠 규칙은 지나간 날을 따라잡지 않습니다.
 - 프로세스당 한도: 규칙당 1분에 30번 실행, 워크스페이스당 1분에 120번, 연쇄 깊이 3, 규칙당 실행 기록 50개 보관이고, 다섯 번 연달아 실패하면 규칙이 꺼집니다. 데이터베이스당 규칙은 최대 20개, 규칙이나 버튼 하나당 동작은 최대 5개입니다.
-- 밖으로 나가는 동작은 워크스페이스 소유자가 등록해 둔 웹훅(워크스페이스 설정 › 웹훅, `Workspace settings › Webhooks`)으로만, 기존 웹훅 대기열을 거쳐 보냅니다.
+- 밖으로 나가는 동작은 워크스페이스 소유자가 등록해 둔 웹훅(워크스페이스 설정 › 연결 › 웹훅, `Workspace settings › Integrations › Webhooks`)으로만, 기존 웹훅 대기열을 거쳐 보냅니다.
 - 설정할 것은 없습니다. 급할 때 모든 자동화를 멈추려면 `UPDATE collection_automations SET enabled = false;`를 실행하세요(규칙을 만든 사람들이 데이터베이스 메뉴 › 자동화에서 다시 켭니다).
 
 <a id="web-clipper-docsadr2260---2263-"></a>
@@ -642,7 +705,7 @@ SELECT count(*) FROM user_onboarding o JOIN users u ON u.id = o.user_id
 
 <a id="older-tabs-and-the-document-schema-docsadr2425-"></a>
 ### 예전 탭과 문서 스키마 (docs/adr/2425-*)
-- 클라이언트는 협업 소켓에 자기가 아는 문서 스키마를 보냅니다(0.20에서는 `/collab?schema=2`. 0.19 이하는 아무것도 보내지 않고 1로 칩니다). 클라이언트가 모르는 노드 종류(0.19에게는 단)가 들어 있는 페이지에서는 그 연결이 읽기 전용이 됩니다. 이때 0.19 탭은 단 묶음을 뺀 페이지를 잠금 줄("잠김 … 읽기와 코멘트는 되지만 편집은 할 수 없습니다", `Locked … You can read and comment, but not edit`) 아래에 보여 주고, 새로고침하면 0.20으로 바뀌어 평소처럼 편집할 수 있습니다. 단이 없는 페이지는 영향을 받지 않습니다.
+- 클라이언트는 협업 소켓에 자기가 아는 문서 스키마를 보냅니다(0.20에서는 `/collab?schema=2`. 0.19 이하는 아무것도 보내지 않고 1로 칩니다). 클라이언트가 모르는 노드 종류(0.19에게는 단)가 들어 있는 페이지에서는 그 연결이 읽기 전용이 됩니다. 이때 0.19 탭은 단 묶음을 뺀 페이지를 잠금 줄("잠김 … 읽기와 댓글은 되지만 편집은 할 수 없습니다", `Locked … You can read and comment, but not edit`) 아래에 보여 주고, 새로고침하면 0.20으로 바뀌어 평소처럼 편집할 수 있습니다. 단이 없는 페이지는 영향을 받지 않습니다.
 - 0.19 탭이 열고 있는 페이지에 단 묶음이 추가되면, 서버는 그 순간 그 연결을 읽기 전용으로 바꾸고 소켓을 닫습니다(WebSocket 종료 코드 4000, 사유 `document-schema`). 탭은 바로 다시 연결합니다. 업그레이드 뒤 로그에 이런 종료가 몇 번 보이는 것은 정상입니다.
 - 리버스 프록시는 `/collab`의 쿼리 문자열을 그대로 넘겨야 합니다(Caddy와 nginx의 경로 규칙은 넘깁니다). 넘기지 않으면 모든 탭이 0.19로 취급되어, 브라우저에서는 모든 사람에게 단이 있는 페이지가 읽기 전용이 됩니다.
 - 오프라인 사본이 켜져 있을 때, 0.19 탭이 단이 있는 페이지에 대해 기기에 남겨 둔 편집은 새로고침 뒤에 서버로 보내지 않습니다. 그 편집은 복구 항목이 됩니다("이전 버전 앱에서 한 편집"(`Made by an older version of the app`), 설정 › 오프라인).
@@ -654,7 +717,7 @@ SELECT count(*) FROM user_onboarding o JOIN users u ON u.id = o.user_id
 
 <a id="charts-on-public-links-docsadr2440---2444-"></a>
 ### 공개 링크의 차트 (docs/adr/2440-* .. 2444-*)
-- 공개 링크에 차트 집계를 보여 줄 수 있습니다(링크마다, 기본 꺼짐). 집계는 이 기능을 켠 소유자나 관리자(`pages.share_charts_by`)의 권한으로 계산하고, 그 사람이 워크스페이스 멤버로 있는 동안만 계산합니다. 공개 페이지 응답은 페이지 리비전마다 최대 10분 동안 캐시되므로 차트 숫자도 그만큼 지난 것일 수 있습니다. 멤버 여부와 스위치는 요청마다 읽습니다.
+- 공개 링크에 차트 집계를 보여 줄 수 있습니다(링크마다, 기본 꺼짐). 집계는 이 기능을 켠 소유자나 관리자(`pages.share_charts_by`)의 권한으로 계산하고, 그 사람이 워크스페이스 멤버로 있는 동안만 계산합니다. 공개 페이지 응답은 페이지 리비전마다 최대 10분 동안 캐시되므로 차트 숫자도 그만큼 지난 것일 수 있습니다. 멤버 여부와 스위치, 그 사람에게 데이터베이스가 아직 보이는지는 요청마다 읽습니다.
 - 집계하는 차트는 소유자나 관리자가 승인한 원본(`pages.share_chart_sources`)의 차트뿐이고, 승인한 그 사람의 권한으로 집계합니다. 차트를 켤 때와 "이 차트도 공개"(`Publish these charts too`)를 누를 때도 링크의 문서를 읽습니다(아래 차트 개수를 셀 때와 같은 방식입니다). 단 안에 있는 차트도 다른 차트와 똑같이 세고 승인합니다.
 - 차트가 켜진 링크 찾기: `SELECT id, title, share_charts_by FROM pages WHERE share_token IS NOT NULL AND share_include_charts;`
   모두 끄기: `UPDATE pages SET share_include_charts = false, share_charts_by = NULL, share_chart_sources = NULL WHERE share_include_charts;`
@@ -674,11 +737,11 @@ SELECT count(*) FROM user_onboarding o JOIN users u ON u.id = o.user_id
 - 페이지에 붙인 PDF는 파일 이름 아래에 내용이 보입니다. 브라우저가 pdf.js(`pdfjs-dist` 6.5.438의 legacy 빌드)로 그립니다. 서버는 `GET /files/:id`에 전과 똑같이 답합니다. `Content-Disposition: attachment`, `nosniff`, `sandbox` CSP는 그대로이고, 앱의 CSP도 바뀌지 않았습니다. 미리보기는 내려받기와 똑같이 그 사람의 세션으로 파일을 받아 오고, PDF 안의 어떤 것도 실행하지 않습니다.
 - 미리보기 코드, pdf.js, 그 워커(`assets/lazy/pdf.worker.min-*.mjs`), 데이터 파일(`assets/lazy/pdfjs-6.5.438/`: pdf.js의 `LICENSE`, cMap, 표준 글꼴, wasm 디코더, ICC 프로필, 각각의 라이선스 파일)은 앱이 자기 출처에서 내줍니다. CDN도 바깥으로 나가는 요청도 없습니다.
 - 리버스 프록시는 `/assets/lazy/`를 그대로 넘겨야 합니다. 이 경로를 막거나 고쳐 쓰면 미리보기가 나오지 않고, 화면에는 "미리보기를 불러오지 못했습니다."(`The preview could not be loaded.`)와 내려받기 링크가 나옵니다. `.mjs`를 JavaScript가 아닌 타입으로 내주는 프록시도 미리보기를 막고, 이때는 오류 문구와 내려받기 링크가 나옵니다.
-- `/files/:id`는 바이트 범위를 보내지 않으므로, 1쪽을 그리려면 파일 전체가 필요합니다. 10 MB까지의 파일은 블록이 화면 가까이 오면 불러오고, 그보다 큰 파일은 읽는 사람이 "미리보기 불러오기"(`Load preview`)를 누를 때 불러옵니다(docs/adr/2482-*). 20 Mbit/s에서 10 MB 파일은 약 4 s, 25 MB 파일은 약 10 s가 걸립니다([PERFORMANCE.ko.md](PERFORMANCE.ko.md)).
+- 0.29부터 `/files/:id`가 바이트 범위에 답하고, 미리보기는 보이는 부분만 한 번에 네 개까지 받아 옵니다(docs/adr/2801-*). 25 MB까지의 파일은 블록이 화면 가까이 오면 불러오고, 그보다 큰 파일은 읽는 사람이 "미리보기 불러오기"(`Load preview`)를 누를 때 불러옵니다. 20 Mbit/s에서 25 MB 파일의 1쪽은 측정에서 2.6 s가 걸렸습니다([PERFORMANCE.ko.md](PERFORMANCE.ko.md)). 리버스 프록시는 `Range` 헤더를 그대로 넘겨야 합니다.
 - pdf.js와 그 파일들은 PWA 프리캐시에 없습니다. 미리보기가 처음 파일을 불러올 때 받아 오고, 서비스 워커는 쓴 것을 따로 둔 `inkling-pdfjs` 캐시(60개, 30일)에 남겨 둡니다. Shiki와 exceljs가 쓰는 `inkling-lazy-assets` 캐시와는 다른 캐시입니다. PDF가 없는 페이지는 아무것도 받지 않습니다. 오프라인에서는 미리보기가 서버에 파일을 물어볼 수 없어서 "파일을 불러오지 못했습니다."(`The file could not be loaded.`)와 내려받기 링크, "다시 시도"(`Try again`)가 나옵니다. 첨부 파일은 오프라인 사본에 들어가지 않습니다.
 - 브라우저: pdf.js가 legacy 빌드의 지원 범위로 밝힌 것은 Firefox ESR, Chrome 125+(Edge, Opera), Safari 18+("mostly")입니다. 이번 릴리스는 Chrome 157에서만 확인했습니다(KNOWN-ISSUES PDFVIEW-1). 지원하지 않는 브라우저에서는 미리보기 오류 문구와 내려받기 링크가 나옵니다.
 - 적대적이거나 아주 큰 파일에 대한 상한(docs/adr/2483-*): 최대 5,000쪽, 100%에서 쪽 상자 최대 5,000 CSS px, 쪽 캔버스 한 장은 최대 8,388,608 픽셀에 한 변 8,192 px, 한 번에 그리는 쪽은 최대 8쪽, 2^26 픽셀이 넘는 이미지는 그리지 않습니다. 다운로드가 30초 동안 진행되지 않으면 "파일을 받다가 멈췄습니다."(`The file stopped loading.`)와 "다시 시도"가 나옵니다. 미리보기 하나에서 난 오류는 그 블록 안에 머뭅니다.
-- 필기 획이 있는 페이지와 필기 모드에서는 미리보기가 없습니다(docs/adr/2481-*). 그래서 PDF가 있는 페이지는 열 때, 필기 모드가 꺼진 채로 열려 있는 동안 60초마다, 탭이 다시 앞에 올 때 획 목록(`GET /api/pages/:id/ink`)을 요청합니다. 서버가 필기 변경을 알리지 않기 때문입니다.
+- 필기 획이 있는 페이지와 필기 모드에서는 미리보기가 없습니다(docs/adr/2481-*). 그래서 PDF가 있는 페이지는 열 때, 필기 모드가 꺼진 채로 열려 있는 동안 60초마다, 탭이 다시 앞에 올 때 획 목록(`GET /api/pages/:id/ink`)을 요청합니다. 0.29부터는 서버도 열린 페이지에 새 필기를 알려 줍니다(docs/adr/2813-*).
 - 그 밖의 서버 쪽 비용은 파일 내려받기 자체와, 미리보기마다 `GET /api/files/:id/meta` 한 번(탭에서 1분 동안 기억)뿐입니다.
 
 <a id="17-limits-and-restricted-mode-022"></a>
@@ -729,6 +792,10 @@ null이거나 고정 기본값)입니다. 0.21 데이터베이스는 적용된 �
 | `OAUTH_UNUSED_CLIENT_MAX` | 정수 ≥ 1 | 없음 | 한 번도 쓰이지 않은 자체 등록 OAuth 클라이언트를 남겨 두는 최대 수. 새 등록이 가장 오래된 것부터 지우고, 15분이 안 된 것은 지우지 않습니다(아래) | 그보다 새 것만 남았으면 `/oauth/register`에서 503 `temporarily_unavailable` |
 | `LIMIT_WORKSPACES_TOTAL` | 정수 ≥ 1 | 없음 | 서버 전체의 워크스페이스 수. 삭제했지만 아직 복구할 수 있는 것도 세고, 서버 전체에 잠금 하나를 잡고 셉니다. 가입하면 개인 워크스페이스가 생기므로 한도에서는 가입도 거절합니다(설정 코드는 거절하지 않습니다) | 403 `LIMIT_WORKSPACES_TOTAL`; 가입 때 403 `SIGNUP_FULL` |
 | `LIMIT_INSTANCE_STORAGE_MB` | 0보다 큰 수(소수 가능) | 없음 | 서버 전체의 저장 공간 퓨즈. 데이터베이스 크기와 데이터 폴더 아래 파일을 더한 값을 1분에 한 번까지 잽니다. 여기에 닿으면 서버는 읽기, 로그인, 내보내기, 삭제만 합니다(아래) | 503 `INSTANCE_FULL`; `/oauth/register`에서 503 `temporarily_unavailable` |
+| `TRIAL_ACCOUNTS` | `1` 또는 `0` | 꺼짐 | 로그인·가입 화면의 "가입 없이 둘러보기". 한 번 누르면 체험 계정과 워크스페이스, 샘플 페이지가 생깁니다(0.23, 아래) | 404 `TRIAL_OFF` |
+| `TRIAL_LIFETIME_HOURS` | 정수 1–168 | 24 | 체험 계정이 사는 시간. 지나면 `ACCOUNT_LIFETIME_DAYS`와 상관없이 지웁니다 | — |
+| `TRIAL_MAX_ACCOUNTS` | 정수 ≥ 1 | 30 | 동시에 있을 수 있는 체험 계정 수. 아직 지우지 않은 만료 계정도 셉니다. 잠금 아래에서 다시 셉니다. `SIGNUP_MAX_USERS`에는 들어가지 않습니다 | 403 `TRIAL_FULL` |
+| `TRIAL_PER_IP_PER_DAY` | 정수 ≥ 1 | 3 | 한 주소(IPv4 또는 IPv6 /56)가 24시간에 만드는 체험 계정 수. `SIGNUP_PER_IP_PER_DAY`와 따로 셉니다. `SIGNUP_PER_HOUR`는 체험 계정을 가입과 따로 세어 적용합니다 | 429 `SIGNUP_IP_LIMIT` |
 
 - 1 MB는 1,048,576바이트입니다. 설정하지 않았거나 빈 값이면 "한도 없음"(또는 꺼짐)입니다. 아무것도 설정하지
   않으면 서버는 0.21.1처럼 답하고 아래 검사를 하나도 하지 않습니다.
@@ -789,7 +856,7 @@ null이거나 고정 기본값)입니다. 0.21 데이터베이스는 적용된 �
 <a id="storage-and-read-only-workspaces"></a>
 ### 저장 용량과 읽기 전용 워크스페이스
 - `LIMIT_WORKSPACE_STORAGE_MB`는 멤버가 끝없이 키울 수 있는 것을 셉니다. 업로드한 파일, 페이지 본문, 버전 기록, 필기,
-  코멘트, 페이지 행 자체(제목, 속성, 아이콘), 데이터베이스 필드·뷰·행 템플릿, 직접 만든 템플릿, 변경 기록이 남기는 글,
+  댓글, 페이지 행 자체(제목, 속성, 아이콘), 데이터베이스 필드·뷰·행 템플릿, 직접 만든 템플릿, 변경 기록이 남기는 글,
   에이전트 제안입니다. 휴지통에 있는 페이지는 완전히 지워질 때까지 셉니다. 0.22.1부터는 본문에서 만드는 검색·섹션 색인의
   행(`page_texts`, `page_chunks`, `page_chunk_vectors`, `page_tasks`, `page_links`, `page_tags`, `page_former_titles`)도
   세고, 파일 하나는 차지하는 디스크 블록과 inode를 생각해 적어도 5 KB, 곧 `max(size, 4,096) + 1,024`바이트로 셉니다
@@ -807,7 +874,7 @@ null이거나 고정 기본값)입니다. 0.21 데이터베이스는 적용된 �
   재계산이 그때 저장된 것만 셉니다. 10분보다 오래된 추정값은 버립니다. 센 값이 10분보다 오래된 것을 본 저장은 자기
   쓰기가 끝난 뒤에 워크스페이스를 다시 셉니다.
 - 한도에 닿은 워크스페이스는 읽기 전용이 됩니다. 담긴 것을 키울 수 있는 쓰기는 모두 413 `LIMIT_STORAGE`로
-  거절합니다(docs/adr/2533-*). 새 페이지, 업로드, 가져오기, 템플릿, 코멘트와 코멘트 본문 고치기, 필기, 수동 버전, REST와
+  거절합니다(docs/adr/2533-*). 새 페이지, 업로드, 가져오기, 템플릿, 댓글과 댓글 본문 고치기, 필기, 수동 버전, REST와
   MCP의 본문 쓰기, 빠른 할 일, vault 동기화, 행과 행 속성, 데이터베이스 필드·뷰·행 템플릿, 페이지의 제목·아이콘·표지·
   별칭·날짜 속성, 에이전트 제안이고, 새 자동화·웹훅·공유 링크도 거절합니다. 실시간 편집 연결은 읽기 전용이 됩니다. 크기가
   정해진 설정을 그 자리에서 바꾸기, 할 일 체크, 멤버 관련, 복원과 없애기는 열어 둡니다(API.ko.md에 목록이 있습니다).
@@ -931,6 +998,19 @@ deploy/demo/demo.sh exec db psql -c 'VACUUM FULL page_snapshots'
   fc00::/7)도 믿으므로, 그런 망에서 앱 포트에 닿을 수 있는 사람은 지어낸 주소를 보낼 수 있습니다. `TRUST_PROXY`는
   리버스 프록시의 주소로만 두고, 앱 포트는 `127.0.0.1` 밖으로 열지 마세요. 사설 주소나 루프백 주소에서 온 가입은, 프록시가
   이 헤더를 보내지 않는다는 신호로 보고 로그에 한 번 남깁니다.
+- **IPv6와 Docker userland proxy.** 호스트에 IPv6 주소가 있으면, Docker 기본값인 userland proxy가 공개 포트로 들어온 IPv6
+  연결을 받아 브리지 게이트웨이(172.x.0.1)에서 컨테이너로 다시 연결합니다. 기본 `TRUST_PROXY`는 이 주소를 믿습니다. 그래서
+  앱 포트를 공개해 두면 IPv6 클라이언트가 직접 보낸 `X-Forwarded-For`를 그대로 믿게 되고(차단, 가입·체험·요청 제한이 그
+  클라이언트의 주소를 못 봅니다), Caddy 컨테이너 뒤에서는 IPv6 사용자 전부가 게이트웨이 주소 하나로 셈해집니다. 할 일:
+  1. 앱 포트를 공개하지 않습니다. 호스트에 프록시가 있으면 `INKLING_PORT=127.0.0.1:3000`으로 둡니다(Caddy 오버레이는 이미
+     앱 포트를 닫습니다).
+  2. `TRUST_PROXY`를 프록시 주소로 좁힙니다. 호스트의 Caddy나 nginx라면 `loopback`, Caddy 컨테이너라면 compose 네트워크에
+     고정 서브넷을 주고 Caddy에 고정 주소를 준 다음 그 주소 하나만 적습니다.
+  3. Caddy 컨테이너 뒤의 IPv6 사용자를 한 사람씩 세려면 Docker 네트워크에 IPv6를 켜거나(`enable_ipv6: true`, 데몬의
+     `ip6tables`) 443을 IPv4로만 공개합니다(`0.0.0.0:443:443`).
+  4. 확인: IPv6로 접속한 뒤 요청 로그의 `remoteAddress`나 관리자 IP 차단 목록에 172.x가 아니라 내 /64가 보이는지 봅니다.
+  IPv4 연결은 Docker가 DNAT로 넘기므로 출발지 주소가 그대로 남습니다. 이 내용은 Docker 기본 동작과 compose 파일을 보고
+  정리한 것이고, 실제 IPv6 호스트에서 돌려 보지는 않았습니다.
 - 가입 제한은 IPv6 클라이언트를 /56 단위로(가입자 하나가 보통 적어도 그만큼을 받습니다), IPv4 클라이언트를 주소로 세고,
   IPv4-mapped IPv6 주소는 그 IPv4 주소로 셉니다. 모든 서버의 요청 수 제한은 IPv6를 /64 단위로 세고, 로그인 실패 차단은
   그대로입니다.
@@ -984,6 +1064,34 @@ deploy/demo/demo.sh exec db psql -c 'VACUUM FULL page_snapshots'
 - 관리자 › 사용자에 만료일과 **만료 해제**가 나옵니다. `GET`과 `PATCH /api/admin/users/:id/expiry`로 만료일을 읽고, 옮기고,
   풀 수 있습니다. 만료일이 없는 계정에 새로 주지는 않습니다.
 
+<a id="trial-accounts"></a>
+### 체험 계정
+- `TRIAL_ACCOUNTS=1`(docs/adr/2555-*)이면 로그인·가입 양식 위에 **가입 없이 둘러보기**가 나옵니다.
+  `POST /api/auth/trial`이 계정과 워크스페이스, 샘플 페이지를 만들고 그 브라우저를 로그인시킵니다. 서버에 관리자가
+  없으면(체험 경로는 관리자를 만들지 않습니다) 버튼을 숨기고, `LEGAL_DIR`의 `signup.json`에 체크 항목이 있어도 숨깁니다.
+  체크 항목 없이 문서만 있으면 버튼 아래에 동의 한 줄이 나옵니다.
+- 체험 계정의 주소는 예약 도메인 `@trial.invalid`입니다(`LOGIN_ID_MODE=username`에서도 같습니다). 아무도 모르는
+  비밀번호가 들어가고, 이 주소로는 메일이 나가지 않습니다. 다른 브라우저에서 다시 들어올 수 없습니다.
+- 웹에 공개(링크, 폼, iCal 피드), 사람 초대와 추가, 다른 워크스페이스 참여, 웹훅, Slack, Notion 게시, 두 번째
+  워크스페이스, 비밀번호·2단계 인증·연결된 로그인 변경은 403 `TRIAL_RESTRICTED`로 거절합니다. 워크스페이스 초대 링크는
+  꺼진 채로 둡니다. 목록은 `apps/server/src/account/trial.ts`의 `TRIAL_RESTRICTED_ROUTES`이고, API 토큰과 MCP 도구에도
+  같은 검사가 걸립니다.
+- 매시간 작업이 시간이 다 된 체험 계정을 탈퇴와 같은 방식으로 지웁니다. `TRIAL_ACCOUNTS`를 끈 뒤에도,
+  `ACCOUNT_LIFETIME_DRY_RUN`과 상관없이 지웁니다. 새로 누를 때 만료된 계정을 먼저 세 개까지 지우므로 자리가 한 시간
+  묶이지 않습니다.
+- 시간이 다 되면 매시간 작업이 지우기 전이라도 그 계정의 세션, API 토큰, MCP 연결은 바로 막힙니다(401). 체험 계정은
+  설정 › 계정에서 확인 문구만으로 스스로 지울 수도 있습니다(비밀번호가 없습니다). 지우면 자리가 바로 빕니다.
+- 관리자 › 사용자에서 체험 계정의 만료를 풀면 계정은 제한을 지닌 채 남고, 지울 때까지 체험 자리 하나를 차지합니다.
+- 체험 계정과 그 워크스페이스는 `SIGNUP_MAX_USERS`와 `LIMIT_WORKSPACES_TOTAL`에 들어가지 않습니다(`TRIAL_MAX_ACCOUNTS`가
+  묶고, 계정마다 워크스페이스 하나입니다). 그래서 서버에는 워크스페이스가 `LIMIT_WORKSPACES_TOTAL` + `TRIAL_MAX_ACCOUNTS`개까지
+  생길 수 있습니다. `SIGNUP_PER_HOUR`는 가입과 체험 계정에 따로 적용되어, 합치면 한 시간에 그 값의 두 배까지 만들어집니다.
+- 시간이 다 될 때 이미 열려 있던 협업 소켓은 닫힐 때까지 그대로이고(다음 연결은 거절됩니다), 그 계정의 자동화 규칙은 바로
+  멈춥니다.
+- 막는 장치의 한계: 2초 봇 검사는 브라우저가 보내는 값이라 스크립트는 통과합니다. 주소별 수에는 실제 클라이언트 주소가
+  필요합니다. 프록시 뒤에서는 `TRUST_PROXY`를 두고, CDN이나 `X-Forwarded-For`를 넘기지 않는 프록시 뒤에서는 모든 방문자가
+  수 하나를 나눠 씁니다. 체험 계정도 웹 클리퍼, 시트 동기화, 링크 미리보기로 서버가 자기가 고른 주소를 가져오게 할 수
+  있습니다(safeFetch를 거치고, 사람이나 토큰마다 요청 제한이 걸립니다).
+
 <a id="account-deletion"></a>
 ### 계정 삭제
 - 모든 서버에서 모든 계정이 스스로 계정을 삭제할 수 있습니다(설정 › 계정 › **계정 삭제**, `DELETE /api/me`). 브라우저
@@ -992,7 +1100,7 @@ deploy/demo/demo.sh exec db psql -c 'VACUUM FULL page_snapshots'
 - 바로 지워지고 되돌릴 수 없습니다. 그 사람만 멤버인 워크스페이스와, 그 사람이 혼자 소유한 삭제된(아직 복원할 수 있는)
   워크스페이스는 파일까지 지웁니다. 그 사람이 혼자 소유한 공유
   워크스페이스는 가장 오래된 관리자 역할 멤버, 없으면 가장 오래된 멤버에게 넘어갑니다(받은 사람에게 알림이 갑니다).
-  개인 페이지는 지우고, 공유 페이지·코멘트·버전은 이름 없이 남깁니다. 다른 멤버가 쓴 멘션과 감사 기록 속 이름 없는 id는
+  개인 페이지는 지우고, 공유 페이지·댓글·버전은 이름 없이 남깁니다. 다른 멤버가 쓴 멘션과 감사 기록 속 이름 없는 id는
   남습니다(KNOWN-ISSUES LIMITS-8).
 - 옮겨 적힌 이름은 계정 id로만 찾습니다. 감사 기록의 이름(행위자, 대상, 쓰는 쪽이 id 옆에 남긴 이름)과, 이 계정이 가입
   때 만든 워크스페이스(`<name>의 워크스페이스`, `<name>'s workspace`)입니다. 이름이 같은 다른 사람의 기록은 바뀌지 않습니다. 옆에 id 없이 쓰인
@@ -1054,3 +1162,55 @@ deploy/demo/demo.sh exec db psql -c 'VACUUM FULL page_snapshots'
 - 데모 기본값은 768 MB 컨테이너에서 448 MB 힙을 쓰고, 앱, 데이터베이스, 백업에 `mem_limit`과 같은 `memswap_limit`을
   줍니다. 그래서 메모리가 모자란 컨테이너는 호스트의 swap을 쓰지 않고 멈췄다가 다시 시작됩니다. 이 상한이 없는 설정은
   `demo.sh`가 거절합니다([DEMO.ko.md](DEMO.ko.md)의 "메모리").
+
+<a id="18-security-fixes-0254"></a>
+## 18. 보안 수정 (0.25.4)
+
+<a id="upgrading-to-0254"></a>
+### 0.25.4로 업그레이드
+- 마이그레이션은 `0064_members_added_by_others` 하나입니다(적용된 마이그레이션 65개). `workspace_members.agents_pending`(기본값
+  false), `workspace_members.added_by`, 대기 중인 행에만 거는 부분 인덱스가 생깁니다. 기존 멤버십은 모두 포함된 상태로
+  남고, backfill은 없습니다.
+- **남이 넣어 준 워크스페이스는 본인이 포함할 때까지 기다립니다**(docs/adr/2580-*). 사람에게는 전처럼 바로 보입니다. 다만
+  그 사람의 범위 "전체" 연결은 본인이 알림 벨이나 설정 › 연결(`Settings › Connections`)에서 **포함**을 누를 때까지 그
+  워크스페이스에 `OUT_OF_RANGE`로 답하고, 본인만 포함할 수 있다는 문장을 덧붙입니다. 동료를 직접 추가하는 팀이라면 미리
+  알려 주세요. 관리자가 대신 포함해 줄 수는 없습니다. 직접 만들었거나, 링크·코드로 들어왔거나, 업그레이드 전부터 있던
+  워크스페이스는 포함된 상태입니다.
+- **운영자가 질문받을 만한 동작 변화**: 다른 사람이 에이전트에게 넘긴 일은 항상 그 에이전트의 주인에게도 갑니다. 에이전트
+  지시 페이지에는 에이전트가 제안만 할 수 있습니다. 정책이 auto나 review인 페이지에서는 에이전트의 `restore_version`과
+  `split_page`를 거절합니다. 한 계정의 연결들이 함께 잡을 수 있는 섹션은 60개까지입니다(429 `TOO_MANY_CLAIMS`).
+- **로그**: 실패한 쿼리는 `Failed query: <$1… 자리표시자만 있는 SQL>`과 `cause: <SQLSTATE> <메시지>`로 남고, 바인딩된 값은
+  남지 않습니다(docs/adr/2585-*). 경로에 실린 비밀값(공개 폼 토큰, 초대·참여 링크, 관리 경로의 가입 키)과
+  `next`/`returnTo` 리다이렉트 속 비밀값은 `***`로 가립니다.
+- **요청 제한**: 로그인 없이 쓰는 경로 가운데 자체 제한이 있는 것은 주소별로 셉니다(IPv6는 /64). 개인 API 토큰을 붙여
+  공개 링크를 부르던 스크립트는 거기서 따로 버킷을 받지 못합니다.
+- 호스트에 IPv6가 있다면 17절의 "IPv6와 Docker userland proxy"를 읽어 보세요.
+
+<a id="19-request-limits-029"></a>
+## 19. 요청 제한 (0.29)
+
+앱이 메모리에서 1분 동안의 요청 수를 셉니다. 넘으면 429 `RATE_LIMITED`와 `Retry-After`로 답합니다(docs/adr/2660-*). 숫자는
+고정되어 있고 바꾸는 설정은 없습니다. 0.29로 올릴 때 따로 할 일도 없습니다.
+
+| 세는 단위 | 1분 | 설명 |
+|---|---|---|
+| 브라우저를 쓰는 한 사람 | 600 | 세션과 기기를 모두 합칩니다. 글 하나를 열면 약 10번, 새로 고침은 약 30번입니다 |
+| 같은 사람의 사진과 파일(`GET /files/:id`) | 3,000 | 따로 셉니다. 사진이 많은 글이나 PDF가 앱이 쓸 몫을 쓰지 않습니다(docs/adr/2805-*) |
+| API 토큰 하나, AI 연결 하나 | 300 | 도구 호출 하나가 요청 하나입니다. JSON-RPC 묶음은 메시지마다 하나씩 셉니다 |
+| 한 계정의 API 토큰과 AI 연결 전부 | 1,200 | 도구가 서버 안에서 부르는 요청에는 상한이 따로 있습니다(2,400) |
+| 한 사람의 데이터베이스 자동화 | 300 | |
+| 유효한 자격 증명이 없는 주소 하나 | 300 | IPv6는 /64로 셉니다. 틀리거나 만료된 쿠키와 토큰을 붙인 요청도 여기에 듭니다 |
+
+- 주소 하나를 같이 쓰는 사람들(사무실, 강의실, VPN)이 이제 제한을 나눠 쓰지 않습니다. 여러 사람의 연결을 같은 주소에서
+  보내는 AI 서비스도 마찬가지입니다.
+- 로그인, 가입, 초대 코드, 공개 링크, 폼, OAuth의 더 엄격한 주소별 제한과 실패가 쌓일 때의 IP 차단(`AUTH_GUARD_*`, `ALLOWLIST_IPS`)은
+  그대로입니다. `ALLOWLIST_IPS`에 넣어도 이 제한은 풀리지 않습니다.
+- 프록시 뒤에서는 `TRUST_PROXY`가 맞아야 주소를 바르게 셉니다. 틀리면 로그인하지 않은 사람 모두가 프록시 주소 하나로
+  묶여서 로그인과 공개 링크가 일찍 막힙니다.
+- 제한에 닿으면 1분에 한 번 로그에 남습니다: `[limit] user:<id> reached 600 requests a minute`. `user:<id> files`는 그 사람의 파일, `grant:`는 AI 연결,
+  `token:`은 API 토큰, `connections:`와 `work:`는 한 계정의 연결 전체, `automation:`은 한 사람의 자동화, `address:`는
+  주소입니다. id는 데이터베이스의 id입니다.
+- 협업 소켓은 주소 하나에서 10초에 30번까지 연결을 시도할 수 있습니다. 이제 IPv6는 여기서도 /64로 셉니다.
+- 누군가 일부러 한 주소의 몫을 다 쓰면 그 1분이 끝날 때까지 그 주소에서 새로 로그인하는 사람과 15분 넘게 앱을 쓰지 않은
+  사람이 기다릴 수 있습니다. 쓰고 있던 사람에게는 영향이 없습니다. 다만 그 1분 동안 `/api/auth/mode`처럼 로그인이 필요
+  없는 주소로 100번 넘게 요청하면 함께 막힙니다. 새로 고침 한 번에 이런 요청은 세 번쯤입니다.

@@ -16,14 +16,14 @@
   <meta property="og:title" content="Inkling Architecture · Inkling">
   <meta property="og:description" content="How the server, collaboration and web app fit together.">
   <meta property="og:url" content="https://prove1352.github.io/inkling/docs/ARCHITECTURE.html">
-  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/en/doc-light.png">
+  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
-  <meta property="og:image:alt" content="A meeting-notes page with wiki links and tasks; the right panel shows the outline, backlinks, outgoing links and tags">
+  <meta property="og:image:alt" content="A launch plan with one edit suggested by an agent waiting for review, a mark on the section it changed, and a line named Not for AI in the sidebar">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Inkling Architecture · Inkling">
   <meta name="twitter:description" content="How the server, collaboration and web app fit together.">
-  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/en/doc-light.png">
+  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
   <meta property="og:locale" content="en_US">
   <link rel="alternate" type="text/markdown" href="ARCHITECTURE.md" title="This page as Markdown">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -44,9 +44,9 @@
   </div>
 </header>
 <div class="docs-layout has-toc">
-  <nav class="docs-side" aria-label="Documentation"><h2>Using Inkling</h2><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li></ul><h2>Running a server</h2><ul><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li></ul><h2>Integrating</h2><ul><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li></ul><h2>Project</h2><ul><li><a href="ARCHITECTURE.html" aria-current="page">Architecture</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul><h2>More</h2><ul><li><a href="DEMO.html">DEMO</a></li></ul><h2>On GitHub</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">Design decisions (ADRs)</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">Security policy</a></li></ul></nav>
+  <nav class="docs-side" aria-label="Documentation"><h2>Using Inkling</h2><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li></ul><h2>Running a server</h2><ul><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li></ul><h2>Integrating</h2><ul><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li></ul><h2>Project</h2><ul><li><a href="ARCHITECTURE.html" aria-current="page">Architecture</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul><h2>More</h2><ul><li><a href="DEMO.html">DEMO</a></li></ul><h2>On GitHub</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">Design decisions (ADRs)</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">Security policy</a></li></ul></nav>
   <main id="main" class="prose">
-    <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li><li><a href="DEMO.html">DEMO</a></li></ul></details>
+    <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li><li><a href="DEMO.html">DEMO</a></li></ul></details>
     <header class="doc-head"><p class="doc-kicker">Project</p><h1 id="inkling-architecture">Inkling Architecture</h1><p class="doc-desc">How the server, collaboration and web app fit together.</p><p class="doc-meta doc-meta-top">Rendered from <code>docs/ARCHITECTURE.md</code> in the repository. <a href="ARCHITECTURE.md" type="text/markdown">Markdown source</a></p></header><p>한국어: <a href="ARCHITECTURE.ko.html">ARCHITECTURE.ko.md</a>.</p>
 <h2 id="overview">Overview</h2>
 <pre><code class="language-mermaid">flowchart LR
@@ -74,6 +74,14 @@
   HP -- &quot;debounced Yjs state&quot; --&gt; PG
   ST --&gt; VOL
 </code></pre>
+<p>The repository has four parts:</p>
+<ul>
+<li><strong>Server</strong> (<code>apps/server</code>): Node 22 and Fastify 5 (REST under <code>/api</code>), Hocuspocus for Yjs collaboration on <code>/collab</code>,
+Drizzle ORM on PostgreSQL 16 with migrations applied at boot, and the MCP endpoint at <code>/mcp</code> with its OAuth server.</li>
+<li><strong>Web</strong> (<code>apps/web</code>): React 19, Vite and Tailwind CSS 4, the BlockNote editor, React Flow for the canvas and d3-force for the graph.</li>
+<li><strong>CLI</strong> (<code>apps/cli</code>): <code>inklingctl</code>, for AI agents with a shell and for vault sync (<a href="https://github.com/PROVE1352/inkling/blob/main/apps/cli/README.md">README</a>).</li>
+<li><strong>Shared</strong> (<code>packages/shared</code>): zod schemas, DTOs and the query parser, used by the server and the web app.</li>
+</ul>
 <h2 id="why-a-crdt-yjs">Why a CRDT (Yjs)</h2>
 <p>The core problem of concurrent editing is &quot;if two people edit the same paragraph at the same time, who wins?&quot;
 Yjs is a CRDT (Conflict-free Replicated Data Type), so <strong>every client converges on the same result no matter
@@ -117,7 +125,7 @@ the product itself (server, permissions, workspaces, integration pipelines, UI) 
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.23.0</span>
+    <span>Inkling v0.29.1</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>

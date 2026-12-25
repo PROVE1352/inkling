@@ -14,7 +14,15 @@ Request validation schemas and DTO types are defined in `@inkling/shared` (packa
     `EMAIL_NOT_VERIFIED`(403), `DELEGATED_ACCOUNT`(400), `RATE_LIMITED`(429, `Retry-After`),
     `MAIL_DISABLED`(501), `MAIL_FAILED`(502), `CROSS_SITE_REQUEST`(403), `INVALID_TOTP_CODE`(401),
     `TOTP_CODE_REUSED`(401), `TOTP_CHALLENGE_EXPIRED`(401), `TWO_FACTOR_ALREADY_ON`(409), `TWO_FACTOR_UNAVAILABLE`(501),
-    `PAYLOAD_TOO_LARGE`(413), `UNSUPPORTED_TYPE`(415), `INTERNAL`(500).
+    `PAYLOAD_TOO_LARGE`(413), `UNSUPPORTED_TYPE`(415), `INTERNAL`(500),
+    `WORKSPACE_BUSY`(503, `Retry-After`).
+  - `RATE_LIMITED` counts requests a minute (docs/adr/2660-*): 600 for a person's browser sessions together (their `GET /files/:id` apart,
+    3,000, docs/adr/2805-*), 300 for one API
+    token or AI connection, 1,200 for all of an account's, 300 for an address without a valid credential. Routes that state a limit
+    of their own count that instead, per person or connection when they need a sign-in,
+    per address when they do not or take an invite code.
+    `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` (seconds) are on the answers, refusals
+    included.
   - `message` is English. Clients localize by `code`; the web app translates known codes (and some exact messages)
     and falls back to `message` otherwise. Do not match on message text.
 - Permission model: every workspace operation requires being a **member**. Pages and files are authorized through the workspace they belong to.
@@ -36,6 +44,7 @@ Request validation schemas and DTO types are defined in `@inkling/shared` (packa
 |---|---|---|---|
 | GET | `/api/auth/mode` | - | `AuthModeDTO` `{ delegated, delegatedName, delegatedEmailDomain, signupKeyRequired, mailEnabled, emailVerificationRequired, defaultLocale }` (no auth required). `defaultLocale: 'en' \| 'ko' \| null` is set only when the operator configured `DEFAULT_LOCALE` (otherwise `null`, and the browser language decides). Restricted mode (0.22) adds optional fields, each only when its setting is on: [v0.22.0 additions](#v0220-additions) |
 | POST | `/api/auth/register` | `registerSchema` | `{ user: UserDTO }` + Set-Cookie. Email is normalized to lowercase. Duplicate → 409 `EMAIL_TAKEN`. Sign-up automatically creates a personal workspace named after the user (the user is its owner; name in the [request locale](#localization)). If there are no admins yet, this user becomes the admin (bootstrap). Mail enabled → a verification email is sent. In enforced-verification mode there is no session: `{ user, verificationRequired: true, mailSent }`. Email in the delegated domain → 400 `EMAIL_RESERVED`. Bad sign-up key → 403 `INVALID_SIGNUP_KEY`. Restricted mode (0.22): `loginId` instead of `email`, consent and bot-check fields, new errors ([v0.22.0 additions](#v0220-additions)). |
+| POST | `/api/auth/trial` | `{ formMs, website?, legalVersion? }` | Trial account (`TRIAL_ACCOUNTS=1`, docs/adr/2555-*): `{ user, workspaceId, samplePageId }` + Set-Cookie. Makes an account in the reserved domain `@trial.invalid` with no known password, its workspace (invite link off) and, with onboarding on, the sample page; never an admin. Off → 404 `TRIAL_OFF`; a valid session cookie already → 409 `ALREADY_SIGNED_IN`; no admin → 403 `SETUP_REQUIRED`; `signup.json` with tick boxes → 403 `TRIAL_NEEDS_CONSENT`; seats taken → 403 `TRIAL_FULL`; bot checks always (`website` empty, `formMs` ≥ 2000, else 400 `SIGNUP_CHECK_FAILED`); 429 `SIGNUP_IP_LIMIT` (`TRIAL_PER_IP_PER_DAY`) and `SIGNUP_RATE_LIMIT` (`SIGNUP_PER_HOUR`, trial accounts counted apart); 10 a minute per address; with documents but no tick boxes the current `legalVersion` is required (400 `CONSENT_REQUIRED`). |
 | POST | `/api/auth/login` | `loginSchema` | `{ user: UserDTO }` + Set-Cookie. Failure → 401 `INVALID_CREDENTIALS` (never reveal whether the email exists; same message). Unverified account in enforced-verification mode (only when the password is correct) → 403 `EMAIL_NOT_VERIFIED`. If there are no admins, bootstrap promotion applies. |
 | POST | `/api/auth/login/totp` | `{ challenge, code }` | Second step for accounts with two-step verification: `POST /api/auth/login` then returns `200 { totpRequired: true, challenge }` without a cookie. `code` is a 6-digit app code or a recovery code. `{ user: UserDTO, recoveryCodeUsed }` + Set-Cookie. 401 `INVALID_TOTP_CODE` / `TOTP_CODE_REUSED` / `TOTP_CHALLENGE_EXPIRED` (5 minutes or 5 failures). 10/min (docs/adr/1061-*) |
 | GET | `/api/auth/2fa` | - | `{ enabled, pending, recoveryCodesLeft, available }`. Browser session, local accounts only (also for the other `/auth/2fa*` routes). |
@@ -46,7 +55,7 @@ Request validation schemas and DTO types are defined in `@inkling/shared` (packa
 | POST | `/api/auth/logout` | - | 204 + cookie cleared. The session row is deleted. |
 | GET | `/api/auth/me` | - | `{ user: UserDTO }` / 401. Includes `origin`, `emailVerified` (true for delegated accounts), `locale: 'en' \| 'ko' \| null` (saved UI/email language; `null` = automatic), `twoFactor` (two-step verification on), `sidebar: SidebarPrefsDTO` (sidebar menu order / hidden menus, see [Sidebar menus](#sidebar-menus-per-user-docsadr1020-); `{ order: [], hidden: [] }` when never customized), and `pendingResetRequests` for admins. Restricted mode (0.22) adds `expiresAt` and `consentRequired` when they apply. |
 | PATCH | `/api/auth/me/locale` | `{ "locale": "en" \| "ko" \| null }` | `{ "locale": "en" \| "ko" \| null }`. Requires a session. Saves the account's UI and email language (`null` = automatic: browser language / `DEFAULT_LOCALE`). Anything else → 400 `VALIDATION`. |
-| POST | `/api/auth/reset-password` | `resetPasswordSchema` `{ email, code, newPassword }` | `{ ok: true }`. Code = a reset code from an admin or automatic email (single use, 24h), or the **maxUses=1** sign-up key that person registered with. On success all of that account's sessions are deleted, remaining codes are revoked and pending requests are resolved. Failure (unknown account, delegated account, wrong code alike) → 400 `INVALID_RESET` with the same message. 10/min + blocking on accumulated failures. |
+| POST | `/api/auth/reset-password` | `resetPasswordSchema` `{ email, code, newPassword }` | `{ ok: true, disconnected?: [{ name, email }] }` (`disconnected`: the sign-in services the reset disconnected, docs/adr/2845-*). Code = a reset code from an admin or automatic email (single use, 24h), or the **maxUses=1** sign-up key that person registered with: for 30 days after sign-up, or until a confirmed address can be mailed a code; for the only admin, without an end (docs/adr/2840-*). A server busy with password checks answers 429 `RATE_LIMITED` with `Retry-After`, as sign-in and sign-up do (docs/adr/2844-*). A change that fails leaves the code usable. On success all of that account's sessions are deleted, remaining codes are revoked and pending requests are resolved. Failure (unknown account, delegated account, wrong code alike) → 400 `INVALID_RESET` with the same message. 10/min + blocking on accumulated failures. |
 | POST | `/api/auth/forgot-password` | `forgotPasswordSchema` `{ email, note? }` | Always `{ ok: true }` (never reveal whether the account exists). Only existing accounts are processed: verified email + mail enabled → a reset code email is sent automatically (in the background, at most one per 5 minutes). Otherwise (unverified, mail disabled, delegated account) → merged into a single pending row in `password_reset_requests` (refreshed at most once a minute). Input without `@` is treated as a delegated ID. 5/min. |
 | POST | `/api/auth/change-password` | `changePasswordSchema` `{ currentPassword, newPassword }` | `{ ok: true }`. Cookie sessions only (bearer → 403). Delegated account → 400 `DELEGATED_ACCOUNT`. Wrong current password → 400 `INVALID_PASSWORD`. All other sessions are deleted; only the current one remains. |
 | POST | `/api/auth/verify-email` | `{ token }` | `{ ok: true, email }`. Token is single use, 24h, and the email at send time must equal the account's email. Invalid → 400 `INVALID_TOKEN`. |
@@ -56,6 +65,17 @@ Request validation schemas and DTO types are defined in `@inkling/shared` (packa
 - Brute-force protection: failures on the auth routes above, MCP OAuth and public share tokens are counted per IP; over the limit →
   429 `RATE_LIMITED` + `Retry-After` (uniform wording). Per account there is only backoff (no lockout). Full policy:
   deploy/DEPLOY.md 3-F.
+- Trial accounts (0.23, docs/adr/2555-*): `GET /api/auth/mode` adds `trial: { available, reason?: 'full' | 'consent' |
+  'setup', hours }` only while `TRIAL_ACCOUNTS=1`; `GET /api/auth/me` adds `user.trial: { expiresAt }` for a trial
+  account (and leaves out `expiresAt`). Sign-up, sign-in and password reset refuse the domain `@trial.invalid`
+  (400 `EMAIL_RESERVED`, 401 `INVALID_CREDENTIALS`, 400 `INVALID_RESET`); `forgot-password` does nothing for it. A trial
+  account gets 403 `TRIAL_RESTRICTED` from the routes in `TRIAL_RESTRICTED_ROUTES` (`apps/server/src/account/trial.ts`:
+  share links, form links, the iCal feed, Notion publishing, joining, invites and members, webhooks, Slack, `POST
+  /api/workspaces`, password, two-step setup, OIDC linking) and from `PATCH /api/workspaces/:id/settings` with
+  `inviteLinkEnabled: true`, also through API tokens and MCP tools. `SIGNUP_MAX_USERS`, `LIMIT_WORKSPACES_TOTAL` and
+  `signupFull` do not count trial accounts, and `SIGNUP_PER_HOUR` counts them apart. Past its `expiresAt` a trial
+  account's session, API tokens and MCP grants answer 401 before it is deleted. `DELETE /api/me` from a trial
+  account's browser session needs only `confirm` (`GET /api/me/delete-preview` answers `needs` all false).
 
 ## Sidebar menus (per user, docs/adr/1020-*)
 
@@ -81,10 +101,10 @@ Which top-of-sidebar menus a person shows and in what order, stored on the accou
 | POST | `/api/admin/signup-keys` | `createSignupKeySchema` | `{ key: SignupKeyDTO }` |
 | DELETE | `/api/admin/signup-keys/:key` | - | `{ ok: true }` (accounts that signed up with it are kept) |
 | POST | `/api/admin/signup-keys/:key/send-invite` | `{ to }` | `{ ok: true }` invite email (`/register?key=`). `:key` here and in DELETE is the id or the raw key; a key that can no longer be revealed 409 `KEY_NOT_REVEALABLE`. Mail disabled 501, failure 502 `MAIL_FAILED`. 20/min |
-| GET | `/api/admin/users` | - | `{ users: AdminUserDTO[] }` newest sign-ups first. Includes `signupKeyRecovery` (holds a single-use sign-up key) and `emailVerifiedAt` |
+| GET | `/api/admin/users` | - | `{ users: AdminUserDTO[] }` newest sign-ups first. Includes `signupKeyRecovery` (their single-use sign-up key would reset the password now, docs/adr/2840-*) and `emailVerifiedAt` |
 | PATCH | `/api/admin/users/:id` | `setAdminSchema` | `{ user: { id, isAdmin } }`. Revoking yourself or the last admin → 400 |
 | DELETE | `/api/admin/users/:id` | - | `{ ok: true }` forced account deletion. Content is kept via SET NULL, sessions and memberships cascade, the sign-up key's used_count −1 (floor 0). Yourself or the last admin → 400 |
-| POST | `/api/admin/users/:id/temp-password` | - | `{ password }` (shown once). Deletes all of that user's sessions, resolves pending requests. Delegated account 400 `DELEGATED_ACCOUNT`, yourself 400 |
+| POST | `/api/admin/users/:id/temp-password` | - | `{ password, disconnected?: [{ name, email }] }` (shown once). Deletes all of that user's sessions, resolves pending requests, disconnects sign-in services (docs/adr/2845-*). Delegated account 400 `DELEGATED_ACCOUNT`, yourself 400 |
 | POST | `/api/admin/users/:id/reset-code` | - | `{ code, expiresAt }` (shown once, 24h, only SHA-256 stored in the DB). Revokes previous codes, deletes all sessions, resolves pending requests. Delegated account or yourself 400 |
 | POST | `/api/admin/users/:id/send-credential` | `sendCredentialMailSchema` `{ to, kind: 'reset-code'\|'temp-password', secret }` | `{ ok: true }`. Sent only after the server confirms the secret is currently valid for that user. 20/min |
 | POST | `/api/admin/users/:id/send-verification` | - | `{ ok: true }` verification email to the account's email. Already verified 400 |
@@ -111,9 +131,9 @@ Which top-of-sidebar menus a person shows and in what order, stored on the accou
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/api/workspaces/:id/pages` | - | `{ pages: PageMetaDTO[] }`: only `deleted_at IS NULL`, sorted `sortOrder asc, createdAt asc`. The client assembles the tree from `parentId`. |
+| GET | `/api/workspaces/:id/pages` | - | `{ pages: PageMetaDTO[] }`: only `deleted_at IS NULL`, in tree order since 0.26 (pinned first, title order under a parent sorted by title; see "v0.26.0 changes"), before that `sortOrder asc, createdAt asc`. The client assembles the tree from `parentId`. |
 | POST | `/api/pages` | `createPageSchema` | `{ page: PageMetaDTO }`. If `parentId` is given it must be a live page in the same workspace (otherwise 400 VALIDATION). `sortOrder` = max among siblings + 1000. |
-| PATCH | `/api/pages/:id` | `updatePageSchema` | `{ page: PageMetaDTO }`. When `parentId` changes: same workspace, not itself, **not into its own descendants** (cycle prevention via a parent-chain check). Updates `updatedAt`. |
+| PATCH | `/api/pages/:id` | `updatePageSchema` | `{ page: PageMetaDTO }`. When `parentId` changes: same workspace, not itself, **not into its own descendants** (cycle prevention via a parent-chain check). Updates `updatedAt`, unless the body holds only `parentId` and `sortOrder` (0.29, docs/adr/2782-*). Only a `sortOrder` change inside a parent sorted by title → 409 `SORTED_BY_TITLE` (0.26). |
 | DELETE | `/api/pages/:id` | - | 204. Soft delete: sets `deleted_at` on the page and all its descendants (recursive CTE). |
 
 ## Files
@@ -121,7 +141,7 @@ Which top-of-sidebar menus a person shows and in what order, stored on the accou
 | Method | Path | Input | Response |
 |---|---|---|---|
 | POST | `/api/files?workspaceId=<uuid>&pageId=<uuid>` | multipart field `file` (one) | `{ file: FileDTO }`: `url` is `/files/<id>`. `pageId` is required for bearer tokens since 0.16 (see "v0.16.0 additions") |
-| GET | `/files/:id` | - | Binary stream. Headers: Content-Type from the row's `mime`, `Content-Disposition: inline; filename*=UTF-8''<encoded>` for raster images and `attachment; …` for every other type (PDF, text, video, audio), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, max-age=31536000, immutable`, ETag=id. Unauthenticated 401; not a member or guest of the file's workspace, or a page file you cannot see: 404, the same as an unknown id (docs/adr/1301-*). |
+| GET | `/files/:id` | - | Binary stream. Headers: Content-Type from the row's `mime`, `Content-Disposition: inline; filename*=UTF-8''<encoded>` for raster images and `attachment; …` for every other type (PDF, text, video, audio), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, no-cache`, `ETag: "<id>"`, `Accept-Ranges: bytes`. `If-None-Match` → 304; one `Range` → 206 with `Content-Range`, a start past the end → 416 (0.29, docs/adr/2800-*); every check runs first, on each request. Unauthenticated 401; not a member or guest of the file's workspace, or a page file you cannot see: 404, the same as an unknown id (docs/adr/1301-*). |
 
 - Physical storage: `DATA_DIR/uploads/<id>` (the bare id, no extension). Size limit 25MB (413 above), or `LIMIT_FILE_MB` when set lower (413 `LIMIT_FILE`, 0.22).
 - Allowed MIME types: `image/*`, `application/pdf`, `video/mp4`, `video/webm`, `audio/mpeg`, `audio/mp4`, `audio/wav`, `text/plain`; anything else 415.
@@ -159,7 +179,7 @@ Which top-of-sidebar menus a person shows and in what order, stored on the accou
 |---|---|---|
 | GET | `/api/pages/:id/backlinks` | `{ pages: PageMetaDTO[], sections? }`: live pages that link to this page (membership checked, updatedAt desc). `sections` (0.17, only when a source has section links): see "v0.17.0 additions" |
 | POST | `/api/pages/:id/restore` | `{ page }`: sets `deleted_at=null` on the page and its descendants. If the parent is still deleted, `parentId=null` (moved to the root). 400 if the target is not deleted |
-| DELETE | `/api/pages/:id/purge` | 204: hard delete (cascade). Allowed **only for deleted (trashed) pages**, otherwise 400 |
+| DELETE | `/api/pages/:id/purge` | 204: hard delete (cascade). Allowed **only for deleted (trashed) pages**, otherwise 400. Files of the page that other pages of the workspace use move to one of them instead of being deleted, when nobody gains access by it (0.28, docs/adr/2606-*). 409 `PURGE_BUSY` (nothing deleted, try again) when the workspace keeps changing faster than those pages can be found |
 | GET | `/api/workspaces/:id/trash` | `{ pages: PageMetaDTO[] }`: all deleted pages (flat), deletedAt desc |
 | GET | `/api/workspaces/:id/search?q=` | `{ pages: PageMetaDTO[] }`: title ILIKE substring match (escaped), live pages only, limit 20, updatedAt desc. Empty q → empty array |
 
@@ -200,7 +220,7 @@ folders for subpages; upload the downloaded zip as is (docs/adr/0960-*).
   rows' documents (their property lines are removed).
 - Relative links to `.md` / `.csv` / folders and notion.so URLs → internal links; referenced
   images and files are uploaded. Unresolved links keep their href.
-- Callouts → quotes, `$$` equations → `latex` code blocks, inline `$x$` → inline code.
+- Callouts → `note` callouts with their emoji as text (0.29; quotes before), `$$` equations → math blocks, inline `$x$` → inline math.
 - Nested part archives (`Export-…-Part-N.zip`) are unpacked one level deep.
 - All-or-nothing: on failure the created pages and uploaded files are removed.
 
@@ -243,7 +263,7 @@ Types and validation schemas come from the M3 section of `@inkling/shared` (coll
 | GET | `/api/pages/:id/collection` | - | `{ collection: CollectionDTO, rows: RowDTO[] }`: 400 if the target is not of kind collection. rows are live children (sortOrder asc), with props |
 | PUT | `/api/pages/:id/collection/fields` | `updateFieldsSchema` | `{ collection }`: full replacement. Duplicate field id → 400. Orphan values of deleted select options are not cleaned up (ignored when rendering) |
 | POST | `/api/pages/:id/collection/views` | `createViewSchema` | `{ view }` (sortOrder = max+1000) |
-| PATCH | `/api/collection-views/:id` | `updateViewSchema` | `{ view }`: config is **fully replaced** (not merged) |
+| PATCH | `/api/collection-views/:id` | `updateViewSchema` | `{ view }`: `config` is **fully replaced** (not merged); `configPatch` changes only the settings it names ([v0.29.0](#v0290-changes-editing-at-the-same-time)) |
 | DELETE | `/api/collection-views/:id` | - | 204. 400 VALIDATION if it is the collection's last remaining view |
 | PATCH | `/api/pages/:id/props` | `updatePropsSchema` | `{ row: RowDTO }`: **merge**; a null value deletes the key. Allowed even if the target page's parent is not a collection (properties are just stored) |
 
@@ -268,7 +288,7 @@ Types and validation schemas come from the M3 section of `@inkling/shared` (coll
 ## Workspace deletion (owner, soft delete with a 30-day restore — docs/adr/0910-*)
 - `GET /api/workspaces/:id/delete-preview` (owner) → `WorkspaceDeletePreviewDTO { pages, files, publicLinks, members, restoreDays }` for the confirm dialog.
 - `DELETE /api/workspaces/:id` body `deleteWorkspaceSchema { name }` → 204. `name` must equal the workspace name (surrounding spaces ignored, case-sensitive), else 400; member 403; not a member / unknown / already deleted 404. Takes effect for everyone at once: the workspace disappears from `GET /api/workspaces`, every `/api/workspaces/:id/*`, page, comment, file (`/files/:id`) and template route answers 404, public links (`/api/public/*`; `/s/*` falls back to the plain app shell) and the invite code stop working, the iCal feed drops its items, query blocks, MCP tools, reminders, webhooks and sheet sync skip it, and open collaboration sockets are closed. Other members get a `workspace_deleted` notification with the workspace name (no webhook is sent).
-- `GET /api/workspaces/deleted` → `{ workspaces: DeletedWorkspaceDTO[] }` — workspaces the caller owns that are deleted and still restorable (`deletedAt`, `purgeAt` = deletedAt + `WORKSPACE_RESTORE_DAYS`, 30 by default), newest first. `DELETE /api/workspaces/:id/permanent` deletes one for good at once (0.22).
+- `GET /api/workspaces/deleted` → `{ workspaces: DeletedWorkspaceDTO[] }` — workspaces the caller owns that are deleted and still restorable (`deletedAt`, `purgeAt` = deletedAt + `WORKSPACE_RESTORE_DAYS`, 30 by default), newest first. `DELETE /api/workspaces/:id/permanent` deletes one for good (0.22). `permanentFrom` (0.29): with other members, when that opens; null = now.
 - `POST /api/workspaces/:id/restore` (owner) → `{ workspace: WorkspaceDTO }`. Everything comes back as it was (members, roles, pages, links, invite code). Not deleted or past the restore window (`WORKSPACE_RESTORE_DAYS`, 30 by default) 404; member 403; an owner already past `LIMIT_WORKSPACES_PER_USER` 403 `LIMIT_WORKSPACES`. The `workspace_deleted` notifications are removed.
 - Housekeeping deletes workspaces deleted more than `WORKSPACE_RESTORE_DAYS` (default 30) days ago: all rows by FK cascade, upload blobs after commit (same function as the forced account deletion's personal workspaces).
 
@@ -295,6 +315,7 @@ Types and validation schemas come from the M3 section of `@inkling/shared` (coll
   - Recursively duplicates the target page and its descendant tree: new ids, under the same parent (root title "Copy of …", localized), page_docs state copied,
     props copied, and for collections the collections/views too. Wiki link hrefs keep pointing at the originals in v1 (not rewritten; reported).
   - visibleTo guard, same scope kept.
+  - Optional body (0.29, docs/adr/2913-*): `{ title?, subpages?, parentId?, scope?, workspaceId? }`, see "v0.29.0 changes: what the screen does, for tokens".
 
 ---
 
@@ -311,7 +332,7 @@ allows it on the browser consent screen, notes are read and written **with that 
 | GET | `/.well-known/oauth-authorization-server` | RFC 8414. code + S256 + `token_endpoint_auth_methods=["none"]` |
 | POST | `/oauth/register` | RFC 7591 DCR (public clients). `redirect_uris` must be https or `http://localhost|127.0.0.1|[::1]:<any port>`. 201 `{client_id,…}`. 20/min |
 | GET | `/oauth/authorize` | **No server route**: the SPA consent screen (`OAuthAuthorize.tsx`). Goes through `/login?next=` when not signed in |
-| POST | `/oauth/token` | form-urlencoded (JSON also accepted). `authorization_code` (code single use, 5 minutes, PKCE S256, redirect_uri must match) / `refresh_token` (rotating; reusing a previous refresh token revokes the whole connection). Access 1 hour, refresh 60 days (sliding). Errors are RFC 6749 `{error,error_description}` |
+| POST | `/oauth/token` | form-urlencoded (JSON also accepted). `authorization_code` (code single use, 5 minutes, PKCE S256, redirect_uri must match) / `refresh_token` (rotating; reusing any earlier refresh token of a connection revokes the whole connection; of tokens issued before 0.29, only the one right before the current token is recognised, older ones are refused. Exception: the token right before the current one, within 60 s of its exchange and while the new access token is unused, gets a new pair, [ADR 2790](adr/2790-a-refresh-whose-answer-was-lost-is-not-theft.md)). Access 1 hour, refresh 60 days (sliding). Errors are RFC 6749 `{error,error_description}` |
 | POST | `/mcp` | MCP Streamable HTTP (stateless, JSON responses). Missing/invalid token → 401 + `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp"`. GET/DELETE → 405 |
 
 ## `/api/oauth/*` (session cookie only; 403 with a bearer token)
@@ -325,10 +346,10 @@ allows it on the browser consent screen, notes are read and written **with that 
 
 ## Token → permissions
 
-- DB: `oauth_clients`, `oauth_codes` (code hashes), `oauth_grants` (SHA-256 hashes of access/refresh tokens + the previous refresh hash). Raw tokens are never stored.
+- DB: `oauth_clients`, `oauth_codes` (code hashes), `oauth_grants` (SHA-256 hashes of access/refresh tokens + the previous refresh hash + the key the connection's refresh tokens are signed with). Raw tokens are never stored.
 - `requireUser` accepts `Authorization: Bearer`, but **only from the `/mcp` handler's internal inject (a process-secret header)**.
   Calling `/api/*` directly from outside with a token → 401. So what a token can do = the MCP tool surface only (no permanent deletion, member management, public sharing or admin APIs).
-- Tools call the existing REST routes as the token's user through `app.inject`, so membership and 🔒 private-page visibility checks are identical to the web. The inject carries the original client IP so rate-limit buckets do not mix.
+- Tools call the existing REST routes as the token's user through `app.inject`, so membership and 🔒 private-page visibility checks are identical to the web. A tool call counts once towards the request limit; what it does inside has a ceiling of its own (docs/adr/2660-*).
 
 ## Tools
 
@@ -363,15 +384,15 @@ Session cookie or MCP bearer (internal inject). Token numbers are estimates (ADR
 | GET | `/api/context` | `q` (1–300 chars; may repeat: up to 5 different values after normalising, ADR 1720), `workspaceId?` (else every live workspace I belong to), `budget?` (≤ 12,000, default 3,500) | `{ fragments: [{pageId, workspaceId, title, anchor, headingPath, sections: [{anchor, headingPath, version}], ords, text, tokens, score, truncated}], more: [{pageId, title, anchor, headingPath, tokens}], titleOnly: [{pageId, title, kind}], budget, usedTokens, candidates }`. Only live, visible pages of live workspaces. With 2+ different `q`: also `queries: string[]` and `fragments[].matched: string[]` (query numbers "1".."5"); one budget for all; each section once. While semantic search is on, one `q` is merged too (v0.14.0 additions) |
 | GET | `/api/pages/:id/outline` | – | `{ page: {id, title, kind, workspaceId, updatedAt}, sections: [{anchor, headingPath, level, tokens, version}], tokens }` (non-doc pages: empty `sections`; `tokens` is the sum of the section's index parts; answered from the section index while it is current, docs/adr/1041-*) |
 | GET | `/api/pages/:id/section` | `ref` (anchor, heading text, heading path or heading block id), `maxChars?` | `{ page, section: {anchor, headingPath, level, version}, markdown, truncated, totalChars }`; unknown ref → 404 `SECTION_NOT_FOUND` listing valid anchors |
-| GET | `/api/pages/read` | `ids` (comma-separated, ≤ 20), `budget?` (≤ 30,000, default 8,000) | `{ pages: [{id, title, workspaceId, kind, updatedAt, markdown, tokens, truncated}], omitted: [{id, title, reason}], missing: [id], budget, usedTokens }`; invisible ids are only listed in `missing` |
-| POST | `/api/pages/:id/section` | `{ ref, markdown, mode: replace\|append\|prepend\|insert_after\|delete, baseVersion? }` | `{ ok, section: {anchor, headingPath, version} \| null, sections }`. Doc pages only. Version mismatch → 409 `SECTION_CONFLICT` with `error.current {anchor, headingPath, version, markdown}`, nothing written. replace/delete take a "Before AI edit" snapshot (≤ 1 per page per 2 min). 30/min |
+| GET | `/api/pages/read` | `ids` (comma-separated, ≤ 20), `budget?` (default 8,000; since 0.29 more than 20,000 counts as 20,000, more than 30,000 is refused) | `{ pages: [{id, title, workspaceId, kind, updatedAt, markdown, tokens, truncated}], omitted: [{id, title, reason}], missing: [id], budget, usedTokens }`; invisible ids are only listed in `missing` |
+| POST | `/api/pages/:id/section` | `{ ref, markdown, mode: replace\|append\|prepend\|insert_after\|delete, baseVersion? }` | `{ ok, section: {anchor, headingPath, version} \| null, sections }`. Doc pages only. Version mismatch → 409 `SECTION_CONFLICT` with `error.current {anchor, headingPath, version, markdown}`, nothing written. replace/delete take a "Before AI edit" snapshot (≤ 1 per page per 2 min). 30/min A leading `v=` in `baseVersion` is ignored, as in `POST /api/pages/:id/sections` and `PATCH /api/pages/:id/props`. |
 
 ## Collection queries for agents (docs/adr/0934-*)
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/pages/:id/collection/query` | Rows of a collection filtered/sorted/paged in SQL. Query: `filter` (compact syntax, see ADR 0934), `sort` ("Due desc, Title"), `fields` (JSON array or comma list, `*` = all), `limit` (1–200, default 25), `cursor` (opaque `nextCursor`), `describe=1` (schema only, adds `definitions`). Returns `{collection, workspaceId, fields, columns, rows: [{id, version, cells}], nextCursor}`. 400 `INVALID_QUERY` / `QUERY_TIMEOUT`. |
-| GET | `/api/pages/:id/row` | One collection row: `{collection, workspaceId, fields (definitions), columns, row: {id, title, version, cells}}`. 400 `NOT_A_ROW` for a page that is not a collection row. |
+| GET | `/api/pages/:id/collection/query` | Rows of a collection filtered/sorted/paged in SQL. Query: `filter` (compact syntax, see ADR 0934; `today` and the day of created / edited time are the server's, `TZ`, docs/adr/2740-*), `sort` ("Due desc, Title"), `fields` (JSON array or comma list, `*` = all), `limit` (1–200, default 25), `cursor` (opaque `nextCursor`), `describe=1` (schema only, adds `definitions`). Returns `{collection, workspaceId, fields, columns, rows: [{id, version, cells}], nextCursor}`. 400 `INVALID_QUERY` / `QUERY_TIMEOUT`. |
+| GET | `/api/pages/:id/row` | One collection row: `{collection, workspaceId, fields (definitions), columns, row: {id, title, version, cells}}`. 400 `NOT_A_ROW` for a page that is not a collection row. With `?raw=1`: `{collection, workspaceId, fields, row: {id, title, props}, refs, view, people?}` instead, where `props`, `refs`, `fields` and `people` (guests only) are what `GET /api/pages/:id/collection` answers for that row, and `view` is the `{columnOrder?, hiddenFields?}` of the first view that is not a form or chart (`null` when there is none). Page guests may read it when the collection is shared with them; without `raw=1` they get 403. ETag / 304 as for the collection. |
 | PATCH | `/api/pages/:id/props` | (addition) optional `baseVersion` (row version from the two routes above). Mismatch → 409 `ROW_VERSION_CONFLICT` with `currentVersion`, nothing written. When `baseVersion` is sent the response also has `version`. |
 
 ## Edit lock and agent instructions (docs/adr/0970–0978)
@@ -556,7 +577,7 @@ Server-side fetches of user URLs go through `safeFetch` (SSRF guard, docs/adr/05
 | DELETE | `/api/webhooks/:id` | Owner. 204 |
 | POST | `/api/webhooks/:id/test` | Owner. 5/min. Sends a fixed test message now → `{ ok, status, error, webhook }` |
 
-`WebhookEvent` = `mention` (comment @mentions) · `comment` · `reminder` (due today) · `page_created` (shared section, sent after 20 s) · `review_due` (once a day: shared documents due for review by priority, docs/adr/0952-*).
+`WebhookEvent` = `mention` (comment @mentions) · `comment` · `reminder` (due today) · `page_created` (shared section, sent after 20 s) · `review_due` (once a day: shared documents due for review by priority, docs/adr/0952-*) · `page_updated` (body changes of the webhook's page or section, collected; needs a `target`, see [Webhooks](#webhooks-docsadr11901192-webhooksmd)).
 Webhook create/update/delete are audited (`webhook.*`, masked URL).
 Events on pages that are not `scope='shared'` are never sent. After 5 consecutive failed events a hook is disabled and owners get a
 `webhook_disabled` notification (`NotificationDTO.workspaceId` set). docs/adr/0504.
@@ -575,7 +596,7 @@ Up to 200 fields per collection. docs/adr/0300, 0301.
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/pages/:id/collection` | Now also returns `refs: Record<rowId, RowRefDTO>` (visible linked rows only). Relation cells contain only visible, live links; rollup values are injected into `props`. `?rows=0` → definition only (`rows: []`) |
-| PUT | `/api/pages/:id/collection/fields` | Validates relation targets (visible collection in the same workspace) and rollups (relation of this collection; target may not be a rollup/relation except `count`) → 400 with a message. A new `twoWay` relation creates the paired field on the target collection (`pairFieldId` filled in) |
+| PUT | `/api/pages/:id/collection/fields` | Validates relation targets (visible collection in the same workspace) and rollups (relation of this collection; target may not be a rollup/relation except `count`) → 400 with a message. A new `twoWay` relation creates the paired field on the target collection (`pairFieldId` filled in). With `baseFields` it merges with what others saved ([v0.29.0](#v0290-changes-editing-at-the-same-time)) |
 | PATCH | `/api/pages/:id/props` | Rollup keys are ignored. Relation values: invalid/hidden ids dropped, existing hidden links preserved, two-way pair mirrored |
 | GET | `/api/pages/:id/collection/row-options?q=&limit=` | Relation picker: visible rows of the collection `{ rows: RowRefDTO[], more }` (limit ≤ 200, default 50, title ILIKE) |
 | GET | `/api/pages/:id/collection/covers` | Gallery "first image": `{ covers: { rowId: '/files/<id>' } }` (first uploaded image per visible row) |
@@ -609,7 +630,7 @@ Dataview-style queries (syntax: [QUERY.md](QUERY.md)). docs/adr/0203, 0204.
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/api/workspaces/:id/query` | `{ source, today?: 'YYYY-MM-DD', tzOffsetMinutes?: -840..840 }` (member only, 120/min). → `QueryResultDTO { type: 'TABLE'\|'LIST'\|'TASK', withoutId, columns: string[], rows: [{ pageId, title, cells: unknown[], task?: { blockId, text, due, checked } }], truncated, elapsedMs, cached? }`. Only pages visible to the caller (shared + own private), no trashed pages or templates. Syntax / unknown field → 400 `QUERY_SYNTAX` (message ends with `(line L, col C)`); > 3 s → 400 `QUERY_TIMEOUT`. Rows ≤ 500 (`LIMIT`, default 200) |
+| POST | `/api/workspaces/:id/query` | `{ source, today?: 'YYYY-MM-DD', tzOffsetMinutes?: -840..840 }` (member only, 120/min). Without them: the day at the given offset, else the server's day and offset (`TZ`, docs/adr/2740-*). → `QueryResultDTO { type: 'TABLE'\|'LIST'\|'TASK', withoutId, columns: string[], rows: [{ pageId, title, cells: unknown[], task?: { blockId, text, due, checked } }], truncated, elapsedMs, cached? }`. Only pages visible to the caller (shared + own private), no trashed pages or templates. Syntax / unknown field → 400 `QUERY_SYNTAX` (message ends with `(line L, col C)`); > 3 s → 400 `QUERY_TIMEOUT`. Rows ≤ 500 (`LIMIT`, default 200) |
 
 ## Vault sync (experimental `vault-sync`)
 
@@ -621,7 +642,7 @@ markdown (frontmatter `inkling-id`, `aliases`, `tags`, page properties + body; a
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/workspaces/:id/sync/changes?since=<cursor>` | → `{ cursor, pages: [{ id, parentId, kind, title, updatedAt, revision, contentHash }], trashed: [{ id, deletedAt }] }`. All visible live pages (≤ 20 000, else 413 `TOO_MANY_PAGES`); `revision` only for docs changed since `since` (and docs linking to pages renamed/trashed since then), `null` = unchanged; `contentHash` when cached for that revision. Pass the returned `cursor` next time (overlaps by 5 s) |
+| GET | `/api/workspaces/:id/sync/changes?since=<cursor>&withheld=1` | → `{ cursor, complete, pages: [{ id, parentId, kind, title, updatedAt, revision, contentHash }], trashed: [{ id, deletedAt }] }`. All visible live pages (≤ 20 000, else 413 `TOO_MANY_PAGES`); `revision` only for docs changed since `since` (and docs linking to pages renamed/trashed since then), `null` = unchanged; `contentHash` when cached for that revision. Pass the returned `cursor` next time (overlaps by 5 s) |
 | POST | `/api/workspaces/:id/sync/read` | `{ ids: uuid[] }` (1–100) → `{ pages: [{ id, revision, contentHash, markdown }], missing: uuid[] }`. Reads the live document when a browser has it open |
 | PUT | `/api/pages/:id/sync/md` | `{ markdown (≤ 1.5M chars), expectedRevision }` → `{ revision, contentHash, markdown (canonical), droppedFrontmatterKeys }`. Revision mismatch (incl. unsaved live edits) → **412** `{ error: { code: 'REVISION_MISMATCH' }, current: { revision, contentHash, markdown } }`. Frontmatter replaces page properties/aliases (internal `fullWidth` kept). Applied through the collaboration server — open editors update live |
 | POST | `/api/workspaces/:id/sync/pages` | `{ parentId?: uuid\|null, title, kind: 'doc'\|'folder', markdown? }` → `{ page: { id, parentId, kind, title, updatedAt }, revision?, contentHash?, markdown? }` (doc fields only for `kind: 'doc'`). Scope inherits the parent |
@@ -731,6 +752,7 @@ what the caller may do; every route re-checks.
 | PUT | `/api/pages/:id/owner` | member who sees the page | `{ ownerId \| null }` (a member; private page: its author) | `{ review }` |
 | POST | `/api/pages/:id/review` | member who sees the page | - | `{ review }`; "Mark reviewed" now, by the caller |
 | PUT | `/api/pages/:id/living` | member who sees the page | `{ living: true\|false\|null }` | `{ review }` |
+| PUT | `/api/workspaces/:id/settings/agent-default-parent` | owner, admin | `{ pageId \| null }` | `{ settings, role, can }`; where agents' new pages go (0.26, docs/adr/2592-*) |
 
 Changed rules:
 - `POST /api/pages/:id/share`, `DELETE /api/pages/:id/share`: owners and admins; publishing a page
@@ -772,10 +794,11 @@ Changed rules:
 
 ### OpenID Connect sign-in (docs/adr/1160–1162)
 - `GET /api/auth/oidc/start?returnTo=/path` (no auth) → 302 to the provider; sets `inkling_oidc` (httpOnly, Lax, Path=/api/auth/oidc, 10 min). `returnTo` must be a same-origin path, else `/`. Not configured → 404 `OIDC_DISABLED`.
-- `POST /api/auth/oidc/link { returnTo? }` (browser session only, bearer 403) → `{ url }`. Delegated accounts 400 `DELEGATED_ACCOUNT`; provider down 503 `OIDC_UNAVAILABLE`.
+- `POST /api/auth/oidc/link { returnTo?, password, code? }` (browser session only, bearer 403) → `{ url }`. Since 0.29 the password is asked for again, and the two-step `code` when it is on: 400 `PASSWORD_REQUIRED`, `INVALID_PASSWORD`, `TOTP_REQUIRED`, `INVALID_TOTP_CODE`. Delegated accounts 400 `DELEGATED_ACCOUNT`; provider down 503 `OIDC_UNAVAILABLE`.
+- `POST /api/auth/oidc/unlink { id, password?, code? }` (0.29, browser session only) → `{ ok, logins }`. `id` from `user.logins`. Same questions as `link`; an account without a password needs a sign-in of the last 10 minutes instead (401 `REAUTH_REQUIRED`). 404 `LOGIN_NOT_LINKED`; 400 `ONLY_SIGN_IN` for the only way into an account without a password. Signs out the other browsers (docs/adr/2845-*).
 - `GET /api/auth/oidc/callback?code&state` (called by the provider) → always 302: success → `returnTo` with the session cookie; Inkling two-step on → `/login?next=<returnTo>#totp=<challenge>` (finish with `POST /auth/login/totp`); failure → `/login?oidc_error=CODE` (link flow: `returnTo?oidc_error=CODE`).
-- Codes: `OIDC_DISABLED`, `OIDC_STATE_INVALID`, `OIDC_CANCELLED`, `OIDC_PROVIDER_ERROR`, `OIDC_UNAVAILABLE`, `OIDC_TOKEN_INVALID`, `OIDC_NO_EMAIL`, `OIDC_EMAIL_UNVERIFIED`, `OIDC_DOMAIN_NOT_ALLOWED`, `OIDC_NO_ACCOUNT`, `OIDC_EMAIL_TAKEN`, `OIDC_MFA_REQUIRED`, `OIDC_ALREADY_LINKED`, `OIDC_LINK_CONFLICT`, `OIDC_LINK_SESSION`, `EMAIL_NOT_VERIFIED`, `RATE_LIMITED`. 30/min/IP on all three routes.
-- `GET /api/auth/mode` adds `oidc: { name } | null`. `GET /api/auth/me` adds `user.logins: [{ provider: 'oidc', name, email, linkedAt, lastUsedAt }]`; `user.origin` may be `'oidc'` (no password: reset/change/verification answer `DELEGATED_ACCOUNT`, `POST /auth/login` answers `INVALID_CREDENTIALS`).
+- Codes: `OIDC_DISABLED`, `OIDC_STATE_INVALID`, `OIDC_CANCELLED`, `OIDC_PROVIDER_ERROR`, `OIDC_UNAVAILABLE`, `OIDC_TOKEN_INVALID`, `OIDC_NO_EMAIL`, `OIDC_EMAIL_UNVERIFIED`, `OIDC_DOMAIN_NOT_ALLOWED`, `OIDC_NO_ACCOUNT`, `OIDC_EMAIL_TAKEN`, `OIDC_MFA_REQUIRED`, `OIDC_ALREADY_LINKED`, `OIDC_LINK_CONFLICT`, `OIDC_LINK_SESSION`, `EMAIL_NOT_VERIFIED`, `RATE_LIMITED`. 30/min/IP on all four routes.
+- `GET /api/auth/mode` adds `oidc: { name } | null`. `GET /api/auth/me` adds `user.logins: [{ provider: 'oidc', name, email, linkedAt, lastUsedAt, id, removable }]`; `user.origin` may be `'oidc'` (no password: reset/change/verification answer `DELEGATED_ACCOUNT`, `POST /auth/login` answers `INVALID_CREDENTIALS`).
 
 ### Splitting pages and log rotation (docs/adr/1140–1142)
 - `POST /api/pages/:id/split` (edit right, document pages, 60/min) `{ level: 1–6, sections?: headingBlockId[] (≤200), preview?: boolean }` → `{ pageId, level, levels: number[6], sections: [{ blockId, anchor, title, blocks, bytes, comments, pageId? }], remainingBlocks, openBy, preview }`. 400 no section / not a document / more than 200; 403 `PAGE_LOCKED`; 409 `SPLIT_CONFLICT` (a moved section changed meanwhile, nothing changed). Subpages are indexed shortly after the response.
@@ -785,7 +808,7 @@ Changed rules:
 
 ### Public link expiry and passwords (docs/adr/1170–1172)
 - `POST /api/pages/:id/share` body optional `{ expiresAt?: ISO|null, expiresInDays?: 1–3650, password?: 4–128 chars }` (not both expiry forms), applied only when a new link is made. No expiry given → the workspace `shareDefaultExpiryDays`. No password while the workspace requires one → 403 `SHARE_PASSWORD_POLICY`.
-- `PATCH /api/pages/:id/share` (owners/admins) `{ expiresAt?: ISO|null, expiresInDays?, password?: string|null }`: omitted = unchanged, null = remove. Expiry must be more than 1 minute and at most 10 years ahead (400). 409 `NOT_SHARED`; removing a required password 403 `SHARE_PASSWORD_POLICY`. → `ShareStatusDTO`.
+- `PATCH /api/pages/:id/share` (owners/admins) `{ expiresAt?: ISO|null, expiresInDays?, password?: string|null }`: omitted = unchanged, null = remove. Expiry must be more than 1 minute and at most 10 years ahead (400). 409 `NOT_SHARED`; removing a required password 403 `SHARE_PASSWORD_POLICY`. → `ShareStatusDTO`. Setting a password here or in `POST`: 10/min per person over all links, then 429 (docs/adr/2844-*).
 - `ShareStatusDTO` adds `expiresAt`, `expired`, `hasPassword`, `policy { defaultExpiryDays, passwordRequired }`. `GET /api/workspaces/:id/shared` items add `expiresAt`, `expired`, `hasPassword`; expired links stay listed. The hash is never returned.
 - `POST /api/public/:token/unlock { password }` → 204 + `inkling_share` cookie (Path=/api/public/<token>, HttpOnly, Lax, 12 h, never past the link expiry). Wrong 401 `SHARE_PASSWORD_INVALID`, unknown 404, expired 410. Every answer takes at least 300 ms with one argon2 verify. 10/min/IP plus per-link backoff and IP ban (429 `RATE_LIMITED`).
 - Public routes (`/api/public/:token`, `/f/:fileId`, `/p/:ref`, `/p/:ref/f/:fileId`): expired → 410 `SHARE_EXPIRED` (not counted as a guess); password without a valid cookie → 401 `SHARE_PASSWORD_REQUIRED`; both `no-store` and `X-Robots-Tag: noindex, nofollow`. `/s/…` of such links is a plain shell with a noindex meta and no og/twitter tags.
@@ -804,6 +827,8 @@ Changed rules:
 
 ### Webhooks (docs/adr/1190–1192, [WEBHOOKS.md](WEBHOOKS.md))
 - `POST /api/workspaces/:id/webhooks` (owner) `{ url, events, kind? }` → `{ webhook, secret }`. Slack/Discord are inferred from the host (`secret: null`); `kind: 'generic'` must be explicit: https, port 443, no credentials or fragment, every DNS answer public, else 400. The `whsec_…` secret is returned only here and on rotation. At most 10 (409 `LIMIT_REACHED`).
+- Scope (0.28, docs/adr/2600–2601): `POST` and `PATCH` take `target?: { pageId, subtree? = false, blockId? = null } | null` (null = the whole workspace; left out in `PATCH` = unchanged). `blockId` is a heading block of the page (`GET /api/pages/:id/headings`). 400 `VALIDATION` when the page is not a live page of this workspace's shared section, the heading is not on the page, `page_updated` is asked for without a target, or `blockId` is combined with `subtree` or with any event but `page_updated`; `PATCH` checks the hook as it would be afterwards.
+- `WebhookDTO.target`: `{ pageId, title, blockId, heading, missing, subtree } | null`, with the title and heading of now. `missing` = `'page'` (trashed or private: nothing is sent; `title` is '' when the caller cannot see the page) or `'section'` (the heading is gone; `heading` is its last known text).
 - `WebhookDTO` adds `failingSince`, `hasSecret`, `previousSecretUntil`. `PATCH /api/webhooks/:id { events?, enabled? }` (re-enabling resets the failure state); `DELETE` → 204.
 - `POST /api/webhooks/:id/test` (5/min) → `{ ok, status, error, webhook }`, signed `type: "test"` for generic hooks.
 - `POST /api/webhooks/:id/secret { keepPrevious? = true }` (generic only, 10/min) → `{ webhook, secret }`; the old secret also signs for 24 h unless `keepPrevious: false`.
@@ -858,6 +883,7 @@ All routes below are browser session only.
 - `PUT /api/pages/:id/collection/fields`: 400 `VALIDATION` "Relation target collection not found" when a relation that is new, re-targeted or switched to two-way points at a collection that does not exist or that the caller cannot see (the two cases answer the same), or when a new or changed rollup uses such a relation. Relation fields and rollups sent back unchanged pass even when the caller cannot see their target (docs/adr/1353-*).
 
 ### Ink (docs/adr/1340)
+- Ink notice (0.29, docs/adr/2813-*): after a saved `PUT /api/pages/:id/ink` the page's collab document gets the stateless message `{"t":"ink","v":<updatedAt>}` (members only). Clients read `GET` again when `v` is newer than what they have.
 - `GET /api/pages/:id/ink` → `{ ink: InkDTO { pageId, strokes, updatedAt | null } }`. `PUT /api/pages/:id/ink { strokes, expectedUpdatedAt?: ISO | null }` → `{ ink }` (edit lock applies). With `expectedUpdatedAt` a version mismatch answers 412 `INK_CONFLICT` with the current ink in `error.ink` (docs/adr/0815-*). New: a PUT without `expectedUpdatedAt` that would replace non-empty ink with `[]` also answers 412 `INK_CONFLICT` and writes nothing. Versioned clears and unversioned saves of non-empty lists behave as before (last write wins).
 
 ## v0.11.0 additions
@@ -901,7 +927,7 @@ Migrations `0040_v012_agent_ink_setting` (`workspaces.agent_ink_read`) and `0041
 ### Handwriting, versions, trash and files for agents (docs/adr/1510–1514)
 - `GET /api/workspaces/:id/settings`: `settings.agentInkRead: boolean` ("Agents can read handwriting", default false).
 - `PUT /api/workspaces/:id/settings/agent-ink { enabled: boolean }` (strict): owners and admins, browser sessions only (tokens 403). Audited as `settings.updated` with `{ agentInkRead }` before and after. Answers `{ settings, role, can }` like `PATCH /settings`; 403 for members, 404 for a workspace that does not exist (docs/adr/1510-*).
-- `GET /api/pages/:id/ink`: for agent (OAuth/MCP) requests in a workspace where the setting is off, 403 `AGENT_INK_OFF`. Browser sessions and personal API tokens are unchanged.
+- `GET /api/pages/:id/ink`: for agent (OAuth/MCP) requests in a workspace where the setting is off, 403 `AGENT_INK_OFF`. Browser sessions are unchanged; personal API tokens follow the setting since 0.29 (docs/adr/2766-*).
 - `GET /api/files/:id/meta` (new) → `{ file: { id, url, name, mime, size, workspaceId, pageId, createdAt } }`. Same checks as `GET /files/:id` (member or guest; the file's page visible now; guests only files of pages shared with them; 404 otherwise, also when the stored file is missing). A connection limited to a subtree gets 403 `OUT_OF_RANGE` for legacy files without a page. Read-only tokens may call it (docs/adr/1514-*).
 - `POST /api/pages/:id/snapshots/:sid/restore`: checked with the workspace access state and applied under the write gate (docs/adr/1151-*, 1513-*): an edit lock or member removal committed while the restore runs answers 403 `PAGE_LOCKED` / 403 and leaves the page untouched. The "Before restore" snapshot carries `viaClient` for agent requests, and the change feed records the restoring person (and client).
 
@@ -992,6 +1018,7 @@ columns without a CHECK). Stored suggestion bases live in `plugin_storage` under
 | `sort` | `"auto" \| "label" \| "valueDesc" \| "valueAsc"`, optional | auto: option / date order, else largest first; "no value" last |
 | `limit` | 1–100, optional | groups returned (the rest are counted in `omittedGroups`) |
 | `today`, `tzOffsetMinutes` | optional | query sources, as `POST /query` |
+| `tz` | optional | collection sources: the viewer's IANA zone, for the day of created / edited time in the view's filter and the groups; unknown or missing = the server's (0.29, docs/adr/2740-*) |
 
 `ChartDataDTO`: `source` (`{type:'collection', id, title, viewName?}` or `{type:'query'}`), `group` / `series`
 (`{field, name, type, bucket?}`), `measure` (`{fn, field?, name?}`), `groups` (`[{key, label, special?}]`, `key` null
@@ -1069,8 +1096,8 @@ section within 10 minutes are one row; a change appears about a second after a s
   more rows of one collection in one answer), `  properties: …` and `  trashed, then restored` (docs/adr/1650–1652).
 - `PATCH /api/pages/:id/collection/rows/batch` runs in one transaction also without person cells and logs title changes
   (`page_renamed`) and `page_props`.
-- Editor typing rows carry the typist as actor when one person typed since the last index pass; a REST/MCP write logs
-  pending typing before its own change (docs/adr/1625-*).
+- Editor typing rows carry the typist as actor. A row holds one author's changes: a REST/MCP write and typing, or two writes, at the
+  same time get rows of their own. A section that several people typed in at once has no actor (docs/adr/2935-*).
 - `GET /api/catch-up`: "Pages changed by others" means changes by another identified person; edits without an actor are
   counted as `unattributed edits N` (docs/adr/1653-*).
 
@@ -1158,7 +1185,9 @@ Linking (signed-in member; the `/slack/link` page of the web app calls these):
 | Method | Path | Request | Response |
 |---|---|---|---|
 | POST | `/api/slack/link/preview` | `{ code }` | `SlackLinkPreviewDTO`; 404 unknown, expired or used code, 403 not a member of the workspace |
-| POST | `/api/slack/link/confirm` | `{ code }` | `{ ok, workspaceId }`; the code works once |
+| POST | `/api/slack/link/confirm` | `{ code }` | `{ ok, workspaceId }`; the code works once; browser session only |
+| GET | `/api/me/slack-links` | – | `{ links: MySlackLinkDTO[] }`: my own links; browser session only |
+| DELETE | `/api/me/slack-links/:workspaceId` | – | Removes my own link in that workspace; browser session only |
 
 From Slack (no session; the body is checked against the v0 signature, a 5-minute timestamp window, the team ID and the
 replay table; a failed check is 401 without detail):
@@ -1171,8 +1200,12 @@ replay table; a failed check is 401 without detail):
 ### Form views and public forms (docs/adr/1820–1822, 1870)
 
 - `viewTypeSchema` gains `form`; `ViewConfig.form = { title?, description?, fields: [{ fieldId, required?,
-  description? }], submitLabel?, successMessage? }` (`fieldId: "title"` = the row title; up to 50 questions). A form
+  description? }], submitLabel?, successMessage?, closesAt? }` (`fieldId: "title"` = the row title; up to 50 questions). A form
   asks text, number, select, multiSelect, date, checkbox, url and (members only) person properties.
+- `closesAt` (0.29, docs/adr/2811-*): ISO time with an offset. After it the public link answers 410 `FORM_CLOSED` with
+  `closedAt` (GET and POST); `PublicFormDTO.closesAt` is the date or null. While the link is on, `PATCH
+  /api/collection-views/:id` that sets it later or drops it needs an owner or admin in a browser session
+  (403 `FORM_DEADLINE`). Rows members add in the app are not held to it.
 
 | Method | Path | Request | Response |
 |---|---|---|---|
@@ -1468,7 +1501,8 @@ unless noted; new fields are additive.
 ### Section links (docs/adr/2100–2103)
 - Internal links are BlockNote `link` inlines with href `/w/<workspaceId>/p/<pageId>`. A section link adds a fragment
   `#h=<heading>&b=<heading block id>&p=<page title>` (URL-encoded; `b` and `p` optional, in this order). Markdown:
-  `[[Page#Heading]]`, `[[Page#Heading|shown]]`. Imports and MCP writes turn `[[Page#Heading]]` into a section link
+  `[[Page#Heading]]`, `[[Page#Heading|shown]]`; a page link comes in as `[[Page]]` or `[[Page|shown]]` and is written the same way in
+  downloads (`notation=file`, 0.29, docs/adr/2741-*). Imports and MCP writes turn `[[Page#Heading]]` into a section link
   when `Page` is visible and no page or split subpage is titled `Page#Heading`; `[[…]]` inside a code block stays code.
 
 | Method | Path | Answer |
@@ -1598,7 +1632,7 @@ Browser session only.
 |---|---|---|
 | GET | `/api/push/key` | `{ available, publicKey }`: the VAPID public key (base64url, a 65-byte point), or `available: false` (`WEB_PUSH=off`, key problem) |
 | GET | `/api/push/settings` | `PushSettingsDTO` `{ available, enabled, kinds[], hideContent, devices[] }`; a device: `{ id, label, createdAt, lastSuccessAt, lastFailureAt, failureCount, current, stale }` |
-| PATCH | `/api/push/settings` | `{ enabled?, kinds?: ('mention'\|'assigned'\|'reply'\|'comment'\|'approval'\|'reminder'\|'updates')[], hideContent? }` → `PushSettingsDTO`. Default kinds: all but `updates` |
+| PATCH | `/api/push/settings` | `{ enabled?, kinds?: ('mention'\|'assigned'\|'reply'\|'comment'\|'approval'\|'reminder'\|'updates')[], hideContent? }` → `PushSettingsDTO`. Default kinds: all but `updates`. `backup_failed` is pushed to administrators whatever the kinds |
 | POST | `/api/push/subscriptions` | `PushSubscription.toJSON()` (`{ endpoint, expirationTime?, keys: { p256dh, auth } }`) and an optional `label` → 201 `{ id, device }`. The same endpoint again is the same row (refreshed, bound to this session); another account registering it takes it over. 400 `PUSH_SERVICE_NOT_ALLOWED` (endpoint host not an allowed push service), 400 `PUSH_SUBSCRIPTION_INVALID` (the URL or key checks), 503 `PUSH_UNAVAILABLE`; a body of the wrong shape (missing keys, endpoint over 1,024 characters, label over 80) is the usual validation error. 20/min. At most 20 devices per person (the one longest without a delivery is dropped) |
 | DELETE | `/api/push/subscriptions` | `{ endpoint }` → 204; removes this browser's row if it is the caller's (no error otherwise) |
 | DELETE | `/api/push/devices/:id` | 204, or 404 when not the caller's |
@@ -1731,11 +1765,14 @@ session only: bearer tokens get 403.
 
 | Method | Path | Body | Answer | Notes |
 | --- | --- | --- | --- | --- |
-| GET | `/api/me/onboarding` | — | `OnboardingDTO` `{ enabled, audience: owner\|member\|guest, intro, checklist: { show, collapsed, dismissed, complete, items: [{ id, done }] }, samples: { [workspaceId]: pageId } }` | The first call makes the person's row; for the first admin of a new server it also makes the sample page. 120/min |
-| PATCH | `/api/me/onboarding` | any of `{ introSeen: true, collapsed, dismissed, event: slash\|link\|ai\|explore\|install }` (strict) | `OnboardingDTO` | 400 on an empty or unknown field. 60/min |
+| GET | `/api/me/onboarding` | — | `OnboardingDTO` `{ enabled, audience: owner\|member\|guest, intro, checklist: { show, collapsed, dismissed, complete, items: [{ id, done }] }, samples: { [workspaceId]: pageId }, agentConnected }` | The first call makes the person's row; for a new account it also makes the sample page in the workspace it got with its sign-up (since 0.24; before, only the first admin of a new server). 120/min |
+| PATCH | `/api/me/onboarding` | any of `{ introSeen: true, collapsed, dismissed, event: slash\|link\|explore\|install }` (strict; `ai` is refused since 0.24) | `OnboardingDTO` | 400 on an empty or unknown field. 60/min |
 | POST | `/api/me/onboarding/sample` | `{ workspaceId }` | `{ pageId, workspaceId, created }` | Members (not guests) of the workspace; private pages; returns the live sample when there is one (`created: false`); 409 `SAMPLE_IN_PROGRESS` while one is being made; 404 `ONBOARDING_OFF`. 10/min |
 
 - `ONBOARDING=off`: GET and PATCH answer `enabled: false` and change nothing visible; POST is 404 `ONBOARDING_OFF`.
+- `agentConnected` (0.24, docs/adr/2390-*): an agent of the person's made its first authenticated `/mcp` request (an
+  OAuth grant or an agent connection token), or a grant of theirs was used before 0.24. Sticky; it also ticks the
+  `ai` item, which a copied address or a token that only exists no longer does. `false` while onboarding is off.
 - `POST /api/pages/from-template` (and so `create_from_template`): a page embed in a template document that names a
   page of the same template now points at the new copy of that page (docs/adr/2381-*).
 
@@ -1911,7 +1948,8 @@ deletion, leaving a workspace alone and "delete now" exist on every server.
   files (no restore). A wrong name 400; without `name`, from a token, or with other members the answer stays 400.
 - `DELETE /api/workspaces/:id/permanent` body `{ name }` → 204: an owner deletes a deleted (still restorable)
   workspace for good, at once. Browser sessions only (a bearer token 403); not deleted, unknown or not a member 404;
-  not an owner 403; the workspace's two-step rule applies as for restore; a wrong name 400.
+  not an owner 403; the workspace's two-step rule applies as for restore; a wrong name 400. With other members, 409
+  `WORKSPACE_GRACE` with `permanentFrom` (ISO) for seven days after the deletion (0.29, docs/adr/2810-*).
 - `DELETE /api/admin/users/:id` answers as in 0.21 (409 `SOLE_OWNER` with the list, private pages to the trash).
 - `GET /api/admin/users/:id/expiry` → `{ expiresAt: string | null }`; `PATCH` with `{ expiresAt: string | null }`
   (ISO with an offset) moves the date or lifts it (`null`) → `{ expiresAt }`. A date in the past 400; an account
@@ -2088,3 +2126,351 @@ No route added or removed, no migration (docs/adr/2540-* .. 2551-*). What a clie
 - **AI steps** (`GET /api/pages/:id/snapshots`, `step`): an agent's `update_page` replace has no `added` and
   `removed` when the new body has more than 2,000 blocks or more than 262,144 characters of Markdown, as when the
   page had more than 2,000 blocks before (docs/adr/2551-*).
+
+## v0.25.4 changes
+
+Security fixes (docs/adr/2572-* .. 2585-*); migration 0064. What a client or an integration can notice:
+
+- **New routes, browser session only** (a token gets 403 like the other session-only routes; docs/adr/2580-*):
+  - `GET /api/me/agent-pending-workspaces` → `{ workspaces: AgentPendingWorkspaceDTO[] }`, each
+    `{ workspaceId, workspaceName, addedByName: string | null, addedAt }`: workspaces someone else added me to that my
+    agents do not see yet.
+  - `POST /api/workspaces/:id/agent-include` → `{ workspaceId }`: include it for my agents. Only my own membership
+    changes; 404 when I am not a member. Sending it again answers the same.
+- **Direct adds** (`POST /api/workspaces/:id/members`): the new membership waits for the added person's agents. People
+  see the workspace at once; that person's tokens and connections whose range is "all" answer 403 `OUT_OF_RANGE`
+  ("Someone else added this person to this workspace, and they have not included it for their agents yet …") and
+  leave it out of every list. Members who made the workspace, joined with a link or code, or were in before 0.25.4 are
+  included.
+- **Notifications and inbox**: a `workspace_added` item carries `agentsPending: true` while that workspace waits. An
+  item another person hands to my connection is listed in `GET /api/notifications` whatever `agentHandoffCopy` says
+  (the setting applies to my own hand-offs). `GET /api/inbox` items add `byOther: true` for such hand-offs.
+- **Agent instructions**: `GET /api/workspaces/:id/agent-instructions/bundle` adds `workspaceName`. An instruction page
+  takes only suggestions from agents: a bearer write to its body becomes a suggestion that is never auto-accepted, and
+  rename, move, trash, version restore and split answer 403 `PAGE_LOCKED`.
+- **Edit policy**: `POST /api/pages/:id/snapshots/:sid/restore` and `POST /api/pages/:id/split` (not `preview`) answer
+  403 `PAGE_LOCKED` to agents when the page's policy is auto or review; people are unchanged.
+- **Claims**: `POST /api/pages/:id/claims` answers 429 `TOO_MANY_CLAIMS` when the account's connections already hold
+  60 live claims together (20 per connection as before).
+- **Suggest-only releases**: `POST /api/workspaces/:id/agent-connections/release` by a workspace owner/admin lifts the
+  source only inside that workspace; the connection's owner lifts it everywhere and takes over earlier admin releases
+  (`released` counts them).
+- **Section conflicts**: the 409 of `POST /api/pages/:id/section` and `POST /api/pages/:id/sections` hands over the
+  current text, so for a personal API token it counts as a read of those sections (suggest-only rule). The body is
+  unchanged.
+- **Uploads through a connection** (`POST /api/files` with a bearer token): the daily budget is counted again when the
+  file is stored, so a request can get 429 `UPLOAD_BUDGET` after its body was read. A zip import through a connection
+  skips the attachments past the budget and reports them.
+- **Page access**: `DELETE /api/pages/:id/access/:userId` for my own row answers 403 when removing it would raise my
+  level. `PUT /api/pages/:id/access { email }` for an account that is not verified and not in the workspace answers
+  like an address without an account (an invitation), and such accounts are not in the candidates. `GET
+  /api/pages/:id/access` gives guests' `email` as `''` unless the caller manages the list or may add guests. A page
+  owner whose own level is below edit gets `canManage: false` and 403 from the lock and agent-rules routes. `PATCH
+  /api/pages/:id { scope: 'private' }` on a shared page without an author is for owners and admins (403 / 400).
+- **Files**: `GET /files/:id` answers 403 `OUT_OF_RANGE` to a connection limited to a subtree for a file without a
+  page, and the zip export of `GET /api/pages/:id/export` leaves such files out for it.
+- **Webhooks**: saving answers "Webhook URL must point to a public internet address" both for a host that does not
+  resolve and for one that is not public; a delivery to either records `host_unreachable`.
+- **Rate limits**: the routes without sign-in that have a limit of their own count by client address (IPv6 by /64)
+  whatever `Authorization` header they get.
+- **Collaboration socket**: a client message of the stateless-broadcast type cuts the socket (close 4400). Awareness
+  states are cleaned on the way through: a `user.color` that is not `#rgb`/`#rrggbb` becomes `#888888` (or is dropped
+  where that does not fit), a `user.name` that is not a string and a `user` that is not an object are dropped.
+
+## v0.26.0 changes
+
+Sidebar order and agent placement (docs/adr/2590-* .. 2596-*); migration 0065. What a client or an integration can
+notice:
+
+- **New routes, browser session only** (a token gets 403):
+  - `PUT /api/pages/:id/pin { pinned: boolean }` → `{ page }`. For people who may edit the page (edit lock, page
+    levels); guests get 403, people outside the workspace 404. It bumps the page's `updatedAt`, so the tree's ETag
+    changes (docs/adr/2590-*).
+  - `PUT /api/pages/:id/child-sort { childSort: 'manual' | 'title' }` → `{ page }`, with the same rights
+    (docs/adr/2591-*).
+  - `PUT /api/workspaces/:id/root-sort { section: 'shared' | 'private', childSort }` → `{ rootSort }`. Members only
+    (guests 403). `shared` is the workspace's top level, `private` the caller's own private section.
+  - `PUT /api/workspaces/:id/settings/agent-default-parent { pageId: uuid | null }` → `{ settings, role, can }`.
+    Owners and admins (members and guests 403), audited as `settings.updated`. 400 `Page is invalid` (missing, or in
+    another workspace), `DEFAULT_PARENT_PRIVATE`, `DEFAULT_PARENT_COLLECTION`, `DEFAULT_PARENT_INSTRUCTIONS` (the page
+    or a page above it is an agent instruction page) (docs/adr/2592-*).
+- **DTOs**: `PageMetaDTO` adds `pinned?: true` and `childSort?: 'title'`, present only when set. `WorkspaceDTO`
+  (`GET /api/workspaces`) adds `rootSort?: { shared?: 'title', private?: 'title' }` and `agentDefaultParentId?`.
+  `GET /api/workspaces/:id/settings` adds `settings.agentDefaultParent: { id, title } | null` (null while the page is
+  in the trash).
+- **Page list**: `GET /api/workspaces/:id/pages` returns the pages in tree order: pinned pages first, then
+  `sortOrder`, or the title under a parent with `childSort: 'title'` (`Intl.Collator('en', { numeric: true,
+  sensitivity: 'base' })`; equal titles by `sortOrder`, `createdAt`, id). It adds `rootSort` when either top-level
+  section is sorted by title, and the ETag covers the top-level order. `@inkling/shared` exports the same comparator
+  (`orderPageTree`, `compareSiblings`, `sortSiblingGroup`).
+- **Reordering**: `PATCH /api/pages/:id` with only `sortOrder` (same parent and section) under a parent sorted by title
+  answers 409 `SORTED_BY_TITLE`. Moving a page in or out still works.
+- **Agents' default place**: when a token (MCP connection, agent connection token or personal API token; not a
+  database automation) creates in the shared section without naming a parent, `POST /api/pages` without `parentId`,
+  `POST /api/workspaces/:id/import` and `/import-folder` without the `parentId` query, and
+  `POST /api/pages/from-template` without `parentId` put the page under the workspace's default page and add
+  `defaultParent: { id, title }` to the answer. `parentId: null` (`?parentId=root` for the imports) keeps the top
+  level. When the caller cannot see or write to that page, or it is under an instruction page, the page is created at
+  the top level and the answer says nothing. Private pages, `POST /api/clip`, `/sync/pages`, the tasks document and
+  duplicates never use it.
+- **Workspaces made by agents**: `POST /api/workspaces` through an MCP OAuth connection or an agent connection token
+  (not a personal API token) is capped at 5 per account in 24 hours, deleted ones included; past it 429
+  `AGENT_WORKSPACE_LIMIT`. The workspace keeps the client's name in `created_via`, and the owner gets an
+  `agent_workspace` notification. A connection limited to some workspaces or a subtree still gets 403 `OUT_OF_RANGE`
+  (docs/adr/2596-*).
+
+## v0.27.0 changes
+
+Sidebar dividers (docs/adr/2598-*); migration 0066.
+
+- **New route, browser session only** (a token gets 403): `PUT /api/pages/:id/divider { on: boolean, label?: string | null }`
+  → `{ page }`. For people who may edit the page; guests get 403, people outside the workspace 404. The label is
+  trimmed, an empty one means a plain line, and one longer than 40 characters is refused with 400. `on: false`
+  clears the label too. It bumps the page's `updatedAt` like a pin does and writes nothing else: no change-feed row,
+  no version, no reindex.
+- **DTOs**: `PageMetaDTO` adds `dividerBefore?: true` and `dividerLabel?: string`, present only when set.
+- **MCP**: unchanged.
+
+## v0.28.1 changes
+
+MCP fixes (docs/adr/2610-* to 2614-*). No migration.
+
+- **New route**: `POST /api/workspaces/:id/documents { title (1–300), markdown? (≤ 1,000,000 characters), parentId?: uuid | null,
+  scope?: 'shared' | 'private' }` → `{ page, defaultParent? }`. One document from Markdown, created with its section and
+  body in one transaction. Members only. `scope` is for the top level (`private` together with `parentId` is 400).
+  Without `parentId` a token's shared page goes under the agents' default place; `parentId: null` keeps the top level.
+  60/min; a body over 1 MiB waits for a heavy-job slot like an import (503 `HEAVY_JOBS_BUSY`, 429
+  `HEAVY_JOBS_PER_USER`). MCP `create_page` uses it (docs/adr/2611-*).
+- **Property list version**: `GET /api/pages/:id/collection` adds `fieldsVersion` (not for guests).
+  `PUT /api/pages/:id/collection/fields` takes an optional `baseVersion` and answers 409 `FIELDS_CHANGED
+  { currentVersion }` when the stored list is another one; its answer adds `fieldsVersion`. Without `baseVersion` it
+  works as before (docs/adr/2613-*).
+- **Rows**: `POST /api/pages/:id/collection/rows` accepts `agent:<fieldId>` in `props` with the rules of
+  `PATCH /api/pages/:id/props` (400 for a connection that may not be assigned; no row is made). It was dropped before
+  (docs/adr/2612-*).
+- **Agent edit policy**: for agent connections under `auto` or `review`, `PATCH /api/pages/:id/props`,
+  `PATCH /api/pages/:id/collection/rows/batch`, and a `PUT …/collection/fields` that removes or retypes a property,
+  removes an option or changes a relation answer 403 `PAGE_LOCKED` (docs/adr/2610-*).
+- **Browser session only now** (a token gets 403): `POST` and `DELETE /api/collection-views/:id/form-link`, every
+  `/api/workspaces/:id/slack…` route, `POST /api/slack/link/preview` and `/confirm`. `GET …/form-link` stays open
+  (docs/adr/2614-*).
+
+## v0.29.0 changes
+
+- `GET /api/pages/:id/section`: `ref` may be a list, `§a §b` or `§a/*` (the section and everything under its heading), at most
+  4,000 characters. A list answers `{ page, sections: [{ section, claim?, markdown, truncated, totalChars }], missing: [name],
+  moved?: [{ from, to }] }` in page order; when no name matches, `ref` is read as one name (docs/adr/2641-*).
+- `POST /api/pages/:id/section` and each edit of `/sections` take `find` (1 to 100,000 characters) with `mode: "replace"`: only that text
+  changes, to `markdown` (empty removes it). It must be in the section's Markdown exactly once; else 409 `FIND_CONFLICT`
+  with `error.near: { anchor, version, count, near: [text] }`, in `/sections` a conflict with `reason: 'find'`, `version` and
+  `near`. Several `find` edits may name one section. Another mode with `find` → 400 (docs/adr/2881-*).
+- `GET /api/pages/read`: a cut page has `totalTokens`. `GET /api/pages/read` takes `outline=1`: a page too long for its share of the budget is listed under `outlines: [{ id, title,
+  workspaceId, kind, updatedAt, tokens, sections }]` instead of cut (docs/adr/2640-*). Without it the answer is as before.
+- `POST /api/pages/:id/collection/rows/many` `{ rows: [{ title?, props? }], template?, inputs?, tz?, key? }`: 1 to 200 rows in one
+  transaction, each made as by `POST …/collection/rows`, all or none; 30 a minute, body ≤ 8 MiB. → `{ rows: (RowDTO & {
+  version })[], templateId, repeated?: { at, gone } }`. A value that does not fit, an unknown property or a link to a row
+  that is not there → 400 `ROWS_INVALID` with `error.rows: [{ row, message }]` (1-based). The same `key` and body again →
+  the rows of the first call with `repeated`, as long as they exist; other rows under the key → 409 `ROWS_KEY_USED`. Open to
+  page guests like the single create (docs/adr/2643-*).
+- `GET /api/pages/:id/collection/row-options` takes `title` (repeatable, at most 200): the rows with exactly one of these
+  titles, case ignored.
+- `POST /api/pages` with `kind: "collection"` takes `fields` (as in `PUT …/collection/fields`) and `views: [{ name, type, config? }]`
+  (1 to 20, in order), written with the page or not at all. Without `fields`: Status, Assignee and Due as before; without
+  `views`: one table view. A definition the PUT would refuse, or either one on another kind → 400. Guests → 403
+  `GUEST_OUTSIDE` (docs/adr/2670-*).
+- `PUT /api/pages/:id/collection/fields` converts the cells of a property whose `type` changes, in the same transaction; text
+  to `select` adds the options its values need. The answer then has `changes: [{ fieldId, name, from, to, values, misfits,
+  examples: string[], newOptions: string[], computed? }]`. A misfit cell is empty, and has its value again when the type
+  goes back (docs/adr/2730-*, 2731-*).
+- `POST /api/pages/:id/collection/fields/check` `{ fields: [{ id, type, options? }] }` (as for the PUT: edit access) → `{ changes,
+  removedOptions: [{ fieldId, name, options: string[], rows }] }`: what that PUT would do to the cells. Writes nothing. Counts and
+  examples cover the rows the caller sees; at most 3 examples, 60 characters each.
+- `GET /api/pages/:id/thread-follows` adds `unread: uuid[]`: the threads of the page with a reply the caller has not read (followed
+  ones) or an unread comment item in their bell (docs/adr/2653-*).
+- `POST /api/pages/:id/threads/read { threads: [{ threadId, lastCommentId }] }` (1–100; page access, guests in their shared trees)
+  → `{ ok, notificationsRead }`. Reads each thread up to that comment, and its bell items up to there. Ids that are not threads
+  of this page change nothing. `POST /api/threads/:id/read` still reads up to now.
+- `GET /api/threads`: items add `anchorGone` (the commented block is no longer in the page's stored body, docs/adr/2652-*).
+- Vault sync (experimental): revisions and hashes depend only on linked pages the caller can see (docs/adr/2850-*).
+  `POST /api/workspaces/:id/sync/read` accepts read-only tokens. `PUT /api/pages/:id/sync/md` also answers 412 when the
+  page's properties were changed while it was writing; the body may then already be the note's (docs/adr/2851-*). `trashed` in
+  `GET …/sync/changes` reaches ten minutes further back than `since` (docs/adr/2853-*).
+- `GET /api/pages/:id/collection/query` adds `total`: the rows the caller can see that pass the filter, on whatever page (absent
+  with `describe`, and when counting takes over a second). `groupBy` (a property name; dates take `Due:day`, `:week`, `:month`)
+  and `measure` (`count`, or `sum|avg|min|max <number property>`) answer without rows: `groups: { group?: { field, name, type,
+  bucket? }, measure: { fn, name? }, groups: [{ key, label, special?, rows, value? }], omittedGroups, overlap, rowCount, value? }`.
+  `key` is null for "no value", `value` null where no row has a number, `limit` = groups (default 50, at most 100). With
+  `sort`, `fields` or `cursor` → 400 `INVALID_QUERY` (docs/adr/2870-*).
+- `GET /api/pages/agent-context` adds `editedAt`: when the last logged change was made, else the page's `updatedAt` (docs/adr/2871-*).
+- Built-in template key `handoff` (docs/adr/2872-*).
+
+## v0.29.0 changes: files, tags and query blocks
+
+- `GET /files/:id` and the file routes of public links answer one byte range (206, 416) and `If-None-Match` (304).
+  `/files/:id` is now `private, no-cache` (it was cached for a year). Checks and refusals are unchanged and come first
+  (docs/adr/2800-*).
+- The HTML of `GET /api/public/:token` (and `/p/:ref`) leaves out `data-url` of a file block whose file this link does not
+  serve (docs/adr/2804-*).
+- A tag has at least one character that is not a digit: `POST /api/clip` answers 400 for a tag such as `2026`, and a query with
+  `FROM #2026` is a syntax error (docs/adr/2802-*).
+- Query blocks match names and titles without case, and people by e-mail address (docs/adr/2803-*).
+
+## v0.29.0 changes: title mentions
+
+Titles written without a link (docs/adr/2631-*, 2633-*). No migration.
+
+- **New route**, members only (guests 403), 60/min: `GET /api/workspaces/:id/graph/mentions` → `{ edges: [{ source, target }] }`:
+  title mentions between the nodes of `/graph`. Pages the caller cannot see are in none of them. ETag → 304.
+- **New route, browser session only** (a token gets 403): `POST /api/pages/:id/unlinked/:source/link` → `{ ok: true }`.
+  Makes the first place where `source` writes this page's title or alias a link. For people who may edit `source`.
+  409 `MENTION_GONE` when the words are not there any more. 60/min.
+
+## v0.29.0 changes: AI access
+
+What AI connections may do on a page or a sidebar section (docs/adr/2760-* to 2766-*); migration 0068. Nothing is set
+after the update, so connections see what they saw. "AI" is every bearer request: MCP, personal API tokens, `inklingctl`.
+A browser session is never affected.
+
+- **Levels**: `none` (hidden), `read`, `append`, `suggest`, `edit` (the default). A level covers the page and everything
+  under it. All levels on the way up count together, the strictest applies; a person can make an exception for one page
+  (docs/adr/2768-*), except below a hidden page. `append` takes a `format`: `free`,
+  `dated`, `list`, or `template` with `templateId`.
+- **New routes**, members only:
+  - `GET /api/pages/:id/ai-access` → `{ access: { pageId, effective, from, own, section, can: { narrow, page: { max, byOthers, lift, take }, section } } }`.
+  - `PUT /api/pages/:id/ai-access { target?: 'page' | 'section', level: … | null, format?, templateId? }` → 200 `{ status:
+    'applied', access, changed: uuid[] }`. `section` = the pages under this page's divider; null = what the page inherits.
+    A connection that asks for more than it has gets 202 `{ status: 'requested', request }` and changes nothing.
+    60/min. 409 `AI_ACCESS_ABOVE` when a page above is hidden. With
+    `narrowOnly: true` a change that would allow more than now is refused with 409 `AI_ACCESS_CHANGED`, and so is one that
+    would open something else than the preview whose `stamp` came along as `seen`. 403 `AI_REQUEST_REFUSED`: a person said no
+    within the last 24 hours.
+  - `GET /api/workspaces/:id/ai-access` → `{ levels: [{ pageId, target, origin, level, format, headings, opens? }] }`. `opens` = an
+    exception an owner or admin made: limits from above do not count there. `can.page.max` = the widest rule the caller can set
+    (members: no further than the limits that are not theirs to lift; an exception answers 403).
+  - Browser session only (a token gets 403): `GET /api/workspaces/:id/ai-access/requests`,
+    `POST /api/ai-access-requests/:id/decide { accept, seen? }` (accepting needs `seen`, the `would.stamp` of the request as it
+    was shown; 409 `AI_ACCESS_CHANGED` when something else would open by now, 409 `AI_REQUEST_DECIDED` when answered or replaced), and
+    `GET /api/pages/:id/ai-access/preview?parentId=<id | root>&sortOrder=` → what a move would open and whether the caller may say so (`allowed`), or
+    `?target=&level=<level | inherit>&format=&templateId=` → `{ preview: { widens, allowed, opens: { total, titles }, more, moreTitles, exception, stamp } }`,
+    what setting that level would open. Requests carry the same as `would`, with `place`, the titles above the page.
+- **`PageMetaDTO`** in `GET /api/workspaces/:id/pages` has `ai?: { level, format }` on a page with a level of its own, and
+  `aiSection?` on one whose divider sets a level.
+- **`PATCH /api/pages/:id`** takes `aiAccess: 'follow'` (browser only): the moved page takes the level of its new place.
+  Without it a move never opens a page to more.
+- **`PUT /api/pages/:id/divider`** takes bearer requests now, and `from: <page id>`: moves that page's divider here. Browser
+  only: `openToAi: [<page id>, …]`, the pages of the list that drop the limit they kept from another section.
+- **Errors for connections**: a hidden page is 404 `NOT_FOUND`, like an unknown id. 403 `AI_ACCESS_LIMITED` (with
+  `aiLevel`), 400 `AI_FORMAT` (what the text is missing), 403 `AI_PARTIAL_TREE` (trash, move, copy, export, split or
+  template of a page with hidden pages below).
+- **Vault sync**: `GET /api/workspaces/:id/sync/changes` adds `complete`. False = some pages are not shown to this token, so
+  a missing page was not necessarily deleted. A client that does not send `withheld=1` gets 409 `SYNC_CLIENT_OUTDATED`
+  there. `GET /api/workspaces/:id/export` carries `X-Inkling-Partial: 1` in that case.
+- **Where a divider sets a level**, connections get 403 `AI_ACCESS_LIMITED` for what would draw or move a divider or re-sort its list, and
+  everywhere for a change that would itself end an exception a person made. `PUT …/collection/fields` and `…/fields/check` answer 403
+  `AI_PARTIAL_TREE` when a new type, a removed option or a removed property concerns a row the connection may not edit.
+- **Made from hidden pages**: row templates made from a hidden row are 404 for a connection. Creating a row from one, or a page from
+  a template of a hidden page, answers `aiHidden: true` to the person: what was made is hidden from AI.
+- **Changed for tokens**: `GET /api/workspaces/:id/usage` counts the pages the token can read when some are hidden from it. `GET /api/workspaces/:id/members` gives `email: ""` for everyone but the token's own person, and a
+  connection limited to a page tree gets only the people of that tree. `GET /api/workspaces/:id/member-candidates` is for
+  browser sessions. `GET` and `PUT /api/pages/:id/ink` answer 403 `AGENT_INK_OFF` to personal API tokens too while the
+  workspace setting is off.
+- **Edit policy "review" and "auto"**: an agent's trash, restore, move and rename are refused with 403 `PAGE_LOCKED`, as its
+  cell edits are. Adding pages and rows stays open.
+- **MCP**: `rename_page` takes `divider`, `ai` and `section`; `title` is optional. `list_pages` prints a divider as
+  `--- Name` and a level as `[AI: read]`. `can:` says `add` where only adding is allowed.
+
+## v0.29.0 changes: the bell
+
+Clearing items and reading by opening a page (docs/adr/2700-* to 2702-*). No migration. The three new routes are for browser sessions
+only (a token gets 403) and touch the caller's own items; other ids change nothing and are not reported.
+
+- `POST /api/notifications/clear` with `{ ids: uuid[] }` (1–500) or `{ read: true }` (everything already read, quiet items included) →
+  `{ cleared: uuid[], wasUnread: uuid[], unread }`. The items leave `GET /api/notifications` and are not mailed; `GET /api/inbox` keeps them
+  until they are acknowledged.
+- `POST /api/notifications/restore { ids, unread? }` (≤ 5000 each) → `{ restored, unread }`: the undo. `unread`: the ones that come back
+  unread (`wasUnread` of the clear); one whose group has a newer unread item comes back read.
+- `POST /api/pages/:id/notifications/read` → `{ read, unread }`: reads the caller's mentions in the body, assignments, due reminders, changes
+  and AI summaries of the page. Not its comments (`POST /api/pages/:id/threads/read`) or approval requests.
+- `GET /api/notifications`: `NotificationDTO` adds `actorId`, `threadId` (comment items) and `blockId` (the section heading or block the item is
+  about, while the page has it). `workspaceId` is set for every page item. Of the due reminders of a page only the newest is listed,
+  for 7 days.
+- `GET /api/notifications` also adds `ownAgent: true` to an approval request made by one of my own connections (`via` names it, `actorName` is null;
+  docs/adr/2703-*). `via` is null for an agent's item whose person's account is gone.
+- `POST /api/notifications/read`: the person's other tabs hear of it at once.
+- Due reminders of table rows use the date `GET /api/workspaces/:id/due` shows and leave finished rows out; those about tasks have an `excerpt`
+  (the tasks) and an `anchor` (the first one's block).
+
+## v0.29.0 changes: editing at the same time
+
+No migration (docs/adr/2720-* to 2722-*).
+
+- **`PUT /api/pages/:id/collection/fields`** takes an optional `baseFields`: the property list the edit started from. What
+  differs between it and `fields` is applied to what is stored now, so changes others made meanwhile stay. Only the same part
+  of a property changed differently (its name, one option, the rest of its settings), or a property removed by one and
+  changed by the other, is refused: 409 `FIELDS_CONFLICT { currentVersion, conflicts: [{ id, name, current }] }` (`current` is the
+  stored property, or null when it was removed), and nothing is written. Without `baseFields` it works as before. Body up to 2 MiB.
+- **`PATCH /api/collection-views/:id`** takes `configPatch` instead of `config`: each key replaces that setting, `null` removes
+  it, an absent key stays. `columnWidths` goes width by width (`{ "<fieldId>": 240 | null }`). Both together → 400. `config` alone
+  replaces all settings as before. A token gets a view without conditions and form questions on properties that were removed; they
+  stay stored when it sends the view back.
+- **`POST /api/files?pageId=`** from a browser session needs edit rights on the page (403 `PAGE_LOCKED` or `PAGE_ACCESS`), as
+  connections and guests already did.
+- **Collaboration**: when a person's role or rights change, their open pages follow at once (read-only in place, or a
+  reconnect that may write).
+
+## v0.29.0 changes: arranging pages
+
+- **`updatedAt` speaks of edits only** (docs/adr/2782-*): `PATCH /api/pages/:id` with nothing but `parentId` and `sortOrder`,
+  `PUT /api/pages/:id/pin`, `/child-sort` and `/divider` no longer change it. The ETag of `GET /api/workspaces/:id/pages` still
+  changes. A `scope` change moves the time as before. In `GET …/sync/changes` a moved page has its new `parentId` and `revision: null`.
+
+## v0.29.0 changes: what the screen does, for tokens
+
+Migration 0071 (docs/adr/2910-* to 2914-*).
+
+- **`PUT /api/pages/:id/pin` and `/child-sort`** accept tokens, with the rights they need from a person: edit rights on the page, not a
+  guest. Where agent edits wait for a person a token gets 403 `PAGE_LOCKED`. The top-level order (`/root-sort`) and the
+  agents' default place stay browser only.
+- **`POST /api/pages/:id/bookmark`** takes an optional `{ bookmarked: boolean }` and sets that. Without a body it switches as before.
+- **`POST /api/pages/:id/duplicate`** takes an optional body: `title`; `subpages: false` for the page alone (a database: properties,
+  views and row templates, no rows); `parentId` (a page of the same workspace, or null for the top level; left out: next to the original);
+  `scope` for a copy at the top level; `workspaceId`, checked when given. A copy of a private page outside the private section →
+  400. A token that copies a page into a folder published to the web, which the original is not in → 403 `PUBLISHED_FOLDER`. A row copied to
+  another place has no cells. The injection flags of the sections go along with the copy, and `created_via` has the client's name.
+- **`PATCH` and `DELETE /api/collection-views/:id`** with a token: 403 `PAGE_LOCKED` where agent edits wait for a person. While a
+  form view has a public link, a token's change that adds a question for another property → 403 `FORM_PUBLIC`. A question for an id
+  no property has → 400 for a token. A `PATCH` without `name`, `config`, `configPatch` or `sortOrder` → 400 for everyone (it was a 500).
+- **`PUT /api/pages/:id/collection/fields`** with a token → 403 `FORM_PUBLIC` when a form with a public link would then ask for
+  more than before.
+- **A token limited to a subtree** gets 403 `OUT_OF_RANGE` for `/pin` and `sortOrder` of that subtree's own page.
+- **`POST /api/pages/:id/comments`** from a suggest-only connection stores the text and ignores `mentionUserIds`.
+- With a storage limit, `/duplicate` counts all it copies towards it: cells, properties, views and row templates too.
+
+## v0.29.0 changes: votes
+
+Migration 0070 (table `row_votes`). docs/adr/2900-* to 2904-*.
+
+- **Property type `votes`**, settings `votes: { single?, max? (1–1000), anonymous?, closed? }`: one vote a person, votes a person, hidden names,
+  closed. Defaults are left out, and `max` is dropped with `single`. Set with `PUT /api/pages/:id/collection/fields`.
+- **`PUT /api/pages/:id/votes/:fieldId`** `{ voted: boolean, anonymous: boolean }` (strict; `anonymous`: whether names
+  were hidden on the screen the person pressed; `:id` is the row) → `VoteDTO { count, voted, used, max, movedFrom? }`. Puts the
+  caller's own vote on the row or takes it back; sent twice it changes nothing. `used` counts the caller's votes on live rows, `max` is 1 for
+  `single` and null without a limit, `movedFrom` are the rows a single vote left. **Browser session only** (tokens 403), members only (guests
+  403), with the right to comment on the row (403 `PAGE_ACCESS`); an edit lock does not matter. 404 for a row the caller cannot see and
+  for a property that is no votes property. 409 `VOTES_CLOSED`, 409 `VOTES_LIMIT { used, max }`, 409 `VOTES_SHOWN` (voting with
+  `anonymous: true` when names are shown now; nothing is cast). Limits and closing hold for requests at the same
+  time. Allowed in a workspace that is read-only for storage.
+  120 requests a minute per person. A vote belongs to the database it was cast in: a row moved out shows none, and has them again when it
+  is back. Voting again meanwhile takes the vote on a row that is away (moved or in the trash) when the limit has no room for both.
+- **Reading**: `props[<fieldId>]` is the count, a number (0 without votes), read-only like the automatic values: writes to it are ignored
+  (`PATCH …/props`, batches, new rows). `GET …/collection` and `GET …/row` add `voted:<fieldId>: true` for the caller's own vote and
+  `voters:<fieldId>`: member ids, first vote first. `voters:` is absent for guests and with hidden names; it leaves out people who are
+  no longer members, so it can be shorter than the count. A connection is not told its person's own vote when names are hidden.
+- **Hidden names cannot be shown again** once there are votes (a token never turns names on): 409 `VOTES_HIDDEN` from `PUT …/collection/fields`, also for a property with the same
+  id added later.
+- **Filters**: `gt`, `lt`, `eq`, `ne` on the count; `empty` = no votes; `{ op: 'contains', value: 'me' }` = the viewer's own vote (`not: true` for "I have
+  not voted"). It is only known in an answer to that person in the app (rows, charts); in
+  automations, public pages, exports and whatever else others read, it is never true.
+- A vote does not change `updatedAt`, the row version, the change feed, notifications or webhooks. Only the ETags of this database
+  (`GET …/collection`, `GET …/row?raw=1`) change. Whoever read the database within the last 45 s gets `{"t":"votes","id":"<databaseId>"}` on their `inbox:`
+  channel and reads it again: at most twice a second, less often for a database of more than 500 rows (1 ms a row, at most 5 s).

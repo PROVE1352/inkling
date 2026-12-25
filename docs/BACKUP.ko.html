@@ -16,14 +16,14 @@
   <meta property="og:title" content="백업과 복원 · Inkling">
   <meta property="og:description" content="일정, 암호화, GFS 보관, 복원 테스트, rclone 외부 사본.">
   <meta property="og:url" content="https://prove1352.github.io/inkling/docs/BACKUP.ko.html">
-  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/ko/doc-light.png">
+  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
-  <meta property="og:image:alt" content="위키링크와 할 일이 있는 회의록. 오른쪽 패널에 개요, 백링크, 나가는 링크, 태그가 보입니다">
+  <meta property="og:image:alt" content="에이전트가 제안한 편집 1개가 검토를 기다리는 출시 계획 문서. 고친 섹션에 표시가 있고 사이드바에는 AI에게 비공개라는 구분선이 있습니다">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="백업과 복원 · Inkling">
   <meta name="twitter:description" content="일정, 암호화, GFS 보관, 복원 테스트, rclone 외부 사본.">
-  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/ko/doc-light.png">
+  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
   <meta property="og:locale" content="ko_KR">
   <link rel="alternate" type="text/markdown" href="BACKUP.ko.md" title="이 문서의 Markdown 원문">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -44,9 +44,9 @@
   </div>
 </header>
 <div class="docs-layout has-toc">
-  <nav class="docs-side" aria-label="문서 목록"><h2>Inkling 쓰기</h2><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li></ul><h2>서버 운영</h2><ul><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="BACKUP.ko.html" aria-current="page">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li></ul><h2>연동</h2><ul><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li></ul><h2>프로젝트</h2><ul><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul><h2>그 밖의 문서</h2><ul><li><a href="DEMO.ko.html">DEMO</a></li></ul><h2>GitHub에서</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">설계 결정(ADR) <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">기여 안내 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">보안 정책 <span class="en-mark">(영어)</span></a></li></ul></nav>
+  <nav class="docs-side" aria-label="문서 목록"><h2>Inkling 쓰기</h2><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li></ul><h2>서버 운영</h2><ul><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="BACKUP.ko.html" aria-current="page">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li></ul><h2>연동</h2><ul><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li></ul><h2>프로젝트</h2><ul><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul><h2>그 밖의 문서</h2><ul><li><a href="DEMO.ko.html">DEMO</a></li></ul><h2>GitHub에서</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">설계 결정(ADR) <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">기여 안내 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">보안 정책 <span class="en-mark">(영어)</span></a></li></ul></nav>
   <main id="main" class="prose">
-    <details class="docs-pick"><summary>문서 목록</summary><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li><li><a href="DEMO.ko.html">DEMO</a></li></ul></details>
+    <details class="docs-pick"><summary>문서 목록</summary><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li><li><a href="DEMO.ko.html">DEMO</a></li></ul></details>
     <header class="doc-head"><p class="doc-kicker">서버 운영</p><h1 id="백업과-복원">백업과 복원</h1><p class="doc-desc">일정, 암호화, GFS 보관, 복원 테스트, rclone 외부 사본.</p><p class="doc-meta doc-meta-top">이 문서는 저장소의 <code>docs/BACKUP.ko.md</code>을 그대로 옮겼습니다. <a href="BACKUP.ko.md" type="text/markdown">Markdown 원문</a></p></header><p>Inkling은 <code>compose.yaml</code>에 <code>backup</code> 사이드카 서비스를 넣어 두었고, 이 서비스는 <strong>기본으로 켜져 있습니다</strong>. 하루에 한 번 데이터베이스를 덤프하고, 데이터 볼륨(업로드한 파일, 플러그인)을 묶어 보관하고, 결과를 검증합니다. 기록은 할아버지-아버지-아들(GFS) 방식으로 남기고, 일주일에 한 번 세트 하나를 시험 삼아 복원해 보며, 원하면 세트마다 rclone으로 외부에 사본을 둡니다. 관리자는 <strong>관리자 › 백업</strong>(<code>Admin › Backups</code>)에서 상태를 보고, 백업을 시작하거나 세트를 내려받을 수 있습니다. 복원은 일부러 <strong>명령줄에서만</strong> 할 수 있게 했습니다(<code>deploy/restore.sh</code>). English: <a href="BACKUP.html">BACKUP.md</a>.</p>
 <p>설계에 관한 설명은 <a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/README.md#06xx-backups">ADR 0600–0607</a>에 있습니다.</p>
 <p><a id="quick-start"></a></p>
@@ -73,7 +73,7 @@
 <p>세트는 <code>sets/.tmp-&lt;id&gt;/</code>에서 만들어지고, 모든 단계가 성공한 다음에야 이름을 바꿔 제자리에 놓입니다. 그래서 실패하거나 중간에 끊긴 실행이 반쪽짜리 세트를 남기지 않습니다(남은 찌꺼기는 다음 실행이 지웁니다).</p>
 <p><strong>일관성.</strong> 데이터베이스 덤프는 <code>REPEATABLE READ</code> 스냅샷 하나에서 뜹니다. 사이드카가 스냅샷을 내보내고, 그 안에서 모든 테이블의 행 수를 센 다음, 같은 스냅샷으로 <code>pg_dump --snapshot</code>을 돌립니다. 그래서 manifest의 행 수는 덤프에 든 내용과 정확히 같습니다. 파일 아카이브는 덤프 <em>바로 뒤에</em> 만듭니다(manifest에 두 시각과 <code>consistency.gapSeconds</code>가 남습니다). 그 사이에 새로 올라온 파일은 아카이브에 아무도 참조하지 않는 파일이 하나 더 들어가는 것뿐이라 문제가 없습니다. 반대로 그 사이에 영구 삭제된 파일(휴지통 비우기)은 덤프에는 행이 남아 있는데 아카이브에서는 빠집니다. 스냅샷 직전 몇 초 동안 친 내용은 협업 서버가 아직 DB에 쓰지 않았을 수 있습니다.</p>
 <p><strong>매번 하는 검증.</strong> 저장한 덤프에 <code>pg_restore --list</code>를 돌리고(암호화돼 있으면 풀어서 돌립니다), 아카이브 목록을 끝까지 읽고, 쓴 파일에 <code>sha256sum -c</code>를 돌립니다. 이 중 하나라도 실패하면 그 실행은 실패로 칩니다. <code>pg_restore --list</code>는 목차만 읽고 멈추기 때문에, 검사는 나머지 스트림을 끝까지 읽어 냅니다. 그래서 파이프 버퍼(~64 KiB)보다 큰 덤프가 SIGPIPE 때문에 읽을 수 없다고 잘못 보고되지 않고, 암호화된 <code>.enc</code> 파일도 끝까지 복호화되므로 잘리거나 깨진 파일을 잡아냅니다.</p>
-<p><strong>복원 테스트(기본은 매주).</strong> 가장 새 세트를 같은 Postgres 서버의 임시 데이터베이스(<code>inkling_restoretest</code>)에 복원합니다. 그다음 모든 테이블의 행 수를 manifest와 비교하고, 아카이브 항목 수도 비교한 뒤, 데이터베이스를 지웁니다. 그동안 데이터베이스 서버의 디스크에 DB 크기만큼의 공간이 더 필요하고, 잠깐 부하가 늘어납니다. 손으로 돌리려면 <code>./deploy/backup.sh restore-test</code>를 실행하세요.</p>
+<p><strong>복원 테스트(기본은 매주).</strong> 가장 새 세트를 같은 Postgres 서버의 임시 데이터베이스(<code>inkling_restoretest</code>)에 복원합니다. 그다음 모든 테이블의 행 수를 manifest와 비교하고, 아카이브 항목 수도 비교한 뒤, 데이터베이스를 지웁니다. 그동안 데이터베이스 서버의 디스크에 DB 크기만큼의 공간이 더 필요하고, 잠깐 부하가 늘어납니다. 디스크에 그만큼(WAL과 <code>BACKUP_MIN_FREE_MB</code> 포함)이 남아 있지 않으면 테스트를 건너뛰고 관리자 › 백업에 이유를 남깁니다. 다음 백업 때 다시 시도합니다(<a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/2793-the-restore-test-asks-for-disk-space-first.md">ADR 2793</a>). 손으로 돌리려면 <code>./deploy/backup.sh restore-test</code>를 실행하세요.</p>
 <p><strong>잠금.</strong> 백업, 복원 테스트, 복원은 <code>/backups/.lock</code>에 배타적 <code>flock</code>을 잡습니다. 두 번째로 시작한 실행은 바로 끝납니다. 프로세스가 죽으면 커널이 잠금을 풀기 때문에 비정상 종료 뒤에 잠금이 남는 일은 없습니다.</p>
 <p><strong>서버 쪽 타임아웃.</strong> 사이드카가 실행하는 모든 <code>psql</code>, <code>pg_dump</code>, <code>pg_restore</code>는 <code>PGOPTIONS</code>로 <code>statement_timeout=0</code>, <code>lock_timeout=0</code>, <code class="long">idle_in_transaction_session_timeout=0</code>을 정합니다. 앱은 자기 연결에 15초 <code>statement_timeout</code>을 쓰지만 백업, 복원 테스트, 복원은 그 영향을 받지 않습니다. 운영자가 역할이나 데이터베이스 수준에 건 타임아웃도 마찬가지입니다(클라이언트 옵션이 우선합니다).</p>
 <p><strong>보관.</strong> GFS 정책은 실행이 시작될 때 디스크 공간을 확인하기 전에 한 번, 실행이 성공한 뒤에 다시 한 번 적용합니다. 그래서 가득 찬 볼륨은 계속 실패하는 대신 다음 실행에서 스스로 공간을 비우고, 가장 새 정상 세트는 언제나 남습니다. 한 번만 정리를 건너뛰려면 <code>docker compose exec backup bash /scripts/backup-run.sh --no-prune</code>을 실행하세요(<code>deploy/restore.sh</code>가 복원 전에 받는 안전 백업도 이렇게 합니다).</p>
@@ -119,7 +119,7 @@ docker compose -f compose.yaml -f deploy/compose.backup-rclone.yaml up -d
 <li>상태: 마지막 성공과 실패, 다음 실행, 검증과 복원 테스트 결과, 원격 사본, 보관과 암호화, 그리고 실제로 적용된 설정(읽기 전용)을 보여 줍니다.</li>
 <li><strong>지금 백업</strong>(<code>Back up now</code>)을 누르면 트리거 파일(<code>/backup-ctl/run.request</code>)이 생기고, 사이드카가 몇 초 안에 이를 알아채고 시작합니다. 실행이 대기 중이거나 도는 동안에는 버튼이 꺼집니다.</li>
 <li><strong>내려받기</strong>(<code>Download</code>)는 세트를 압축하지 않은 <code>.tar</code>로 스트리밍합니다(관리자만, 브라우저 세션에서만).</li>
-<li>가장 최근 실행이 실패했거나, 마지막 복원 테스트나 원격 사본이 실패했거나, 사이드카가 10분 동안 소식이 없으면 빨간 배너가 뜹니다. 이런 문제가 생길 때마다 모든 관리자에게 앱 안 알림이 가고, SMTP가 설정돼 있으면 메일도 갑니다.</li>
+<li>가장 최근 실행이 실패했거나, 마지막 복원 테스트나 원격 사본이 실패했거나, 사이드카가 10분 동안 소식이 없으면 빨간 배너가 뜹니다. 이런 문제가 생길 때마다 모든 관리자에게 앱 안 알림이 가고, 푸시를 켠 기기에는 푸시도 갑니다. SMTP가 설정돼 있으면 메일도 갑니다.</li>
 </ul>
 <p><a id="restoring"></a></p>
 <h2 id="복원">복원</h2>
@@ -170,7 +170,7 @@ docker compose start app
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.23.0</span>
+    <span>Inkling v0.29.1</span>
     <nav aria-label="바닥글">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록</a>

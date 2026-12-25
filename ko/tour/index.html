@@ -16,14 +16,14 @@
   <meta property="og:title" content="둘러보기 · Inkling">
   <meta property="og:description" content="Inkling에서 AI 에이전트는 필요한 섹션만 찾아 읽고, 읽은 버전을 확인한 뒤 섹션 하나만 고칩니다. 아래 다섯 장면을 차례로 실행해 보세요. 계정도 서버도 필요 없습니다.">
   <meta property="og:url" content="https://prove1352.github.io/inkling/ko/tour/index.html">
-  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/ko/review-light.png">
+  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
-  <meta property="og:image:alt" content="에이전트가 고치자고 제안한 섹션의 검토 창. 제안이 바뀐 줄로 보이고 거절과 수락 버튼이 있습니다">
+  <meta property="og:image:alt" content="에이전트가 제안한 편집 1개가 검토를 기다리는 출시 계획 문서. 고친 섹션에 표시가 있고 사이드바에는 AI에게 비공개라는 구분선이 있습니다">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="둘러보기 · Inkling">
   <meta name="twitter:description" content="Inkling에서 AI 에이전트는 필요한 섹션만 찾아 읽고, 읽은 버전을 확인한 뒤 섹션 하나만 고칩니다. 아래 다섯 장면을 차례로 실행해 보세요. 계정도 서버도 필요 없습니다.">
-  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/ko/review-light.png">
+  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
   <meta property="og:locale" content="ko_KR">
   <link rel="alternate" type="text/markdown" href="index.md" title="이 쪽의 Markdown 원문">
   <link rel="icon" href="../../assets/icon.svg" type="image/svg+xml">
@@ -186,9 +186,9 @@ list_suggestions(pageId) shows it; withdraw_suggestion(id) takes it back; a new 
       </section>
       <section class="tour-sc" id="scene-lock" data-sc="lock">
         <h2><span class="tour-n">5</span>편집 잠금</h2>
-        <p class="tour-does">페이지를 잠그고 에이전트를 &quot;코멘트만&quot;으로 두면 에이전트의 쓰기는 PAGE_LOCKED로 거절됩니다. 노트 위의 잠금 단추를 누른 다음 실행해 보세요.</p>
+        <p class="tour-does">페이지를 잠그고 에이전트를 &quot;댓글만&quot;으로 두면 에이전트의 쓰기는 PAGE_LOCKED로 거절됩니다. 노트 위의 잠금 단추를 누른 다음 실행해 보세요.</p>
         <p class="tour-label">이 장면에서 오가는 도구 호출과 응답</p>
-        <pre class="tour-script"><code># (사람) 이 페이지를 잠그고 에이전트를 &quot;코멘트만&quot;으로 둠
+        <pre class="tour-script"><code># (사람) 이 페이지를 잠그고 에이전트를 &quot;댓글만&quot;으로 둠
 
 › find_context(query: &quot;출시 체크리스트 상태 페이지&quot;)
 1 result(s) for &quot;출시 체크리스트 상태 페이지&quot;, ~47/3500 tokens
@@ -216,7 +216,7 @@ Next: read_page(pageId, section=anchor) for a full section; read_page(pageId, ou
 </main>
 <footer class="foot">
   <div class="wrap">
-    <span>Inkling v0.23.0</span>
+    <span>Inkling v0.29.1</span>
     <nav aria-label="바닥글">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="../../docs/index.ko.html">문서</a>

@@ -36,7 +36,7 @@ export const KIND_LABEL: Record<DateItemKind, string> = {
 export const KIND_CHIP: Record<DateItemKind, string> = {
   row: 'bg-accent-soft text-accent',
   page: 'bg-violet-500/15 text-violet-600 dark:text-violet-400',
-  daily: 'bg-green-500/15 text-green-600 dark:text-green-400',
+  daily: 'bg-green-500/15 text-green-800 dark:text-green-400',
   task: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
 }
 export const KIND_DOT: Record<DateItemKind, string> = {

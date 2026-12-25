@@ -5,7 +5,7 @@ import { describe, it } from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { estimateTokens } from '../context/tokens'
-import { CORE_TOOLS, HIDDEN_GROUPS, listedInCore, parseProfile, renderMoreToolsIndex, resourceWithoutProfile } from './profiles'
+import { CORE_TOOLS, HIDDEN_GROUPS, listedInCore, parseProfile, renderMoreToolsIndex, resourceWithoutProfile, RETIRED_TOOLS } from './profiles'
 import { catchUpPrompt, meetingNotesPrompt, memoryReviewPrompt } from './prompts'
 import { renderCheck } from './notesCheckTools'
 import { duplicateKey, literalWikiLinks } from '../notesCheck'
@@ -46,7 +46,11 @@ describe('tool profiles (docs/adr/2000-*)', () => {
     const hidden = HIDDEN_GROUPS.flatMap((g) => g.tools)
     assert.equal(new Set(hidden).size, hidden.length, 'a tool in two groups')
     for (const t of CORE_TOOLS) assert.ok(!hidden.includes(t), `${t} is both core and hidden`)
-    for (const name of registered) assert.ok(CORE_TOOLS.includes(name) || hidden.includes(name), `${name} has no profile: add it to CORE_TOOLS or HIDDEN_GROUPS`)
+    for (const old of Object.keys(RETIRED_TOOLS)) {
+      assert.ok(!CORE_TOOLS.includes(old) && !hidden.includes(old), `${old} is retired and still classified`)
+      assert.ok(registered.includes(old), `${old} is retired but no longer callable: take it out of RETIRED_TOOLS`)
+    }
+    for (const name of registered) if (!Object.hasOwn(RETIRED_TOOLS, name)) assert.ok(CORE_TOOLS.includes(name) || hidden.includes(name), `${name} has no profile: add it to CORE_TOOLS or HIDDEN_GROUPS`)
     for (const name of [...CORE_TOOLS, ...hidden]) {
       if (name === 'upload_file') continue // registered by the file-upload work stream
       assert.ok(registered.includes(name), `${name} is classified but not registered`)
@@ -58,7 +62,7 @@ describe('tool profiles (docs/adr/2000-*)', () => {
     const full = await listed('full')
     assert.equal(JSON.stringify(none.tools), JSON.stringify(full.tools))
     assert.ok(!full.tools.some((t) => t.name === 'more_tools'))
-    assert.deepEqual(full.tools.map((t) => t.name).sort(), full.registered.filter((n) => n !== 'more_tools').sort())
+    assert.deepEqual(full.tools.map((t) => t.name).sort(), full.registered.filter((n) => n !== 'more_tools' && !Object.hasOwn(RETIRED_TOOLS, n)).sort())
   })
 
   it('core lists CORE_TOOLS only, in the SDK order, each entry byte-identical to its full entry', async () => {

@@ -12,6 +12,7 @@ import {
   usePages,
   useRowDetail,
   useSnapshots,
+  useLinkMention,
   useUnlinked,
   useUpdateFields,
   useUpdatePage,
@@ -37,9 +38,12 @@ import { kindLabel } from '../lib/pageIcon'
 import { PageIconGlyph } from './PageIconGlyph'
 import { OPTION_COLORS } from '../lib/optionColors'
 import { formatDateTime, relativeTime } from '../lib/time'
+import { toast } from '../lib/toast'
+import { useVoting } from '../lib/votesApi'
 import { usePageChanges } from '../revertApi'
 import type { InklingEditor } from './CollabEditor'
 import { FieldCell } from './collection/cells/FieldCell'
+import { VotingContext } from './collection/votingContext'
 import { CommentsPanel } from './comments/CommentsPanel'
 import { HistoryModal, snapLabel } from './HistoryModal'
 import { PageChanges } from './PageChanges'
@@ -103,7 +107,7 @@ function Section({
         </span>
         <span className="flex-1">{title}</span>
         {count !== undefined && (count > 0 || nested) && (
-          <span className="text-[11px] font-normal text-sub" title={t('rightPanel.itemCount', { count })}>
+          <span className="text-xs font-normal text-sub" title={t('rightPanel.itemCount', { count })}>
             {count}
           </span>
         )}
@@ -216,7 +220,7 @@ function AliasEditor({
           }}
           onBlur={add}
           placeholder={tr('rightPanel.addAlias')}
-          className="w-full rounded border border-line bg-transparent px-2 py-1 text-xs text-ink placeholder:text-sub/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+          className="w-full rounded border border-line bg-transparent px-2 py-1 text-xs text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
         />
       )}
     </div>
@@ -236,6 +240,7 @@ export function RightPanel({
   readOnly = false,
   guest = false,
   canComment = true,
+  bodySynced = false,
 }: {
   open: boolean
   onClose: () => void
@@ -252,6 +257,8 @@ export function RightPanel({
   guest?: boolean
   /** The caller may comment here (PageLockDTO.canComment; a guest with view access may not). */
   canComment?: boolean
+  /** The page body is here in full (CommentsPanel tells deleted paragraphs by it) */
+  bodySynced?: boolean
 }) {
   const tr = useT()
   const navigate = useNavigate()
@@ -288,6 +295,7 @@ export function RightPanel({
   }
 
   const collFields = rowDetail.data?.fields ?? []
+  const voting = useVoting(parent?.id ?? '', canComment)
   const rowProps = rowDetail.data?.row.props ?? {}
   const addOption = (fieldId: string, name: string): string => {
     const id = crypto.randomUUID().slice(0, 8)
@@ -298,7 +306,7 @@ export function RightPanel({
         ? { ...f, options: [...(f.options ?? []), { id, name, color }] }
         : f,
     )
-    updateFields.mutate(next)
+    updateFields.mutate({ fields: next, baseFields: collFields }, { onError: (e) => toast({ message: (e as Error).message }) })
     return id
   }
 
@@ -392,6 +400,7 @@ export function RightPanel({
   // Unlinked mentions and local graph are doc-only (no editor needed). Unlinked mentions are fetched only when the section is open.
   const isDoc = page.kind === 'doc'
   const unlinked = useUnlinked(page.id, isDoc && sections.more && sections.unlinked && !guest)
+  const linkMention = useLinkMention(page.id, wsId)
   const openHistory = (sid: string | null) => {
     setHistoryInitialSid(sid)
     setHistoryOpen(true)
@@ -466,7 +475,7 @@ export function RightPanel({
           ) : (
             <ul
               // twelve lines and half of the next, then it scrolls inside: the comments under it stay on the first screen
-              className="flex max-h-[17.2rem] flex-col gap-0.5 overflow-y-auto overscroll-contain"
+              className="nd-scroll flex max-h-[17.2rem] flex-col gap-0.5"
             >
               {headings.map((h, i) => (
                 <li key={`${h.id}-${i}`} className="shrink-0">
@@ -500,6 +509,7 @@ export function RightPanel({
             editor={editor}
             members={members.data ?? []}
             canComment={canComment}
+            bodySynced={bodySynced}
           />
         </Section>
       )}
@@ -517,9 +527,10 @@ export function RightPanel({
             <p className="text-xs text-sub">{tr('rightPanel.noProperties')}</p>
           ) : (
             <div className="flex flex-col gap-2">
+              <VotingContext.Provider value={voting}>
               {collFields.map((f) => (
                 <div key={f.id} className="flex flex-col gap-0.5">
-                  <span className="text-[11px] text-sub">{f.name}</span>
+                  <span className="text-xs text-sub">{f.name}</span>
                   <div className="rounded border border-line">
                     <FieldCell
                       field={f}
@@ -530,7 +541,9 @@ export function RightPanel({
                         updateProps.mutate({ id: page.id, props: { [f.id]: v } })
                       }
                       rowId={page.id}
-                      rowProps={isPersonLikeType(f.type) ? rowProps : undefined}
+                      rowProps={isPersonLikeType(f.type) || f.type === 'votes' ? rowProps : undefined}
+                      rowTitle={page.title}
+                      onRowPage
                       onCommitPatch={f.type === 'person' ? (patch) => updateProps.mutate({ id: page.id, props: patch }) : undefined}
                       onAddOption={
                         f.type === 'select' || f.type === 'multiSelect'
@@ -541,6 +554,7 @@ export function RightPanel({
                   </div>
                 </div>
               ))}
+              </VotingContext.Provider>
               {wordRows && <dl className="flex flex-col gap-1.5 text-xs">{wordRows}</dl>}
             </div>
           )
@@ -644,7 +658,7 @@ export function RightPanel({
                   {(backlinkSections.data?.[p.id] ?? []).map((s) => (
                     <p
                       key={`${s.status}:${s.heading}`}
-                      className={`truncate pl-5 text-[11px] ${s.status === 'missing' ? 'text-red-600 dark:text-red-400' : 'text-sub'}`}
+                      className={`truncate pl-5 text-xs ${s.status === 'missing' ? 'text-red-600 dark:text-red-400' : 'text-sub'}`}
                       title={s.heading}
                     >
                       # {s.status === 'missing' ? tr('sectionLink.backlinkMissing', { heading: s.heading }) : s.heading}
@@ -685,19 +699,32 @@ export function RightPanel({
             ) : (
               <ul className="flex flex-col gap-0.5">
                 {unlinked.data!.map((p) => (
-                  <li key={p.id}>
+                  <li key={p.id} className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => navigate(`/w/${wsId}/p/${p.id}`)}
-                      className="flex w-full items-center gap-1.5 truncate py-0.5 text-left text-xs text-ink hover:text-accent"
+                      className="flex min-w-0 flex-1 items-center gap-1.5 truncate py-0.5 text-left text-xs text-ink hover:text-accent"
                     >
                       <span className="shrink-0 leading-none"><PageIconGlyph page={p} size={13} /></span>
                       <span className="min-w-0 flex-1 truncate">{p.title || tr('common.untitled')}</span>
                     </button>
+                    {p.kind === 'doc' && (
+                      <button
+                        type="button"
+                        onClick={() => linkMention.mutate(p.id)}
+                        disabled={linkMention.isPending}
+                        aria-label={tr('backlinks.linkMentionAria', { title: p.title || tr('common.untitled') })}
+                        title={tr('backlinks.linkMentionTitle')}
+                        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-sub hover:bg-hover hover:text-ink disabled:opacity-50"
+                      >
+                        {tr('backlinks.linkMention')}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
+            {linkMention.isError && <p className="pt-1 text-xs text-sub">{linkMention.error.message}</p>}
           </Section>
         )}
 
@@ -730,7 +757,7 @@ export function RightPanel({
                           </span>
                         </button>
                       ) : (
-                        <span className="flex items-center gap-1.5 py-0.5 text-xs text-sub/70">
+                        <span className="flex items-center gap-1.5 py-0.5 text-xs text-sub">
                           <LinkIcon size={12} /> {tr('rightPanel.deletedPage')}
                         </span>
                       )}
@@ -829,7 +856,7 @@ export function RightPanel({
                         <span className="min-w-0 flex-1 truncate text-xs text-ink">
                           {snapLabel(s.label)}
                         </span>
-                        <span className="shrink-0 text-[11px] text-sub">
+                        <span className="shrink-0 text-xs text-sub">
                           {relativeTime(s.createdAt)}
                         </span>
                       </button>

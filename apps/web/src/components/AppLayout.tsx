@@ -20,6 +20,7 @@ import {
   dragSidebarWidth,
   sidebarWidthForKey,
 } from '../lib/sidebarWidth'
+import { usePresence } from '../lib/motion'
 import { useT } from '../i18n'
 import { ResizeHandle } from './ResizeHandle'
 import { Sidebar } from './Sidebar'
@@ -31,9 +32,11 @@ import { EmailVerifyBanner } from './EmailVerifyBanner'
 import { AdminStatusBanner } from '../status/AdminStatusBanner'
 import { TwoFactorBanner, TwoFactorGate, useTwoFactorRequiredListener } from './TwoFactorRequired'
 import { useAppCommands } from './appCommands'
+import { useVoteNotice } from '../lib/votesApi'
 import { CommandPalette } from './CommandPalette'
 import { ShortcutsModal } from './ShortcutsModal'
 import { TemplateGalleryModal } from './TemplateGalleryModal'
+import { NewDatabaseHost } from './newDatabase/NewDatabaseHost'
 import { TrashModal } from './TrashModal'
 import { ToastContainer } from './Toast'
 import { AppDnd } from './dnd/AppDnd'
@@ -67,6 +70,7 @@ function isDesktop() {
 // Keyed by me.id so the provider is recreated from scratch when the signed-in user changes.
 function InboxRealtime({ userId }: { userId: string }) {
   const queryClient = useQueryClient()
+  const voteNotice = useVoteNotice()
   // The inbox channel rides on the tab-wide collab socket (lib/collabSocket.ts,
   // docs/adr/0702-*). Created in the effect (never during render) and released on unmount.
   // yjs + the Hocuspocus provider load on demand so they stay out of the entry chunk
@@ -83,10 +87,14 @@ function InboxRealtime({ userId }: { userId: string }) {
         userKey: userId,
         onStateless: ({ payload }) => {
           try {
-            if (JSON.parse(payload)?.t === 'notifications') {
+            const msg = JSON.parse(payload)
+            if (msg?.t === 'votes' && typeof msg.id === 'string') voteNotice(msg.id) // docs/adr/2904-*
+            if (msg?.t === 'notifications') {
               queryClient.invalidateQueries({ queryKey: qk.notifications })
               // A reply in a followed thread or a Later reminder (docs/adr/1411-*, 1412-*): badges in the sidebar.
               queryClient.invalidateQueries({ queryKey: ['threads'] })
+              // threads read by being seen (docs/adr/2653-*): nothing new for the two lists below
+              if (msg.read === true) return
               queryClient.invalidateQueries({ queryKey: ['later'] })
               // It may be a "you were added to a workspace" notification → refresh the switcher list too
               queryClient.invalidateQueries({ queryKey: qk.workspaces })
@@ -105,7 +113,7 @@ function InboxRealtime({ userId }: { userId: string }) {
       cancelled = true
       cleanup?.()
     }
-  }, [userId, queryClient])
+  }, [userId, queryClient, voteNotice])
 
   return null
 }
@@ -128,6 +136,7 @@ export function AppLayout() {
   const sidebarShellRef = useRef<HTMLDivElement>(null)
   const previewSidebar = (w: number) => sidebarShellRef.current?.style.setProperty('--sidebar-w', `${w}px`)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const drawer = usePresence(drawerOpen)
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem('inkling:sidebar') === '1'
@@ -245,9 +254,7 @@ export function AppLayout() {
       <div
         ref={sidebarShellRef}
         data-sidebar-shell
-        className={`nd-sidebar-shell hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out md:block ${
-          collapsed ? '' : 'border-r border-line'
-        }`}
+        className="nd-sidebar-shell hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out md:block"
         style={
           {
             '--sidebar-w': `${sidebarWidth}px`,
@@ -287,14 +294,18 @@ export function AppLayout() {
         </div>
       )}
 
-      {/* Mobile overlay drawer (open motion: backdrop fade + panel slide) */}
-      {drawerOpen && (
-        <div className="fixed inset-0 z-40 md:hidden">
+      {/* Mobile overlay drawer (backdrop fade + panel slide, and back the same way) */}
+      {drawer.mounted && (
+        <div className="fixed inset-0 z-40 md:hidden" inert={drawer.leaving}>
           <div
-            className="nd-backdrop absolute inset-0 bg-black/40"
+            className={`nd-backdrop absolute inset-0 bg-black/40 ${drawer.leaving ? 'nd-out' : ''}`}
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="nd-drawer-l absolute inset-y-0 left-0 w-[280px] max-w-[85%] border-r border-line bg-side pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-xl">
+          <div
+            className={`nd-drawer-l absolute inset-y-0 left-0 w-[280px] max-w-[85%] bg-side pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-xl ${
+              drawer.leaving ? 'nd-out' : ''
+            }`}
+          >
             <Sidebar
               wsId={wsId}
               onOpenSearch={() => openSearch()}
@@ -316,7 +327,7 @@ export function AppLayout() {
         <TwoFactorBanner wsId={wsId} />
         <OfflineBanner />
         {/* a page that cannot be drawn keeps the sidebar; moving to another page tries again (docs/adr/2324-*) */}
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="nd-bars relative flex min-h-0 min-w-0 flex-1 flex-col">
           <AppErrorBoundary inline resetKey={location.pathname}>
             <Outlet
               context={
@@ -351,6 +362,8 @@ export function AppLayout() {
         onClose={() => setTemplatesOpen(false)}
         wsId={wsId}
       />
+
+      <NewDatabaseHost />
 
       <TrashModal open={trashOpen} onClose={() => setTrashOpen(false)} wsId={wsId} />
       </>

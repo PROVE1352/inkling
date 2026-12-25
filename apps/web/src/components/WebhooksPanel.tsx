@@ -120,7 +120,7 @@ function EventPicker({
             <label
               key={ev}
               title={needsPage ? t('webhooks.eventNeedsPage') : undefined}
-              className={`flex items-center gap-1.5 text-xs text-sub ${needsPage ? 'opacity-60' : ''}`}
+              className="flex items-center gap-1.5 text-xs text-sub"
             >
               <input
                 type="checkbox"
@@ -331,8 +331,8 @@ function DeliveryRow({ hookId, d, hookEnabled }: { hookId: string; d: WebhookDel
         </p>
       )}
       {d.statusCode !== null && d.error && d.error !== `HTTP ${d.statusCode}` && <p className="text-xs text-sub">{d.error}</p>}
-      {d.responseExcerpt && <p className="break-all font-mono text-[11px] text-sub">{T.response(d.responseExcerpt)}</p>}
-      {d.id && <p className="font-mono text-[10px] text-sub/80">X-Inkling-Delivery: {d.id}</p>}
+      {d.responseExcerpt && <p className="break-all font-mono text-xs text-sub">{T.response(d.responseExcerpt)}</p>}
+      {d.id && <p className="font-mono text-xs text-sub">X-Inkling-Delivery: {d.id}</p>}
       {note && <p className="text-xs text-sub">{note}</p>}
     </li>
   )
@@ -381,7 +381,7 @@ function HookRow({ wsId, hook }: { wsId: string; hook: WebhookDTO }) {
   return (
     <li className="flex flex-col gap-2 rounded-md border border-line p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="rounded bg-hover px-1.5 py-0.5 text-[11px] font-medium text-sub">{T.kind[hook.kind]}</span>
+        <span className="rounded bg-hover px-1.5 py-0.5 text-xs font-medium text-sub">{T.kind[hook.kind]}</span>
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink" title={hook.urlMasked}>
           {hook.urlMasked}
         </span>

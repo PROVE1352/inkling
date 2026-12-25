@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { randomBytes } from 'node:crypto'
-import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { boolFlag, strFlag } from '../args'
 import { exportWorkspaceZip, listWorkspaces, selectWorkspace } from '../api'
@@ -70,6 +70,18 @@ async function countFiles(dir: string): Promise<number> {
   return n
 }
 
+/** Files under `dir` ('/'-separated, relative) that are not in `names`. */
+async function filesNotIn(dir: string, names: Set<string>, base = ''): Promise<string[]> {
+  const items = await readdir(path.join(dir, base), { withFileTypes: true }).catch(() => [])
+  const out: string[] = []
+  for (const it of items) {
+    const rel = base ? `${base}/${it.name}` : it.name
+    if (it.isDirectory()) out.push(...(await filesNotIn(dir, names, rel)))
+    else if (it.isFile() && !names.has(rel)) out.push(rel)
+  }
+  return out
+}
+
 /** inklingctl pull [--workspace X] [--vault P] [--subdir S] [--dry-run] */
 export async function cmdPull(flags: Record<string, string | boolean>): Promise<void> {
   const config = await loadConfig()
@@ -105,7 +117,7 @@ export async function cmdPull(flags: Record<string, string | boolean>): Promise<
   process.stderr.write(`Target: ${targetDir}\n`)
 
   // 3) Download the export zip
-  const buffer = await exportWorkspaceZip(config.server, auth, ws.id)
+  const { buffer, partial } = await exportWorkspaceZip(config.server, auth, ws.id)
 
   // The staging path is a hidden name under subdir (always inside the vault).
   const token = randomBytes(6).toString('hex')
@@ -114,13 +126,17 @@ export async function cmdPull(flags: Record<string, string | boolean>): Promise<
 
   const entries = await readZipEntries(buffer, stagingDir)
   const counts = classify(entries)
+  // Pages this token cannot see are not in the zip. Their files here are not deleted for that: what the zip does
+  // not have stays (files of pages that are really gone too; delete those by hand).
+  const kept = partial ? await filesNotIn(targetDir, new Set(entries.map((e) => e.name))) : []
+  if (partial) process.stderr.write(`Some pages of this workspace are not visible to this token. ${kept.length} local files that are not in the export are kept\n`)
 
   // 4) DRY-RUN: print only the delete/write plan
   if (dryRun) {
     const existing = await countFiles(targetDir)
     process.stdout.write('\n[DRY-RUN] Showing the plan only; nothing is changed\n')
     if (existing > 0) {
-      process.stdout.write(`Will delete: ${targetDir} (${existing} existing files)\n`)
+      process.stdout.write(`Will delete: ${targetDir} (${existing} existing files${kept.length ? `, ${kept.length} of them kept` : ''})\n`)
     } else {
       process.stdout.write(`Will delete: nothing (target directory does not exist yet)\n`)
     }
@@ -150,6 +166,11 @@ export async function cmdPull(flags: Record<string, string | boolean>): Promise<
       if (!isInside(stagingDir, dest)) continue
       await mkdir(path.dirname(dest), { recursive: true })
       await writeFile(dest, e.data)
+    }
+    for (const rel of kept) {
+      const dest = path.join(stagingDir, rel)
+      await mkdir(path.dirname(dest), { recursive: true })
+      await copyFile(path.join(targetDir, rel), dest)
     }
 
     // Swap: move an existing target to old, then staging becomes the target.

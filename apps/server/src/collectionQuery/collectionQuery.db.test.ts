@@ -523,7 +523,8 @@ describe('[db] collection agent tools', { skip: !HAS_DB }, async () => {
     assert.equal(r.isError, false, r.text)
     const id = /Created row ([0-9a-f-]{36})/.exec(r.text)![1]
     const v = /Version: (\w+)/.exec(r.text)![1]
-    assert.match(r.text, /Project: Alpha, Beta/)
+    // the values sent are not said back (docs/adr/2643-*)
+    assert.doesNotMatch(r.text, /Alpha|Todo|urgent/)
     const line = parsePage((await mcpA.tool('query_rows', { collectionId: tasksId, filter: 'Title = "Created by agent"', fields: ['Status', 'Owner', 'Project count'] })).text).lines[0]
     assert.deepEqual(line, [id, v, 'Created by agent', 'Todo', A.name, '2'])
     const bad = await mcpA.tool('create_row', { collectionId: tasksId, properties: { Status: 'Nope' } })

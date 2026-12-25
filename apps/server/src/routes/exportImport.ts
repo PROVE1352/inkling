@@ -1,3 +1,4 @@
+import { assertNothingHiddenBelow, hidesPagesHere } from '../aiRules'
 import { assertFeatureOn } from '../quota/features'
 import { isFeatureDisabled } from '../limits'
 import { eq } from 'drizzle-orm'
@@ -195,6 +196,7 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
     await recordTokenRead(user.tokenId, [page.id])
 
     if (format === 'zip') {
+      await assertNothingHiddenBelow(db, id) // docs/adr/2761-*
       relaxSocketTimeout(req)
       // A heavy-job slot from before rendering until the zip stream ends or is destroyed (docs/adr/1240-*).
       const release = await heavyJobs.acquire(user.id, 'export-zip', clientGoneSignal(reply.raw))
@@ -271,6 +273,8 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
     }
 
     relaxSocketTimeout(req)
+    // `inklingctl pull` replaces a folder with this zip: it keeps files that are missing for this reason (docs/adr/2761-*)
+    if (await hidesPagesHere(db, id)) reply.header('X-Inkling-Partial', '1')
     const { filename, stream } = await exportZip({
       workspaceId: id,
       rootPageId: null,

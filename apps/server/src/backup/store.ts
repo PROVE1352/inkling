@@ -51,6 +51,8 @@ export interface SidecarStatus {
   lastFailure?: BackupRunInfo
   lastVerify?: BackupRunInfo
   lastRestoreTest?: BackupRunInfo
+  /** The restore test that was due and not started for lack of disk space; null once one ran (docs/adr/2793-*). */
+  restoreTestSkipped?: BackupRunInfo | null
   lastRestore?: BackupRunInfo
   remote?: BackupRunInfo
   setCount?: number

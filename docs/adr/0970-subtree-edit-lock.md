@@ -61,8 +61,9 @@ routes, the collaboration socket and the MCP tools must all refuse.
 - Duplicating a locked page next to itself under an unlocked parent is allowed and the copy is
   unlocked: it is a read followed by a new page; the original is untouched.
 - File uploads with a `pageId` are not refused: an attachment is inert until a document references
-  it, and comments may need uploads.
+  it, and comments may need uploads. (Changed in 0.29: [2721](2721-open-pages-follow-a-role-change.md).)
 - Role changes (admin → member) do not close live sockets; the next reconnect is read-only.
+  (Changed in 0.29: [2721](2721-open-pages-follow-a-role-change.md).)
 - Vault-sync and sheet-sync stop with an error when a lock excludes the user who set them up.
 
 ## How others solve it

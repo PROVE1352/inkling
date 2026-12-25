@@ -64,11 +64,13 @@ export type GraphPrefs = {
   showOrphans: boolean
   /** Show #tags as nodes */
   showTags: boolean
+  /** Dotted lines where a text has another page's title without a link (docs/adr/2631-*) */
+  showMentions: boolean
   /** Link arrows (direction) */
   arrows: boolean
   /** Group colours by top-level folder */
   colorGroups: boolean
-  /** Colour by link island instead (connected components of the links, docs/adr/1123-*) */
+  /** Colour by group of connected pages instead (docs/adr/1123-*) */
   colorIslands: boolean
   /** Center force 0–1 */
   centerForce: number
@@ -96,6 +98,7 @@ export type LocalGraphPrefs = {
 export const DEFAULT_GRAPH_PREFS: GraphPrefs = {
   showOrphans: true,
   showTags: false,
+  showMentions: true,
   arrows: false,
   colorGroups: true,
   colorIslands: false,

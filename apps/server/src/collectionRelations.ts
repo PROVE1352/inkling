@@ -15,16 +15,18 @@
  */
 import { actorFor, assertAllEditable, roleForPage } from './editLock'
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { applyFormulas, compileFormulas, FORMULA_LIMITS, isAutoFieldType, renameFormulaProps } from '@inkling/shared'
+import { applyFormulas, cleanVotesConfig, compileFormulas, FORMULA_LIMITS, isAutoFieldType, renameFormulaProps } from '@inkling/shared'
 import type {
   CollectionField,
   FormulaErrorCode,
   RollupConfig,
   RowRefDTO,
+  WorkspaceAccessRole,
 } from '@inkling/shared'
 import { db } from './db/index'
 import { collections, pages, users } from './db/schema'
 import { visibleTo } from './pageDto'
+import { isGuestIn } from './pageGrants'
 
 type Exec = Pick<typeof db, 'select' | 'update' | 'execute'>
 
@@ -169,6 +171,16 @@ async function resolveLinks(
     for (const d of defs) targetFields.set(d.pageId, (d.fields ?? []) as CollectionField[])
   }
 
+  // A guest may have single rows of a database they cannot open: the link and its title are theirs, but a
+  // rollup would give them values that opening the row does not (docs/adr/2905-*).
+  const closed = new Set<string>()
+  if (isGuestIn(workspaceId, userId)) {
+    const open = new Set(
+      (await db.select({ id: pages.id }).from(pages).where(and(inArray(pages.id, targetIds), isNull(pages.deletedAt), visibleTo(userId)))).map((r) => r.id),
+    )
+    for (const id of targetIds) if (!open.has(id)) closed.add(id)
+  }
+
   const refs: Record<string, RowRefDTO> = {}
   const relById = new Map(rels.map((f) => [f.id, f]))
   for (const row of rows) {
@@ -179,7 +191,7 @@ async function resolveLinks(
         const t = linked.get(id)
         if (!t || t.parentId !== target || t.workspaceId !== workspaceId) continue
         kept.push(id)
-        if (!refs[id]) refs[id] = { id: t.id, title: t.title, icon: t.icon, parentId: t.parentId }
+        if (!refs[id]) refs[id] = { id: t.id, title: t.title, icon: t.icon, parentId: closed.has(target) ? null : t.parentId }
       }
       if (row.props[f.id] !== undefined) row.props[f.id] = kept
     }
@@ -220,7 +232,7 @@ async function resolveLinks(
         ? ({ id: 'title', name: 'Title', type: 'text' } as CollectionField)
         : targetFields.get(rel.relation!.targetPageId)?.find((x) => x.id === cfg.targetFieldId)
     for (const row of rows) {
-      const ids = Array.isArray(row.props[rel.id]) ? (row.props[rel.id] as string[]) : []
+      const ids = Array.isArray(row.props[rel.id]) && !closed.has(rel.relation!.targetPageId) ? (row.props[rel.id] as string[]) : []
       const targets = ids.map((id) => linked.get(id)).filter((t): t is LinkedRow => !!t)
       row.props[f.id] = computeRollup(cfg, tf, targets, personNames)
     }
@@ -400,6 +412,22 @@ function newFieldId(): string {
 export class FieldConfigError extends Error {}
 
 /**
+ * Locks this collection (when it exists already) and every relation target of the given field lists, in id
+ * order, so two schema edits on paired collections cannot deadlock (A-M12). Returns the locked rows.
+ */
+export async function lockFieldTargets(tx: Exec, pageId: string, ...lists: CollectionField[][]): Promise<{ pageId: string; fields: unknown }[]> {
+  const targets = lists.flat().flatMap((f) => {
+    const t = f.type === 'relation' ? f.relation?.targetPageId : undefined
+    return typeof t === 'string' && UUID_RE.test(t) ? [t] : []
+  })
+  return (await tx.execute(
+    sql`SELECT page_id AS "pageId", fields FROM collections
+         WHERE page_id = ANY(${`{${[...new Set([pageId, ...targets])].sort().join(',')}}`}::uuid[])
+         ORDER BY page_id FOR UPDATE`,
+  )) as unknown as { pageId: string; fields: unknown }[]
+}
+
+/**
  * Validate relation/rollup definitions and maintain two-way pairs. Runs inside the fields PUT
  * transaction. Returns the fields to store for this collection (pairFieldId filled in).
  *
@@ -415,11 +443,13 @@ export class FieldConfigError extends Error {}
  */
 export async function applyFieldsUpdate(
   tx: Tx,
-  page: { id: string; workspaceId: string; title: string },
+  /** `role`: the caller's role, for a page this same transaction is making (nobody else can look it up yet) */
+  page: { id: string; workspaceId: string; title: string; role?: WorkspaceAccessRole },
   oldFields: CollectionField[],
   input: CollectionField[],
   userId: string,
 ): Promise<CollectionField[]> {
+  if (new Set(input.map((f) => f.id)).size !== input.length) throw new FieldConfigError('Duplicate field IDs')
   const fields: CollectionField[] = input.map((f) => {
     const out: CollectionField = { ...f }
     if (f.type !== 'relation') delete out.relation
@@ -427,6 +457,8 @@ export async function applyFieldsUpdate(
     if (f.type !== 'formula') delete out.formula
     if (f.type !== 'select' && f.type !== 'multiSelect') delete out.options
     if (f.type !== 'uniqueId') delete out.uniqueId
+    if (f.type === 'votes') out.votes = cleanVotesConfig(f.votes)
+    else delete out.votes
     if (out.relation && !out.relation.subItems) {
       const { subItems: _drop, ...rest } = out.relation
       out.relation = rest
@@ -581,7 +613,7 @@ export async function applyFieldsUpdate(
   // Pairing edits another collection's schema: that collection must be editable too (docs/adr/0970-*).
   const others = [...external.keys()].filter((t) => t !== page.id)
   if (others.length) {
-    await assertAllEditable(tx, others, actorFor(userId, await roleForPage(tx, page.id, userId)))
+    await assertAllEditable(tx, others, actorFor(userId, page.role ?? (await roleForPage(tx, page.id, userId))))
   }
   // apply external edits (row-locked read-modify-write per target collection)
   for (const [target, fns] of external) {

@@ -318,6 +318,10 @@ describe('[db] awareness with the real provider: echoes never close a socket, fl
     t.move(5)
     // waits for the server to have dropped the tab's connection (only the other person left), not 200 ms
     await until(() => live().getConnections().length === 1, 'the tab offline on the server')
+    // and for the tab to have seen its own socket close: until then the provider's connect() does nothing
+    // (its status is still "connected"), and the close that follows is taken as wanted, so it never comes back.
+    // The app never calls disconnect() and connect() itself; a lost socket reconnects from its close event.
+    await until(() => s.socket.status === 'disconnected', 'the tab offline')
     await s.socket.connect()
     await until(() => live().getText('t').toString() === 'typed offline', 'back online')
     // waits for the tab's awareness after the return (the cursor moved offline) to be applied on the server, not 300 ms

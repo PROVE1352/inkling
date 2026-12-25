@@ -75,25 +75,26 @@ function pdfjsAssets(): Plugin {
 }
 
 // Build id (docs/adr/0990-build-id-and-version-header.md): INKLING_BUILD (e.g. a commit hash passed as
-// a Docker build-arg) or a hash of the build time — works without git. It is compiled into the
-// bundle (__INKLING_BUILD__) and written to dist/build.json, which the server reads at boot and
-// echoes as the X-Inkling-Build header, so a tab can tell it runs an older build.
+// a Docker build-arg) or a hash of the build time — works without git. It is written into index.html
+// (<meta name="inkling-build">, docs/adr/2682-*: not into the code, whose file names must only change
+// with the code) and to dist/build.json, which the server reads at boot and echoes as the
+// X-Inkling-Build header, so a tab can tell it runs an older build.
 const BUILD_ID =
   process.env.INKLING_BUILD?.trim().replace(/[^\w.-]/g, '').slice(0, 40) ||
   createHash('sha256').update(`${Date.now()}-${randomBytes(8).toString('hex')}`).digest('hex').slice(0, 12)
 
+// Release version shown at the bottom of Settings (apps/web/package.json, bumped per release).
+const VERSION = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
+
 export default defineConfig({
-  define: {
-    __INKLING_BUILD__: JSON.stringify(BUILD_ID),
-    // Release version shown at the bottom of Settings (apps/web/package.json, bumped per release).
-    __INKLING_VERSION__: JSON.stringify(
-      (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version,
-    ),
-  },
   plugins: [
     {
       name: 'inkling-build-id',
       apply: 'build',
+      transformIndexHtml: () => [
+        { tag: 'meta', attrs: { name: 'inkling-build', content: BUILD_ID }, injectTo: 'head' },
+        { tag: 'meta', attrs: { name: 'inkling-version', content: VERSION }, injectTo: 'head' },
+      ],
       generateBundle() {
         this.emitFile({
           type: 'asset',
@@ -106,10 +107,9 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      // Update policy (docs/adr/0706-service-worker-update-and-precache.md): a new deploy waits
-      // until the user accepts the "new version" toast (lib/pwa.ts), then skipWaiting + reload.
-      // 'autoUpdate' swapped the SW under a running tab, whose lazy chunks of the old build were
-      // then gone from both the precache and the server.
+      // Update policy (docs/adr/0706-*, 2681-*): the page tells an installed worker to take over
+      // (lib/pwa.ts) and offers the reload after that; a tab keeps its build until then, and the worker
+      // keeps that build's files. Not 'autoUpdate': it reloads by itself and deletes them at once.
       registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['icon.svg', 'icons/apple-touch-icon.png', 'theme-init.js'],
@@ -198,12 +198,24 @@ export default defineConfig({
               cacheableResponse: { statuses: [200] },
             },
           },
+          {
+            // A file this worker did not precache: an open tab still runs the previous build, whose files
+            // stay in the precache until no tab needs them (public/push-sw.js, docs/adr/2681-*).
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/assets/'),
+            handler: async ({ request }) => (await caches.match(request.url)) ?? fetch(request),
+          },
         ],
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
     }),
   ],
+  // The worker that colors code (src/lib/codeWorker.ts, docs/adr/2806-*): a module, for its grammars are chunks of
+  // their own. All of it is fetched on first use, like the grammars before.
+  worker: {
+    format: 'es',
+    rolldownOptions: { output: { entryFileNames: 'assets/lazy/[name]-[hash].js', chunkFileNames: 'assets/lazy/[name]-[hash].js' } },
+  },
   build: {
     rolldownOptions: {
       output: {

@@ -1,11 +1,19 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import * as Y from 'yjs'
 import type { AuthUser } from '../auth'
+import { encodeStoredState } from '../yState'
 
 /**
- * Who is editing a page right now, for derived-index consumers that run after the edit (the
- * change feed). REST write paths that edit a document through a DirectConnection wrap the write
- * in `withEditActor`; the store hook indexes server edits immediately (docs/adr/0750-*), so the
- * change logger sees the actor while the request is still in flight. Live typing has no entry
- * (actor unknown, `via` null). Single-process, in-memory, like the rest of the collab state.
+ * Whose a change of a page's body is, for the change log and the notifications (docs/adr/2935-*).
+ *
+ * REST and MCP writes run in `withEditActor`; what a browser types comes with the user of its connection. Every
+ * change of an open document is noted under one of them (`trackEdits`). When the side that writes changes (from
+ * typing to an agent, from one agent to another) the body as it was is kept, and the index passes go through these bodies in
+ * order: so the change rows of an agent's write hold that write only. People who type at the same time share a
+ * body; there, and where bodies had to be put together, the blocks each of them changed tell whose a section is.
+ * A section that two of them changed is nobody's: no name is better than a wrong one.
+ *
+ * Single process, in memory, like the rest of the collab state.
  */
 
 export interface EditActor {
@@ -23,64 +31,295 @@ export interface AutomationMarker {
   chain: string[]
 }
 
-const active = new Map<string, { actor: EditActor; depth: number }>()
-
 export function actorOf(user: Pick<AuthUser, 'id' | 'via' | 'automation'>): EditActor {
   return user.automation ? { userId: user.id, via: user.via ?? null, auto: user.automation } : { userId: user.id, via: user.via ?? null }
 }
 
-export async function withEditActor<T>(pageIds: string[], actor: EditActor, fn: () => Promise<T>): Promise<T> {
-  // Typing not indexed yet is logged first, as the typist's (CF-2, docs/adr/1625-*), so this write's
-  // change rows hold only this write — a revert of an agent edit never takes a person's typing along.
-  if (typingFlush) {
-    for (const id of pageIds) {
-      if (active.has(id) || !windowTypists.has(id)) continue
-      await typingFlush(id).catch((err) => console.error('[inkling] typing flush before a server edit failed', id, err))
-    }
-  }
-  for (const id of pageIds) {
-    const cur = active.get(id)
-    if (cur) {
-      cur.actor = actor
-      cur.depth++
-    } else active.set(id, { actor, depth: 1 })
-  }
-  try {
-    return await fn()
-  } finally {
-    for (const id of pageIds) {
-      const cur = active.get(id)
-      if (!cur) continue
-      if (--cur.depth <= 0) active.delete(id)
-    }
-  }
+/** A request's write, or one person's typing; neither: not known. */
+export interface Author {
+  actor: EditActor | null
+  typedBy: string | null
+}
+const NOBODY: Author = { actor: null, typedBy: null }
+
+// ---------------------------------------------------------------------------
+// the write that is being made
+// ---------------------------------------------------------------------------
+
+interface Scope {
+  pages: ReadonlySet<string>
+  actor: EditActor | null
+  /** An index pass: whose changes it logs, and the top-level blocks of each section. */
+  pass?: { edits: Edits; sections: ReadonlyMap<string, readonly string[]> }
+  outer: Scope | undefined
+}
+const scopes = new AsyncLocalStorage<Scope>()
+
+function scopeOf(pageId: string): Scope | undefined {
+  let s = scopes.getStore()
+  while (s && !s.pages.has(pageId)) s = s.outer
+  return s
+}
+
+/** Document writes made in `fn`, and in what it calls, are `actor`'s. */
+export function withEditActor<T>(pageIds: string[], actor: EditActor, fn: () => Promise<T>): Promise<T> {
+  return scopes.run({ pages: new Set(pageIds), actor, outer: scopes.getStore() }, fn)
 }
 
 export function currentEditActor(pageId: string): EditActor | undefined {
-  return active.get(pageId)?.actor
+  return scopeOf(pageId)?.actor ?? undefined
+}
+
+// ---------------------------------------------------------------------------
+// what was changed since the last body that was indexed
+// ---------------------------------------------------------------------------
+
+export interface Edits {
+  /** Changes of one lane share a body: all typing, or the writes of one actor. */
+  lane: string
+  /** By key, whoever wrote last comes last. */
+  authors: Map<string, Author>
+  /** Top-level blocks: who changed something in them. */
+  touched: Map<string, Set<string>>
+  /** Who took top-level blocks away. */
+  removed: Set<string>
+}
+/** A body, and whose changes made it out of the one before. */
+export interface Step {
+  state: Uint8Array
+  edits: Edits
+}
+
+const TYPING = 'typing'
+const UNKNOWN = 'unknown'
+const MIXED = 'mixed'
+
+/** More bodies of one page than this are put together, the oldest first. */
+export const MAX_STEPS = 8
+const MAX_STEP_BYTES = 16 * 1024 * 1024
+
+const newEdits = (lane: string): Edits => ({ lane, authors: new Map(), touched: new Map(), removed: new Set() })
+
+/** All of a body that was not made in an open document. */
+export function editsBy(actor: EditActor | undefined): Edits {
+  const e = newEdits(actor ? keyOf(actor) : UNKNOWN)
+  if (actor) e.authors.set(e.lane, { actor, typedBy: null })
+  return e
+}
+
+/** All of a body that these people typed. */
+export function editsTypedBy(...userIds: string[]): Edits {
+  const e = newEdits(TYPING)
+  for (const id of userIds) e.authors.set(`typed ${id}`, { actor: null, typedBy: id })
+  return e
+}
+
+const keyOf = (a: EditActor) => `by ${a.userId} ${a.auto ? `${a.auto.ruleId} ${a.auto.depth} ` : ''}${a.via ?? ''}`
+
+function joined(a: Edits, b: Edits): Edits {
+  const authors = new Map(a.authors)
+  for (const [k, who] of b.authors) {
+    authors.delete(k)
+    authors.set(k, who)
+  }
+  const touched = new Map([...a.touched].map(([id, by]) => [id, new Set(by)]))
+  for (const [id, by] of b.touched) touched.set(id, new Set([...(touched.get(id) ?? []), ...by]))
+  const lane = !a.authors.size ? b.lane : !b.authors.size || a.lane === b.lane ? a.lane : MIXED
+  return { lane, authors, touched, removed: new Set([...a.removed, ...b.removed]) }
+}
+
+/** One body can stand for both: they have the same author or authors, or one of them has no change. */
+export function sameLane(a: Edits, b: Edits): boolean {
+  return a.lane === b.lane || !a.authors.size || !b.authors.size
+}
+
+/** Adds `next` to `steps`, in place, to the last one when it can. `join` tells how the rest of a step is put together. */
+export function addStep<T extends Step>(steps: T[], next: T, join: (older: T, newer: T) => T): void {
+  const both = (a: T, b: T): T => ({ ...join(a, b), state: b.state, edits: joined(a.edits, b.edits) })
+  const last = steps.at(-1)
+  if (last && sameLane(last.edits, next.edits)) steps[steps.length - 1] = both(last, next)
+  else steps.push(next)
+  const bytes = () => steps.reduce((n, s) => n + s.state.byteLength, 0)
+  while (steps.length > 2 && (steps.length > MAX_STEPS || bytes() > MAX_STEP_BYTES)) steps.splice(0, 2, both(steps[0], steps[1]))
+}
+const plainJoin = (_older: Step, newer: Step) => newer
+
+interface Track {
+  /** Bodies that ended when the lane changed. */
+  before: Step[]
+  /** Changes since the last of them, or since the last store. */
+  now: Edits | null
+}
+const tracks = new WeakMap<Y.Doc, Track>()
+/** How often a body was kept (tests: it costs an encode of the page). */
+export const attributionStats = { kept: 0 }
+
+/** Notes from now on who changes `doc`, the open document of the page. */
+export function trackEdits(doc: Y.Doc, pageId: string): void {
+  if (tracks.has(doc)) return
+  const t: Track = { before: [], now: null }
+  tracks.set(doc, t)
+  /** The body before the transaction that runs, when another lane made it. */
+  let kept: Uint8Array | null = null
+
+  const who = (tr: Y.Transaction): { lane: string; key: string; author: Author } => {
+    // Yjs tidies up after a transaction in one of its own, without an origin: that is part of the first one.
+    const cause = (doc as unknown as { _transactionCleanups: Y.Transaction[] })._transactionCleanups[0] ?? tr
+    const uid = (cause.origin as { context?: { userId?: unknown } } | null)?.context?.userId
+    if (typeof uid === 'string') return { lane: TYPING, key: `typed ${uid}`, author: { actor: null, typedBy: uid } }
+    const actor = currentEditActor(pageId)
+    if (actor) return { lane: keyOf(actor), key: keyOf(actor), author: { actor, typedBy: null } }
+    return { lane: UNKNOWN, key: UNKNOWN, author: NOBODY }
+  }
+  doc.on('beforeTransaction', (tr: Y.Transaction) => {
+    if (kept || !t.now || t.now.lane === who(tr).lane) return
+    attributionStats.kept++
+    kept = encodeStoredState(doc)
+  })
+  doc.on('afterTransaction', (tr: Y.Transaction) => {
+    if (tr.changed.size === 0 && tr.deleteSet.clients.size === 0) return
+    const { lane, key, author } = who(tr)
+    if (t.now && t.now.lane !== lane && kept) {
+      addStep(t.before, { state: kept, edits: t.now }, plainJoin)
+      t.now = null
+    }
+    kept = null
+    const now = (t.now ??= newEdits(lane))
+    now.authors.delete(key)
+    now.authors.set(key, author)
+    noteBlocks(doc, tr, now, key)
+  })
 }
 
 /**
- * People typing in the browser editor, per page (docs/adr/1002-*). Live typing reaches the index
- * 8–30 s after the keystrokes with no request in flight, so the collab `onChange` hook notes who
- * changed the document; notification producers use it to attribute body mentions to a person and
- * to leave the editors themselves out of "page you follow changed". Bounded and short-lived.
+ * The changes since the last call, for a store that encodes the document now: the bodies before the
+ * last change of lane, and whose the rest is.
+ */
+export function takeEdits(doc: Y.Doc): { before: Step[]; now: Edits } {
+  const t = tracks.get(doc)
+  const out = { before: t?.before ?? [], now: t?.now ?? newEdits(UNKNOWN) }
+  if (t) {
+    t.before = []
+    t.now = null
+  }
+  return out
+}
+
+/** The store of what `takeEdits` gave has failed: `state`, which it was to store, is due again. */
+export function returnEdits(doc: Y.Doc, taken: { before: Step[]; now: Edits }, state: Uint8Array): void {
+  const t = tracks.get(doc)
+  if (!t || (!taken.before.length && !taken.now.authors.size)) return
+  const since = t.before
+  t.before = taken.before
+  if (!since.length && (!t.now || sameLane(t.now, taken.now))) {
+    t.now = t.now ? joined(taken.now, t.now) : taken.now
+    return
+  }
+  addStep(t.before, { state, edits: taken.now }, plainJoin)
+  for (const s of since) addStep(t.before, s, plainJoin)
+}
+
+/** Changes that no store has taken yet. */
+export function hasPendingEdits(doc: Y.Doc | null | undefined): boolean {
+  const t = doc && tracks.get(doc)
+  return !!t && (!!t.now || t.before.length > 0)
+}
+
+type Node = Y.AbstractType<unknown> & { _item: Y.Item | null; _start: Y.Item | null }
+const idOf = (item: Y.Item | null) => {
+  const el = item && !item.deleted ? (item.content as { type?: unknown }).type : null
+  const id = el instanceof Y.XmlElement ? el.getAttribute('id') : null
+  return typeof id === 'string' ? id : null
+}
+
+/** The body is document > blockGroup > blocks; notes the blocks (of the top level) that `tr` changed. */
+function noteBlocks(doc: Y.Doc, tr: Y.Transaction, edits: Edits, key: string): void {
+  const body = doc.share.get('document') as unknown as Node | undefined
+  if (!body) return
+  const touch = (id: string | null) => {
+    if (id === null) return
+    const by = edits.touched.get(id)
+    if (by) by.add(key)
+    else edits.touched.set(id, new Set([key]))
+  }
+  for (const changed of tr.changed.keys()) {
+    const path: Node[] = [changed as unknown as Node]
+    while (path[0]._item) path.unshift(path[0]._item.parent as unknown as Node)
+    if (path[0] !== body) continue
+    if (path.length > 2) {
+      touch(idOf(path[2]._item))
+      continue
+    }
+    // Blocks came or went. One that went leaves its mark on the block before it, which has its place in the text.
+    let live: Y.Item | null = null
+    let gone = false
+    for (let item = path[path.length - 1]._start; item; item = item.right) {
+      if (item.deleted) {
+        if (item.id.clock < (tr.beforeState.get(item.id.client) ?? 0) && Y.isDeleted(tr.deleteSet, item.id)) {
+          edits.removed.add(key)
+          if (live) touch(idOf(live))
+          else gone = true
+        }
+        continue
+      }
+      if (gone || item.id.clock >= (tr.beforeState.get(item.id.client) ?? 0)) touch(idOf(item))
+      gone = false
+      live = item
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// index passes
+// ---------------------------------------------------------------------------
+
+/** Runs an index pass: what it logs is whose `edits` says. `sections`: the ids of the top-level blocks of each section. */
+export function indexingAs<T>(pageId: string, edits: Edits, sections: ReadonlyMap<string, readonly string[]>, fn: () => Promise<T>): Promise<T> {
+  const only = edits.authors.size === 1 ? [...edits.authors.values()][0] : NOBODY
+  return scopes.run({ pages: new Set([pageId]), actor: only.actor, pass: { edits, sections }, outer: undefined }, fn)
+}
+
+/** The one author of everything the pass or the write in progress changes. */
+export function authorOfAll(pageId: string): Author {
+  const s = scopeOf(pageId)
+  if (!s?.pass) return s?.actor ? { actor: s.actor, typedBy: null } : NOBODY
+  const { authors } = s.pass.edits
+  return authors.size === 1 ? [...authors.values()][0] : NOBODY
+}
+
+function onlyOne(edits: Edits, keys: Iterable<string>): Author {
+  const list = [...new Set(keys)]
+  return (list.length === 1 && edits.authors.get(list[0])) || NOBODY
+}
+
+/** Whose the change of a section is (`gone`: the page has it no more). */
+export function authorOfSection(pageId: string, anchor: string, gone: boolean): Author {
+  const pass = scopeOf(pageId)?.pass
+  if (!pass || pass.edits.authors.size <= 1) return authorOfAll(pageId)
+  if (gone) return onlyOne(pass.edits, pass.edits.removed)
+  return onlyOne(pass.edits, (pass.sections.get(anchor) ?? []).flatMap((id) => [...(pass.edits.touched.get(id) ?? [])]))
+}
+
+/** Whose the change of a top-level block is, as an actor (typing has no client). */
+export function actorOfBlock(pageId: string, blockId: string | null | undefined): EditActor | null {
+  const pass = scopeOf(pageId)?.pass
+  const a = pass && pass.edits.authors.size > 1 ? onlyOne(pass.edits, (blockId && pass.edits.touched.get(blockId)) || []) : authorOfAll(pageId)
+  return a.actor ?? (a.typedBy ? { userId: a.typedBy, via: null } : null)
+}
+
+// ---------------------------------------------------------------------------
+// who types
+// ---------------------------------------------------------------------------
+
+/**
+ * People typing in the browser editor, per page (docs/adr/1002-*): the collab `onChange` hook notes who changed the
+ * document, to leave the editors themselves out of "page you follow changed". Bounded and short-lived.
  */
 const LIVE_TTL_MS = 2 * 60_000
 const MAX_LIVE_PAGES = 5_000
 const live = new Map<string, Map<string, number>>()
 
 export function noteLiveEdit(pageId: string, userId: string, now = Date.now()): void {
-  let w = windowTypists.get(pageId)
-  if (!w) {
-    if (windowTypists.size >= MAX_LIVE_PAGES) {
-      const oldest = windowTypists.keys().next().value
-      if (oldest !== undefined) windowTypists.delete(oldest)
-    }
-    w = new Set()
-    windowTypists.set(pageId, w)
-  }
-  w.add(userId)
   let m = live.get(pageId)
   if (!m) {
     if (live.size >= MAX_LIVE_PAGES) {
@@ -104,52 +343,4 @@ export function liveEditors(pageId: string, now = Date.now()): string[] {
     return []
   }
   return [...m.keys()]
-}
-
-/** Who made the edit being indexed now: the in-flight REST/MCP actor, else the latest live typist. */
-export function indexActor(pageId: string): EditActor | null {
-  const a = currentEditActor(pageId)
-  if (a) return a
-  const l = liveEditors(pageId)
-  return l.length ? { userId: l[l.length - 1], via: null } : null
-}
-
-// ---------------------------------------------------------------------------
-// Typing per index window (CF-2, docs/adr/1625-*)
-// ---------------------------------------------------------------------------
-
-/**
- * People who typed in the page since its last index pass began. An index pass takes the set when
- * it starts (`beginIndexWindow`); the change rows it logs without an in-flight actor are the
- * typist's when exactly one person typed in that window, else nobody's (as before).
- */
-const windowTypists = new Map<string, Set<string>>()
-const indexing = new Map<string, string[]>()
-let typingFlush: ((pageId: string) => Promise<void>) | null = null
-
-/** Index pass start: the typists of this window (the next window starts empty). */
-export function beginIndexWindow(pageId: string): void {
-  const w = windowTypists.get(pageId)
-  windowTypists.delete(pageId)
-  indexing.set(pageId, w ? [...w] : [])
-}
-
-export function endIndexWindow(pageId: string): void {
-  indexing.delete(pageId)
-}
-
-/** The one person who typed in the window being indexed, or null (nobody, or several). */
-export function windowTypist(pageId: string): string | null {
-  const list = indexing.get(pageId) ?? []
-  return list.length === 1 ? list[0] : null
-}
-
-/** Set by the collab server: indexes a page's live document now (typing not indexed yet). */
-export function registerTypingFlush(fn: ((pageId: string) => Promise<void>) | null): void {
-  typingFlush = fn
-}
-
-/** Test hook. */
-export function hasPendingTyping(pageId: string): boolean {
-  return windowTypists.has(pageId)
 }

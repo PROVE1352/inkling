@@ -233,8 +233,8 @@ describe('[db] MCP tool surface 0.15.1: short ids, inferred workspaces, replace 
     })
     const o = await mcp.tool('read_page', { pageId: pg.id, outline: true })
     assert.equal(o.isError, false, o.text)
-    const ov = /, v=([0-9a-f]{12})\)\n/.exec(o.text)![1]
-    assert.match(o.text, new RegExp(`^\\(page ${pg.id.slice(0, 8)}, doc, updated \\S+, ~\\d+ tok, v=${ov}\\)$`, 'm'))
+    const ov = /, outline v=([0-9a-f]{12})\)\n/.exec(o.text)![1]
+    assert.match(o.text, new RegExp(`^\\(page ${pg.id.slice(0, 8)}, doc, updated \\S+, ~\\d+ tok, outline v=${ov}\\)$`, 'm'))
     assert.match(o.text, /\n - §alpha\/decided ~\d+ tok v=[0-9a-f]{12}\n/)
     assert.match(o.text, /\n - §beta\/decided ~\d+ tok v=[0-9a-f]{12}\n/)
     assert.match(o.text, /\n - §beta\/notes-draft-v2 ~\d+ tok v=([0-9a-f]{12})$/)

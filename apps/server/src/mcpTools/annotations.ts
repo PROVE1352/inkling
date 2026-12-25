@@ -56,6 +56,7 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolHints>> = {
   import_folder: adds,
   update_page: write(true, false), // replace overwrites the body; append twice appends twice
   rename_page: write(true, true), // overwrites the title; the same title again records nothing
+  set_page: write(true, true), // overwrites the icon
   move_page: write(true, true), // can move a page out of the shared section
   trash_page: write(true, true), // removes the page and its subtree from the tree (restorable)
   list_templates: read,
@@ -76,8 +77,9 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolHints>> = {
   query_rows: read,
   update_row: write(true, true), // overwrites values (null clears, relations are replaced); a repeat fails on baseVersion
   create_row: adds,
+  create_rows: adds, // with a key a repeat adds nothing, but the key is optional
   create_chart: adds,
-  create_view: adds,
+  create_view: write(true, false), // with view it overwrites that view's settings
   split_page: write(true, false), // moves sections out of the page
   read_ink: read,
   list_versions: read,

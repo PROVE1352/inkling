@@ -248,7 +248,7 @@ describe('[db] 0.17 collection rows: automatic values, IDs, sub-items, guests', 
     it('query_rows filters and sorts on the automatic values (ID as TASK-n or n, created time by day)', async () => {
       const mcp = await h.connectMcp(app, O, await h.mintToken(O))
       await newRow(O, coll, 'second auto')
-      const today = new Date().toISOString().slice(0, 10)
+      const today = (await import('../serverDay')).serverToday()
       const byId = await mcp.tool('query_rows', { collectionId: coll, filter: 'ID = T-2', fields: ['ID'] })
       assert.ok(byId.text.includes('second auto') && !byId.text.includes('auto row'), byId.text)
       const byNum = await mcp.tool('query_rows', { collectionId: coll, filter: 'ID > 1', fields: ['ID'] })
@@ -553,6 +553,53 @@ describe('[db] 0.17 collection rows: automatic values, IDs, sub-items, guests', 
       const alone = await as(R, 'GET', `/api/pages/${boardRow}/row?raw=1`)
       assert.deepEqual([alone.statusCode, alone.json().error.code], [400, 'NOT_A_ROW'])
       assert.ok(!alone.body.includes(board) && !alone.body.includes('GuestBoard'), alone.body)
+    })
+
+    it('the definition alone (?rows=0), view filters and row templates say no more than the rows do', async () => {
+      const view = (await ok(O, 'GET', `/api/pages/${tasks}/collection`)).collection.views[0] as { id: string }
+      const items = [{ fieldId: 'rel', op: 'contains', value: secretRow }, { mode: 'and', items: [{ fieldId: 'rel', op: 'eq', value: secretRow }, { fieldId: 'uniq', op: 'empty' }] }]
+      await ok(O, 'PATCH', `/api/collection-views/${view.id}`, { config: { filter: { mode: 'or', items } } })
+      await ok(O, 'POST', `/api/pages/${tasks}/collection/row-templates`, { name: 'Call', title: 'Call', props: { own: M.id } })
+      for (const url of [`/api/pages/${tasks}/collection`, `/api/pages/${tasks}/collection?rows=0`]) {
+        const res = await as(G, 'GET', url)
+        assert.equal(res.statusCode, 200, res.body)
+        assertNoLeak(res.body, url)
+        const tree = (res.json() as { collection: { views: { config: { filter: { items: unknown[] } } }[] } }).collection.views[0].config.filter
+        assert.equal(tree.items.length, 2, 'the conditions stay, without the row they name')
+      }
+      const own = await as(O, 'GET', `/api/pages/${tasks}/collection?rows=0`)
+      assert.ok(own.body.includes(secretRow) && own.body.includes(secret), 'a member gets the definition as it is')
+      const tpl = await as(G, 'GET', `/api/pages/${tasks}/collection/row-templates`)
+      assert.equal(tpl.json().templates[0].name, 'Call')
+      assert.ok(!tpl.body.includes(M.id), 'nobody a template would assign')
+      assert.ok((await as(O, 'GET', `/api/pages/${tasks}/collection/row-templates`)).body.includes(M.id))
+      await ok(O, 'PATCH', `/api/collection-views/${view.id}`, { config: {} })
+    })
+
+    it('a linked database taken back from the guest is gone from the next answer, also for a conditional request', async () => {
+      const linked = await newCollection(O, `Linked ${W}`, [{ id: 'x', name: 'X', type: 'text' }])
+      const to = (await newRow(O, linked, `LinkedRow ${W}`)).id
+      const from = await newCollection(O, `From ${W}`, [{ id: 'rel', name: 'Rel', type: 'relation', relation: { targetPageId: linked } }])
+      await newRow(O, from, 'from row', { rel: [to] })
+      for (const p of [linked, from]) await ok(O, 'PUT', `/api/pages/${p}/access`, { userId: G.id, level: 'view' })
+      const url = `/api/pages/${from}/collection`
+      const first = await as(G, 'GET', url)
+      assert.ok(first.body.includes(`LinkedRow ${W}`))
+      await ok(O, 'DELETE', `/api/pages/${linked}/access/${G.id}`)
+      const next = await app.inject({ method: 'GET', url, headers: { cookie: G.cookie, 'if-none-match': first.headers.etag as string } })
+      assert.equal(next.statusCode, 200, 'not 304')
+      assert.ok(!next.body.includes(`LinkedRow ${W}`) && !next.body.includes(linked))
+    })
+
+    it('a guest finds their own name on the rows they add, and no other guest’s', async () => {
+      const R = await h.makeUser('Rita')
+      const book = await newCollection(O, `GuestBook ${W}`, [{ id: 'cb', name: 'Author', type: 'createdBy' }])
+      for (const u of [G, R]) {
+        await ok(O, 'PUT', `/api/pages/${book}/access`, { userId: u.id, level: 'edit' })
+        await ok(u, 'POST', `/api/pages/${book}/collection/rows`, { title: `by ${u.id}`, template: null })
+      }
+      const d = (await as(G, 'GET', `/api/pages/${book}/collection`)).json() as { people: Record<string, string> }
+      assert.deepEqual(Object.keys(d.people), [G.id])
     })
 
     it('nothing outside: other collections, the member list, search, the agent query route', async () => {

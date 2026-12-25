@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { useMe } from '../api'
 import { XIcon } from '../components/Icons'
@@ -53,6 +53,18 @@ export function AdminStatusBanner() {
     setShown(data.issues)
   }, [q.data, me.data?.id, onAdmin])
 
+  // Its height, for what is fixed to the foot of the window (ink tools, toasts): they sit above this line.
+  const foot = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    const root = document.documentElement
+    const ro = new ResizeObserver(() => root.style.setProperty('--nd-foot', `${el.offsetHeight}px`))
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      root.style.removeProperty('--nd-foot')
+    }
+  }, [])
+
   if (!isAdmin || onAdmin || !shown || shown.length === 0) return null
   const first = shown[0]
   const error = shown.some((i) => i.level === 'error')
@@ -63,6 +75,7 @@ export function AdminStatusBanner() {
 
   return (
     <div
+      ref={foot}
       role="status"
       data-testid="admin-status-banner"
       className={`nd-fade shrink-0 border-t pb-[env(safe-area-inset-bottom)] ${

@@ -1,5 +1,5 @@
 import { useT } from '../i18n'
-import { Group, Row, Toggle } from '../components/SettingsRows'
+import { Group, Row, ROW_BUTTON, Toggle } from '../components/SettingsRows'
 import { playIntro, useOnboarding, useUpdateOnboarding } from './api'
 
 // Settings › About: watch the intro again and turn the Getting started checklist on or off
@@ -17,7 +17,7 @@ export function OnboardingSettings() {
         <button
           type="button"
           onClick={playIntro}
-          className="rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover"
+          className={ROW_BUTTON}
           data-testid="settings-replay-intro"
         >
           {t('getStarted.settings.play')}

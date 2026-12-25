@@ -5,6 +5,7 @@ import { db } from './db/index'
 import { pageReviewScores, pages, users, workspaces } from './db/schema'
 import { env } from './env'
 import { visibleTo } from './pageDto'
+import { localISODate } from './serverDay'
 import { emitWebhookEvent, hasEnabledHook } from './webhooks'
 
 /**
@@ -37,11 +38,7 @@ export const STALE_P = 0.5
 /** Reading speed for the review estimate: ~200 words a minute ≈ 1200 characters. */
 export const CHARS_PER_MINUTE = 1200
 
-const pad = (n: number): string => String(n).padStart(2, '0')
-
-export function localISODate(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
+export { localISODate }
 
 /** Server-local date `days` days after `d`'s local date. */
 export function addLocalDays(d: Date, days: number): string {

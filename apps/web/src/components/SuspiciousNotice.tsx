@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { usePageSuspicious } from '../api'
 import { tMaybe, useT } from '../i18n'
-import { ChevronDownIcon, ChevronRightIcon } from './Icons'
+import { ChevronDownIcon, ChevronRightIcon, WarningIcon } from './Icons'
 
 // Warning for doc pages whose text matched a prompt-injection heuristic (GET /pages/:id/suspicious).
 // Warning only: nothing is blocked, agents get the text marked as data, and it may be a false positive.
@@ -28,7 +28,7 @@ export function SuspiciousNotice({ pageId }: { pageId: string }) {
         title={t('suspicious.hint')}
         className="flex w-full items-center gap-1.5 text-left font-medium"
       >
-        <span aria-hidden="true">⚠</span>
+        <WarningIcon size={14} className="shrink-0" />
         <span className="min-w-0 flex-1">
           {t('suspicious.badge')} ({sections.length})
         </span>

@@ -126,7 +126,8 @@ export async function runHousekeeping(log: (msg: string) => void): Promise<void>
       .where(
         and(
           // quiet items (no badge) are never "read" by anyone, so they age out the same way
-          or(eq(notifications.read, '1'), eq(notifications.delivery, 'quiet')),
+          // (cleared items are read); a due reminder leaves the bell after a week, read or not (docs/adr/2701-*)
+          or(eq(notifications.read, '1'), eq(notifications.delivery, 'quiet'), eq(notifications.type, 'reminder')),
           lt(notifications.createdAt, new Date(now.getTime() - READ_NOTIFICATION_TTL_MS)),
         ),
       )

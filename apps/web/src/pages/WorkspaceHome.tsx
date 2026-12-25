@@ -106,7 +106,7 @@ export function WorkspaceHome() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -125,7 +125,7 @@ export function WorkspaceHome() {
           <Spinner size={20} />
         </div>
       ) : wsId && recent.length > 0 ? (
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
           <div className="nd-enter mx-auto max-w-2xl px-3 py-6 sm:px-6 sm:py-10">
             {!guest && <div className="mb-6 px-2">{buttons}</div>}
             <HomeLists wsId={wsId} recent={recent} />
@@ -133,7 +133,7 @@ export function WorkspaceHome() {
           </div>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-4 overflow-y-auto px-6 py-6 text-center">
+        <div className="nd-under-bar flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-4 overflow-y-auto px-6 py-6 text-center">
           <div className="text-sub">
             <FileTextIcon size={40} />
           </div>

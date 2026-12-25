@@ -6,7 +6,7 @@ export default {
   'suggestions.title': '제안된 편집',
   'suggestions.empty': '이 페이지에 열린 제안이 없습니다.',
   'suggestions.loadError': '제안을 불러오지 못했습니다.',
-  'suggestions.by': '{name} ({client} 통해)',
+  'suggestions.by': '{name} ({client} 경유)',
   'suggestions.wholePage': '페이지 전체',
   'suggestions.intro': '페이지 첫머리',
   'suggestions.mode.replace': '섹션 바꾸기',

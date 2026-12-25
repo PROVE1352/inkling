@@ -47,7 +47,7 @@ export async function exportWorkspaceZip(
   server: string,
   auth: string,
   workspaceId: string,
-): Promise<Buffer> {
+): Promise<{ buffer: Buffer; partial: boolean }> {
   const res = await apiFetch(server, `/api/workspaces/${workspaceId}/export`, { auth })
   if (!res.ok) {
     let message = `Export failed (HTTP ${res.status})`
@@ -60,7 +60,8 @@ export async function exportWorkspaceZip(
     throw new ApiError(res.status, message)
   }
   const ab = await res.arrayBuffer()
-  return Buffer.from(ab)
+  // partial: the workspace has pages this token does not see (server 0.29)
+  return { buffer: Buffer.from(ab), partial: res.headers.get('x-inkling-partial') === '1' }
 }
 
 export interface ImportedPage {

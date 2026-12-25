@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as Y from 'yjs'
 import {
   ReactFlow,
   ReactFlowProvider,
   Background,
   BackgroundVariant,
-  Controls,
-  MiniMap,
   MarkerType,
   applyNodeChanges,
   applyEdgeChanges,
@@ -18,11 +16,11 @@ import {
   type OnNodesChange,
   type OnEdgesChange,
   type OnConnect,
-  type OnNodeDrag,
   type OnNodesDelete,
   type OnEdgesDelete,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
+import './canvas.css'
 import { useDroppable } from '@dnd-kit/core'
 import type { UserDTO } from '@inkling/shared'
 import { filterUploadable, useFileDropZone } from '../../lib/fileDrop'
@@ -33,7 +31,12 @@ import { useTheme } from '../../lib/theme'
 import { setActiveCanvas } from '../../lib/activeCanvas'
 import { CANVAS_DROP_ID } from '../dnd/AppDnd'
 import type { CollabState } from '../CollabEditor'
-import { useCanvasDoc, LOCAL_ORIGIN } from './useCanvasDoc'
+import { useCanvasDoc } from './useCanvasDoc'
+import { LOCAL_ORIGIN } from './canvasUndo'
+import { useCanvasUndo } from './useCanvasUndo'
+import { useLiveMoves } from './useLiveMoves'
+import type { Box } from './liveMoves'
+import { CanvasControls, CanvasMiniMap, FIT_VIEW } from './CanvasControls'
 import { resolveColor } from './canvasColors'
 import { CanvasContext } from './canvasContext'
 import { Toolbar } from './Toolbar'
@@ -57,6 +60,9 @@ const DEFAULT_SIZE: Record<CanvasNode['type'], { width: number; height: number }
   link: { width: 240, height: 52 },
   image: { width: 280, height: 200 },
 }
+
+/** Arrow keys move a card step by step: it is written once, this long after the last step. */
+const ARROW_SETTLE_MS = 400
 
 // Max side length of image cards placed on the canvas — the original aspect ratio is kept.
 const IMAGE_MAX_SIDE = 320
@@ -84,6 +90,7 @@ function toRFNode(n: CanvasNode): Node {
     text: n.text,
     pageId: n.pageId,
     url: n.url,
+    name: n.name,
     color: n.color,
   }
   return {
@@ -106,7 +113,8 @@ function toRFEdge(e: CanvasEdge): Edge {
     targetHandle: e.toSide ?? null,
     label: e.label,
     style: stroke ? { stroke } : undefined,
-    markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
+    // null = the stylesheet's line colour (undefined drew no arrow at all)
+    markerEnd: { type: MarkerType.ArrowClosed, color: stroke ?? null, width: 16, height: 16 },
   }
 }
 
@@ -144,13 +152,17 @@ export function CanvasView(props: CanvasViewProps) {
 function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: CanvasViewProps) {
   const { resolved } = useTheme()
   const reactFlow = useReactFlow()
-  const { doc, cnodes, cedges, status, synced, users } = useCanvasDoc(pageId, me)
+  const { doc, provider, cnodes, cedges, status, synced, users } = useCanvasDoc(pageId, me)
 
   const [nodes, setNodes] = useState<Node[]>([])
   const [edges, setEdges] = useState<Edge[]>([])
 
+  const live = useLiveMoves(provider, cnodes, setNodes)
+  const [still, setStill] = useState(false)
+
   const wrapperRef = useRef<HTMLDivElement>(null)
-  const draggingRef = useRef<Set<string>>(new Set())
+  /** Starts a new undo step: what follows in this tick is taken back together. */
+  const step = useCanvasUndo(doc, cnodes, cedges, wrapperRef, !readOnly)
   const firstFitRef = useRef(false)
 
   // Drop zone for sidebar pages dragged onto the canvas (AppDnd's canvas-drop target).
@@ -178,17 +190,15 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
     cedges.forEach((v) => yEdges.push(v as CanvasEdge))
 
     setNodes((prev) => {
-      const sel = new Map(prev.map((n) => [n.id, n.selected]))
-      const pos = new Map(prev.map((n) => [n.id, n.position]))
+      const before = new Map(prev.map((n) => [n.id, n]))
       return yNodes.map((n) => {
+        const old = before.get(n.id)
         const rf = toRFNode(n)
-        rf.selected = sel.get(n.id) ?? false
-        // Nodes being dragged (not committed yet) keep their on-screen position
-        if (draggingRef.current.has(n.id)) {
-          const p = pos.get(n.id)
-          if (p) rf.position = p
-        }
-        return rf
+        rf.selected = old?.selected ?? false
+        // without its measured size React Flow forgets where the lines meet the card until it measures again
+        if (old?.measured) rf.measured = old.measured
+        // held here or by somebody else, or on its way to a new place: drawn where it is now
+        return live.place(rf, old)
       })
     })
     setEdges((prev) => {
@@ -202,9 +212,9 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
 
     if (!firstFitRef.current && yNodes.length > 0) {
       firstFitRef.current = true
-      requestAnimationFrame(() => reactFlow.fitView({ padding: 0.2, duration: 200 }))
+      requestAnimationFrame(() => reactFlow.fitView({ ...FIT_VIEW, duration: 200 }))
     }
-  }, [cnodes, cedges, reactFlow])
+  }, [cnodes, cedges, reactFlow, live])
 
   useEffect(() => {
     // origin LOCAL means our own echo → ignore. Only remote/initial sync is applied.
@@ -223,20 +233,21 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
 
   // ---- Local → Y commits (LOCAL_ORIGIN; local RF state is synced immediately too) ----
   const commitNodePatch = useCallback(
-    (id: string, patch: Partial<CanvasNode>) => {
+    (id: string, patch: { text: string }) => {
       // Read-only: the server drops this connection's writes, so never diverge the local doc.
       if (readOnly) return
       let updated: CanvasNode | undefined
       doc.transact(() => {
         const cur = cnodes.get(id) as CanvasNode | undefined
-        if (!cur) return
+        // (writing what is there already would add an empty undo step)
+        if (!cur || cur.text === patch.text) return
         updated = { ...cur, ...patch }
         cnodes.set(id, updated)
       }, LOCAL_ORIGIN)
       if (updated) {
         const u = updated
         setNodes((nds) =>
-          nds.map((n) => (n.id === id ? { ...toRFNode(u), selected: n.selected } : n)),
+          nds.map((n) => (n.id === id ? { ...n, data: { ...toRFNode(u).data, heldBy: (n.data as RFNodeData).heldBy } } : n)),
         )
       }
     },
@@ -246,10 +257,11 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
   const addNode = useCallback(
     (node: CanvasNode) => {
       if (readOnly) return
+      step()
       doc.transact(() => cnodes.set(node.id, node), LOCAL_ORIGIN)
       setNodes((nds) => [...nds, toRFNode(node)])
     },
-    [doc, cnodes, readOnly],
+    [doc, cnodes, readOnly, step],
   )
 
   const commitText = useCallback(
@@ -366,34 +378,93 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
   }, [pageId, addPageAt, readOnly])
 
   // ---- RF event handlers ----
+  // Moving and resizing (docs/adr/2710-*): while the hand is on a card, its box goes to the others through
+  // awareness (live.send); when it lets go, every card it moved is written in one transaction.
+  const commitHeld = useCallback(
+    (ids: Iterable<string>) => {
+      const boxes = new Map<string, Partial<Box>>()
+      for (const id of ids) {
+        const b = live.held.current.get(id)
+        if (b) boxes.set(id, Object.fromEntries(Object.entries(b).map(([k, v]) => [k, Math.round(v)])))
+      }
+      if (boxes.size === 0) return
+      if (!readOnly) {
+        step()
+        doc.transact(() => {
+          for (const [id, box] of boxes) {
+            const cur = cnodes.get(id) as CanvasNode | undefined
+            if (cur && (Object.keys(box) as (keyof Box)[]).some((k) => cur[k] !== box[k])) cnodes.set(id, { ...cur, ...box })
+          }
+        }, LOCAL_ORIGIN)
+        setNodes((nds) =>
+          nds.map((n) => {
+            const b = boxes.get(n.id)
+            return b ? { ...n, position: { x: b.x ?? n.position.x, y: b.y ?? n.position.y }, width: b.width ?? n.width, height: b.height ?? n.height } : n
+          }),
+        )
+      }
+      // after the write: the others already have the new place when the live one goes
+      live.letGo(boxes.keys())
+      // the page was locked meanwhile: back to where the document has them
+      if (readOnly) rebuild()
+    },
+    [doc, cnodes, live, readOnly, step, rebuild],
+  )
+
+  /** Cards moved with the arrow keys, written once the keys rest. */
+  const nudged = useRef<{ ids: Set<string>; timer?: number }>({ ids: new Set() })
+  const commitNudged = useCallback(() => {
+    window.clearTimeout(nudged.current.timer)
+    const ids = [...nudged.current.ids]
+    nudged.current.ids.clear()
+    commitHeld(ids)
+  }, [commitHeld])
+  const flushRef = useRef(commitNudged)
+  useEffect(() => {
+    flushRef.current = commitNudged
+  }, [commitNudged])
+  // Leaving the page within that time: layout cleanup runs before useCanvasDoc lets the document go.
+  useLayoutEffect(() => () => flushRef.current(), [])
+
   const onNodesChange: OnNodesChange = useCallback(
     (changes) => {
       setNodes((nds) => applyNodeChanges(changes, nds))
+      const held = live.held.current
+      const ended: string[] = []
+      let moved = false
       for (const ch of changes) {
-        if (ch.type === 'position' && ch.dragging) draggingRef.current.add(ch.id)
-        // Resize ended → commit the size
-        if (ch.type === 'dimensions' && ch.resizing === false && ch.dimensions) {
-          commitNodePatch(ch.id, {
-            width: ch.dimensions.width,
-            height: ch.dimensions.height,
-          })
+        if (ch.type === 'position' && ch.position) {
+          const cur = cnodes.get(ch.id) as CanvasNode | undefined
+          if (!cur) continue
+          const dropped = ch.dragging === false && held.has(ch.id) && !nudged.current.ids.has(ch.id)
+          // a resize from a top or left edge moves the card too, and says so without `dragging`
+          if (ch.dragging === false && !dropped) nudged.current.ids.add(ch.id)
+          else if (ch.dragging) nudged.current.ids.delete(ch.id)
+          held.set(ch.id, { ...held.get(ch.id), x: ch.position.x, y: ch.position.y })
+          moved = true
+          if (dropped) ended.push(ch.id)
+        } else if (ch.type === 'dimensions' && ch.resizing !== undefined && ch.dimensions) {
+          const cur = cnodes.get(ch.id) as CanvasNode | undefined
+          if (!cur) continue
+          held.set(ch.id, { x: cur.x, y: cur.y, ...held.get(ch.id), width: ch.dimensions.width, height: ch.dimensions.height })
+          moved = true
+          if (!ch.resizing) ended.push(ch.id)
         }
       }
+      if (!moved) return
+      if (ended.length > 0) commitHeld(ended)
+      else if (!readOnly) live.send()
+      if (nudged.current.ids.size > 0) {
+        window.clearTimeout(nudged.current.timer)
+        nudged.current.timer = window.setTimeout(commitNudged, ARROW_SETTLE_MS)
+      }
     },
-    [commitNodePatch],
+    [cnodes, live, readOnly, commitHeld, commitNudged],
   )
 
   const onEdgesChange: OnEdgesChange = useCallback((changes) => {
     setEdges((eds) => applyEdgeChanges(changes, eds))
   }, [])
-
-  const onNodeDragStop: OnNodeDrag = useCallback(
-    (_e, node) => {
-      draggingRef.current.delete(node.id)
-      commitNodePatch(node.id, { x: node.position.x, y: node.position.y })
-    },
-    [commitNodePatch],
-  )
 
   const onConnect: OnConnect = useCallback(
     (c: Connection) => {
@@ -405,16 +476,18 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
         fromSide: (c.sourceHandle ?? undefined) as Side | undefined,
         toSide: (c.targetHandle ?? undefined) as Side | undefined,
       }
+      step()
       doc.transact(() => cedges.set(edge.id, edge), LOCAL_ORIGIN)
       setEdges((eds) => [...eds, toRFEdge(edge)])
     },
-    [doc, cedges, readOnly],
+    [doc, cedges, readOnly, step],
   )
 
   const onNodesDelete: OnNodesDelete = useCallback(
     (deleted) => {
       if (readOnly) return
       const ids = new Set(deleted.map((n) => n.id))
+      step() // (its lines were deleted in the same tick: one step)
       doc.transact(() => {
         for (const id of ids) cnodes.delete(id)
         // Clean up connected edges too
@@ -426,17 +499,18 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
         for (const k of orphan) cedges.delete(k)
       }, LOCAL_ORIGIN)
     },
-    [doc, cnodes, cedges, readOnly],
+    [doc, cnodes, cedges, readOnly, step],
   )
 
   const onEdgesDelete: OnEdgesDelete = useCallback(
     (deleted) => {
       if (readOnly) return
+      step()
       doc.transact(() => {
         for (const e of deleted) cedges.delete(e.id)
       }, LOCAL_ORIGIN)
     },
-    [doc, cedges, readOnly],
+    [doc, cedges, readOnly, step],
   )
 
   // ---- Toolbar: apply color / delete selection ----
@@ -445,6 +519,7 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
       if (readOnly) return
       const nSel = nodes.filter((n) => n.selected).map((n) => n.id)
       const eSel = edges.filter((e) => e.selected).map((e) => e.id)
+      step()
       doc.transact(() => {
         for (const id of nSel) {
           const cur = cnodes.get(id) as CanvasNode | undefined
@@ -457,8 +532,8 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
       }, LOCAL_ORIGIN)
       setNodes((nds) =>
         nds.map((n) =>
-          n.selected
-            ? { ...toRFNode(cnodes.get(n.id) as CanvasNode), selected: true }
+          n.selected && cnodes.has(n.id)
+            ? { ...n, data: { ...toRFNode(cnodes.get(n.id) as CanvasNode).data, heldBy: (n.data as RFNodeData).heldBy } }
             : n,
         ),
       )
@@ -470,7 +545,7 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
         ),
       )
     },
-    [nodes, edges, doc, cnodes, cedges, readOnly],
+    [nodes, edges, doc, cnodes, cedges, readOnly, step],
   )
 
   const deleteSelected = useCallback(() => {
@@ -478,6 +553,7 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
     const nSel = new Set(nodes.filter((n) => n.selected).map((n) => n.id))
     const eSel = new Set(edges.filter((e) => e.selected).map((e) => e.id))
     if (nSel.size === 0 && eSel.size === 0) return
+    step()
     setNodes((nds) => nds.filter((n) => !nSel.has(n.id)))
     setEdges((eds) =>
       eds.filter(
@@ -493,7 +569,7 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
       })
       for (const k of drop) cedges.delete(k)
     }, LOCAL_ORIGIN)
-  }, [nodes, edges, doc, cnodes, cedges, readOnly])
+  }, [nodes, edges, doc, cnodes, cedges, readOnly, step])
 
   // Double-click on empty canvas → new text card at that position
   const onWrapperDoubleClick = (e: React.MouseEvent) => {
@@ -511,16 +587,16 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
     <CanvasContext.Provider value={{ wsId, commitText, readOnly }}>
       <div
         ref={setWrapperRef}
-        className="relative h-full w-full"
+        className="nd-canvas relative h-full w-full"
         onDoubleClick={onWrapperDoubleClick}
       >
         {!synced && (
-          <div className="pointer-events-none absolute left-1/2 top-14 z-20 -translate-x-1/2 rounded-full border border-line bg-app/90 px-3 py-1 text-xs text-sub shadow-sm backdrop-blur">
+          <div className="pointer-events-none absolute left-1/2 top-14 z-20 -translate-x-1/2 rounded-full border border-line bg-app px-3 py-1 text-xs text-sub shadow-sm">
             {t('canvas.connecting')}
           </div>
         )}
         {fileDropActive && !readOnly && (
-          <div className="pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-full border border-accent/40 bg-app/90 px-3 py-1 text-xs text-accent shadow-sm backdrop-blur">
+          <div className="pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-full border border-accent/40 bg-app px-3 py-1 text-xs text-accent shadow-sm">
             {t('canvas.dropImageHint')}
           </div>
         )}
@@ -541,11 +617,6 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
         )}
         <ReactFlow
           ariaLabelConfig={{
-            'controls.ariaLabel': t('canvas.a11yControls'),
-            'controls.zoomIn.ariaLabel': t('canvas.a11yZoomIn'),
-            'controls.zoomOut.ariaLabel': t('canvas.a11yZoomOut'),
-            'controls.fitView.ariaLabel': t('canvas.a11yFitView'),
-            'controls.interactive.ariaLabel': t('canvas.a11yInteractive'),
             'minimap.ariaLabel': t('canvas.a11yMinimap'),
           }}
           nodes={nodes}
@@ -554,25 +625,20 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
-          onNodeDragStop={onNodeDragStop}
           onNodesDelete={onNodesDelete}
           onEdgesDelete={onEdgesDelete}
-          nodesDraggable={!readOnly}
-          nodesConnectable={!readOnly}
+          nodesDraggable={!readOnly && !still}
+          nodesConnectable={!readOnly && !still}
           colorMode={resolved}
           deleteKeyCode={readOnly ? null : ['Delete', 'Backspace']}
+          minZoom={0.2} // (0.5 kept a large canvas from ever fitting the window)
           fitView
+          fitViewOptions={FIT_VIEW}
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
-          <Controls showInteractive={!readOnly} />
-          <MiniMap
-            pannable
-            zoomable
-            nodeColor={(n) =>
-              resolveColor((n.data as RFNodeData).color) ?? 'var(--color-sub)'
-            }
-          />
+          <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
+          <CanvasControls still={still} onStill={readOnly ? undefined : setStill} />
+          <CanvasMiniMap />
         </ReactFlow>
       </div>
     </CanvasContext.Provider>

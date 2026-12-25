@@ -4,7 +4,7 @@ import type { PageVerificationDTO, VerifiedPageItemDTO } from '@inkling/shared'
 import { VERIFY_NOTE_MAX, VERIFY_PRESET_DAYS } from '@inkling/shared'
 import { ApiError } from '../api'
 import { deviceTimeZone } from '../laterApi'
-import { kindEmoji } from '../lib/pageIcon'
+import { PageIconGlyph } from './PageIconGlyph'
 import { todayISODate } from '../lib/time'
 import { usePageVerification, useVerifiedList, useVerifyPage } from '../verifyApi'
 import { fmtDate, useT } from '../i18n'
@@ -170,7 +170,7 @@ export function VerifyModal({
               onChange={(e) => setNote(e.target.value)}
               placeholder={t('pageVerify.notePlaceholder')}
               aria-label={t('pageVerify.note')}
-              className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-ink placeholder:text-sub/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             />
             {duration === 'date' && zone && <p className="text-xs text-sub">{t('pageVerify.timeZone', { zone })}</p>}
             {error && <p className="text-xs text-red-600">{error}</p>}
@@ -221,14 +221,14 @@ function ListGroup({ title, items, wsId, tone }: { title: string; items: Verifie
               to={`/w/${wsId}/p/${it.pageId}`}
               className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ink hover:bg-hover"
             >
-              <span className="w-5 shrink-0 text-center">{it.icon && !it.icon.startsWith('/') ? it.icon : kindEmoji(it.kind)}</span>
+              <PageIconGlyph page={{ icon: it.icon?.startsWith('/') ? null : it.icon, kind: it.kind }} className="w-5 shrink-0 text-center" />
               <span className="min-w-0 flex-1 truncate">{it.title || t('common.untitled')}</span>
               {it.verification.changedSections > 0 && (
-                <span className={`shrink-0 text-[11px] ${it.verification.changedMuch ? 'text-amber-700 dark:text-amber-400' : 'text-sub'}`}>
+                <span className={`shrink-0 text-xs ${it.verification.changedMuch ? 'text-amber-700 dark:text-amber-400' : 'text-sub'}`}>
                   {t('pageVerify.changedShort', { count: it.verification.changedSections })}
                 </span>
               )}
-              <span className="shrink-0 text-[11px] text-sub">{fmtDate(it.verification.expiresAt)}</span>
+              <span className="shrink-0 text-xs text-sub">{fmtDate(it.verification.expiresAt)}</span>
             </Link>
           </li>
         ))}

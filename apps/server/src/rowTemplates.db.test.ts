@@ -328,8 +328,7 @@ describe('[db] row templates', { skip: !HAS_DB }, async () => {
       const r2 = await mcp.tool('create_row', { collectionId: C, template: 'quick', title: 'q' })
       assert.match(r2.text, /^Template: Quick \(/m)
       const r3 = await mcp.tool('create_row', { collectionId: C, template: 'none', title: 'plain', properties: { Status: 'Done' } })
-      assert.match(r3.text, /^Template: none \(empty row\)$/m)
-      assert.match(r3.text, /Status: Done/)
+      assert.doesNotMatch(r3.text, /Template:|Status: Done/, 'no template, and the values sent are not said back (docs/adr/2643-*)')
       const id3 = /Created row ([0-9a-f-]{36})/.exec(r3.text)![1]
       const [p3] = await db.select().from(schema.pages).where(eq(schema.pages.id, id3))
       assert.equal(p3.createdVia, 'Test Agent')

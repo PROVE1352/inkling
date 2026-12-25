@@ -25,7 +25,7 @@ const T = {
     v1: '54b8bd8b3ec8',
     v2: 'ef9b6c9a294f',
     stats: [
-      ['48', '', 'MCP 도구', 'core 프로필로는 32개', '#connect'],
+      ['5', '가지', 'AI 권한', '페이지마다 사람이 정함', '#access'],
       ['72', '%', '적은 토큰', '질문당 평균 2,254 → 624', '#find'],
       ['1.00', '번', '도구 호출', '예전에는 질문당 3.68번', '#find', '3.68'],
       ['6', ' / 6', '사람 글 보존', '에이전트가 고치는 섹션에서', '#edit'],
@@ -91,7 +91,7 @@ const T = {
     v1: '96198f73e6eb',
     v2: '1ae7c04d3487',
     stats: [
-      ['48', '', 'MCP tools', '32 with the core profile', '#connect'],
+      ['5', '', 'levels of AI access', 'set by people, per page', '#access'],
       ['72', '%', 'fewer tokens', '2,254 → 624 per question', '#find'],
       ['1.00', '', 'tool call', 'was 3.68 per question', '#find', '3.68'],
       ['6', ' of 6', 'typists keep their text', 'in the section an agent patches', '#edit'],

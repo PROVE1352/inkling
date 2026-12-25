@@ -21,6 +21,7 @@ import {
   useMe,
   useMembers,
   usePageLock,
+  useAskForMissingPage,
   usePages,
   useShareStatus,
   useToggleBookmark,
@@ -59,7 +60,7 @@ import { AgentView } from '../components/AgentView'
 import { SplitPageModal } from '../components/SplitPageModal'
 import { PageFollowPanel } from '../components/PageFollow'
 import { usePageSubscription } from '../notificationsApi'
-import { useIsPhone } from '../lib/useMediaQuery'
+import { useIsPhone, useMediaQuery } from '../lib/useMediaQuery'
 import { PageHeaderMenu } from '../components/PageHeaderMenu'
 import { PageProvenanceBadge } from '../components/PageProvenanceBadge'
 import { Modal } from '../components/Modal'
@@ -68,6 +69,7 @@ import { useIsGuest } from '../lib/useGuest'
 import { levelLabel } from '../lib/pageAccess'
 import { GuestBadge } from '../components/GuestBadge'
 import { CommentBadges } from '../components/comments/CommentBadges'
+import { goToBlock, sayBlockGone } from '../components/comments/goToBlock'
 import { OnlineUsers } from '../components/OnlineUsers'
 import { Spinner } from '../components/Spinner'
 import { NavButtons } from '../components/NavButtons'
@@ -77,7 +79,6 @@ import { HeadingFolds } from '../components/HeadingFolds'
 import { revealBlock } from '../lib/headingFolds'
 import { OPEN_PANEL_EVENT, requestPanelSection } from '../lib/panelSections'
 import { LinkPreview } from '../components/LinkPreview'
-import { PrinterIcon, exportPdfLabel } from '../components/ExportPdfButton'
 import { useMarginDrag } from '../lib/marginDrag'
 import { printElement } from '../lib/printPage'
 import { LaterModal } from '../components/LaterPanel'
@@ -95,6 +96,7 @@ import {
   PanelRightIcon,
   PenIcon,
   SplitIcon,
+  StarIcon,
   TextSearchIcon,
 } from '../components/Icons'
 import { reloadOnceForStaleChunk } from '../lib/pwa'
@@ -171,12 +173,15 @@ function TitleInput({
   onCommit,
   onEnter,
   readOnly = false,
+  compact = false,
 }: {
   page: PageMetaDTO
   onCommit: (title: string) => void
   onEnter: () => void
   /** Edit lock: the title is shown but cannot be changed */
   readOnly?: boolean
+  /** Canvas: one line above the drawing area */
+  compact?: boolean
 }) {
   const [title, setTitle] = useState(page.title)
   const timerRef = useRef<number | undefined>(undefined)
@@ -233,7 +238,9 @@ function TitleInput({
       }}
       placeholder={tr('common.untitled')}
       data-page-title
-      className="mb-2 block w-full resize-none overflow-hidden border-none bg-transparent text-[1.75rem] font-bold leading-tight text-ink placeholder:text-sub/50 focus-visible:outline-none sm:text-4xl sm:leading-tight"
+      className={`block w-full resize-none overflow-hidden border-none bg-transparent font-bold leading-tight text-ink placeholder:text-sub/70 focus-visible:outline-none ${
+        compact ? 'text-2xl' : 'mb-2 text-[1.75rem] sm:text-4xl sm:leading-tight'
+      }`}
     />
   )
 }
@@ -247,6 +254,7 @@ function PageHeading({
   onEnter,
   readOnly = false,
   banner,
+  compact = false,
 }: {
   wsId: string
   page: PageMetaDTO
@@ -256,52 +264,98 @@ function PageHeading({
   readOnly?: boolean
   /** Lock banner, shown above the title */
   banner?: ReactNode
+  /** Canvas: icon and title on one line, "Add cover / icon" over its right end instead of rows above it */
+  compact?: boolean
 }) {
   const updatePage = useUpdatePage(wsId)
   const [emojiOpen, setEmojiOpen] = useState(false)
   const iconBtnRef = useRef<HTMLButtonElement>(null)
 
+  const cover = <PageCover wsId={wsId} page={page} readOnly={readOnly} />
+  const icon = page.icon ? (
+    <button
+      ref={iconBtnRef}
+      type="button"
+      onClick={() => setEmojiOpen((v) => !v)}
+      disabled={readOnly}
+      aria-label={tr('page.changeIcon')}
+      title={readOnly ? undefined : tr('page.changeIcon')}
+      className={`-ml-1.5 flex shrink-0 items-center justify-center rounded-lg leading-none transition-colors duration-150 hover:bg-hover disabled:hover:bg-transparent ${
+        compact ? 'h-9 w-9 text-2xl' : 'mb-1 h-12 w-12 text-4xl'
+      }`}
+    >
+      {page.icon}
+    </button>
+  ) : readOnly ? null : (
+    // No icon chosen: no big default emoji above the title — a quiet "Add icon" that shows on
+    // hover / tap in the page (like "Add cover"); the sidebar tree's icon button works too.
+    <button
+      ref={iconBtnRef}
+      type="button"
+      onClick={() => setEmojiOpen((v) => !v)}
+      className={`-ml-1.5 mb-1 flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 text-xs text-sub transition-opacity duration-150 hover:bg-hover hover:text-ink focus-visible:opacity-100 group-hover/page:opacity-100 ${
+        emojiOpen ? 'opacity-100' : 'opacity-0'
+      }`}
+    >
+      <KindIcon kind={page.kind} size={14} />
+      {tr('page.addIcon')}
+    </button>
+  )
+  const title = <TitleInput page={page} onCommit={onCommit} onEnter={onEnter} readOnly={readOnly} compact={compact} />
+  const picker = emojiOpen && !readOnly && (
+    <EmojiPicker
+      anchorRef={iconBtnRef}
+      hasIcon={!!page.icon}
+      onSelect={(icon) => updatePage.mutate({ id: page.id, input: { icon } })}
+      onRemove={() => updatePage.mutate({ id: page.id, input: { icon: null } })}
+      onClose={() => setEmojiOpen(false)}
+    />
+  )
+
+  if (compact) {
+    return (
+      <>
+        {page.coverUrl && cover}
+        {banner}
+        <div className="relative flex items-center gap-2">
+          {page.icon && icon}
+          <div className="min-w-0 flex-1">{title}</div>
+          {!readOnly && (!page.coverUrl || !page.icon) && (
+            // out of the title's way (and of taps on it) until the line is hovered or tapped
+            <div
+              className={`absolute right-0 top-1/2 flex -translate-y-1/2 items-center gap-2 bg-app pl-3 transition-opacity duration-150 *:mb-0 ${
+                emojiOpen
+                  ? ''
+                  : 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/page:pointer-events-auto group-hover/page:opacity-100'
+              }`}
+            >
+              {!page.coverUrl && cover}
+              {!page.icon && icon}
+            </div>
+          )}
+        </div>
+        {picker}
+      </>
+    )
+  }
   return (
     <>
-      <PageCover wsId={wsId} page={page} readOnly={readOnly} />
-      {page.icon ? (
-        <button
-          ref={iconBtnRef}
-          type="button"
-          onClick={() => setEmojiOpen((v) => !v)}
-          disabled={readOnly}
-          aria-label={tr('page.changeIcon')}
-          title={readOnly ? undefined : tr('page.changeIcon')}
-          className="-ml-1.5 mb-1 flex h-12 w-12 items-center justify-center rounded-lg text-4xl leading-none transition-colors duration-150 hover:bg-hover disabled:hover:bg-transparent"
-        >
-          {page.icon}
-        </button>
-      ) : readOnly ? null : (
-        // No icon chosen: no big default emoji above the title — a quiet "Add icon" that shows on
-        // hover / tap in the page (like "Add cover"); the sidebar tree's icon button works too.
-        <button
-          ref={iconBtnRef}
-          type="button"
-          onClick={() => setEmojiOpen((v) => !v)}
-          className={`-ml-1.5 mb-1 flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-sub transition-opacity duration-150 hover:bg-hover hover:text-ink focus-visible:opacity-100 group-hover/page:opacity-100 ${
-            emojiOpen ? 'opacity-100' : 'opacity-0'
-          }`}
-        >
-          <KindIcon kind={page.kind} size={14} />
-          {tr('page.addIcon')}
-        </button>
+      {!readOnly && !page.coverUrl && !page.icon ? (
+        // Both still to add: one quiet line above the title, not two. mt-7 is the height of the second one: the
+        // title and the text must not move, ink on the page is stored by its distance from the top.
+        <div className="mb-1 mt-7 flex items-center gap-3 *:mb-0">
+          {cover}
+          {icon}
+        </div>
+      ) : (
+        <>
+          {cover}
+          {icon}
+        </>
       )}
       {banner}
-      <TitleInput page={page} onCommit={onCommit} onEnter={onEnter} readOnly={readOnly} />
-      {emojiOpen && !readOnly && (
-        <EmojiPicker
-          anchorRef={iconBtnRef}
-          hasIcon={!!page.icon}
-          onSelect={(icon) => updatePage.mutate({ id: page.id, input: { icon } })}
-          onRemove={() => updatePage.mutate({ id: page.id, input: { icon: null } })}
-          onClose={() => setEmojiOpen(false)}
-        />
-      )}
+      {title}
+      {picker}
     </>
   )
 }
@@ -408,6 +462,7 @@ export function PageView() {
   const prefs = usePrefs()
 
   const page = pages.data?.find((p) => p.id === pageId)
+  const askingForPage = useAskForMissingPage(wsId ?? '', pageId, pages.data)
   // Guest of this workspace (docs/adr/1252-*): only the page itself, its comments and backlinks.
   // Sharing, locks, history, notifications, reviews, favorites and the pen are member features.
   const guest = useIsGuest(wsId)
@@ -461,6 +516,8 @@ export function PageView() {
   const pageSub = usePageSubscription(page?.id)
   const following = pageSub.data?.effective.level === 'all'
   const isPhone = useIsPhone()
+  // a tablet or a phone: pen mode is one press away there, with a mouse it is among the page tools
+  const hasPen = useMediaQuery('(any-pointer: coarse)')
 
   const [collab, setCollab] = useState<CollabState>({
     status: 'connecting',
@@ -562,6 +619,14 @@ export function PageView() {
   // ⌘⌥P pen mode. The same conditions as the buttons and menu items that do the same thing.
   const canPen = isDoc && !lockReadOnly && !guest
   const togglePen = () => setPenPageId((v) => (v === pageId ? null : (pageId ?? null)))
+  const penItem = {
+    id: 'pen',
+    label: tr('page.penMode'),
+    icon: <PenIcon size={16} />,
+    checked: penMode,
+    shortcut: 'page.togglePen',
+    onSelect: togglePen,
+  }
   useCommand('page.toggleRightPanel', toggleRight, () => !!page)
   useCommand('page.toggleFavorite', () => page && toggleBookmark.mutate(page), () => !!page && !guest)
   useCommand('page.togglePen', togglePen, () => canPen)
@@ -639,8 +704,20 @@ export function PageView() {
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [])
 
-  // `?thread=<id>` (Threads view, Later list): open the comments panel at that thread card.
+  // `?thread=<id>` (Threads view, Later list): open the comments panel at that thread card, and the body at the
+  // paragraph it was written on, once the body is here in full. A deleted one is said, not passed over.
   const threadParam = searchParams.get('thread')
+  const bodySynced = collab.synced && collab.schemaNeeds === undefined
+  const [arriving, setArriving] = useState<{ pageId: string; blockId: string } | null>(null)
+  useEffect(() => {
+    if (!arriving || !editor || !bodySynced || arriving.pageId !== page?.id) return
+    // the synced document reaches the editor view a moment later (as in comments/useBlockTexts.ts)
+    const timer = window.setTimeout(() => {
+      setArriving(null)
+      if (!goToBlock(arriving.blockId, 'auto')) sayBlockGone()
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [arriving, editor, bodySynced, page?.id])
   useEffect(() => {
     if (!threadParam || !page) return
     requestPanelSection('comments')
@@ -654,6 +731,7 @@ export function PageView() {
         card.scrollIntoView({ behavior: 'smooth', block: 'center' })
         card.classList.add('nd-block-flash')
         window.setTimeout(() => card.classList.remove('nd-block-flash'), 1600)
+        if (card.dataset.blockId) setArriving({ pageId: page.id, blockId: card.dataset.blockId })
         const next = new URLSearchParams(searchParams)
         next.delete('thread')
         setSearchParams(next, { replace: true })
@@ -666,7 +744,7 @@ export function PageView() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Top bar */}
-      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line pl-2 pr-14 sm:gap-2 sm:pl-3">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-1 pl-2 pr-14 sm:gap-2 sm:pl-3">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -690,11 +768,11 @@ export function PageView() {
             aria-label={isBookmarked ? tr('page.unbookmark') : tr('page.bookmark')}
             aria-keyshortcuts={ariaKeys('page.toggleFavorite')}
             title={withShortcut(isBookmarked ? tr('page.unbookmark') : tr('page.bookmark'), 'page.toggleFavorite')}
-            className={`rounded-md p-1.5 text-lg leading-none transition duration-150 hover:bg-hover active:scale-[.98] ${
+            className={`rounded-md p-1.5 transition duration-150 hover:bg-hover active:scale-[.98] ${
               isBookmarked ? 'text-amber-500' : 'text-sub hover:text-ink'
             }`}
           >
-            {isBookmarked ? '★' : '☆'}
+            <StarIcon size={18} fill={isBookmarked ? 'currentColor' : 'none'} />
           </button>
         )}
         {/* Kept in the bar: bookmark (above), share, presence, right panel, ⋯ — and the global bell
@@ -738,117 +816,109 @@ export function PageView() {
         >
           <PanelRightIcon size={18} />
         </button>
-        <PageHeaderMenu
-          badge={(isLocked && !guest) || following}
-          groups={[
-            isPhone
-              ? [
-                  ...(page && canShare
-                    ? [
-                        {
-                          label: isShared ? tr('page.sharedToWeb') : tr('page.shareToWeb'),
-                          icon: <GlobeIcon size={16} />,
-                          active: isShared,
-                          onSelect: () => setShareOpen(true),
-                        },
-                      ]
-                    : []),
-                  {
-                    label: rightOpen ? tr('page.closeRightPanel') : tr('page.openRightPanel'),
-                    icon: <PanelRightIcon size={16} />,
-                    active: rightOpen,
-                    shortcut: 'page.toggleRightPanel',
-                    onSelect: toggleRight,
-                  },
-                ]
-              : [],
-            canPen
-              ? [
-                  {
-                    label: tr('page.penMode'),
-                    icon: <PenIcon size={16} />,
-                    checked: penMode,
-                    shortcut: 'page.togglePen',
-                    onSelect: togglePen,
-                  },
-                ]
-              : [],
-            [
-              ...(page && !guest
+        {page && wsId && (
+          <PageHeaderMenu
+            wsId={wsId}
+            page={page}
+            badge={(isLocked && !guest) || following}
+            readOnly={lockReadOnly}
+            locked={isLocked}
+            onPrint={canPrint ? print : undefined}
+            onShare={() => setShareOpen(true)}
+            onLock={() => setLockOpen(true)}
+            first={[
+              ...(isPhone
                 ? [
                     {
-                      label: tr('follow.button'),
-                      icon: <BellIcon size={16} />,
-                      checked: following,
-                      onSelect: () => setFollowOpen(true),
-                      testId: 'page-follow-button',
-                    },
-                    {
-                      label: tr('later.save'),
-                      icon: <ClockIcon size={16} />,
-                      onSelect: () => setLaterOpen(true),
-                      testId: 'page-later-button',
+                      id: 'panel',
+                      label: rightOpen ? tr('page.closeRightPanel') : tr('page.openRightPanel'),
+                      icon: <PanelRightIcon size={16} />,
+                      onSelect: toggleRight,
                     },
                   ]
                 : []),
-              ...(canLock
-                ? [
-                    {
-                      label: tr('lock.menu'),
-                      icon: <LockIcon size={16} />,
-                      checked: isLocked,
-                      state: tr('lock.badge'),
-                      onSelect: () => setLockOpen(true),
-                    },
-                  ]
-                : []),
-            ],
-          ]}
-          more={[
-            ...(canSplit
-              ? [{ label: tr('split.menu'), icon: <SplitIcon size={16} />, onSelect: () => setSplitOpen(true), testId: 'page-split-button' }]
-              : []),
-            ...(canPresent
-              ? [{ label: tr('present.menu'), icon: <PresentIcon size={16} />, onSelect: present, testId: 'page-present-button' }]
-              : []),
-            ...(canAgentView
-              ? [
-                  {
-                    label: tr('agentView.menu'),
-                    icon: <TextSearchIcon size={16} />,
-                    checked: agentViewOpen,
-                    onSelect: () => setAgentViewOpen(true),
-                    testId: 'page-agent-view-button',
-                  },
-                ]
-              : []),
-            ...(canVerify
-              ? [{ label: tr('pageVerify.menu'), icon: <VerifiedIcon size={16} />, onSelect: () => setVerifyOpen(true), testId: 'page-verify-button' }]
-              : []),
-            ...(canPrint ? [{ label: exportPdfLabel(), icon: <PrinterIcon size={16} />, onSelect: print, testId: 'page-pdf-button' }] : []),
-          ]}
-          footer={
-            isPhone && (isDoc || isCanvas) && collab.users.length > 0 ? (
-              <div className="mt-1 flex items-center gap-2 border-t border-line px-2 pb-1 pt-2 text-xs text-sub">
-                <OnlineUsers users={collab.users} statuses={memberStatuses} />
-                <span>{tr('page.onlineCount', { count: collab.users.length })}</span>
-              </div>
-            ) : null
-          }
-        />
+              ...(canPen && hasPen ? [penItem] : []),
+            ]}
+            tools={[
+              [
+                ...(canPen && !hasPen ? [penItem] : []),
+                ...(guest
+                  ? []
+                  : [
+                      {
+                        id: 'follow',
+                        label: tr('follow.button'),
+                        icon: <BellIcon size={16} />,
+                        checked: following,
+                        onSelect: () => setFollowOpen(true),
+                        testId: 'page-follow-button',
+                      },
+                      {
+                        id: 'later',
+                        label: tr('later.save'),
+                        icon: <ClockIcon size={16} />,
+                        onSelect: () => setLaterOpen(true),
+                        testId: 'page-later-button',
+                      },
+                    ]),
+                ...(canPresent
+                  ? [{ id: 'present', label: tr('present.menu'), icon: <PresentIcon size={16} />, onSelect: present, testId: 'page-present-button' }]
+                  : []),
+              ],
+              [
+                ...(canSplit
+                  ? [{ id: 'split', label: tr('split.menu'), icon: <SplitIcon size={16} />, onSelect: () => setSplitOpen(true), testId: 'page-split-button' }]
+                  : []),
+                ...(canVerify
+                  ? [
+                      {
+                        id: 'verify',
+                        label: tr('pageVerify.menu'),
+                        icon: <VerifiedIcon size={16} />,
+                        onSelect: () => setVerifyOpen(true),
+                        testId: 'page-verify-button',
+                      },
+                    ]
+                  : []),
+                ...(canAgentView
+                  ? [
+                      {
+                        id: 'agentView',
+                        label: tr('agentView.menu'),
+                        icon: <TextSearchIcon size={16} />,
+                        onSelect: () => setAgentViewOpen(true),
+                        testId: 'page-agent-view-button',
+                      },
+                    ]
+                  : []),
+              ],
+            ]}
+            footer={
+              isPhone && (isDoc || isCanvas) && collab.users.length > 0 ? (
+                <>
+                  <div role="separator" className="nd-menu-sep" />
+                  <div className="flex items-center gap-2 px-2 py-1 text-xs text-sub">
+                    <OnlineUsers users={collab.users} statuses={memberStatuses} />
+                    <span>{tr('page.onlineCount', { count: collab.users.length })}</span>
+                  </div>
+                </>
+              ) : null
+            }
+          />
+        )}
       </header>
 
       {/* Body + right panel */}
       <div className="flex min-h-0 flex-1">
         {/* Non-scrolling wrapper — pins the word-count status line to the body's bottom right */}
         <div className="relative flex min-h-0 min-w-0 flex-1">
-        <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-y-auto">
+        <div ref={bodyRef} className="nd-under-bar relative min-h-0 flex-1 overflow-y-auto">
           {dropActive && (
-            <div className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border border-accent/40 bg-app/90 px-3 py-1 text-xs text-accent shadow-sm backdrop-blur">
+            <div className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border border-accent/40 bg-app px-3 py-1 text-xs text-accent shadow-sm">
               {tr('page.dropHint')}
             </div>
           )}
-          {!me.data || (!page && pages.isFetching) ? (
+          {!me.data || (!page && (pages.isFetching || askingForPage)) ? (
             <div className="nd-fade flex justify-center py-16">
               <Spinner size={24} />
             </div>
@@ -890,18 +960,14 @@ export function PageView() {
                 />
                 {!guest && <VerifyBadge pageId={page.id} onOpen={() => setVerifyOpen(true)} />}
                 <Suspense fallback={viewFallback}>
-                  {guest ? (
-                    // The collection routes are member-only for now (docs/adr/1252-*).
-                    <p className="px-1 py-6 text-sm text-sub">{tr('guest.collectionUnavailable')}</p>
-                  ) : (
-                    <CollectionView wsId={wsId ?? ''} pageId={page.id} readOnly={lockReadOnly} />
-                  )}
+                  {/* guests too: CollectionView leaves out what is for members (docs/adr/2146-*) */}
+                  <CollectionView wsId={wsId ?? ''} pageId={page.id} readOnly={lockReadOnly} mayVote={lockData?.canComment !== false} />
                 </Suspense>
               </div>
             </div>
           ) : page.kind === 'canvas' ? (
             <div key={page.id} className="nd-enter flex h-full flex-col">
-              <div className="group/page shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
+              <div className="group/page shrink-0 px-4 pt-3 sm:px-6">
                 <PageHeading
                   wsId={wsId ?? ''}
                   page={page}
@@ -911,6 +977,7 @@ export function PageView() {
                   onEnter={() => {}}
                   readOnly={lockReadOnly}
                   banner={lockBanner}
+                  compact
                 />
               </div>
               <div className="min-h-0 flex-1">
@@ -948,7 +1015,7 @@ export function PageView() {
                   readOnly={lockReadOnly}
                   banner={lockBanner}
                 />
-                {!guest && <RowProperties wsId={wsId ?? ''} page={page} readOnly={lockReadOnly} />}
+                <RowProperties wsId={wsId ?? ''} page={page} readOnly={lockReadOnly} mayVote={lockData?.canComment !== false} />
                 {!guest && <VerifyBadge pageId={page.id} onOpen={() => setVerifyOpen(true)} />}
                 <PageProvenanceBadge pageId={page.id} />
                 <SuspiciousNotice pageId={page.id} />
@@ -1018,7 +1085,8 @@ export function PageView() {
             onOpenSearch={openSearch}
             readOnly={lockReadOnly}
             guest={guest}
-            canComment={!guest || !!lockData?.canComment}
+            canComment={lockData ? lockData.canComment : !guest}
+            bodySynced={bodySynced}
           />
         )}
       </div>

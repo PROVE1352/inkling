@@ -129,6 +129,9 @@ test('payload: long titles and previews are cut by characters, and the JSON stay
 test('payload: paths are built from ids only', () => {
   assert.equal(itemPath({ type: 'x', pageId: '../../evil', workspaceId: item.workspaceId }), `/w/${item.workspaceId}`)
   assert.equal(itemPath({ type: 'x', pageId: null, workspaceId: null }), '/')
+  // a comment opens its thread
+  assert.equal(itemPath({ type: 'comment', pageId: item.pageId, workspaceId: item.workspaceId, threadId: item.pageId }), `/w/${item.workspaceId}/p/${item.pageId}?thread=${item.pageId}`)
+  assert.equal(itemPath({ type: 'comment', pageId: item.pageId, workspaceId: item.workspaceId, threadId: 'x&y' }), `/w/${item.workspaceId}/p/${item.pageId}`)
   assert.equal(testPayload('en', 1).url, '/')
   assert.equal(clip('  a\n\tb  ', 10), 'a b')
 })

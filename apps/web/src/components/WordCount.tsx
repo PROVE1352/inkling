@@ -50,7 +50,7 @@ export function WordCount({ editor }: { editor: InklingEditor }) {
   return (
     <div
       data-word-count
-      className="pointer-events-none absolute bottom-2 max-sm:hidden right-4 z-10 select-none rounded-md bg-app/80 px-2 py-0.5 text-[11px] tabular-nums text-sub backdrop-blur-sm"
+      className="pointer-events-none absolute bottom-2 max-sm:hidden right-4 z-10 select-none rounded-md bg-app px-2 py-0.5 text-xs tabular-nums text-sub"
     >
       {tr('wordCount.words', { count: counts.words })} · {tr('wordCount.chars', { count: counts.chars })}
     </div>

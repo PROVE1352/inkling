@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, like, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from './db/index'
 import { pageChunks, pageLinks, pageTexts, pages } from './db/schema'
+import { resolveWikiLink } from './md/convert'
 import { buildTitleResolver } from './md/importer'
 import { resolveSectionLink } from './context/sectionLinks'
 import { readOutline } from './context/sectionSource'
@@ -185,7 +186,7 @@ export async function notesCheck(
     const resolve = await buildTitleResolver(workspaceId, new Map(), userId)
     for (const t of withLiteral) {
       for (const label of literalWikiLinks(t.text)) {
-        const url = resolve(label)
+        const url = resolveWikiLink(label, resolve)?.href
         const target = url ? url.slice(url.lastIndexOf('/') + 1) : null
         const list = brokenBy.get(t.pageId) ?? []
         list.push(target && visible.has(target) ? { text: label, state: 'exists', targetId: target } : { text: label, state: 'missing' })

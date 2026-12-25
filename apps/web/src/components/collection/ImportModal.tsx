@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import type { AutoFieldType, CollectionField, FieldType, PageMetaDTO, SelectOption } from '@inkling/shared'
+import type { AutoFieldType, CollectionField, FieldType, PageMetaDTO, PageScope, SelectOption } from '@inkling/shared'
 import {
   coerceCellValue,
   IMPORT_MAX_BYTES,
@@ -10,14 +10,14 @@ import {
   IMPORT_MAX_ROWS,
   inferColumnType,
 } from '@inkling/shared'
-import { api, qk } from '../../api'
-import { batchCreateRows } from '../../lib/collectionApi'
+import { api, qk, saveFields } from '../../api'
+import { batchCreateRows, removeForGood } from '../../lib/collectionApi'
 import { OPTION_COLORS } from '../../lib/optionColors'
 import { readSpreadsheet, SheetError } from '../../lib/spreadsheet'
 import type { ParsedWorkbook } from '../../lib/spreadsheet'
 import { toast } from '../../lib/toast'
 import { useDismiss } from '../../lib/useDismiss'
-import { UploadIcon, XIcon } from '../Icons'
+import { UploadIcon, WarningIcon, XIcon } from '../Icons'
 import { FIELD_TYPE_LABEL, S } from './strings'
 
 // automatic values (created/edited time and by, ID) are never offered: nobody writes them
@@ -25,6 +25,8 @@ type ColType = Exclude<FieldType, 'person' | 'relation' | 'rollup' | 'formula' |
 const COL_TYPES: ColType[] = ['text', 'number', 'date', 'select', 'multiSelect', 'checkbox', 'url', 'email', 'phone']
 const TYPE_LABEL: Record<ColType, string> = FIELD_TYPE_LABEL
 const MAX_OPTIONS = 50
+/** preview cell whose text does not fit the chosen type */
+const NOT_READ = '\u26a0'
 
 interface ColPlan {
   index: number
@@ -103,16 +105,22 @@ export function ImportModal({
   onClose,
   wsId,
   page,
+  place,
   fields,
   initialFile,
+  onImported,
 }: {
   open: boolean
   onClose: () => void
   wsId: string
   /** the collection page the import was started from */
   page: PageMetaDTO | undefined
+  /** Without a page (the new-database start screen, docs/adr/2671-*): where the new database goes. */
+  place?: { parentId?: string; scope?: PageScope }
   fields: CollectionField[]
   initialFile?: File | null
+  /** Called instead of the toast and opening the new database. */
+  onImported?: (page: PageMetaDTO, rows: number) => void
 }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -189,39 +197,31 @@ export function ImportModal({
         const v = coerceCellValue(f, r[c.index] ?? '', {
           resolveOption: (ff, n) => ff.options?.find((o) => o.name.toLowerCase() === n.toLowerCase())?.name ?? null,
         })
-        out.set(c.index, v === undefined ? '⚠' : v === null ? '' : Array.isArray(v) ? v.join(', ') : String(v))
+        out.set(c.index, v === undefined ? NOT_READ : v === null ? '' : Array.isArray(v) ? v.join(', ') : String(v))
       }
       return out
     })
   }, [sheet, body, plan, titleCol, target, fields])
 
   const run = async () => {
-    if (!sheet || !page) return
+    const at = page ? { parentId: page.parentId, ...(page.parentId ? {} : { scope: page.scope }) } : place
+    if (!sheet || !at) return
     setError(null)
     const cols = plan.map((c) => (c.index === titleCol ? { ...c, include: false } : c))
+    let made: PageMetaDTO | undefined
     try {
-      let collectionId = page.id
-      let base: CollectionField[] = fields
-      if (target === 'new') {
+      const { fields: nextFields, byCol } = buildFields(cols, body, target === 'new' ? [] : fields)
+      if (target === 'new' || !page) {
         setBusy(S.importProgress(0, body.length))
         const created = await api<{ page: PageMetaDTO }>('/api/pages', {
           method: 'POST',
-          body: JSON.stringify({
-            workspaceId: wsId,
-            parentId: page.parentId,
-            kind: 'collection',
-            title: name.trim() || fileName,
-            ...(page.parentId ? {} : { scope: page.scope }),
-          }),
+          body: JSON.stringify({ workspaceId: wsId, kind: 'collection', title: name.trim() || fileName, fields: nextFields, ...at }),
         })
-        collectionId = created.page.id
-        base = []
+        made = created.page
+      } else {
+        await saveFields(page.id, nextFields, fields) // what others changed meanwhile stays (docs/adr/2720-*)
       }
-      const { fields: nextFields, byCol } = buildFields(cols, body, base)
-      await api(`/api/pages/${collectionId}/collection/fields`, {
-        method: 'PUT',
-        body: JSON.stringify({ fields: nextFields }),
-      })
+      const collectionId = made?.id ?? page!.id
       const optionId = (f: CollectionField, n: string) =>
         f.options?.find((o) => o.name.toLowerCase() === n.toLowerCase())?.id ?? null
       const rows = body.map((r) => {
@@ -235,11 +235,17 @@ export function ImportModal({
       await batchCreateRows(collectionId, rows, (d, t) => setBusy(S.importProgress(d, t)))
       qc.invalidateQueries({ queryKey: qk.collection(collectionId) })
       qc.invalidateQueries({ queryKey: qk.pages(wsId) })
-      toast({ message: S.importDone(rows.length) })
       onClose()
-      if (target === 'new') navigate(`/w/${wsId}/p/${collectionId}`)
+      if (made && onImported) return onImported(made, rows.length)
+      toast({ message: S.importDone(rows.length) })
+      if (made) navigate(`/w/${wsId}/p/${collectionId}`)
     } catch (err) {
       setError(errorText(err))
+      // the rows did not go in: a new database made for them does not stay behind
+      if (made) {
+        await removeForGood(made.id).catch(() => {})
+        qc.invalidateQueries({ queryKey: qk.pages(wsId) })
+      }
     } finally {
       setBusy(null)
     }
@@ -325,7 +331,7 @@ export function ImportModal({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-4 text-xs text-sub">
+              {page && <div className="flex flex-wrap items-center gap-4 text-xs text-sub">
                 <span>{S.importTarget}</span>
                 <label className="flex items-center gap-1.5 text-ink">
                   <input type="radio" checked={target === 'new'} onChange={() => setTarget('new')} />
@@ -335,7 +341,7 @@ export function ImportModal({
                   <input type="radio" checked={target === 'append'} onChange={() => setTarget('append')} />
                   {S.importAppend}
                 </label>
-              </div>
+              </div>}
               {target === 'new' && (
                 <label className="flex items-center gap-2 text-xs text-sub">
                   <span className="w-28 shrink-0">{S.importName}</span>
@@ -417,7 +423,7 @@ export function ImportModal({
                           </td>
                           {preview.map((row, ri) => (
                             <td key={ri} className="max-w-[140px] truncate px-2 py-1 text-ink">
-                              {c.include ? row.get(c.index) : <span className="text-sub/60">{S.importSkip}</span>}
+                              {c.include ? row.get(c.index) === NOT_READ ? <WarningIcon size={13} className="text-amber-700 dark:text-amber-400" /> : row.get(c.index) : <span className="text-sub">{S.importSkip}</span>}
                             </td>
                           ))}
                         </tr>
@@ -443,7 +449,7 @@ export function ImportModal({
           <button
             type="button"
             onClick={run}
-            disabled={!wb || !!busy || !page}
+            disabled={!wb || !!busy || !(page || place)}
             className="rounded-md bg-accent px-3 py-1.5 text-sm text-white hover:opacity-90 disabled:opacity-60"
           >
             {S.importStart}

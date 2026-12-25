@@ -5,7 +5,7 @@ import type { CollectionField, CollectionViewDTO, RowDTO, ViewConfig } from '@in
 import { fmtDate, monthNames } from '../../i18n'
 import { applyView } from '../../lib/collection'
 import { useWindowedRows } from '../../lib/useWindowedRows'
-import { useCollectionReadOnly } from './readOnlyContext'
+import { useCollectionReadOnly, useCollectionSetupLocked } from './readOnlyContext'
 import { S } from './strings'
 
 type Zoom = NonNullable<ViewConfig['zoom']>
@@ -61,9 +61,10 @@ export function TimelineView({
   const navigate = useNavigate()
   const readOnly = useCollectionReadOnly()
   const config = view.config
-  // Read-only: zoom is kept locally (the saved view config is a page write the lock denies).
+  // Who may not change the view zooms on this screen only.
+  const setupLocked = useCollectionSetupLocked()
   const [localZoom, setLocalZoom] = useState<Zoom | null>(null)
-  const zoom: Zoom = (readOnly ? localZoom : null) ?? config.zoom ?? 'week'
+  const zoom: Zoom = (setupLocked ? localZoom : null) ?? config.zoom ?? 'week'
   const ppd = PX_PER_DAY[zoom]
   const dateFields = fields.filter((f) => f.type === 'date')
   const startF = dateFields.find((f) => f.id === config.startFieldId) ?? dateFields[0]
@@ -232,7 +233,7 @@ export function TimelineView({
           <button
             key={z}
             type="button"
-            onClick={() => (readOnly ? setLocalZoom(z) : onUpdateConfig({ ...config, zoom: z }))}
+            onClick={() => (setupLocked ? setLocalZoom(z) : onUpdateConfig({ ...config, zoom: z }))}
             className={`rounded border px-2 py-0.5 text-xs ${
               zoom === z ? 'border-accent bg-accent-soft text-accent' : 'border-line text-sub hover:bg-hover'
             }`}
@@ -268,7 +269,7 @@ export function TimelineView({
               {ticks.map((t) => (
                 <span
                   key={t.x}
-                  className={`absolute top-0 whitespace-nowrap border-l border-line px-1 pt-1.5 text-[11px] ${
+                  className={`absolute top-0 whitespace-nowrap border-l border-line px-1 pt-1.5 text-xs ${
                     t.strong ? 'font-semibold text-ink' : 'text-sub'
                   }`}
                   style={{ left: t.x, height: HEADER_H }}
@@ -293,7 +294,7 @@ export function TimelineView({
                     style={{ width: TITLE_W }}
                   >
                     {row.icon && <span className="shrink-0">{row.icon}</span>}
-                    <span className="truncate">{row.title || <span className="text-sub/60">{S.untitled}</span>}</span>
+                    <span className="truncate">{row.title || <span className="text-sub">{S.untitled}</span>}</span>
                   </button>
                   <div
                     className="relative"

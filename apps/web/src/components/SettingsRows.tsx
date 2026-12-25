@@ -9,6 +9,15 @@ import { useT } from '../i18n'
 // drops the box for thin dividers flush with the category heading. Section components (notifications,
 // two-step verification, sidebar…) render <Group> themselves and follow whichever look they are in.
 
+/** The size of a button at the right of a settings row: the same in every row, 40 px high on a phone.
+    Give it a border colour too (`border-transparent` for a filled one). */
+export const ROW_BUTTON_SIZE =
+  'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors duration-150 disabled:opacity-40 max-sm:min-h-10 max-sm:px-3'
+export const ROW_BUTTON = `${ROW_BUTTON_SIZE} border-line text-ink hover:bg-hover`
+
+/** Korean breaks between words, not inside them; an address without spaces still breaks. */
+const WORDS = 'break-keep [overflow-wrap:anywhere]'
+
 type FlatCtx = {
   /** Group titles to leave out: `true` = all of them (the category heading already names the one group). */
   omitTitle: string | true
@@ -30,7 +39,7 @@ export function Group({ title, desc, children }: { title: string; desc?: ReactNo
   if (flat) {
     const showTitle = flat.omitTitle !== true && flat.omitTitle !== title
     return (
-      <section className="mb-10 last:mb-0">
+      <section className={`mb-10 last:mb-0 ${WORDS}`}>
         {showTitle && <h3 className="mb-1 text-sm font-semibold text-ink">{title}</h3>}
         {desc && <p className="mb-2 text-xs leading-relaxed text-sub">{desc}</p>}
         {/* Section components pad their own blocks with px-4 for the boxed look; flush them here. */}
@@ -39,8 +48,8 @@ export function Group({ title, desc, children }: { title: string; desc?: ReactNo
     )
   }
   return (
-    <section className="mb-8">
-      <h2 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
+    <section className={`mb-8 ${WORDS}`}>
+      <h2 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-sub">
         {title}
       </h2>
       {desc && <p className="mb-2 px-1 text-xs text-sub">{desc}</p>}
@@ -55,7 +64,7 @@ export function DeviceBadge() {
   return (
     <span
       title={t('settings.deviceOnlyTitle')}
-      className="ml-2 inline-flex shrink-0 items-center rounded border border-line px-1 py-px align-[1px] text-[10px] font-normal leading-none text-sub"
+      className="ml-2 inline-flex shrink-0 items-center rounded border border-line px-1 py-px align-[1px] text-xs font-normal leading-none text-sub"
     >
       {t('settings.deviceOnlyBadge')}
     </span>

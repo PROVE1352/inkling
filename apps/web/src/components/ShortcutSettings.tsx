@@ -206,7 +206,7 @@ export function ShortcutSettings() {
           {r.label}
           {r.hint && <span className="ml-1 text-xs text-sub">({r.hint})</span>}
           {r.changed && (
-            <span className="ml-2 inline-flex items-center rounded bg-accent-soft px-1 py-px align-[1px] text-[10px] font-medium leading-none text-accent">
+            <span className="ml-2 inline-flex items-center rounded bg-accent-soft px-1 py-px align-[1px] text-xs font-medium leading-none text-accent">
               {t('keys.changed')}
             </span>
           )}
@@ -240,7 +240,7 @@ export function ShortcutSettings() {
               {r.keys.map((k) => (
                 <Kbd key={k}>{k}</Kbd>
               ))}
-              <span title={t('keys.fixedTitle')} className="rounded border border-line px-1 py-px text-[10px] leading-none text-sub">
+              <span title={t('keys.fixedTitle')} className="rounded border border-line px-1 py-px text-xs leading-none text-sub">
                 {t('keys.fixed')}
               </span>
             </>
@@ -415,7 +415,7 @@ export function ShortcutSettings() {
         <div className="flex flex-col gap-6">
           {groups.map((g) => (
             <section key={g.scope} aria-label={g.title} data-scope={g.scope}>
-              <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-sub">{g.title}</h3>
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-sub">{g.title}</h3>
               <div className="divide-y divide-line border-y border-line">{g.rows.map(rowView)}</div>
             </section>
           ))}

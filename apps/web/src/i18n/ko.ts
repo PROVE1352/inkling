@@ -30,6 +30,8 @@ import forms from './ko/forms'
 import teamAgents from './ko/team-agents'
 import mcpSetup from './ko/mcp-setup'
 import dbView from './ko/db-view'
+import newDatabase from './ko/new-database'
+import votes from './ko/votes'
 import diagramsLinks from './ko/diagrams-links'
 import oauthCimd from './ko/oauth-cimd'
 import clip from './ko/clip'
@@ -49,6 +51,7 @@ import legal from './ko/legal'
 import accountLifecycle from './ko/account-lifecycle'
 import agentView from './ko/agent-view'
 import agentInclusion from './ko/agent-inclusion'
+import aiAccess from './ko/ai-access'
 import sidebarOrder from './ko/sidebar-order'
 import editorMenus from './ko/editor-menus'
 
@@ -85,6 +88,8 @@ export const ko: Partial<Record<MessageKey, string>> = {
   ...teamAgents,
   ...mcpSetup,
   ...dbView,
+  ...newDatabase,
+  ...votes,
   ...diagramsLinks,
   ...oauthCimd,
   ...clip,
@@ -104,6 +109,7 @@ export const ko: Partial<Record<MessageKey, string>> = {
   ...accountLifecycle,
   ...agentView,
   ...agentInclusion,
+  ...aiAccess,
   ...sidebarOrder,
   ...editorMenus,
 }

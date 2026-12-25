@@ -1,4 +1,4 @@
-// How many transactions run at once, and who gets the place that becomes free.
+// How many transactions run at once, and who gets the place that becomes free (docs/adr/2931-*).
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type postgres from 'postgres'

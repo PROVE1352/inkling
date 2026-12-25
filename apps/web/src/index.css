@@ -9,6 +9,9 @@
   /* Notion-style neutral palette — .dark only redefines the variables */
   --color-app: #ffffff;
   --color-side: #f7f7f5;
+  /* Menus and dropdowns. On dark they are lighter than the page and the sidebar they open over: a shadow alone
+     does not lift a dark box off a dark ground. */
+  --color-pop: #ffffff;
   --color-line: #e9e9e7;
   --color-ink: #37352f;
   /* Text and button colours keep 4.5:1 on every surface they sit on (lib/contrast.test.ts): --color-sub also
@@ -17,6 +20,8 @@
   --color-accent: #5558e8;
   --color-accent-fill: #5558e8;
   --color-red-600: #d60009;
+  --color-amber-600: #b04800;
+  --color-emerald-600: #007a55;
   --color-accent-soft: #eef0ff;
   --color-hover: rgba(55, 53, 47, 0.06);
   --color-active: rgba(55, 53, 47, 0.1);
@@ -67,9 +72,10 @@
 .dark {
   --color-app: #191919;
   --color-side: #202020;
+  --color-pop: #272727;
   --color-line: #2e2e2e;
   --color-ink: #e6e6e4;
-  --color-sub: #a3a3a0;
+  --color-sub: #a9a9a6;
   --color-accent: #818cf8;
   --color-accent-soft: #26284a;
   --color-hover: rgba(255, 255, 255, 0.055);
@@ -86,11 +92,30 @@
 .dark :is(.text-red-500, .text-red-600, .text-red-700):not([class*='dark:text-red-']) {
   color: var(--color-red-400, #ff6467);
 }
+/* The same for "careful" and "done": the shades above are for a light ground. */
+.dark .text-amber-600:not([class*='dark:text-amber-']) {
+  color: var(--color-amber-400, #ffb900);
+}
+.dark .text-emerald-600:not([class*='dark:text-emerald-']) {
+  color: var(--color-emerald-400, #00d492);
+}
 
 /* Fingers: at least 44px to press, drawn as before (docs/adr/1280-* sizes stay). Buttons in a screen's top
    bar get it by themselves; elsewhere add `nd-tap` to a small button that has room around it. In the base
    layer, so a button positioned by a utility keeps its position. */
 @layer base {
+  /* The browser's own placeholder is the text colour at half strength: under 4.5:1 on both themes. */
+  ::placeholder {
+    color: var(--color-sub);
+    opacity: 1;
+  }
+  /* Hangul may break after any syllable: a label in a tight row became "동작 추 / 가", and a sentence left one
+     syllable on its last line. Words stay whole, as they already do in the text of pages. */
+  :where(button, summary, th, label, [role='button'], [role='tab'], [role='menuitem'], [role='columnheader']),
+  :where(:lang(ko)) :where(p, h1, h2, h3, li, dt, dd) {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
   @media (pointer: coarse) {
     main header button,
     .nd-tap {
@@ -221,7 +246,7 @@ select:disabled {
       padding: 0.375rem; /* the same box and rows as .nd-menu below */
       border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
       border-radius: var(--radius-lg);
-      background: var(--color-app);
+      background: var(--color-pop);
       color: var(--color-ink);
       box-shadow: var(--shadow-xl);
       min-width: anchor-size(width);
@@ -259,8 +284,20 @@ select:disabled {
     padding: 0.375rem;
     border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
     border-radius: var(--radius-lg);
-    background-color: var(--color-app);
+    background-color: var(--color-pop);
     box-shadow: var(--shadow-xl);
+    /* what stands inside (sticky heads, inputs) is on this ground, and a hairline has to show on it */
+    --color-app: var(--color-pop);
+  }
+  .dark .nd-menu {
+    --color-line: #3a3a3a;
+  }
+  /* Between groups of a menu: a short hairline with air on both sides, so it does not cut the box in two. */
+  .nd-menu-sep {
+    flex-shrink: 0;
+    height: 1px;
+    margin: 0.3125rem 0.5rem;
+    background-color: color-mix(in srgb, var(--color-line) 80%, transparent);
   }
   .nd-menu-row {
     padding-inline: 0.5rem;
@@ -366,6 +403,46 @@ select:disabled {
     scale: 0.98;
   }
 }
+/* A scrolling list inside a menu or panel: its edge fades where rows go on, so a row cut in half reads as
+   "more below" and not as a mistake. Follows the scroll position itself (no script): nothing fades at
+   the ends or when everything fits. Browsers without scroll timelines show the plain edge. For lists
+   without a border or background of their own (the mask covers those too). */
+@property --nd-more-above {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --nd-more-below {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes nd-more-above {
+  to {
+    --nd-more-above: 1.75rem;
+  }
+}
+@keyframes nd-more-below {
+  from {
+    --nd-more-below: 1.75rem;
+  }
+}
+.nd-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@supports (animation-timeline: scroll()) {
+  .nd-scroll {
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--nd-more-above), #000 calc(100% - var(--nd-more-below)), transparent);
+    animation:
+      nd-more-above linear both,
+      nd-more-below linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range:
+      0 1.75rem,
+      calc(100% - 1.75rem) 100%;
+  }
+}
 @keyframes nd-fade {
   from {
     opacity: 0;
@@ -400,6 +477,11 @@ select:disabled {
     translate: -100% 0;
   }
 }
+@keyframes nd-slide-l-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
 @keyframes nd-slide-r {
   from {
     translate: 100% 0;
@@ -408,6 +490,56 @@ select:disabled {
 @keyframes nd-slide-up {
   from {
     translate: 0 100%;
+  }
+}
+
+/* Lines that are there only while something goes on under them (docs/adr/2693-*). The bar over a screen (.nd-bar) has
+   its line once the part below it (.nd-under-bar) is scrolled; the foot of the sidebar (.nd-foot) has one while the
+   page list (.nd-over-foot) goes on behind it. Standing still, the screen is one surface. No script: the line follows
+   the scroll position. A browser without scroll timelines keeps the line, as before. */
+.nd-bar {
+  border-bottom: 1px solid var(--color-line);
+}
+.nd-foot {
+  border-top: 1px solid var(--color-line);
+}
+@keyframes nd-bar-line {
+  from {
+    border-bottom-color: transparent;
+  }
+  to {
+    border-bottom-color: var(--color-line);
+  }
+}
+@keyframes nd-foot-line {
+  from {
+    border-top-color: var(--color-line);
+  }
+  to {
+    border-top-color: transparent;
+  }
+}
+@supports (timeline-scope: --nd-bar) {
+  .nd-bars {
+    timeline-scope: --nd-bar, --nd-foot;
+  }
+  .nd-under-bar {
+    scroll-timeline: --nd-bar block;
+  }
+  .nd-over-foot {
+    scroll-timeline: --nd-foot block;
+  }
+  .nd-bar {
+    border-bottom-color: transparent;
+    animation: nd-bar-line linear both;
+    animation-timeline: --nd-bar;
+    animation-range: 0 1rem;
+  }
+  .nd-foot {
+    border-top-color: transparent;
+    animation: nd-foot-line linear both;
+    animation-timeline: --nd-foot;
+    animation-range: calc(100% - 1rem) 100%;
   }
 }
 
@@ -463,6 +595,9 @@ select:disabled {
 .nd-toast.nd-out,
 .nd-fade.nd-out {
   animation: nd-fade-out var(--dur-fast) var(--ease-in) forwards;
+}
+.nd-drawer-l.nd-out {
+  animation: nd-slide-l-out var(--dur-fast) var(--ease-in) forwards;
 }
 /* A menu is gone the moment it closes. Transparent, not display: none: the element unmounts a moment later
    (usePresence) and gives the focus back itself. */
@@ -715,9 +850,13 @@ html[data-resizing] .nd-sidebar-shell {
   padding: 0.375rem;
   border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
   border-radius: var(--radius-lg);
+  background-color: var(--color-pop);
 }
 .bn-mantine.bn-mantine :is(.bn-suggestion-menu-item, .mantine-Menu-item) {
   border-radius: calc(var(--radius-lg) - 0.375rem);
+}
+.bn-mantine.bn-mantine :is(.bn-suggestion-menu-item, .mantine-Menu-item):is(:hover, [aria-selected='true'], [data-hovered]) {
+  background-color: var(--color-active);
 }
 /* Table: rounded outer edge. `border-collapse: collapse` (prosemirror-tables) cannot round a table, so the
    grid becomes separate with no spacing: every cell draws only its right and bottom edge, the first row
@@ -801,6 +940,22 @@ html[data-resizing] .nd-sidebar-shell {
     display: none !important;
   }
 }
+/* Black ink on a dark page (docs/adr/2922-*): drawn in the page's text colour, stored as black. Screen only:
+   paper is white. Over a picture the stored colour stays, as a second copy clipped to the pictures. */
+.nd-ink-on-picture {
+  display: none;
+}
+@media screen {
+  .dark .nd-ink-black {
+    fill: var(--color-ink);
+  }
+  .dark .nd-ink-on-picture {
+    display: inline;
+  }
+  .dark [data-ink-black] {
+    background: var(--color-ink) !important;
+  }
+}
 /* PDF preview under a PDF file block (docs/adr/2480-*): the host sits in BlockNote's file wrapper (a
    pointer, no-select flex column), so it gives text selection and the plain cursor back. Its own rules
    ship with the preview's lazy chunk (components/pdfPreview/pdfPreview.css). Paper (the app's
@@ -874,7 +1029,7 @@ html[data-resizing] .nd-sidebar-shell {
   border-top-color: rgba(255, 255, 235, 0.1);
 }
 /* Code: BlockNote draws a black box with white text in both themes. A quiet box in the side-bar tone,
-   token colours from Shiki's light and dark GitHub themes (lib/codeBlockOptions.ts asks Shiki for both
+   token colours from Shiki's light and dark GitHub themes (lib/codeTokens.ts asks Shiki for both
    and the theme picks one here). */
 .bn-editor .bn-block-content[data-content-type='codeBlock'] {
   background-color: var(--color-side);
@@ -889,7 +1044,8 @@ html[data-resizing] .nd-sidebar-shell {
   line-height: 1.6;
 }
 .bn-editor .bn-block-content[data-content-type='codeBlock'] .shiki {
-  color: var(--shiki-light);
+  /* the theme's red and blue are 4.3:1 on the block's grey */
+  color: color-mix(in srgb, var(--shiki-light) 88%, black);
   font-style: var(--shiki-light-font-style, inherit);
   font-weight: var(--shiki-light-font-weight, inherit);
 }
@@ -924,7 +1080,7 @@ html[data-resizing] .nd-sidebar-shell {
    oblique, and in the side-menu grey, which reads like real text on the dark theme. */
 .bn-editor .bn-block-content:has(.ProseMirror-trailingBreak:only-child):after {
   font-style: normal;
-  color: color-mix(in srgb, var(--color-sub) 70%, transparent);
+  color: color-mix(in srgb, var(--color-sub) 90%, transparent);
 }
 /* Indent guide of nested blocks: a hairline in the theme line colour instead of the side-menu grey. */
 .bn-container .bn-block-group .bn-block-group > .bn-block-outer:not([data-prev-depth-changed])::before {
@@ -1554,7 +1710,7 @@ html[data-resizing] .nd-sidebar-shell {
 .nd-math-hint,
 .nd-math-problem {
   display: block;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   color: var(--color-sub);
 }
 .nd-math-problem,
@@ -1588,7 +1744,7 @@ span.nd-math-error {
   display: inline;
 }
 .nd-math-error small {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 .nd-math-inline {
   border-radius: calc(var(--radius-sm) - 2px);

@@ -19,16 +19,18 @@ export const PUSH_PREVIEW_MAX = 100
 /** Our own cap on the JSON, well under what one encrypted record can carry (MAX_PLAINTEXT_BYTES). */
 export const PUSH_PAYLOAD_MAX_BYTES = 2048
 
-const TEXT: Record<Locale, { hiddenTitle: string; hiddenBody: string; testTitle: string; testBody: string }> = {
+const TEXT: Record<Locale, { hiddenTitle: string; hiddenBody: string; backupBody: string; testTitle: string; testBody: string }> = {
   en: {
     hiddenTitle: 'Inkling',
     hiddenBody: 'New notification',
+    backupBody: 'Open Admin › Backups for details.',
     testTitle: 'Inkling test notification',
     testBody: 'Push notifications work on this device.',
   },
   ko: {
     hiddenTitle: 'Inkling',
     hiddenBody: '새 알림',
+    backupBody: '관리자 › 백업에서 자세히 확인하세요.',
     testTitle: 'Inkling 테스트 알림',
     testBody: '이 기기에서 푸시 알림을 받을 수 있습니다.',
   },
@@ -46,6 +48,8 @@ export interface PushItem {
   type: string
   pageId: string | null
   workspaceId: string | null
+  /** The comment thread it is about, when there is one. */
+  threadId?: string | null
   title: string | null
   actor: string | null
   via: string | null
@@ -53,10 +57,10 @@ export interface PushItem {
   count: number
 }
 
-/** Same-origin path of a notification (what the bell opens). */
-export function itemPath(i: Pick<PushItem, 'type' | 'pageId' | 'workspaceId'>): string {
-  const ok = (id: string | null) => !!id && /^[0-9a-f-]{36}$/i.test(id)
-  if (ok(i.pageId) && ok(i.workspaceId)) return `/w/${i.workspaceId}/p/${i.pageId}`
+/** Same-origin path of a notification: the page, at the comment thread when it is about one. */
+export function itemPath(i: Pick<PushItem, 'type' | 'pageId' | 'workspaceId' | 'threadId'>): string {
+  const ok = (id: string | null | undefined) => !!id && /^[0-9a-f-]{36}$/i.test(id)
+  if (ok(i.pageId) && ok(i.workspaceId)) return `/w/${i.workspaceId}/p/${i.pageId}${ok(i.threadId) ? `?thread=${i.threadId}` : ''}`
   if (ok(i.workspaceId)) return `/w/${i.workspaceId}`
   return '/'
 }
@@ -68,7 +72,7 @@ export function notificationPayload(i: PushItem, L: Locale, hideContent: boolean
   return fit({
     ...base,
     title: clip(describeItem({ ...i, pageId: i.pageId }, L), PUSH_TITLE_MAX),
-    body: i.excerpt ? clip(i.excerpt, PUSH_PREVIEW_MAX) : '',
+    body: i.type === 'backup_failed' ? t.backupBody : i.excerpt ? clip(i.excerpt, PUSH_PREVIEW_MAX) : '',
   })
 }
 

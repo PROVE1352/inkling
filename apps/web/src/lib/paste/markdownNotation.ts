@@ -82,7 +82,7 @@ export interface MarkdownPaste {
 
 /**
  * The Markdown to hand BlockNote's parser and the step that fixes its blocks afterwards, or null
- * when the text holds no math and no callout marker (the paste then stays BlockNote's own).
+ * when the text holds no math, no `\$` and no callout marker (the paste then stays BlockNote's own).
  */
 export function prepareMarkdownPaste(md: string): MarkdownPaste | null {
   const hasCallout = md.includes('[!') && CALLOUT_HINT_RE.test(md)
@@ -94,6 +94,7 @@ export function prepareMarkdownPaste(md: string): MarkdownPaste | null {
   const lines = md.split('\n')
   const out: string[] = []
   let fence: string | null = null
+  let escaped = false
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     const f = FENCE_RE.exec(line)
@@ -146,7 +147,14 @@ export function prepareMarkdownPaste(md: string): MarkdownPaste | null {
       continue
     }
 
-    // inline math outside code spans and link destinations; `\$` stays as BlockNote reads it
+    // inline math outside code spans and link destinations. `\$` is a dollar sign, as on import:
+    // BlockNote's parser takes the backslash off every other escaped sign but not this one.
+    const plain = (text: string) =>
+      text.replace(/\\\\|\\\$/g, (m) => {
+        if (m !== '\\$') return m // an escaped backslash is the parser's
+        escaped = true
+        return src.dollar
+      })
     let nextLine = ''
     let pos = 0
     for (const seg of maskedSegments(line)) {
@@ -157,23 +165,25 @@ export function prepareMarkdownPaste(md: string): MarkdownPaste | null {
         const key = sentinel('I')
         inlineSources.set(key, span.latex)
         literals.set(key, seg.text.slice(span.start, span.end))
-        nextLine += seg.text.slice(p, span.start) + key
+        nextLine += plain(seg.text.slice(p, span.start)) + key
         p = span.end
       }
-      nextLine += seg.text.slice(p)
+      nextLine += plain(seg.text.slice(p))
       pos = seg.from + seg.text.length
     }
     out.push(nextLine + line.slice(pos))
   }
 
-  if (!blockSources.size && !inlineSources.size && !hasCallout) return null
-  const markdown = blockSources.size || inlineSources.size ? out.join('\n') : md
+  if (!blockSources.size && !inlineSources.size && !hasCallout && !escaped) return null
+  const markdown = blockSources.size || inlineSources.size || escaped ? out.join('\n') : md
   return { markdown, restore: notationRestore(src, hasCallout) }
 }
 
 /** Sentinels for math sources cut out of a text: `<nonce><B|I><n>Q`, letters and digits only. */
 export interface Sentinels {
   nonce: string
+  /** Stands for `\$`: a dollar sign in text, both characters again in code. */
+  dollar: string
   sentinel(kind: 'B' | 'I'): string
   /** key → LaTeX source */
   blockSources: Map<string, string>
@@ -190,6 +200,7 @@ export function newSentinels(avoid: string): Sentinels {
   let next = 0
   return {
     nonce,
+    dollar: `${nonce}D0Q`,
     sentinel: (kind) => `${nonce}${kind}${next++}Q`,
     blockSources: new Map(),
     inlineSources: new Map(),
@@ -203,16 +214,16 @@ export function newSentinels(avoid: string): Sentinels {
  * `[!type]` quote becomes a callout. Mutates and returns the blocks.
  */
 export function notationRestore(src: Sentinels, callouts: boolean): (blocks: PasteBlock[]) => PasteBlock[] {
-  const { nonce, blockSources, inlineSources, literals } = src
-  const any = new RegExp(`${nonce}[BI]\\d+Q`, 'g')
-  const literal = (key: string) => literals.get(key) ?? key
-  const unsentinel = (text: string) => (text.includes(nonce) ? text.replace(any, literal) : text)
+  const { nonce, dollar, blockSources, inlineSources, literals } = src
+  const any = new RegExp(`${nonce}[BID]\\d+Q`, 'g')
+  const unsentinel = (text: string, code = false) =>
+    text.includes(nonce) ? text.replace(any, (key) => (key === dollar ? (code ? '\\$' : '$') : (literals.get(key) ?? key))) : text
 
   const splitText = (t: Inline): Inline[] => {
-    const text = t.text ?? ''
-    if (!text.includes(nonce)) return [t]
+    if (!t.text?.includes(nonce)) return [t]
     // inside code a sentinel cannot be a node; give the source back as text
-    if (t.styles?.code) return [{ ...t, text: unsentinel(text) }]
+    if (t.styles?.code) return [{ ...t, text: unsentinel(t.text, true) }]
+    const text = t.text.replaceAll(dollar, '$')
     const parts: Inline[] = []
     let last = 0
     any.lastIndex = 0
@@ -228,10 +239,10 @@ export function notationRestore(src: Sentinels, callouts: boolean): (blocks: Pas
   }
   const fixInlines = (inlines: Inline[], code: boolean): Inline[] =>
     inlines.flatMap((inl) => {
-      if (inl.type === 'text') return code ? [{ ...inl, text: unsentinel(inl.text ?? '') }] : splitText(inl)
+      if (inl.type === 'text') return code ? [{ ...inl, text: unsentinel(inl.text ?? '', true) }] : splitText(inl)
       if (inl.type === 'link' && Array.isArray(inl.content)) {
         // link text holds styled text only: math in it comes back as its source
-        return [{ ...inl, content: inl.content.map((c) => ({ ...c, text: unsentinel(c.text ?? '') })) }]
+        return [{ ...inl, content: inl.content.map((c) => ({ ...c, text: unsentinel(c.text ?? '', !!c.styles?.code) })) }]
       }
       return [inl]
     })
@@ -314,4 +325,15 @@ function mergeText(parts: Inline[]): Inline[] {
     } else if (!(p.type === 'text' && p.text === '')) out.push(p)
   }
   return out
+}
+
+/**
+ * BlockNote asks "is this text Markdown?" with `^\s*\|(.+\|)+\s*$`, which takes twice as long for every further
+ * `|` in a row that does not end in one: 4.5 s for 28 columns, hours for 40. For such text the question is not
+ * asked (docs/adr/2806-*): the HTML is pasted when there is some, else the text as Markdown, as always. Lines end where
+ * they end for that expression.
+ */
+export function pasteOptions(text: string): { prioritizeMarkdownOverHTML?: false } {
+  const slow = text.split(/[\n\r\u2028\u2029]/).some((l) => /^\s*\|/.test(l) && !l.trimEnd().endsWith('|') && l.split('|').length > 12)
+  return slow ? { prioritizeMarkdownOverHTML: false } : {}
 }

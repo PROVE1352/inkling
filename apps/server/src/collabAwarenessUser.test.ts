@@ -1,5 +1,5 @@
 // Awareness `user` cleaned in place before Hocuspocus applies it (0.25.4, sec26 E-1, collabAwareness.ts
-// cleanAwarenessUser): a colour that is not #rgb/#rrggbb becomes the neutral one (or goes, when that does not fit),
+// cleanAwarenessState): a colour that is not #rgb/#rrggbb becomes the neutral one (or goes, when that does not fit),
 // a name that is not a string goes, a `user` that is not an object goes, and every length in the frame stays.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
@@ -134,6 +134,21 @@ describe('awareness user cleaned before it is applied (sec26 E-1)', () => {
     assert.equal(admit(f), null)
     assert.equal(awarenessCleaned.dropped, dropped + 1)
     assert.equal(states(f).length, 0, 'the entry count is zero: y-protocols reads no entry')
+  })
+
+  it('cards moved on a canvas (canvasMove): an editor may, a read-only connection may not (ADR 2710)', () => {
+    const st = JSON.stringify({ user: { name: 'n', color: '#aabbcc' }, canvasMove: { n: [['card', 1, 2]] } })
+    const editor = frame([[21, 1, st]])
+    assert.equal(admit(editor), null)
+    assert.deepEqual(states(editor)[0].state, JSON.parse(st))
+    for (const s of [st, JSON.stringify({ canvasMove: { n: [['card', 1, 2]] } })]) {
+      const viewer = frame([[22, 1, s]])
+      const len = viewer.length
+      assert.equal(admitAwarenessFrame(viewer, {}, newSocketAwareness(), undefined, true), null)
+      const { canvasMove: _, ...rest } = JSON.parse(s)
+      assert.deepEqual(states(viewer)[0].state, rest)
+      assert.equal(viewer.length, len)
+    }
   })
 
   it('an echo (an older or equal clock) is not parsed or changed', () => {

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-07
+- Continued by: [2620](2620-inklingctl-ai-commands-go-through-mcp.md), [2621](2621-inklingctl-signs-in-as-an-ai-connection.md) (AI connections; a plain `login` is now the browser)
 
 ## Context
 inklingctl stored a session cookie from a password login. Accounts without an Inkling password and

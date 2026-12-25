@@ -28,6 +28,7 @@
 | 프로젝트 킥오프(`Project kickoff`) | 프로젝트 | 문서 | 왜 하는지, 목표, 범위, 마일스톤, 팀, 위험 요소, 일하는 방식. |
 | 브레인스토밍(`Brainstorm`) | 문서 | 문서 | 질문, 제약, 진행 규칙, 아이디어, 주제 묶음, 추린 목록, 다음 단계. |
 | 회고 (KPT)(`Retrospective (KPT)`) | 문서 | 문서 | Keep / Problem / Try와 할 일. 어느 기간을 돌아볼지 묻습니다. |
+| 넘겨주기(`Handoff`) | 문서 | 문서 | 일을 끝내거나 넘길 때 씁니다. 바꾼 것, 확인한 방법과 결과, 해 봤지만 안 된 것과 이유, 확인 안 한 것, 다음 한 걸음, 되돌리는 법, 원자료 링크. 에이전트는 `create_from_template(template="handoff")`로 만듭니다(0.29). |
 | 읽을거리(`Reading list`) | 개인 | 구조 (2) | 갤러리 뷰 "책장", 상태별 보드, 표가 있는 데이터베이스. 지금 무엇을 읽고 있는지 묻고 그 책의 노트 페이지를 만듭니다. |
 | 주간 회고(`Weekly review`) | 개인 | 구조 (9) | ISO 주 번호를 제목에 넣은 회고 페이지 + 요일마다 행이 하나씩 있는 **습관 기록**(`Habits`) 표. |
 
@@ -163,8 +164,8 @@ pages/p5.canvas
 ```
 
 - `kind`는 `doc`, `folder`, `collection`, `canvas` 중 하나입니다. 문서는 Markdown 파일을 가리키고, 캔버스는 JSON Canvas(`.canvas`) 파일을 가리킵니다. 캔버스의 파일 카드는 다른 페이지의 `ref`를 `file` 값으로 씁니다.
-- 페이지끼리는 데이터베이스 id가 아니라 `ref`(`p0`, `p1`, …)로 서로를 가리킵니다. 관계형 속성의 대상, `props` 안의 관계형 값, 캔버스 카드가 모두 그렇습니다. Markdown 안의 `[[Title]]` 링크는 먼저 템플릿 안의 페이지에서 찾고, 없으면 가져오는 워크스페이스에서 내가 볼 수 있는 페이지에서 찾습니다.
-- 속성과 뷰는 API와 같은 모양(`CollectionField`, `ViewConfig`)으로 씁니다. 대상 데이터베이스가 템플릿 안에 없는 관계형 속성은 텍스트 속성으로 가져오고, 사람 값은 버립니다.
+- 페이지끼리는 데이터베이스 id가 아니라 `ref`(`p0`, `p1`, …)로 서로를 가리킵니다. 관계형 속성의 대상, `props` 안의 관계형 값, 뷰 필터의 행, 캔버스 카드가 모두 그렇습니다. Markdown 안의 `[[Title]]` 링크는 먼저 템플릿 안의 페이지에서 찾고, 없으면 가져오는 워크스페이스에서 내가 볼 수 있는 페이지에서 찾습니다.
+- 속성과 뷰는 API와 같은 모양(`CollectionField`, `ViewConfig`)으로 씁니다. 대상 데이터베이스가 템플릿 안에 없는 관계형 속성은 `relation` 없이 저장되고, 가져올 때 텍스트 속성이 됩니다. 그 관계를 쓰는 롤업, 사람 값, 사람이나 템플릿 밖의 행을 찾는 필터 조건은 파일에 넣지 않습니다.
 
 <a id="row-templates"></a>
 ## 행 템플릿
@@ -210,4 +211,4 @@ pages/p5.canvas
 
 REST 경로는 [API.ko.md의 Templates](API.ko.md#templates)에 정리되어 있습니다. MCP 클라이언트는 `list_templates`와 `create_from_template` 도구를 씁니다([MCP.ko.md](MCP.ko.md)).
 
-행 템플릿에는 `GET`/`POST /api/pages/:id/collection/row-templates`, `GET`/`PATCH`/`DELETE /api/collection-row-templates/:id`가 있고, 행 하나를 만들 때는 `POST /api/pages/:id/collection/rows`를 씁니다(`template`을 빼면 기본 템플릿, `null`이면 빈 행). MCP의 `create_row`는 `template`(이름이나 id, 또는 `"none"`)과 `inputs`를 받습니다. `query_rows`에 `describe: true`를 주면 템플릿 목록이 함께 나옵니다.
+행 템플릿에는 `GET`/`POST /api/pages/:id/collection/row-templates`, `GET`/`PATCH`/`DELETE /api/collection-row-templates/:id`가 있고, 행 하나를 만들 때는 `POST /api/pages/:id/collection/rows`를 씁니다(`template`을 빼면 기본 템플릿, `null`이면 빈 행). MCP의 `create_rows`는 `template`(이름이나 id, 또는 `"none"`)과 `inputs`를 받습니다. `query_rows`에 `describe: true`를 주면 템플릿 목록이 함께 나옵니다.

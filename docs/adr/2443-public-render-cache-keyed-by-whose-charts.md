@@ -1,6 +1,6 @@
 # 2443. The public render cache is keyed by whose access its charts use
 
-- Status: Accepted
+- Status: Accepted; amended by 2791 (a database made private or trashed leaves at once)
 - Date: 2026-11-11
 
 ## Context

@@ -17,6 +17,8 @@ import type { CollectionViewDTO, PageMetaDTO } from '@inkling/shared'
 import { useCollection, useMembers, usePages } from '../../api'
 import { membersWithPeople } from '../../lib/collection'
 import { withFormulas } from '../../lib/formulas'
+import { useIsGuest } from '../../lib/useGuest'
+import { useVoting } from '../../lib/votesApi'
 import { insertFromSlash, type SlashEditor } from '../../lib/slashInsert'
 import { t, useT } from '../../i18n'
 import { DatabaseIcon, ExternalLinkIcon, LockIcon } from '../Icons'
@@ -30,6 +32,7 @@ import { TableView } from '../collection/TableView'
 import { TimelineView } from '../collection/TimelineView'
 import { CollectionReadOnlyContext } from '../collection/readOnlyContext'
 import { CollectionRefsContext } from '../collection/refsContext'
+import { VotingContext } from '../collection/votingContext'
 
 type AnyEditor = BlockNoteEditor<any, any, any>
 
@@ -118,6 +121,7 @@ export function DbViewEmbed({
   const tr = useT()
   const navigate = useNavigate()
   const collection = useCollection(target.id)
+  const voting = useVoting(target.id, !useIsGuest(wsId))
   const raw = collection.data
   const views = raw?.collection.views ?? []
   const view = views.find((v) => v.id === viewId) ?? views[0]
@@ -172,7 +176,10 @@ export function DbViewEmbed({
             ) : (
               <CollectionRefsContext.Provider value={raw.refs ?? null}>
                 <CollectionReadOnlyContext.Provider value={true}>
-                  <ViewBody wsId={wsId} collectionId={target.id} view={view} />
+                  {/* voting is not editing: the block may stand where people are asked to choose */}
+                  <VotingContext.Provider value={voting}>
+                    <ViewBody wsId={wsId} collectionId={target.id} view={view} />
+                  </VotingContext.Provider>
                 </CollectionReadOnlyContext.Provider>
               </CollectionRefsContext.Provider>
             )}

@@ -118,13 +118,13 @@ export function blocksToPlainText(blocks: AnyBlock[]): string {
 
 /**
  * Reindex (upsert) page_texts from blocks.
- * Swallows every error internally (logs only) so callers (store/import) never fail.
+ * Swallows every error internally (logs only) so callers (store/import) never fail. False: not written.
  */
 export async function reindexPageText(
   pageId: string,
   blocks: AnyBlock[],
   precomputedText?: string,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const text = precomputedText ?? blocksToPlainText(blocks)
     await db
@@ -135,8 +135,10 @@ export async function reindexPageText(
         set: { text, updatedAt: new Date() },
       })
     bumpIndexEpoch()
+    return true
   } catch (err) {
     console.error('[inkling] page_texts reindex failed', pageId, err)
+    return false
   }
 }
 

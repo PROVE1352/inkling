@@ -1,7 +1,7 @@
+import { settleCreated } from '../aiAccess'
 import { assertWorkspaceRoom } from '../quota/room'
-import { createHash } from 'node:crypto'
 import { and, desc, eq, isNull, sql } from 'drizzle-orm'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import {
   CLIP_SAVED_PROPERTY,
@@ -10,7 +10,7 @@ import {
   parseHttpUrl,
 } from '@inkling/shared'
 import type { ClipFallback, ClipLookupDTO, ClipMode, ClipResultDTO, PageProperty } from '@inkling/shared'
-import { getUser, requireUser, SESSION_COOKIE } from '../auth'
+import { getUser, requireUser } from '../auth'
 import { articleBlocks, clipBodyBlocks, clipSourceUrl, clipStamp } from '../clip/blocks'
 import { extractArticle } from '../clip/extract'
 import { fetchArticleHtml } from '../clip/fetchArticle'
@@ -32,7 +32,6 @@ import { reindexPageText } from '../md/textIndex'
 import { outboxCommitted } from '../outbox'
 import { findVisiblePage, pageColumns, toPageDTO, visibleTo } from '../pageDto'
 import { assertPlacement, withTreeLock } from '../pageTree'
-import { rateLimitKey } from '../rateLimitKey'
 import { assertTopLevelInRange } from '../tokenRange'
 import { enqueueWebhookEvent } from '../webhooks'
 
@@ -73,16 +72,6 @@ const NAMES = {
   },
 } satisfies Record<Locale, Record<string, unknown>>
 
-/**
- * Per-browser-session limiter key (like routes/linkPreview.ts); tokens and others by rateLimitKey. A
- * request with an Authorization header never by its cookie (auth.ts reads the bearer first).
- */
-export function clipKey(req: FastifyRequest): string {
-  if (req.headers.authorization !== undefined) return 'clip-' + rateLimitKey(req)
-  const sid = (req.cookies as Record<string, string | undefined> | undefined)?.[SESSION_COOKIE]
-  return sid ? 'clip:' + createHash('sha256').update(sid).digest('base64url').slice(0, 22) : 'clip-' + rateLimitKey(req)
-}
-
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
 const oneLine = (s: string) => s.replace(CONTROL, '').replace(/\s+/g, ' ').trim()
@@ -94,7 +83,7 @@ export async function registerClipRoutes(app: FastifyInstance): Promise<void> {
     '/clip',
     {
       preHandler: requireUser,
-      config: { rateLimit: { max: 30, timeWindow: '1 minute', keyGenerator: clipKey } },
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
     },
     async (req): Promise<ClipResultDTO> => {
       const user = getUser(req)
@@ -217,6 +206,7 @@ export async function registerClipRoutes(app: FastifyInstance): Promise<void> {
           })
           .returning(pageColumns)
         await tx.insert(pageDocs).values({ pageId: page.id, state })
+        await settleCreated(tx, page.id) // docs/adr/2762-*
         const queued =
           page.scope === 'shared'
             ? await enqueueWebhookEvent(tx, { type: 'page_created', workspaceId: body.workspaceId, pageId: page.id, actorId: user.id })

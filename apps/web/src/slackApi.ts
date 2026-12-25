@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
+  MySlackLinkDTO,
   SlackIntegrationDTO,
   SlackLinkDTO,
   SlackLinkPreviewDTO,
@@ -20,6 +21,7 @@ export const qkSlack = {
   all: ['slack'] as const,
   settings: (wsId: string) => ['slack', wsId, 'settings'] as const,
   links: (wsId: string) => ['slack', wsId, 'links'] as const,
+  mine: ['slack', 'mine'] as const,
   linkPreview: (code: string) => ['slack', 'linkPreview', code] as const,
 }
 
@@ -108,6 +110,26 @@ export function useConfirmSlackLink() {
   return useMutation({
     mutationFn: (code: string) =>
       api<{ ok: true; workspaceId: string }>('/api/slack/link/confirm', send('POST', { code })),
-    onSuccess: (r) => qc.invalidateQueries({ queryKey: qkSlack.links(r.workspaceId) }),
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: qkSlack.links(r.workspaceId) })
+      void qc.invalidateQueries({ queryKey: qkSlack.mine })
+    },
+  })
+}
+
+/** Slack accounts linked to mine, one per workspace (Settings › Account; an older server has no such route). */
+export function useMySlackLinks() {
+  return useQuery({
+    queryKey: qkSlack.mine,
+    queryFn: async () => (await api<{ links: MySlackLinkDTO[] }>('/api/me/slack-links')).links,
+    retry: false,
+  })
+}
+
+export function useRemoveMySlackLink() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (workspaceId: string) => api<{ ok: true }>(`/api/me/slack-links/${workspaceId}`, send('DELETE')),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qkSlack.all }),
   })
 }

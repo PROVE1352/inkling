@@ -35,6 +35,7 @@ interface ExistingRow {
   headingPath: string
   blockId: string | null
   level: number
+  suspicious: string[]
 }
 
 export interface ReindexOptions {
@@ -97,6 +98,7 @@ export async function reindexPageChunks(
         scope: pages.scope,
         createdBy: pages.createdBy,
         version: pageChunkIndex.version,
+        flagsVersion: pageChunkIndex.flagsVersion,
       })
       .from(pages)
       .leftJoin(pageChunkIndex, eq(pageChunkIndex.pageId, pages.id))
@@ -112,15 +114,20 @@ export async function reindexPageChunks(
         headingPath: pageChunks.headingPath,
         blockId: pageChunks.blockId,
         level: pageChunks.level,
+        suspicious: pageChunks.suspicious,
       })
       .from(pageChunks)
       .where(eq(pageChunks.pageId, pageId))
       .orderBy(asc(pageChunks.ord))
 
-    const changed = chunks.filter((c) => existing[c.ord]?.hash !== c.hash)
+    // The hash covers the flags, but a copy made before 0.29 kept the hash and lost them (docs/adr/2914-*).
+    const changed = chunks.filter((c) => {
+      const old = existing[c.ord]
+      return old?.hash !== c.hash || old.suspicious.join(',') !== c.suspicious.join(',')
+    })
     const removedFrom = chunks.length
     const hasRemoved = existing.length > removedFrom
-    if (changed.length === 0 && !hasRemoved && page.version === CHUNKER_VERSION) {
+    if (changed.length === 0 && !hasRemoved && page.version === CHUNKER_VERSION && page.flagsVersion === INJECTION_RULES_VERSION) {
       chunkIndexStats.skipped++
       return true
     }
@@ -210,10 +217,10 @@ export async function reindexPageChunks(
       }
       await tx
         .insert(pageChunkIndex)
-        .values({ pageId, version: CHUNKER_VERSION })
+        .values({ pageId, version: CHUNKER_VERSION, flagsVersion: INJECTION_RULES_VERSION })
         .onConflictDoUpdate({
           target: pageChunkIndex.pageId,
-          set: { version: CHUNKER_VERSION, indexedAt: sql`now()` },
+          set: { version: CHUNKER_VERSION, flagsVersion: INJECTION_RULES_VERSION, indexedAt: sql`now()` },
         })
       if (delta) {
         // In a savepoint: a failed log write never fails the index (it is logged, like before).
@@ -347,6 +354,102 @@ export async function rescanFlaggedChunks(log: (msg: string) => void = console.l
     console.error('[inkling] page_chunks flag re-scan failed', err)
   }
   return changed
+}
+
+type JudgedRow = Parameters<typeof chunkHash>[0] & { pageId: string; ord: number; workspaceId: string; suspicious: string[]; hash: string }
+
+/**
+ * Judges every section of the pages whose flags are not known to be complete (page_chunk_index.flags_version
+ * below the rules' version, docs/adr/2914-*): copies made before 0.29 have none although their text calls for
+ * them. Pages are taken `batch` at a time and marked when done, so a restart goes on where it stopped and a
+ * later boot finds nothing to do. No transaction is held: each row that changes is one update, guarded by the
+ * hash it was read with (an index pass that rewrote it meanwhile judged it itself).
+ */
+export async function judgeUnjudgedPages(
+  log: (msg: string) => void = console.log,
+  opts: { batch?: number; pauseMs?: number; maxPages?: number; pageIds?: string[]; shouldStop?: () => boolean } = {},
+): Promise<{ pages: number; changed: number }> {
+  const BATCH = opts.batch ?? 50
+  const ROWS = 200 // judged in about 20 ms
+  const pause = () => new Promise((resolve) => setTimeout(resolve, opts.pauseMs ?? 50))
+  const max = opts.maxPages ?? Infinity
+  let done = 0
+  let changed = 0
+  let after: string | null = null
+  const list = (ids: string[]) => sql`${`{${ids.join(',')}}`}::uuid[]`
+  try {
+    while (done < max && !opts.shouldStop?.()) {
+      const ids: string[] = ((await db.execute(sql`
+        SELECT page_id AS id FROM page_chunk_index
+         WHERE flags_version < ${INJECTION_RULES_VERSION}
+           ${after ? sql`AND page_id > ${after}::uuid` : sql``}
+           ${opts.pageIds ? sql`AND page_id = ANY(${list(opts.pageIds)})` : sql``}
+         ORDER BY page_id LIMIT ${Math.min(BATCH, max - done)}
+      `)) as unknown as { id: string }[]).map((r) => r.id)
+      if (!ids.length) break
+      after = ids[ids.length - 1]
+      const workspaces = new Set<string>()
+      const found = new Map<string, { workspaceId: string; chunks: { anchor: string; suspicious: string[] }[] }>()
+      let row: { pageId: string; ord: number } | null = null
+      for (;;) {
+        const rows = (await db.execute(sql`
+          SELECT page_id AS "pageId", ord, workspace_id AS "workspaceId", anchor, block_id AS "blockId",
+                 heading_path AS "headingPath", level, part, text, suspicious, hash, section_hash AS "sectionHash"
+            FROM page_chunks
+           WHERE page_id = ANY(${list(ids)})
+             ${row ? sql`AND (page_id, ord) > (${row.pageId}::uuid, ${row.ord})` : sql``}
+           ORDER BY page_id, ord LIMIT ${ROWS}
+        `)) as unknown as JudgedRow[]
+        for (const r of rows) {
+          const now = scanChunk(r.headingPath, r.part, r.text)
+          if (now.join(',') === r.suspicious.join(',')) continue
+          const res = (await db.execute(sql`
+            UPDATE page_chunks SET suspicious = ${`{${now.join(',')}}`}::text[], hash = ${chunkHash(r, now)}
+             WHERE page_id = ${r.pageId} AND ord = ${r.ord} AND hash = ${r.hash}
+            RETURNING 1 AS one
+          `)) as unknown as unknown[]
+          if (!res.length) continue
+          changed++
+          workspaces.add(r.workspaceId)
+          const f = found.get(r.pageId) ?? { workspaceId: r.workspaceId, chunks: [] }
+          f.chunks.push({ anchor: r.anchor, suspicious: now })
+          found.set(r.pageId, f)
+        }
+        if (rows.length < ROWS) break
+        const last: JudgedRow = rows[rows.length - 1]
+        row = { pageId: last.pageId, ord: last.ord }
+        await pause()
+      }
+      await db.execute(sql`
+        UPDATE page_chunk_index SET flags_version = ${INJECTION_RULES_VERSION}
+         WHERE page_id = ANY(${list(ids)}) AND flags_version < ${INJECTION_RULES_VERSION}
+      `)
+      done += ids.length
+      if (workspaces.size) {
+        bumpIndexEpoch()
+        for (const w of workspaces) bumpChunkEpoch(w)
+        for (const [pageId, f] of found) {
+          await auditSuspicious(pageId, f.workspaceId, [...new Set(f.chunks.flatMap((c) => c.suspicious))], f.chunks)
+        }
+      }
+      await pause()
+    }
+    if (changed > 0) log(`[inkling] page_chunks: ${changed} section flags set right on ${done} pages judged again`)
+  } catch (err) {
+    console.error('[inkling] page_chunks flag pass failed; it goes on at the next boot', err)
+  }
+  return { pages: done, changed }
+}
+
+/** Boot hook of judgeUnjudgedPages, after the other passes had their start; the returned function stops it (shutdown). */
+export function startFlagPass(log: (msg: string) => void, delayMs = 20_000): () => void {
+  let stopped = false
+  const timer = setTimeout(() => void judgeUnjudgedPages(log, { shouldStop: () => stopped }), delayMs)
+  timer.unref?.()
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+  }
 }
 
 /**

@@ -32,6 +32,8 @@ import { applyGridPaste } from '../../lib/collectionPaste'
 import { OPTION_COLORS } from '../../lib/optionColors'
 import { exportCsv, exportXlsx, toHtmlTable, toTsv, viewGrid } from '../../lib/spreadsheet'
 import { toast } from '../../lib/toast'
+import { tallyVotes } from '../../lib/votes'
+import { useVoting } from '../../lib/votesApi'
 import { useT } from '../../i18n'
 import { Spinner } from '../Spinner'
 import { BoardView } from './BoardView'
@@ -44,7 +46,7 @@ import { ImportModal } from './ImportModal'
 import { NewRowButton, RowInputsModal, RowTemplatesModal } from './RowTemplateMenus'
 import { RowTemplateEditor } from './RowTemplateEditor'
 import { useIsGuest } from '../../lib/useGuest'
-import { CollectionReadOnlyContext } from './readOnlyContext'
+import { CollectionReadOnlyContext, CollectionSetupLockedContext } from './readOnlyContext'
 import { CollectionRefsContext } from './refsContext'
 import { SheetSyncModal } from './SheetSyncModal'
 import { PropertiesMenu } from './PropertiesMenu'
@@ -54,18 +56,23 @@ import { TimelineView } from './TimelineView'
 import { ChartView } from './ChartView'
 import { FormView } from './FormView'
 import { withFormulas } from '../../lib/formulas'
-import { defaultFormSettings, subItemsField } from '@inkling/shared'
+import { defaultFormSettings, subItemsField, viewConfigChanges } from '@inkling/shared'
 import { ListView } from './ListView'
 import { ViewSettings } from './ViewSettings'
 import { ViewTabs } from './ViewTabs'
+import { VoteSummary } from './VoteSummary'
+import { VotingContext } from './votingContext'
 
 export function CollectionView({
   wsId,
   pageId,
   readOnly = false,
+  mayVote = true,
 }: {
   wsId: string
   pageId: string
+  /** may comment here, and so vote (docs/adr/2901-*): a locked database can still be voted in */
+  mayVote?: boolean
   /** Page edit lock denies editing (docs/adr/0970-*): display only, no writes from this view. */
   readOnly?: boolean
 }) {
@@ -73,15 +80,18 @@ export function CollectionView({
   const qc = useQueryClient()
   const collection = useCollection(pageId)
   const members = useMembers(wsId)
-  // a page guest edits cells and rows at most; properties, views, import and paste are member-only (docs/adr/2146-*)
+  // A page guest edits cells and adds rows at most: properties, views, templates, deleting and moving rows, import,
+  // paste and export are for members, and so is voting (docs/adr/2146-*, 2901-*). The server refuses them all the same.
   const guest = useIsGuest(wsId)
   const schemaLocked = readOnly || guest
 
   const updateFields = useUpdateFields(pageId)
+  const saveProperties = useUpdateFields(pageId) // the dialog's own: it shows its error
   const createView = useCreateView(pageId)
   const updateView = useUpdateView(pageId)
   const deleteView = useDeleteView(pageId)
   const updateProps = useUpdateProps(pageId)
+  const voting = useVoting(pageId, mayVote && !guest)
   const updatePage = useUpdatePage(wsId)
   const updateTitle = useUpdateRowTitle(wsId, pageId)
   // Row templates (docs/adr/1180-*): every "new row" goes through one create call.
@@ -239,7 +249,7 @@ export function CollectionView({
             relation: { targetPageId: pageId, subItems: true },
           },
         ]
-    updateFields.mutate(next, {
+    updateFields.mutate({ fields: next, baseFields: fields }, {
       onError: (e) => toast({ message: (e as Error).message }),
     })
   }
@@ -253,7 +263,7 @@ export function CollectionView({
         ? { ...f, options: [...(f.options ?? []), { id, name, color }] }
         : f,
     )
-    updateFields.mutate(next)
+    updateFields.mutate({ fields: next, baseFields: fields }, { onError: (e) => toast({ message: (e as Error).message }) })
     return id
   }
 
@@ -334,7 +344,8 @@ export function CollectionView({
   }
 
   const onUpdateConfig = (config: ViewConfig) => {
-    if (view) updateView.mutate({ viewId: view.id, input: { config } })
+    // only what changed: someone else may be changing another setting of this view (docs/adr/2722-*)
+    if (view) updateView.mutate({ viewId: view.id, input: { configPatch: viewConfigChanges(view.config, config) } })
   }
 
   const onCreateView = (name: string, type: ViewType) =>
@@ -356,6 +367,8 @@ export function CollectionView({
   return (
     <CollectionRefsContext.Provider value={refs}>
     <CollectionReadOnlyContext.Provider value={readOnly}>
+    <CollectionSetupLockedContext.Provider value={schemaLocked}>
+    <VotingContext.Provider value={voting}>
     <div
       className="mt-2"
       onDragOver={(e) => {
@@ -408,13 +421,13 @@ export function CollectionView({
                 templates={templates}
                 busy={createRow.isPending}
                 onCreate={(id, o) => requestCreate(id, undefined, o?.open)}
-                onNewTemplate={onNewTemplate}
-                onManage={() => setManageOpen(true)}
+                onNewTemplate={guest ? undefined : onNewTemplate}
+                onManage={guest ? undefined : () => setManageOpen(true)}
               />
             )}
-            <CollectionMenu
+            {!guest && <CollectionMenu
               onRowTemplates={() => setManageOpen(true)}
-              onAutomations={guest ? undefined : () => setAutomationsOpen(true)}
+              onAutomations={() => setAutomationsOpen(true)}
               onImport={
                 schemaLocked
                   ? undefined
@@ -429,10 +442,25 @@ export function CollectionView({
               onSheetSync={sheetsSync && !schemaLocked ? () => setSyncOpen(true) : undefined}
               subItems={!!parentField}
               onToggleSubItems={schemaLocked ? undefined : onToggleSubItems}
-            />
+            />}
           </div>
         )}
       </div>
+
+      {/* who voted and what is left to me: nothing in it for a guest, who sees the counts in the cells */}
+      {view?.type !== 'form' && !guest && (
+        <VoteSummary
+          fields={fields}
+          rows={data.rows}
+          members={members.data}
+          onChange={
+            schemaLocked
+              ? undefined
+              : (field, votes) =>
+                  updateFields.mutate({ fields: fields.map((f) => (f.id === field.id ? { ...f, votes } : f)), baseFields: fields }, { onError: (e) => toast({ message: (e as Error).message }) })
+          }
+        />
+      )}
 
       {view?.type === 'form' ? (
         <FormView
@@ -486,7 +514,7 @@ export function CollectionView({
           onCommitProps={onCommitProps}
           onUpdateConfig={onUpdateConfig}
           onCreateRowInColumn={onCreateRowInColumn}
-          onReorderRow={onReorderRow}
+          onReorderRow={guest ? undefined : onReorderRow}
         />
       ) : view?.type === 'calendar' ? (
         <CalendarView
@@ -508,9 +536,9 @@ export function CollectionView({
             wsId,
             members: memberNames,
             onCommitProps,
-            onAddOption,
+            onAddOption: guest ? undefined : onAddOption,
             onUpdateTitle,
-            onDeleteRow,
+            onDeleteRow: guest ? undefined : onDeleteRow,
             onPasteGrid: schemaLocked ? undefined : onPasteGrid,
             refs,
           }}
@@ -528,16 +556,17 @@ export function CollectionView({
       <FieldsModal
         open={fieldsOpen}
         onClose={() => {
-          updateFields.reset()
+          saveProperties.reset()
           setFieldsOpen(false)
         }}
         fields={fields}
-        saving={updateFields.isPending}
+        votedIn={fields.filter((f) => f.type === 'votes' && tallyVotes(data.rows, f).total > 0).map((f) => f.id)}
+        saving={saveProperties.isPending}
         wsId={wsId}
         pageId={pageId}
-        error={updateFields.error ? (updateFields.error as Error).message : null}
-        onSave={(next) =>
-          updateFields.mutate(next, {
+        error={saveProperties.error}
+        onSave={(next, base) =>
+          saveProperties.mutate({ fields: next, baseFields: base }, {
             onSuccess: () => {
               setFieldsOpen(false)
               // two-way relations add a property to the target collection too
@@ -603,6 +632,8 @@ export function CollectionView({
         />
       )}
     </div>
+    </VotingContext.Provider>
+    </CollectionSetupLockedContext.Provider>
     </CollectionReadOnlyContext.Provider>
     </CollectionRefsContext.Provider>
   )

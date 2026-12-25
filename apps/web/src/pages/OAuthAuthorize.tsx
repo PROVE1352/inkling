@@ -103,7 +103,7 @@ export function OAuthAuthorize() {
           <p className="text-xs text-sub">
             {withBold(t('oauth.sshHint'))}
           </p>
-          <code className="block break-all rounded-md border border-line bg-hover px-2 py-1.5 text-[11px] text-ink">
+          <code className="block break-all rounded-md border border-line bg-hover px-2 py-1.5 text-xs text-ink">
             {cmd}
           </code>
           <button

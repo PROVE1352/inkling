@@ -8,6 +8,7 @@ import { Spinner } from '../components/Spinner'
 import { CheckIcon, ClockIcon, EyeOffIcon, FileTextIcon, MenuIcon, MessageIcon, BellIcon, RestoreIcon, TrashIcon } from '../components/Icons'
 import { LaterModal, reminderLine } from '../components/LaterPanel'
 import { useDeleteLater, useLaterList, useMarkThreadRead, useUpdateLater, type LaterTarget } from '../laterApi'
+import { laterPreview } from '../lib/commentMarkup'
 import { relativeTime } from '../lib/time'
 import { toast } from '../lib/toast'
 import { t as tt, useT, type TKey } from '../i18n'
@@ -56,18 +57,18 @@ function Row({ item, wsId, onRemind }: { item: LaterItemDTO; wsId: string; onRem
         {item.accessible && item.preview && (
           <span className="line-clamp-2 text-xs text-sub">
             {item.actorName && <span className="font-medium text-ink/80">{item.actorName}: </span>}
-            {item.preview}
+            {laterPreview(item)}
           </span>
         )}
         {!item.accessible && <span className="text-xs text-sub">{t('later.hiddenHint')}</span>}
-        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-sub">
+        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-sub">
           <span>{t(KIND_LABEL[item.kind])}</span>
-          <span className="text-sub/50">·</span>
+          <span aria-hidden className="text-sub/50">·</span>
           <span>{relativeTime(item.createdAt)}</span>
           {remind && (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-1.5 py-px ${
-                item.reminded && !item.done ? 'bg-red-500/15 text-red-500' : 'bg-accent-soft text-accent'
+                item.reminded && !item.done ? 'bg-red-500/10 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'bg-accent-soft text-accent'
               }`}
               data-testid="later-reminder"
             >
@@ -124,7 +125,7 @@ export function LaterView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -142,7 +143,7 @@ export function LaterView() {
         <ThemeToggle />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
         <div className="nd-enter mx-auto max-w-3xl px-3 py-5 sm:px-6 sm:py-8">
           <p className="px-2 text-xs text-sub">{t('later.subtitle')}</p>
           <div className="mt-4 flex items-center gap-1 border-b border-line px-1" role="tablist">
@@ -159,12 +160,12 @@ export function LaterView() {
               >
                 {k === 'open' ? t('later.tabOpen') : t('later.tabDone')}
                 {k === 'open' && (list.data?.open ?? 0) > 0 && tab === 'open' && (
-                  <span className="ml-1.5 rounded-full bg-hover px-1.5 text-[10px] font-medium text-sub">{list.data?.open}</span>
+                  <span className="ml-1.5 rounded-full bg-hover px-1.5 text-xs font-medium text-sub">{list.data?.open}</span>
                 )}
               </button>
             ))}
             {tab === 'open' && (list.data?.due ?? 0) > 0 && (
-              <span className="ml-auto rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-medium text-red-500">
+              <span className="ml-auto rounded-full bg-red-500/10 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-500/15 dark:text-red-300">
                 {t('later.due', { count: list.data?.due ?? 0 })}
               </span>
             )}

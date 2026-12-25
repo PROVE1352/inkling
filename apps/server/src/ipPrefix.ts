@@ -8,7 +8,7 @@ import { isIPv4, isIPv6 } from 'node:net'
  * no limit at all. IPv4 is its own key; an IPv4-mapped IPv6 address (`::ffff:1.2.3.4`, or its hex
  * form `::ffff:102:304`) is the IPv4 address, so a dual-stack socket and a proxy header count alike.
  *
- *   the global request limit (rateLimitKey.ts)   IPv6 per /64
+ *   the request limits (rateLimitKey.ts)          IPv6 per /64
  *   the sign-up limits (account/signupGuards.ts) IPv6 per /56
  *   the sign-in failure bans (guard.ts ipKey)    unchanged (IPv6 per /64)
  */
@@ -56,6 +56,14 @@ export function ipPrefixKey(ip: string, v6Bits: 56 | 64): string {
   }
   const fourth = v6Bits === 56 ? g[3] & 0xff00 : g[3]
   return `${hex(g[0])}:${hex(g[1])}:${hex(g[2])}:${hex(fourth)}::/${v6Bits}`
+}
+
+/** The network an address is in, for sharing something out fairly (hashGate.ts): IPv4 /24, IPv6 /48. */
+export function networkKey(ip: string): string {
+  const one = ipPrefixKey(ip, 64)
+  if (isIPv4(one)) return `${one.slice(0, one.lastIndexOf('.'))}.0/24`
+  const g = one.endsWith('::/64') ? one.slice(0, -5).split(':') : []
+  return g.length === 4 ? `${g.slice(0, 3).join(':')}::/48` : ip
 }
 
 /** The sign-up limits' key: IPv6 per /56 (SIGNUP_PER_IP_PER_DAY, the taken-ID count). */

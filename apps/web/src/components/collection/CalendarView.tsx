@@ -23,7 +23,7 @@ import { applyView } from '../../lib/collection'
 import { toISODate, todayISODate } from '../../lib/time'
 import { useIsPhone } from '../../lib/useMediaQuery'
 import { ChevronRightIcon, PlusIcon } from '../Icons'
-import { useCollectionReadOnly } from './readOnlyContext'
+import { useCollectionReadOnly, useCollectionSetupLocked } from './readOnlyContext'
 
 // Values are 'YYYY-MM-DD' strings (M3 convention). Build them from local fields (toISODate) to
 // avoid UTC drift, and do all matching/comparison on the strings (no toISOString / Date compares).
@@ -54,7 +54,7 @@ function Chip({ row, wsId }: { row: RowDTO; wsId: string }) {
       {...attributes}
       onClick={() => navigate(`/w/${wsId}/p/${row.id}`)}
       title={row.title || t('common.untitled')}
-      className={`cursor-pointer truncate rounded bg-accent-soft px-0.5 py-0.5 text-[10px] leading-tight text-accent hover:opacity-90 sm:px-1.5 sm:text-[11px] ${
+      className={`cursor-pointer truncate rounded bg-accent-soft px-0.5 py-0.5 text-xs leading-tight text-accent hover:opacity-90 sm:px-1.5 ${
         dragging ? 'opacity-40' : ''
       }`}
     >
@@ -92,12 +92,12 @@ function DayCell({
     >
       <div className={`flex items-center justify-between ${readOnly ? '' : 'pointer-coarse:min-h-11 pointer-coarse:items-start'}`}>
         <span
-          className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] ${
+          className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs ${
             cell.isToday
               ? 'bg-accent font-semibold text-white'
               : cell.inMonth
                 ? 'text-ink'
-                : 'text-sub/60'
+                : 'text-sub'
           }`}
         >
           {cell.day}
@@ -121,7 +121,7 @@ function DayCell({
           <Chip key={row.id} row={row} wsId={wsId} />
         ))}
         {overflow > 0 && (
-          <span className="px-0.5 text-[10px] text-sub sm:px-1 sm:text-[11px]">+{overflow}</span>
+          <span className="px-0.5 text-xs text-sub sm:px-1">+{overflow}</span>
         )}
       </div>
     </div>
@@ -147,7 +147,7 @@ export function CalendarView({
   onCreateRowOnDate: (dateFieldId: string, date: string) => void
 }) {
   const t = useT()
-  const readOnly = useCollectionReadOnly()
+  const setupLocked = useCollectionSetupLocked()
   // Month on screen (local time). {year, month0}
   const [cursor, setCursor] = useState(() => {
     const now = new Date()
@@ -219,6 +219,7 @@ export function CalendarView({
   // ---- no (valid) date field → hint + picker dropdown ----
   if (!dateField) {
     const dateFields = fields.filter((f) => f.type === 'date')
+    if (setupLocked) return <p className="px-4 py-10 text-center text-sm text-sub">{t('collection.viewNotSet')}</p>
     return (
       <div className="px-4 py-10 text-center">
         <p className="mb-3 text-sm text-sub">
@@ -229,7 +230,6 @@ export function CalendarView({
         ) : (
           <select
             value=""
-            disabled={readOnly}
             onChange={(e) =>
               e.target.value &&
               onUpdateConfig({ ...view.config, dateFieldId: e.target.value })
@@ -318,7 +318,7 @@ export function CalendarView({
                 {weekdayNames('short').map((w, i) => (
                   <div
                     key={i}
-                    className="border-b border-r border-line bg-side/40 px-1 py-1 text-center text-[11px] font-medium text-sub"
+                    className="border-b border-r border-line bg-side/40 px-1 py-1 text-center text-xs font-medium text-sub"
                   >
                     {w}
                   </div>

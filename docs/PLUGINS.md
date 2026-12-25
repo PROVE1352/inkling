@@ -185,7 +185,7 @@ calls these with the user's own session after checking the approved permissions.
 | Plugin frames alive at once | 8 (idle command workers evicted first) | parent host |
 | Idle command worker | torn down after 60 s | parent host |
 | Block frames | created only when (nearly) on screen, removed 3 s after leaving it | parent host |
-| `pages.update` | one pending confirmation per plugin, ≥ 3 s apart; 30/min/IP server-side | parent host + server |
+| `pages.update` | one pending confirmation per plugin, ≥ 3 s apart; 30 a minute per person server-side | parent host + server |
 | Storage | value 64 KB, 500 keys, 1 MB total per plugin per user | server |
 | Bundle / manifest | 1 MB / 64 KB, ≤ 50 plugin directories scanned | server |
 

@@ -3,6 +3,8 @@ import JSZip from 'jszip'
 import { z } from 'zod'
 import {
   collectionFieldSchema,
+  isFilterGroup,
+  isPersonLikeType,
   pagePropertySchema,
   ROW_TEMPLATES_MAX,
   templateCategorySchema,
@@ -11,7 +13,7 @@ import {
   viewConfigSchema,
   viewTypeSchema,
 } from '@inkling/shared'
-import type { CollectionField, TemplateCategory, TemplateInputDTO } from '@inkling/shared'
+import type { CollectionField, FilterCondition, FilterGroup, TemplateCategory, TemplateInputDTO, ViewConfig } from '@inkling/shared'
 import { AppError, badRequest } from '../errors'
 import { stateToCanvasJson, canvasJsonToState } from '../md/canvas'
 import type { CanvasData } from '../md/canvas'
@@ -19,6 +21,7 @@ import { blocksToMarkdown, blocksToStateBuffer, markdownToBlocks, stateToBlocks 
 import type { AnyBlock } from '../md/convert'
 import { buildTitleResolver, readZipEntryCapped } from '../md/importer'
 import { parseFrontmatter } from '../md/syncMd'
+import { definedConfig } from '../collectionQuery/servedProps'
 import { assertTreeLimits, walk } from './structure'
 import { sanitizeTemplateProps } from '../rowTemplates'
 import type { TRowTemplate } from '../rowTemplates'
@@ -96,6 +99,52 @@ async function docMarkdown(state: string | undefined, titles: Map<string, string
   return (await blocksToMarkdown(blocks, { assetMode: 'absolute' })).markdown
 }
 
+/**
+ * A file is read anywhere, so it names no member and no page outside the template (docs/adr/2905-*): not in a relation,
+ * its rollups, a row, a row template or a filter. Import makes a text column of such a relation anyway and drops its rollups.
+ * `refOf`: page id → its name in the file.
+ */
+function fileCollection(node: TNode, refOf: (id: string) => string | undefined) {
+  const outside = new Set((node.fields ?? []).filter((f) => f.type === 'relation' && !refOf(f.relation?.targetPageId ?? '')).map((f) => f.id))
+  const fields = (node.fields ?? []).flatMap((f): CollectionField[] => {
+    if (f.type === 'rollup' && outside.has(f.rollup?.relationFieldId ?? '')) return []
+    if (f.type !== 'relation') return [f]
+    const { relation, ...rest } = f
+    return [outside.has(f.id) ? rest : { ...f, relation: { ...relation!, targetPageId: refOf(relation!.targetPageId)! } }]
+  })
+  const props = (values: Record<string, unknown>) => {
+    const out = { ...values }
+    for (const f of node.fields ?? []) {
+      const v = out[f.id]
+      if (f.type === 'person' && v !== 'me') delete out[f.id]
+      if (f.type === 'relation' && f.id in out) {
+        if (outside.has(f.id) || !Array.isArray(v)) delete out[f.id]
+        else out[f.id] = v.flatMap((x) => (typeof x === 'string' && refOf(x)) || [])
+      }
+    }
+    return out
+  }
+  return { fields, props, config: (c: ViewConfig) => mapFilterIds(definedConfig(c, fields), node.fields ?? [], refOf) }
+}
+
+/** The filters of a view with the rows in them renamed; a condition on someone or on a row without a new name goes. */
+function mapFilterIds(config: ViewConfig, fields: CollectionField[], rename: (id: string) => string | undefined): ViewConfig {
+  const type = new Map(fields.map((f) => [f.id, f.type]))
+  const map = (list: FilterCondition[]): FilterCondition[] =>
+    list.flatMap((c) => {
+      const t = type.get(c.fieldId)
+      if (c.value === undefined || c.value === '' || !t || (t !== 'relation' && !isPersonLikeType(t))) return [c]
+      if (c.op === 'empty' || c.op === 'notEmpty') return [{ ...c, value: undefined }]
+      const value = t === 'relation' ? rename(String(c.value)) : undefined
+      return value ? [{ ...c, value }] : []
+    })
+  return {
+    ...config,
+    ...(config.filters ? { filters: map(config.filters) as typeof config.filters } : {}),
+    ...(config.filter ? { filter: { ...config.filter, items: config.filter.items.flatMap((i): (FilterCondition | FilterGroup)[] => (isFilterGroup(i) ? [{ ...i, items: map(i.items) }] : map([i]))) } } : {}),
+  }
+}
+
 /** Export a template tree. A single document → .md, anything else → .zip. */
 export async function exportTemplate(
   root: TNode,
@@ -117,6 +166,7 @@ export async function exportTemplate(
   const refs = new Map<string, string>()
   let n = 0
   for (const { node } of walk(root)) refs.set(node.id, `p${n++}`)
+  const files = new Map([...walk(root)].filter(({ node }) => node.kind === 'collection').map(({ node }) => [node, fileCollection(node, (id) => refs.get(id))]))
   const zip = new JSZip()
 
   const toManifest = async (node: TNode, parent: TNode | null): Promise<Record<string, unknown>> => {
@@ -137,12 +187,9 @@ export async function exportTemplate(
       zip.file(file, JSON.stringify(canvas, null, 2))
       out.file = file
     } else if (node.kind === 'collection') {
-      out.fields = (node.fields ?? []).map((f) =>
-        f.type === 'relation' && f.relation
-          ? { ...f, relation: { ...f.relation, targetPageId: refs.get(f.relation.targetPageId) ?? f.relation.targetPageId } }
-          : f,
-      )
-      out.views = (node.views ?? []).map((v) => ({ name: v.name, type: v.type, config: v.config }))
+      const file = files.get(node)!
+      out.fields = file.fields
+      out.views = (node.views ?? []).map((v) => ({ name: v.name, type: v.type, config: file.config(v.config) }))
       // Row templates (docs/adr/1183-*): one Markdown body each, next to the page files.
       if (node.rowTemplates?.length) {
         out.rowTemplates = await Promise.all(
@@ -153,7 +200,7 @@ export async function exportTemplate(
               name: t.name,
               ...(t.icon ? { icon: t.icon } : {}),
               title: t.title,
-              props: t.props,
+              props: files.get(node)!.props(t.props ?? {}),
               ...(t.isDefault ? { default: true } : {}),
               file,
             }
@@ -161,14 +208,7 @@ export async function exportTemplate(
         )
       }
     }
-    if (node.props && parent?.kind === 'collection') {
-      const rel = new Set((parent.fields ?? []).filter((f) => f.type === 'relation').map((f) => f.id))
-      const props: Record<string, unknown> = {}
-      for (const [k, v] of Object.entries(node.props)) {
-        props[k] = rel.has(k) && Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? (refs.get(x) ?? x) : x)) : v
-      }
-      out.props = props
-    }
+    if (node.props && parent?.kind === 'collection') out.props = files.get(parent)!.props(node.props)
     out.children = await Promise.all(node.children.map((c) => toManifest(c, node)))
     return out
   }
@@ -413,9 +453,11 @@ export async function importTemplateFile(args: {
       }).toString('base64')
     } else if (n.kind === 'collection') {
       node.fields = sanitizeFields(n.fields ?? [])
+      // as written in the file: there a relation out of the template still says that it was one
+      const written = (n.fields ?? []).filter((f): f is CollectionField => !!f && typeof f === 'object')
       node.views = (n.views ?? []).map((v, i) => {
         const c = viewConfigSchema.safeParse(v.config ?? {})
-        return { name: v.name, type: v.type, config: c.success ? c.data : {}, sortOrder: i * 1000 }
+        return { name: v.name, type: v.type, config: c.success ? mapFilterIds(c.data, written, (ref) => ids.get(ref)) : {}, sortOrder: i * 1000 }
       })
       if (n.rowTemplates?.length) {
         const list: TRowTemplate[] = []

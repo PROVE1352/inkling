@@ -1,3 +1,4 @@
+import { aiCacheKey } from './aiScope'
 import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { db } from './db/index'
@@ -37,17 +38,49 @@ export function chunkEpoch(workspaceId: string): string {
 }
 
 /**
+ * How the pages of a workspace are arranged (order, parent, pin, child order, dividers): these changes
+ * leave pages.updated_at alone, since nobody edited the page (docs/adr/2782-*), so the marker below
+ * counts them here. Call it after the commit: a request in between keeps the old tag and asks again.
+ */
+const treeEpochs = new Map<string, number>()
+
+export function bumpTreeEpoch(workspaceId: string): void {
+  treeEpochs.set(workspaceId, (treeEpochs.get(workspaceId) ?? 0) + 1)
+}
+
+/**
+ * Votes (docs/adr/2904-*), per database and for its workspace together (query blocks may read any). Kept out of the
+ * marker below: a vote changes the answers that hold votes, not the page list or another database.
+ */
+const voteEpochs = new Map<string, number>()
+
+export function bumpVoteEpoch(collectionId: string, workspaceId: string): void {
+  for (const id of [collectionId, workspaceId]) voteEpochs.set(id, (voteEpochs.get(id) ?? 0) + 1)
+}
+
+/** `id`: a database, or a workspace for all its databases. Read before the rows, called after the commit. */
+export function voteEpoch(id: string): string {
+  return `${BOOT_ID}:${voteEpochs.get(id) ?? 0}`
+}
+
+/**
  * Cheap change marker for a workspace: any page edit (doc store bumps pages.updated_at), trash /
- * restore, creation, or collection field change alters it. One indexed aggregate over the
+ * restore, creation, rearranging, or collection field change alters it. One indexed aggregate over the
  * workspace's pages (pages_workspace_deleted_idx).
+ * Hiding a page from AI touches no page row, so for a connection with hidden pages the access version is part of
+ * it: an answer kept from before the change is not given again (docs/adr/2761-*).
  */
 export async function workspaceVersion(workspaceId: string): Promise<string> {
+  const ai = aiCacheKey() ? sql`(SELECT version::text FROM workspace_acl_versions WHERE workspace_id = ${workspaceId})` : sql`NULL::text`
+  // read before the rows, like every marker here
+  const tree = `${BOOT_ID}:${treeEpochs.get(workspaceId) ?? 0}`
   const rows = (await db.execute(sql`
     SELECT
       (SELECT max(greatest("updated_at", coalesce("deleted_at", "updated_at")))::text FROM "pages" WHERE "workspace_id" = ${workspaceId}) AS "a",
       (SELECT count(*)::text FROM "pages" WHERE "workspace_id" = ${workspaceId} AND "deleted_at" IS NULL) AS "b",
-      (SELECT max("c"."updated_at")::text FROM "collections" "c" JOIN "pages" "p" ON "p"."id" = "c"."page_id" WHERE "p"."workspace_id" = ${workspaceId}) AS "c"
-  `)) as unknown as { a: string | null; b: string | null; c: string | null }[]
+      (SELECT max("c"."updated_at")::text FROM "collections" "c" JOIN "pages" "p" ON "p"."id" = "c"."page_id" WHERE "p"."workspace_id" = ${workspaceId}) AS "c",
+      ${ai} AS "d"
+  `)) as unknown as { a: string | null; b: string | null; c: string | null; d: string | null }[]
   const r = rows[0]
-  return `${r?.a ?? ''}|${r?.b ?? ''}|${r?.c ?? ''}`
+  return `${r?.a ?? ''}|${r?.b ?? ''}|${r?.c ?? ''}|${tree}${r?.d ? `|ai${r.d}` : ''}`
 }

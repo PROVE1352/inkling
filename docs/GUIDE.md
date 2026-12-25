@@ -70,7 +70,7 @@ goes straight to the app picker and the command to paste. Until you have a sampl
 screen leads with **Make a sample page to try things on**, with **New page** beside it. That button creates a page in
 your private pages (only you see it); delete it when you are done, it does not come back.
 A new sample page comes with two suggested edits from an "Example agent", written in advance (no AI is involved),
-so you can try reviewing a suggestion before you connect an agent: press ✎ next to "4. Diagrams" or "5. AI agents".
+so you can try reviewing a suggestion before you connect an agent: press the pencil mark next to "4. Diagrams" or "5. AI agents".
 **Don't show again** hides the card. Opened in the sidebar, the card takes only the room the menus and the
 page tree leave and scrolls inside when its list is longer; when even that room is too small (a short window
 with **More** open), it stays folded until there is room.
@@ -92,7 +92,8 @@ A workspace is a shared space for a team. After your first sign-in you either **
 **Join with an invite code**. An invite link (`…/join/<code>`) works too: open it while signed in and click **Join**.
 
 The workspace name at the top of the sidebar opens the workspace menu: switch workspaces, **Members**,
-**Workspace settings**, **New workspace**, **Join with code**, import and export.
+**Settings**, **New workspace** and **Join with code**. Import and export are in Workspace settings → **Import and
+export**.
 
 Each workspace has two sections in the sidebar:
 
@@ -121,21 +122,24 @@ editor is in Settings → Sidebar.
 
 - **New page** at the top of the sidebar, or ⌘N. The arrow (˅) next to it picks the type: **New document**,
   **New folder**, **New database**, **New canvas**, or **Start from template**.
-- In the tree, hover a page and use **+** (Add subpage) or the **⋯** menu (right-click works too): Add to
-  favorites, Rename, Add subpage, Move to…, Duplicate, Share… and Delete. **More** opens the rest in place: subfolder,
-  sub-database, pin, divider, Save as template, export, edit lock and so on.
+- In the tree, hover a page and use **+** (Add subpage) or the **⋯** menu (right-click works too, and the **⋯** over the
+  open page has the same order): New subpage, Rename, Duplicate, Copy link, Move to…, Share… and Delete. **Export** holds
+  the files, **More** the rest: favorites, pin, divider, title order, subfolder, sub-database, Save as template. With the
+  keyboard → opens a submenu and ← goes back.
 - Drag pages in the tree to reorder or nest them.
-- **Pin to top** in a page's ⋯ menu keeps it first among the pages next to it, for everyone in the workspace; a small
+- **Pin to top** in a page's ⋯ menu → **More** keeps it first among the pages next to it, for everyone in the workspace; a small
   pin shows next to its title, and **Unpin** undoes it. Pinned pages keep the order you drag them in, and new pages go
   below them. You need to be able to edit the page.
 - **Add divider above** in the same menu draws a thin line above the page, and you can type a label for the group
   below it or leave it empty. The divider stays with the page when you move it, and everyone in the workspace sees
-  it. Double-click it, or use **Rename divider** and **Remove divider**, to change it.
-- **Sort subpages by title** in the ⋯ menu keeps a page's subpages in title order, with numbers in order ("2" before
+  it. With a mouse, rest between two pages and click the **+** instead. Drag the line to move only the line, double-click
+  it to rename it, and use its ⋯ or right-click for the rest. **Remove divider** can be undone. What AI may do under a
+  line: see [What the AI can see](#what-the-ai-can-see).
+- **Sort subpages by title** in the same menu keeps a page's subpages in title order, with numbers in order ("2" before
   "10") and pinned pages still on top. Dragging to reorder inside it is off while it is on; dragging pages in or out
   still works. For the top level, Workspace settings → General → **Sidebar order** has **Sort the shared section by
   title** (for everyone) and **Sort my private section by title** (only for you).
-- Owners and admins can pick **New agent pages go here** in a shared page's ⋯ menu. Pages that AI agents and API
+- Owners and admins can open a shared page and pick **New agent pages go here** in ⌘K. Pages that AI agents and API
   tokens create at the top of the shared section without choosing a place then go under that page. Workspace
   settings → **Connected agents** → **New pages from agents** shows which page it is, with **Clear**.
 - Where ⌘N puts the new page (top level, inside or next to the current page) is set in Settings →
@@ -146,10 +150,11 @@ editor is in Settings → Sidebar.
 ### Finding things
 
 - The first screen of a workspace lists what is due today, the pages edited last and your **Later** items.
-- ⌘K: **Search** titles and content. Before you type, it lists the pages edited last.
+- ⌘K: **Search** titles and content. Before you type, it lists the pages edited last. After the pages it also finds
+  commands and the parts of the settings by name: "export", "audit log".
 - ⌘O: **Quick switcher**, jump by title.
 - ⌘P: **Command palette**, runs commands (new page, open trash, switch theme, switch workspace…) and jumps to pages.
-- ☆ in the page header adds the page to **Favorites** at the top of the tree.
+- The star in the page header adds the page to **Favorites** at the top of the tree.
 
 ## Writing
 
@@ -163,6 +168,7 @@ images and files, and also:
 - **Embed / link card**: paste a link (YouTube, Figma, Google Docs, …). Switch between embed, preview card and plain link.
 - **Query**: a live list or table of pages (see below).
 - **Chart**: a chart of a database or a query (see [Charts](#charts)).
+- **New database**: makes a database under this page and shows it here (see [Databases](#databases)).
 - **Database view**: one view of a database inside this page (see [Databases](#databases)).
 
 **Tables**: type a row such as `| Name | Role | Due |` on an empty line and press Enter: it becomes a table with
@@ -223,14 +229,15 @@ presentation mode the button is shown but cannot be pressed.
   backlinks panel shows which heading each linking page points to.
 - `![[` embeds another page's content.
 - `@` mentions a member (they are notified) or a page.
-- `#tag` adds a tag. **Tags** in the sidebar lists every tag and its pages.
+- `#tag` adds a tag (a number alone, such as `#2026`, is not one). **Tags** in the sidebar lists every tag and its pages.
 - Hovering an internal link shows a preview (Settings → Files & links → **Link preview**).
 
 ### Right panel
 
 The panel button at the top right of a page opens the right panel: **Outline**, **Comments** and **Properties**
 (word and character counts are there too). The rest is folded under **Links and history**: **Backlinks**, owner
-and review, **Unlinked mentions** (text that names this page but isn't linked yet), **Outgoing links**, **Tags**,
+and review, **Unlinked mentions** (text that names this page but isn't linked yet; **Link** makes the first one on
+that page a link), **Outgoing links**, **Tags**,
 **Local graph**, **Aliases** and **History**. What you open and close is remembered on the device; a section with
 nothing in it stays closed and shows 0. A long outline scrolls inside its section. ⌘; jumps to the properties,
 and **Version history** in the command palette (⌘P) opens the panel at History.
@@ -275,29 +282,39 @@ number to jump, use − / + to zoom or **Fit width** to fit the page to the colu
 over the whole window. Esc or the close button closes it and the preview below the file name moves to the page you
 were reading; the browser's Back button goes back as usual and closes it on the way. You can select text in the
 PDF and copy it; web links in the PDF open in a new tab, and a link to another page of the same PDF scrolls there.
-PDFs up to 10 MB open as soon as you scroll to them. A larger file shows **Load preview** with its size, so you
-decide when to spend the data (with the browser's data saver on, every PDF waits for that press). **Hide preview**
+PDFs open as soon as you scroll to them, and only the pages you look at are fetched. A file over 25 MB shows **Load
+preview** with its size (with the browser's data saver on, every PDF waits for that press). **Hide preview**
 folds it to one line, and this browser remembers that for you. The preview is only on your screen: scrolling or
 zooming changes nothing in the page for others, and each person reads at their own page. Password-protected or
 damaged PDFs cannot be previewed, nor PDFs of more than 5,000 pages; download them instead. Public links show the
-file name only, as before.
+file name, which downloads the file.
 
 On a page with handwriting and in pen mode, PDFs show only their file name, so the ink stays where you wrote it
 (ink is placed by the page's height, and you cannot write on a PDF). When someone else writes the first stroke on
-a page you have open, its previews go away within a minute.
+a page you have open, its previews go away within about a second.
 
 ### Verifying a page
 
-Mark a page as checked and correct until a date: **⋯** → **More** → **Verify page…** → choose 30, 90 or 180 days or **Until a
+Mark a page as checked and correct until a date: **⋯** → **Page tools** → **Verify page…** → choose 30, 90 or 180 days or **Until a
 date…** (at most a year), add a note if you like, then **Mark verified**. A badge under the title says "Verified
 until …". After the date it turns into **Needs verification**. The badge also shows how many sections changed since
 it was verified. People who can edit the page can verify it; when the page has an owner, only the owner or a
 workspace owner or admin. **All verified pages** lists the pages that need verification, the ones that expire within
 7 days and the verified ones. Connected AI agents see the mark too, and are told when a page is out of date.
 
+### Owner and review
+
+A page can have an owner and a review date. In the right panel, open **Links and history** → **Owner & review**, pick an
+**Owner** and press **Mark reviewed** when you have read the page and it still holds.
+
+Review dates are off until a workspace owner chooses an interval in Workspace settings → **General** → **Document review**.
+The panel then shows **Review by**, and Workspace settings → **Manage** → **Review** lists the pages most likely to be out of date,
+pages that are read a lot first; **Only mine** keeps the ones you own. Pages edited on most days are left out; change that for one page
+with **Living doc** in the panel. A daily summary goes to webhooks that take "Review due", not to the bell.
+
 ### Presenting a page
 
-**⋯** → **More** → **Present** (a button of its own on a shared page) shows a document as full-screen slides. Slides start at the page's
+**⋯** → **Page tools** → **Present** (a button of its own on a shared page) shows a document as full-screen slides. Slides start at the page's
 headings: at the shallowest heading level you use more than once, and at any heading above it (one H1 at the top
 with H2 sections gives a slide for the H1 and one per H2). A divider also starts a new slide. Move with ← / → (or
 PageUp / PageDown, Space, Home / End) or swipe; Esc leaves. A slide longer than the screen scrolls: use the mouse
@@ -306,10 +323,11 @@ after you open it again. Buttons on the slides cannot be pressed.
 
 ### Pen mode
 
-**Pen mode** in the page header's **⋯** menu lets you write and highlight on a document with a pen or finger.
+**Pen mode** in the page header's **⋯** menu (with a mouse, under **Page tools**) lets you write and highlight on a document with a pen or finger.
 Esc or **Done** leaves it. **Clear** erases all ink on the page, so it asks first: press it once and it turns into
 **Clear all?** for three seconds; press again to erase. Ink is saved only after the page's ink has loaded; if it
-can't load, a message says so, and nothing you draw is saved until it does.
+can't load, a message says so, and nothing you draw is saved until it does. With pen mode on in two places, a stroke
+finished on one screen appears on the other about a second after you lift the pen.
 
 AI agents you connect do not see your handwriting unless the workspace allows it. An owner or admin can turn on
 **Agents can read handwriting** in Workspace settings → **Connected agents**. Then an agent can ask for a picture of a
@@ -318,14 +336,25 @@ default, and turning it off again takes effect at once.
 
 ## Databases
 
-Create one with **New database**. Each row is a page; **Open row as a page** opens it in full.
+Create one with **New database** (sidebar, `⌘P`, a page's **⋯** menu, or `/new database` in a document, which also shows it
+there). Each row is a page; **Open row as a page** opens it in full.
+
+The start screen makes nothing until you press a button, so you can close it at any time. Pick a use (To-dos, Vote, Schedule,
+People, Expenses, Reading list), type the column names, or paste cells copied from Excel or a list with one item per line.
+The table below shows what you get; change a column's type there. If a value does not fit the type, the screen names it
+and waits: nothing you paste is left out. A paste takes up to 2,000 rows; for more, use **Import CSV / Excel…** on the same
+screen. **Ask an AI** gives you a request to copy into a connected AI.
 
 - **Views:** Table, Board, Calendar, Gallery, Timeline, Chart, Form, List. Add one with **New view** in the view tabs.
 - **Properties:** Text, Number, Select, Multi-select, Date, Checkbox, Person, URL, Email, Phone, Relation, Rollup,
-  Formula, and the automatic ones: Created time, Last edited time, Created by, Last edited by and **ID**. Add one with
+  Formula, Votes, and the automatic ones: Created time, Last edited time, Created by, Last edited by and **ID**. Add one with
   **Add a property**. Automatic properties fill themselves in and cannot be edited; "Last edited by" says "(via
   Claude)" when an agent made the change. **ID** numbers the rows (`TASK-12` with the prefix `TASK`); a number is never
   given twice, and existing rows are numbered when you add the property.
+- **Changing a property's type** (**Properties → Add or edit properties…**) takes the values along: text becomes the options of a select,
+  a select becomes its option's name, and text that reads as a number, date or yes/no becomes one. Before you save, the
+  dialog says how many values do not fit and shows some. Their cells will look empty; change the type back and they
+  show again, unless you wrote something else in the cell.
 - **Sort & filter** sets sorting, filters and visible properties per view. Boards group by a select property.
   **Match: All / Any** decides whether every condition or one of them must hold, **Not** turns a condition around,
   and **Add group** makes a group of conditions with its own All / Any.
@@ -334,19 +363,19 @@ Create one with **New database**. Each row is a page; **Open row as a page** ope
   Flat** in the view settings switches it. A row cannot be put under itself or its own sub-items.
 - **Show a database in a page:** type `/database view` and pick the database and the view. The block shows that view
   with the rows each reader may see and updates with the database. Click a row to open it, or **Open database** for
-  the full view; switch the view from the block's header. The block is read-only. A database someone cannot see shows
+  the full view; switch the view from the block's header. The block is read-only, except that you can vote in it. A database someone cannot see shows
   "Database not available" to them.
 - **Agent task board:** the template of the same name makes a database for AI agents that split work: tasks with
   sub-tasks, an assignee (a person or their agent), evidence and `TASK-n` IDs ([RECIPES.md](RECIPES.md)).
 - **Keyboard** in a table: click a cell or Tab into the table, then move with the arrows, Tab / ⇧Tab and Home / End.
-  Enter or F2 edits the cell (or opens its list or ticks its checkbox); in a text cell Enter saves and moves down,
-  Esc cancels. Space ticks a checkbox, ⌫ clears the selected cells, ⇧+arrows extend the selection for ⌘C / ⌘V,
+  Enter or F2 edits the cell (or opens its list, ticks its checkbox or votes); in a text cell Enter saves and moves down,
+  Esc cancels. Space ticks a checkbox or votes, ⌫ clears the selected cells, ⇧+arrows extend the selection for ⌘C / ⌘V,
   ⌘Enter adds a row and opens its title (so does Enter on the last row), ⌘⇧Enter opens the row as a page. Without
   edit rights the keys only move. The keys are in the shortcut list under *Database table* and can be changed there.
 - **Column width** in a table: drag the right edge of a column header. The width is saved on the view for everyone;
   double-click the edge to go back to the automatic width (←/→ also work on a focused edge). If you can't edit the
   database, the width changes on your screen only. Long text is cut with "…"; hover to see all of it.
-- Wide boards and tables use the whole width of the page. **Full width** (the database's **⋯** menu in the sidebar)
+- Wide boards and tables use the whole width of the page. **Full width** (**⋯** → **More** in the page header, or ⌘P)
   and the line width setting apply to databases too.
 - **Relation** links rows to another database. Tick **Show on the related collection too (two-way)** to see the
   link from both sides. **Rollup** calculates over related rows (count, sum, average, min, max, earliest/latest
@@ -354,6 +383,31 @@ Create one with **New database**. Each row is a page; **Open row as a page** ope
 - Paste cells from a spreadsheet, or use **Import CSV / Excel…**. **Export view as CSV** / **Export view as Excel**
   saves the current view.
 - **Google Sheets sync…** mirrors a published sheet into a database (experimental, only if your server has it on).
+
+### Votes
+
+Add a property of the type **Votes** to let people choose: a meeting time, a topic, a design. The start screen has a ready-made
+**Vote** table.
+
+- **Press a cell to vote, press it again to take the vote back.** The cell shows how many votes the row has and who voted;
+  the ones you chose have a tick and the accent color. You can vote in the table, on a board card, in a list or gallery, on
+  the row's own page and in a database shown inside another page. In the table, Enter and Space work too.
+- **Everyone votes for themselves.** Nobody can add, change or remove another person's vote, not even an owner. Votes are cast in the
+  app only: API tokens, connected AIs, automations, forms, imports and pasted cells cannot vote. An AI can add the choices, read the
+  counts and close the vote.
+- Every member who may comment on the database can vote, also while it is locked for editing. Guests cannot
+  vote; they see the counts.
+- Above the rows, **My votes 7/10** says how many you have used. Press it to see how many each person has used, who has not voted
+  yet, and to **close the vote**. A closed vote can be opened again.
+- **Settings** (**Properties → Add or edit properties…**): several choices or one only, the number of votes per person, hidden
+  names, closed. With one choice, a second press elsewhere moves the vote.
+- **Hide names** shows only the counts, to you as well. Once somebody has voted, the names cannot be shown again. The person who
+  runs the server can still find them in its database and backups, so do not use it for something that must stay secret from
+  them.
+- Sort by votes, filter by **at least**, **at most**, **no votes**, **I voted** or **I have not voted**, and use the counts in groups,
+  charts and formulas. CSV, Excel and Markdown exports have the counts, not the names.
+- A vote is not an edit: it sends no notification and does not change "Last edited". Copies of a row or a database start without
+  votes. The vote of someone who left still counts, without a name.
 
 ### Row templates
 
@@ -397,7 +451,9 @@ fill the form in the app.
 
 **Public link** (owners and admins): **Turn on public link** and copy it. Anyone with the link can send answers
 without signing in; they never see the rows or other people's answers. Person and relation questions are left out
-of the public form. **Turn off** stops the link at once. The link also closes by itself when the database is trashed
+of the public form. **Turn off** stops the link at once. **Take answers until** sets a date and time (in your time zone)
+after which the link closes by itself; visitors see the date in theirs, and afterwards that the form has closed. While the
+link is on, only owners and admins can move the date later or remove it. The link also closes by itself when the database is trashed
 or made private, when public links are turned off for the workspace, or when the person who turned it on can no
 longer add rows. Answers show up in Activity as "<that person> via public form" and count as people's input, not
 as AI edits.
@@ -433,7 +489,8 @@ sort, group and chart by a formula like by any other property, and exports conta
 ### Automations
 
 Open a database's **⋯** menu → **Automations** → **New automation**. Choose when it runs (a row is added, a property changes,
-optionally to one value, or a date is N days away), optionally a condition, and what it does: set values, assign a
+optionally to one value, or a date is N days away), optionally a condition (edited like a view's filter: **all** or
+**any** of the conditions, **not**, and groups), and what it does: set values, assign a
 person, notify people, send to a registered webhook, add a row to another database, or hand the row to a person's
 AI connection (up to five actions, 20 rules per database). A rule runs as the person who last saved or turned it on,
 right after the change; what it changes shows as "<name> via automation: <rule>". The run log shows each run; five
@@ -444,13 +501,16 @@ connections cannot write to other databases. Connected AI agents see a database'
 
 - **Graph** (⌘G): every page and its links. **Graph settings** has a title search, **Show orphans**, **Show tags**,
   **Color by top-level folder** and force sliders. The right panel shows a **Local graph** of the current page.
+  Solid lines are links. Dotted lines are places where a page writes another page's title without linking it;
+  **Show title mentions** turns them off. **Color by connected group** gives pages that link among themselves one
+  color, named after the most linked page (click a group to show it alone), and **Most linked pages** lists the hubs.
 - **Canvas:** an infinite board compatible with Obsidian's `.canvas` format. Add text, page and link cards; drop
-  images onto it. A document's **⋯** menu → **Expand into canvas** turns it into one.
+  images onto it. **Expand into canvas** in the ⌘P palette turns the open document into one.
   Canvases can't be shared on the web.
 - **Query blocks:** `/` → **Query**, then write a Dataview-style query such as `LIST FROM #project` or
   `TABLE status FROM "Projects"`. Results update as pages change. Syntax: [QUERY.md](QUERY.md).
 - **Templates:** **Start from template** creates a page or a whole structure. Save your own with
-  **Save as template** in a page's **⋯** menu. Details: [TEMPLATES.md](TEMPLATES.md).
+  **Save as template** in a page's **⋯** menu → **More**. Details: [TEMPLATES.md](TEMPLATES.md).
 
 ## Tasks, due dates and calendar
 
@@ -486,6 +546,13 @@ Open the right panel → **Comments**. **Comment on current block** attaches a t
 in; **New thread** starts one for the page. Use `@` to mention someone, **Reply** to answer and **Resolve** to close
 a thread.
 
+Web addresses in a comment can be opened, and `**bold**`, `` `code` `` and code blocks between ```` ``` ```` lines are drawn as
+such; headings, tables and pictures stay text. A comment that could not be sent stays in the box, and an unsent one is
+still there when you close the box or come back from another screen in the same tab.
+
+When the paragraph a thread was written on is deleted, the thread says **The commented paragraph was deleted**. Undo or a
+restored version connects it again.
+
 ### Notifications
 
 The bell at the top right holds notifications from all your workspaces. You are notified when someone:
@@ -495,7 +562,13 @@ The bell at the top right holds notifications from all your workspaces. You are 
 - makes you a page owner or assigns you in a Person cell,
 - edits a page you follow.
 
-A reminder you set on your Later list also arrives there when it comes due.
+A reminder you set on your Later list also arrives there when it comes due, and so does a task or a table row of yours on
+the day it is due. A page has one due item in the bell, the newest, and it leaves after a week; **Due** in the sidebar keeps
+what is overdue.
+
+Press an item to go to the place it is about: a comment opens at its thread. Opening a page also reads what the bell has
+about it, except comments, which are read once their thread was on your screen. To take an item out of the bell, press ×
+on it (or Delete on the keyboard); **Clear read** takes out everything you have read. **Undo** in the message at the bottom brings them back.
 
 Mentions written by an AI agent arrive quietly (no badge or mail) and in the summary email.
 
@@ -510,7 +583,7 @@ server admin.
 
 ### Following a page
 
-**Page notifications** in the page header's **⋯** menu sets the level for that page:
+**Page notifications** in the page header's **⋯** menu → **Page tools** sets the level for that page:
 
 - **Follow this page** or **Follow page and subpages**
 - **Mentions only** (the default), **Nothing**, **Mute** (also silences mentions; only approval requests addressed to you get through)
@@ -528,8 +601,9 @@ email, by your settings). **Follow thread** / **Following** on a thread card in 
 stops following any thread, including ones you never wrote in. An unfollow sticks even if you reply again.
 
 **Threads** in the sidebar lists the threads you follow that have new replies, newest first, with how many
-replies are new and the last one. Opening a thread there marks it read, and the bell item for that thread
-too. Check **Show threads without new replies** to see every thread you follow (for example to unfollow).
+replies are new and the last one. A click opens the thread in place: read it all, reply, resolve. **Show in page** goes
+to where it was written. A thread whose last comment was on your screen counts as read, and so does its bell item; the
+comments panel of a page works the same way. Check **Show threads without new replies** to see every thread you follow (for example to unfollow).
 
 Settings → **Notifications** has two switches: **Follow threads I start or reply in** (off: you only follow
 by hand) and **Notify me about replies in threads I follow** (off: replies only show under Threads, no badge
@@ -539,7 +613,7 @@ or mail; mentions still notify you).
 
 **Save for later** keeps a page, a comment thread or a notification on your **Later** list (sidebar):
 
-- a page: **⋯** menu → **Save for later**, or *Save this page for later* in the ⌘P palette
+- a page: **⋯** menu → **Page tools** → **Save for later**, or *Save this page for later* in the ⌘P palette
 - a thread: the clock button on its card in the comments panel
 - a notification: the clock button on the item in the bell
 
@@ -591,9 +665,12 @@ a page and everything under it:
   when the server has no mail set up). They must sign in or sign up with that same address to accept.
   Guests see only the pages shared with them and the pages under them: nothing else of the workspace,
   no search, graph, members list or settings. They can view, comment or edit (never manage people), and
-  they get a **Guest** badge. A database shared with a guest opens for them: they see its rows (links to pages they
-  cannot see stay hidden), and with **Can edit** they add rows and edit cells, but they cannot assign people or
-  change properties and views.
+  they get a **Guest** badge.
+- **A database shared with a guest** opens for them in every view except charts, which only members see. They see all
+  its rows and properties, also the ones a view hides, and the names of members in the rows; links to pages they cannot see stay hidden.
+  A database under a page you shared earlier is shared too: Workspace settings › Members › **Guests** shows who has which pages. With **Can edit** they
+  add rows (also from a row template or a form) and change values. Voting, assigning people, deleting rows, importing, exporting,
+  automations, and changing properties or views are for members.
 - Who may invite guests is a workspace setting (Workspace settings › General › **Who can invite guests**):
   nobody, owners, owners and admins (the default), or members who can edit the page. Members never give more than they have.
 - A level set on a parent page shows as inherited on the pages under it; change it on the parent.
@@ -618,6 +695,8 @@ Only workspace owners and admins can publish or stop sharing.
 
 A public page also shows its embedded pages, database views and query results, but only from pages that are part of
 the link (anything else is one line, "Embedded content that is not part of this link"), and draws Mermaid diagrams.
+Toggles start closed and open with a click, code shows its language and colors, and an attached file downloads with a
+click on its name.
 
 **Web shares** in the sidebar lists everything published in the workspace. Private pages and canvases can't be
 shared. Owners can turn public links off for the whole workspace in Workspace settings → **Public links**.
@@ -673,7 +752,8 @@ if that person leaves the workspace, or can no longer see a chart's database, th
 page. Turning the setting on approves the databases (and queries) the charts use at that moment: if someone later adds a
 chart over another database, it stays off the public page and the share dialog says "1 newly added chart is not
 public yet" until an owner or admin presses **Publish these charts too** (from then on, with that person's access).
-New charts over an approved database show at once. Numbers can be up to 10 minutes behind the database. A folder link
+New charts over an approved database show at once. Numbers can be up to 10 minutes behind the database; a
+database you make private or trash disappears at once. A folder link
 always shows the charts of databases that are inside the folder. New links start with charts off, and so does a link
 published again after it was stopped.
 
@@ -681,7 +761,7 @@ published again after it was stopped.
 
 An edit lock protects a page and everything under it. Others can still read and comment.
 
-1. Open **Edit lock…** in the page header's **⋯** menu or in the tree's **⋯** menu.
+1. Open **Edit lock…** in the page header's **⋯** menu → **More**, or find it in ⌘K.
 2. Turn on **Lock this page and its subpages**.
 3. Under **People**, choose **Only the owner and chosen editors** (add people with **Add editor…**) or
    **Everyone (restrict agents only)**.
@@ -702,7 +782,7 @@ rules and links to where things are.
 
 ## Slack
 
-A workspace owner can connect the workspace to Slack: Workspace settings → **Slack**. The page lists the steps,
+A workspace owner can connect the workspace to Slack: Workspace settings → **Integrations** → **Slack**. The page lists the steps,
 the addresses and a ready-made app manifest to paste in Slack; the full procedure is in
 [OPERATIONS.md](OPERATIONS.md), section 6. The owner picks a channel and which updates it gets: mentions,
 assignments, AI suggestions waiting for review, comment replies and a daily summary of changed pages. **Send test
@@ -787,14 +867,38 @@ When someone else adds you to a workspace, you can open it at once, but your age
 and follow its agent instruction pages. Workspaces you made yourself, joined with an invite link or code, or were in
 before 0.25.4 are included already. Nobody else can include a workspace for you.
 
-To see a page the way an agent reads it, open the page's **⋯** menu → **More** → **What an agent reads**. It shows the
+You can also decide it per page, for every AI connection at once. Open the page's **⋯** menu → **AI access** (or the menu of
+a divider, for the pages under it), pick one and press **Apply**. When your choice opens pages to AI, the dialog says how many first:
+
+- **Hidden**: AI doesn't find the page anywhere, nor the pages below it.
+- **Read only**.
+- **Add at the end**: new pages, and text at the end. You can ask for a form, such as a heading with the date.
+- **Suggest**: nothing changes until a person accepts it. AI doesn't move, rename or delete either.
+- **Edit**: whatever the person who connected it may do. This is the default.
+
+Limits add up: what you set on a page also holds below it, and the stricter one counts. A limit is lifted by the person who
+set it, or by a workspace owner or admin; being the page's owner is not enough. Owners and admins can also open a single page further
+than the page above it allows, and the dialog says that this is an exception. A new
+line drawn in a section opened that way closes what comes after it. As a member, lift your limit above and set it on the
+pages that need it. Nothing opens below a hidden page.
+
+People are not affected. A small sign in the sidebar marks what is limited. Moving a page never opens it to AI: when the new
+place allows more, Inkling asks you. If you paste something that looks like keys or passwords, it asks once whether to hide
+the page. An agent can narrow this itself, but asking for more waits above the page list until a person answers.
+What you make from a template of a hidden page is hidden too, and a message with **Open to AI** tells you.
+
+What it cannot do: take back what an AI has already read or what was copied elsewhere, hide a page's name that someone typed
+into another page, a public link, a template made before you hid the page or a file that is on no page, or stop an AI that controls your own browser.
+An AI cannot see the title or the text of a hidden page, but it may guess that there is one.
+
+To see a page the way an agent reads it, open the page's **⋯** menu → **Page tools** → **What an agent reads**. It shows the
 page's estimated size in tokens and each section with its `§anchor`, tokens, share of the page and version;
 open a section to see the Markdown an agent gets for it. Type a question and it shows what `find_context` would
 return from this workspace: the sections and their tokens out of the 3,500-token budget, and why it stopped there.
 "Stopped at the budget" lists the matching sections that did not fit; "nothing else matched" means asking
 differently, not a bigger budget, would find more. A section cut to fit is marked, a sign to split it under more
 headings. The search runs as you,
-with no agent connected, and matches words, so ask with words used in your notes. On the sample page a
+with no agent connected (so pages hidden from AI are still in it), and matches words, so ask with words used in your notes. On the sample page a
 question is filled in.
 
 ### What the AI can and can't do
@@ -806,6 +910,9 @@ It can:
   while it was away,
 - create pages, edit sections (or only suggest an edit for you to review), add database rows and create databases,
   comment, reply, and resolve threads you started,
+- copy a page, change a database view (its name, columns, filter, sorting and grouping), give a page an icon, pin it, sort its
+  subpages by title, and add it to your favorites,
+- mention a member in a comment by writing `@Name`,
 - look through a page's version history, compare two versions and bring an older one back (the version it replaces is
   kept, so you can undo it),
 - move pages to the trash, look in the trash and restore a page from it,
@@ -826,7 +933,7 @@ It can't:
 - accept or reject suggestions (people do that),
 - change edit locks, members, public links or admin settings,
 - edit a locked page unless the lock allows it,
-- pin pages or change how the sidebar is sorted.
+- change the order of the top level of the sidebar.
 
 ### "via" labels
 
@@ -872,7 +979,7 @@ many sections are indexed and the last error. To turn it off, remove the two var
 
 Agents can leave a change for you to review instead of writing it: when you ask them to, when the workspace is set to
 review agent edits (see below), or when the page is locked with **Suggestions only**. A line above the page says how
-many suggestions are waiting, and each section with a suggestion has a small "✎ N suggested" marker next to its
+many suggestions are waiting, and each section with a suggestion has a small pencil mark with "N suggested" next to its
 heading. **Review** shows every suggestion as a diff against the text as it is now. **Accept** applies it as you,
 **Reject** drops it; either way the agent that made it finds the answer in its inbox. If someone changed the section
 after the agent read it, the dialog says so and asks you to confirm with **Accept anyway**. Only people who can edit
@@ -975,29 +1082,32 @@ real Android phone).
 
 1. In Notion: Settings → Export (or ⋯ → Export on a page) → **Markdown & CSV**, with subpages included and
    folders created for subpages.
-2. In Inkling: workspace menu → **Import from Notion (.zip)** → **Choose .zip**, and upload the file as it is.
+2. In Inkling: Workspace settings → **Import and export** → *Notion* → **Choose file…** → **Choose .zip**, and upload the
+   file as it is.
 
-Pages become documents, CSV databases become databases, images and files are uploaded, and equations become math.
-Callouts arrive as quotes. A report shows what was imported and which links weren't found.
+Pages become documents, CSV databases become databases, images and files are uploaded, equations become math and
+callouts become note callouts. A report shows what was imported and which links weren't found.
 
-The same menu also has **Import (.md/.zip)** for Markdown files and **Import folder** for a folder of `.md` files.
+The same screen takes Markdown files (one `.md` or a `.zip`) and a whole folder of `.md` files. Every member can import.
+⌘K finds it by name ("import").
 
 ## Export
 
-- One page: **⋯** menu → **Export (.md)**, or **Export with subpages (.zip)**. Canvases export as `.canvas`.
+- One page: **⋯** menu → **Export** → **This page (.md)**, or **With subpages (.zip)**. Canvases export as `.canvas`.
   Charts, database views and query blocks are written with a table of their numbers at export time; importing the
   file brings the blocks back.
-- PDF: **Export as PDF** under **More** in the page header's **⋯** menu opens the browser's print dialog. Wide tables are fitted to
+- PDF: **Export as PDF** under **Export** in the page header's **⋯** menu opens the browser's print dialog. Wide tables are fitted to
   the page width (smaller type from 7 columns; for very wide tables choose landscape there), closed toggles print
   their contents, and the dark theme prints in light colors.
 - Database: **Export view as CSV** / **Export view as Excel**.
-- Whole workspace: workspace menu → **Export all (.zip)**. An owner may limit who can do this.
-- **Send to Notion** in the **⋯** menu works only if your server is set up for it.
+- Whole workspace: Workspace settings → **Import and export** → **Download .zip**. An owner may limit who can do this
+  on the same screen.
+- **Send to Notion** in the **⋯** menu → **Export** works only if your server is set up for it.
 
 ## Long pages: split into subpages
 
 - A page that keeps growing (an experiment log, a journal) gets slow to open, save and search. The page's ⋯ menu →
-  **More** → **Split into subpages…** cuts it at its headings: pick H1, H2 or H3, untick sections you want to keep, and each
+  **Page tools** → **Split into subpages…** cuts it at its headings: pick H1, H2 or H3, untick sections you want to keep, and each
   remaining heading becomes a subpage with everything under it. The page keeps a link to each subpage where its
   section was, and its version history keeps the page as it was. Comments move with their blocks, links to the
   page keep working, and people who have the page open see it change in place.
@@ -1020,7 +1130,8 @@ The same menu also has **Import (.md/.zip)** for Markdown files and **Import fol
   how many lines). Restore the step before a bad one to undo just that part; later steps stay in the list.
 - A deleted workspace can be restored by its owner from Settings → Account → **Deleted workspaces** for 30 days (a
   server can set another number; the screens show it). **Delete now** next to it deletes it for good at once, with
-  its pages and files; it cannot be restored after that.
+  its pages and files; it cannot be restored after that. With other members, the button appears seven days after the
+  deletion: the members get a notice, and until then any owner can restore the workspace.
 
 ## Settings and the sidebar
 
@@ -1194,8 +1305,8 @@ character.
 Inkling runs in the browser and can be installed as an app (PWA). Open your server in the browser and use its
 install or "Add to Home Screen" option. The installed app opens in its own window without the address bar.
 
-The page header keeps bookmark, share, who is online, the right panel and **⋯**; pen mode, edit lock, page
-notifications, PDF and theme are in **⋯** (a dot on it means the page is locked or followed). On a narrow
+The page header keeps bookmark, share, who is online, the right panel and **⋯**. The **⋯** menu is the one the page has in the
+sidebar, plus **Page tools**: page notifications, save for later, present, split, verify (a dot on it means the page is locked or followed). On a narrow
 screen share and the right panel move into **⋯** too.
 
 ### Working offline
@@ -1243,7 +1354,7 @@ open another page. When you report it, copy the text under **Details**. If the a
 with a reload link appears after 12 seconds.
 
 **How do I leave a workspace?**
-Workspace settings → **Leave or delete** → **Leave workspace**. Your private pages there go to the trash. If you are
+Workspace settings → **General**, at the end → **Leave workspace**. Your private pages there go to the trash. If you are
 the only owner and there are other members, transfer ownership first. If you are the only member, leaving deletes the
 workspace with its pages and files and cannot be undone: type its name and press **Leave and delete**, or choose
 **Delete, restorable for N days** instead.

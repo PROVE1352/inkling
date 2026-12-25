@@ -32,6 +32,29 @@ export function mergeConflict(server: InkStroke[], local: InkStroke[], base: Set
 }
 
 /**
+ * The server's ink changed while the layer is open (another device or member, docs/adr/2813-*): the same
+ * merge as after a 412, or null when `server` is not newer than what the local strokes are based on (the
+ * answer to our own save, or a read that was already on its way when we saved).
+ */
+export function mergeNewer(
+  server: { strokes: InkStroke[]; updatedAt: string | null },
+  local: InkStroke[],
+  base: InkBase,
+): { strokes: InkStroke[]; base: InkBase } | null {
+  const time = (at: string | null) => (at ? Date.parse(at) : 0)
+  if (time(server.updatedAt) <= time(base.updatedAt)) return null
+  return {
+    strokes: mergeConflict(server.strokes, local, base.ids),
+    base: { updatedAt: server.updatedAt, ids: new Set(server.strokes.map((s) => s.id)) },
+  }
+}
+
+/** Pause after the last change before a save; a long list (a PUT sends all of it) waits longer. */
+export function inkSaveDelay(strokes: number): number {
+  return strokes > 1000 ? 1200 : 500
+}
+
+/**
  * A save may go out only once the layer knows which server version it is editing. Without a base the
  * PUT would carry no `expectedUpdatedAt` and replace the page's ink with whatever is local (often
  * nothing), so the save waits for the load instead.

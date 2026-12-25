@@ -244,6 +244,16 @@ export async function failRow(
 export type OutboxHandler = () => Promise<number>
 
 const handlers = new Map<OutboxTopic, OutboxHandler>()
+const deliveries = new Set<Promise<unknown>>()
+
+/**
+ * A delivery that its pass does not wait for. The worker's stop does: one that arrived but could not note it before the
+ * database closed would be sent again by the next process.
+ */
+export function deliveryStarted(p: Promise<unknown>): void {
+  deliveries.add(p)
+  void p.finally(() => deliveries.delete(p)).catch(() => {})
+}
 /** A pass that finishes fewer rows than this found everything that was due: no follow-up pass. */
 const fullPass = new Map<OutboxTopic, number>()
 const running = new Map<OutboxTopic, Promise<number>>()
@@ -272,8 +282,21 @@ export function setOutboxLogger(fn: (msg: string) => void): void {
   log = fn
 }
 
+/** Topics whose rows go to another server. */
+const DELIVERED: ReadonlySet<OutboxTopic> = new Set<OutboxTopic>(['webhook', 'slack', 'push'])
+let holding = false
+
+/**
+ * From the signal on no delivery begins: the ones in progress have the whole shutdown to end (stopOutboxWorker
+ * waits for them), and the rest is sent by the next process.
+ */
+export function holdDeliveries(): void {
+  holding = true
+}
+
 /** Run one pass of `topic` after the current one (serialised per topic in this process). */
 function runOnce(topic: OutboxTopic): Promise<number> {
+  if (holding && DELIVERED.has(topic)) return Promise.resolve(0)
   const handler = handlers.get(topic)
   if (!handler) return Promise.resolve(0)
   const prev = running.get(topic) ?? Promise.resolve(0)
@@ -391,6 +414,7 @@ let lastPurge = 0
 export async function startOutboxWorker(logger?: (msg: string) => void): Promise<void> {
   if (logger) log = logger
   stopped = false
+  holding = false
   autorun = true
   if (!pollTimer) {
     pollTimer = setInterval(() => {
@@ -433,7 +457,7 @@ export async function startOutboxWorker(logger?: (msg: string) => void): Promise
   for (const t of OUTBOX_TOPICS) kickOutbox(t)
 }
 
-/** Stop waking consumers and wait for passes in flight (shutdown, tests). Pending rows stay. */
+/** Stop waking consumers and wait for passes and deliveries in flight (shutdown, tests). Pending rows stay. */
 export async function stopOutboxWorker(): Promise<void> {
   stopped = true
   if (pollTimer) clearInterval(pollTimer)
@@ -445,9 +469,11 @@ export async function stopOutboxWorker(): Promise<void> {
   if (c) await c.end({ timeout: 2 }).catch(() => undefined)
   await flushAnnouncements()
   await Promise.allSettled([...running.values()])
+  await Promise.allSettled([...deliveries])
 }
 
 /** Re-enable kicks after `stopOutboxWorker` (tests that restart a "process"). */
 export function resumeOutbox(): void {
   stopped = false
+  holding = false
 }

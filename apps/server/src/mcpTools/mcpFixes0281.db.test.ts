@@ -566,8 +566,9 @@ describe('[db] MCP fixes 0.28.1', { skip: !HAS_DB }, async () => {
     it('D11: the title limit is the one the server has (300)', async () => {
       const c = await collection()
       const { tools } = await A.client.listTools()
-      const t = tools.find((x) => x.name === 'create_row')!.inputSchema.properties as Record<string, { maxLength?: number }>
-      assert.equal(t.title.maxLength, 300)
+      assert.ok(!tools.some((x) => x.name === 'create_row'), 'the old name is callable, not listed (docs/adr/2643-*)')
+      const direct = await A.tool('create_row', { collectionId: c, title: 't'.repeat(301) })
+      assert.equal(direct.isError, true, direct.text.slice(0, 200))
       const viaProps = await A.tool('create_row', { collectionId: c, properties: { Title: 't'.repeat(301) } })
       assert.equal(viaProps.isError, true, viaProps.text.slice(0, 200))
       assert.match(viaProps.text, /300/)

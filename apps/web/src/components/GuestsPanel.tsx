@@ -46,7 +46,7 @@ export function GuestsPanel({ wsId }: { wsId: string }) {
   return (
     <section className="mb-8 mt-8">
       <div className="mb-1 flex items-center gap-2 px-1">
-        <h2 className="flex-1 text-[11px] font-semibold uppercase tracking-wide text-sub">{t('guests.title')}</h2>
+        <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-sub">{t('guests.title')}</h2>
         {picked.length > 0 && (
           <ConfirmPopover
             open={confirm}

@@ -5,11 +5,13 @@ import { getUser, requireUser } from '../auth'
 import { hocuspocus } from '../collab'
 import { actorOf, withEditActor } from '../context/attribution'
 import { findSection, joinPath } from '../context/chunker'
+import { FIND_MODE, findModeOk, foldFinds } from '../context/findReplace'
 import { applySectionBatch } from '../context/sectionBatch'
 import type { BatchEdit, BatchOutcome } from '../context/sectionBatch'
 import { buildEchoIndex } from '../context/sectionPatch'
 import { resolveMovedSection, resolveSectionWriteRef } from '../context/sectionMoves'
-import { pageMentionKeys, readOutline, readSection, readSectionBlocks } from '../context/sectionSource'
+import { withPageLinks } from '../context/pageLinks'
+import { currentBlocks, pageMentionKeys, readOutline, readSection, readSectionBlocks } from '../context/sectionSource'
 import { db } from '../db/index'
 import { pageEditGate } from '../docWriteGate'
 import { createSuggestions, suggestionMode } from '../suggestions'
@@ -33,7 +35,7 @@ import { recordTokenRead } from '../agentTaint'
  * ({ref, markdown, mode, baseVersion}); the same permission checks run once (membership,
  * visibility, edit lock), the edits run under one write gate in one document transaction
  * (context/sectionBatch.ts), and any failure — unknown section, renamed-and-ambiguous anchor, stale
- * baseVersion, the same section twice, a patch that cannot apply — writes nothing and is answered
+ * baseVersion, the same section twice (several `find` edits in one section are one), a patch that cannot apply — writes nothing and is answered
  * with 409 SECTIONS_CONFLICT listing every failure.
  */
 
@@ -45,7 +47,9 @@ const editSchema = z.object({
   mode: z.enum(['replace', 'append', 'prepend', 'insert_after', 'delete']),
   // `v=…` as printed is the same version (0.24.1)
   baseVersion: z.string().trim().max(64).optional().transform(versionArg),
-})
+  /** Change only this text, which stands in the section once; `markdown` is the new text (docs/adr/2881-*). */
+  find: z.string().min(1).max(100_000).optional(),
+}).refine(findModeOk, FIND_MODE)
 const bodySchema = z.object({
   /** Leave every edit as a suggestion for a person (docs/adr/1538-*). */
   suggest: z.boolean().optional(),
@@ -60,13 +64,15 @@ export interface SectionConflict {
   /** 0-based position in `edits`. */
   index: number
   ref: string
-  reason: 'version' | 'not_found' | 'ambiguous' | 'duplicate' | 'empty' | 'invalid' | 'claimed'
+  reason: 'version' | 'not_found' | 'ambiguous' | 'duplicate' | 'empty' | 'invalid' | 'claimed' | 'find'
   message: string
   anchor?: string
   baseVersion?: string
   /** Current version and Markdown of the section (version conflicts only). */
   version?: string
   markdown?: string
+  /** The places closest to a text that was not found once (reason 'find' only). */
+  near?: string[]
 }
 
 export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<void> {
@@ -101,28 +107,35 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
       // lock. Suggestions are made all together in one transaction or not at all (docs/adr/1538-*);
       // claims and stale base versions do not stop them (the person sees "changed since").
       const how = await suggestionMode(user, page, access, body.suggest)
+      if (page.kind !== 'doc') throw badRequest('Only document pages have editable sections')
+      // Edits that name a text become replaces of their section, several in one section one replace
+      // (docs/adr/2881-*). From here on `items` are written; `at` leads back to the edit that was sent.
+      const { edits: items, refs: itemRefs, at, seen, misses } = await foldFinds(id, body.edits, refs)
+      const missed: SectionConflict[] = misses.map((m) => ({ index: m.index, ref: body.edits[m.index].ref, anchor: m.anchor, reason: 'find', version: m.version, near: m.near, message: m.message }))
+      if (missed.length) await recordTokenRead(user.tokenId, [id], missed.map((m) => ({ pageId: id, anchor: m.anchor! })))
+      const refuse = (list: SectionConflict[], anchors: string[]) => sendConflicts(reply, [...missed, ...list.map((c) => ({ ...c, index: at[c.index] }))], body.edits.length, anchors)
       if (how) {
-        if (page.kind !== 'doc') throw badRequest('Only document pages have editable sections')
+        if (missed.length) return refuse([], refOutline.map((s) => s.anchor))
         const suggestions = await createSuggestions(
           user,
           page,
-          body.edits.map((e, i) => ({ ref: refs[i], markdown: e.markdown, mode: e.mode, ...(e.baseVersion ? { baseVersion: e.baseVersion } : {}) })),
+          items.map((e, i) => ({ ref: itemRefs[i], markdown: e.markdown, mode: e.mode, ...(seen[i] || e.baseVersion ? { baseVersion: seen[i] ?? e.baseVersion } : {}) })),
           how.origin,
           how.policy,
         )
         return reply.code(202).send({ suggestions })
       }
-      if (page.kind !== 'doc') throw badRequest('Only document pages have editable sections')
       // Sections other connections have claimed (docs/adr/1535-*): refused like patch_section, listed per edit.
       const claims = connectionKey(user) ? (await pageClaims(id, user)).filter((c) => !c.mine) : []
 
       const conflicts: SectionConflict[] = []
-      const resolveTitle = await buildTitleResolver(page.workspaceId, new Map(), user.id)
+      const sent = items.map((e) => e.markdown).join('\n')
+      const resolveTitle = await withPageLinks(await buildTitleResolver(page.workspaceId, new Map(), user.id), sent, () => currentBlocks(id))
       // Mention chips already in the page may be kept or moved, not created (docs/adr/1500-*).
-      const notation = { mentions: await pageMentionKeys(id, body.edits.map((e) => e.markdown).join('\n')) }
+      const notation = { mentions: await pageMentionKeys(id, sent) }
       const incoming: AnyBlock[][] = []
-      for (const [index, e] of body.edits.entries()) {
-        const blocks = e.mode === 'delete' ? [] : await markdownToBlocks(stripFrontmatter(e.markdown), resolveTitle, undefined, notation)
+      for (const [index, e] of items.entries()) {
+        const blocks = e.mode === 'delete' ? [] : e.blocks ?? await markdownToBlocks(stripFrontmatter(e.markdown), resolveTitle, undefined, notation)
         // Full convertibility check on a throwaway doc before touching the live one.
         if (blocks.length) blocksToStateBuffer(blocks)
         else if (e.mode !== 'delete') conflicts.push({ index, ref: e.ref, reason: 'empty', message: 'markdown is empty; use mode=delete to remove a section' })
@@ -133,8 +146,8 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
       const outline = await readOutline(id)
       const anchors = outline.map((s) => s.anchor)
       const targets: ({ anchor: string; blockId: string | null; movedFrom?: string } | null)[] = []
-      for (const [index, e] of body.edits.entries()) {
-        const s = findSection(outline, refs[index])
+      for (const [index, e] of items.entries()) {
+        const s = findSection(outline, itemRefs[index])
         if (s) {
           targets.push({ anchor: s.anchor, blockId: s.blockId })
           const held = claimOf(claims, s)
@@ -168,19 +181,19 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
         else {
           conflicts.push({
             index,
-            ref: body.edits[index].ref,
+            ref: items[index].ref,
             anchor: t.anchor,
             reason: 'duplicate',
-            message: `§${t.anchor} is edited twice (edits ${prev + 1} and ${index + 1}); combine them into one edit`,
+            message: `§${t.anchor} is edited twice (edits ${at[prev] + 1} and ${at[index] + 1}); combine them into one edit`,
           })
         }
       })
-      if (conflicts.length) {
+      if (conflicts.length || missed.length) {
         // version conflicts hand over the sections' current text: a read of those sections for the taint
         // record of an API token, as POST /pages/:id/section (C-mcp M4; MCP records in patchSections.ts)
         const shown = conflicts.filter((c) => c.markdown !== undefined && c.anchor).map((c) => ({ pageId: id, anchor: c.anchor! }))
         if (shown.length) await recordTokenRead(user.tokenId, [id], shown)
-        return sendConflicts(reply, conflicts, body.edits.length, anchors)
+        return refuse(conflicts, anchors)
       }
 
       // What the agent saw of each replaced section, so untouched blocks stay untouched (as POST …/section).
@@ -188,7 +201,7 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
       const edits: BatchEdit[] = []
       // What each replaced/deleted section held, for the AI step's line counts (docs/adr/2180-*).
       const olds: (AnyBlock[] | null)[] = []
-      for (const [index, e] of body.edits.entries()) {
+      for (const [index, e] of items.entries()) {
         const t = targets[index]!
         let echo = null
         let old: AnyBlock[] | null = null
@@ -203,7 +216,7 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
         edits.push({ blockId: t.blockId, anchor: t.anchor, incoming: incoming[index], mode: e.mode, baseVersion: e.baseVersion, echo })
       }
 
-      const destructive = body.edits.some((e) => e.mode === 'replace' || e.mode === 'delete')
+      const destructive = items.some((e) => e.mode === 'replace' || e.mode === 'delete')
       const locale = () => requestLocale(req, user.id)
       // A person's destructive batch keeps the "Before AI edit" undo point; an agent's batch is one AI step.
       if (destructive && !agent) await beforeAgentEditSnapshot(id, user, locale)
@@ -227,7 +240,7 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
         // all the batch's edits are one step: anchors written, lines summed
         let added = 0
         let removed = 0
-        for (const [index, e] of body.edits.entries()) {
+        for (const [index, e] of items.entries()) {
           const d = await sectionEditDelta(e.mode, olds[index], incoming[index])
           added += d.added
           removed += d.removed
@@ -239,7 +252,7 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
       if (out.status === 'failed') {
         const list: SectionConflict[] = []
         for (const f of out.failures) {
-          const e = body.edits[f.index]
+          const e = items[f.index]
           const anchor = targets[f.index]!.anchor
           if (f.reason === 'version') {
             const { markdown } = await blocksToMarkdown(f.blocks.slice(f.section.start, f.section.end), { assetMode: 'absolute', notation: 'agent' })
@@ -259,12 +272,12 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
             list.push({ index: f.index, ref: e.ref, anchor, reason: 'invalid', message: f.message })
           }
         }
-        return sendConflicts(reply, list, body.edits.length, out.sections.map((s) => s.anchor))
+        return refuse(list, out.sections.map((s) => s.anchor))
       }
       return {
         ok: true,
         results: out.results.map((s, index) => ({
-          index,
+          index: at[index],
           section: s ? { anchor: s.anchor, headingPath: joinPath(s.headingPath), version: s.version } : null,
           ...(targets[index]!.movedFrom ? { movedFrom: targets[index]!.movedFrom } : {}),
         })),

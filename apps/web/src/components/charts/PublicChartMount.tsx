@@ -37,7 +37,7 @@ function PublicChartFigure({ chart, dark, locale, height, still }: { chart: Publ
       <div className="nd-public-chart-plot w-full min-w-0 overflow-hidden">
         <ChartRender spec={spec} dark={dark} locale={locale} height={height} />
       </div>
-      <div className="mt-1 truncate text-[11px] leading-4 text-sub" title={caption}>
+      <div className="mt-1 truncate text-xs leading-4 text-sub" title={caption}>
         {caption}
         {notes.length ? ` — ${notes.join(' · ')}` : ''}
       </div>

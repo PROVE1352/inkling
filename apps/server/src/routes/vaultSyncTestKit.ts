@@ -49,14 +49,8 @@ export async function buildSyncApp(opts: { rateLimit?: boolean; extra?: (api: Fa
   await app.register(import('@fastify/multipart'), { limits: { fileSize: 25 * 1024 * 1024, files: 300 } })
   if (opts.rateLimit) {
     // as index.ts registers it (global 300/min, per-route overrides, per-token keys)
-    const { rateLimitKey } = await import('../rateLimitKey')
-    await app.register(import('@fastify/rate-limit'), {
-      global: true,
-      max: 300,
-      timeWindow: '1 minute',
-      errorResponseBuilder: () => new AppError(429, 'RATE_LIMITED', 'Too many requests'),
-      keyGenerator: rateLimitKey,
-    })
+    const { registerRequestLimit } = await import('../requestLimit')
+    await registerRequestLimit(app)
   }
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof AppError) {

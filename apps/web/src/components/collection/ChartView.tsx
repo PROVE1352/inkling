@@ -8,7 +8,7 @@ import type { ChartBlockConfig, CollectionViewDTO, ViewConfig } from '@inkling/s
 import { t } from '../../i18n'
 import { ChartPanel } from '../charts/ChartPanel'
 import { ChartSettingsForm } from '../charts/ChartSettings'
-import { useCollectionReadOnly } from './readOnlyContext'
+import { useCollectionSetupLocked } from './readOnlyContext'
 
 export function ChartView({
   view,
@@ -21,7 +21,7 @@ export function ChartView({
   collectionId: string
   onUpdateConfig: (config: ViewConfig) => void
 }) {
-  const readOnly = useCollectionReadOnly()
+  const locked = useCollectionSetupLocked()
   const [editing, setEditing] = useState(false)
   const chart = view.config.chart
   const config: ChartBlockConfig | null = useMemo(
@@ -32,7 +32,7 @@ export function ChartView({
   const filtersKey = JSON.stringify(viewFilterOf(view.config) ?? null)
 
   if (!config || editing) {
-    if (readOnly) return <p className="px-1 py-10 text-center text-sm text-sub">{t('chart.viewNotSet')}</p>
+    if (locked) return <p className="px-1 py-10 text-center text-sm text-sub">{t('chart.viewNotSet')}</p>
     return (
       <div className="mx-auto mt-3 w-full max-w-2xl">
         <ChartSettingsForm
@@ -57,7 +57,7 @@ export function ChartView({
         height={360}
         extraKey={filtersKey}
         toolbar={
-          readOnly ? null : (
+          locked ? null : (
             <button type="button" onClick={() => setEditing(true)} className="rounded px-1.5 py-0.5 text-xs text-sub hover:bg-hover hover:text-ink">
               {t('chart.edit')}
             </button>

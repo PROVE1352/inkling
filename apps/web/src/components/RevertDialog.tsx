@@ -83,7 +83,7 @@ export function RevertDialog({ wsId, source, onClose }: { wsId: string; source: 
           </p>
           {source.via && !result && (
             <fieldset className="flex flex-col gap-1.5 rounded-md border border-line p-2.5 text-xs" data-testid="revert-scope">
-              <legend className="px-1 text-[11px] font-medium text-sub">{t('revert.scope')}</legend>
+              <legend className="px-1 text-xs font-medium text-sub">{t('revert.scope')}</legend>
               <label className="flex items-center gap-2">
                 <input type="radio" name="revert-scope" checked={scope === 'change'} onChange={() => setScope('change')} />
                 {t('revert.scopeChange')}
@@ -155,14 +155,14 @@ function RevertSummary({ r }: { r: RevertResultDTO }) {
       <p className="text-xs text-ink">
         {r.dryRun ? t('revert.previewHead', { pages: tt.pages }) : t('revert.resultHead', { pages: r.pages.filter((p) => p.written).length })}
       </p>
-      <div className="flex flex-wrap gap-1.5 text-[11px]">
+      <div className="flex flex-wrap gap-1.5 text-xs">
         <Chip tone="ok" label={r.dryRun ? t('revert.will.applied') : t('revert.outcome.applied')} n={tt.applied} />
         <Chip tone="ok" label={r.dryRun ? t('revert.will.partial') : t('revert.outcome.partial')} n={tt.partial} />
         <Chip tone="warn" label={t('revert.outcome.conflict')} n={tt.conflicts} />
         <Chip tone="muted" label={t('revert.outcome.noop')} n={tt.noop} />
         <Chip tone="muted" label={t('revert.outcome.unsupported')} n={tt.unsupported} />
       </div>
-      {r.truncated && <p className="text-[11px] text-amber-700 dark:text-amber-300">{t('revert.truncated')}</p>}
+      {r.truncated && <p className="text-xs text-amber-700 dark:text-amber-300">{t('revert.truncated')}</p>}
       <ul className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto pr-1">
         {r.pages.map((p) => (
           <li key={p.pageId} className="rounded-md border border-line" data-testid="revert-page">
@@ -217,12 +217,12 @@ function ChangeLine({ c, dryRun }: { c: RevertChangeDTO; dryRun: boolean }) {
         <span className="text-ink">{c.headingPath || c.anchor || t('suggestions.intro')}</span>
         <span className="text-sub">· {tMaybe(`activity.kind.${c.kind}`) ?? c.kind}</span>
         {c.via && <span className="text-sub">· {t('activity.via', { client: c.via })}</span>}
-        <span className="ml-auto text-[11px] text-sub">{relativeTime(c.changedAt)}</span>
+        <span className="ml-auto text-xs text-sub">{relativeTime(c.changedAt)}</span>
       </div>
-      {c.reason && <p className="text-[11px] text-sub">{tMaybe(`revert.reason.${c.reason}`) ?? c.reason}</p>}
-      {c.plainText > 0 && <p className="text-[11px] text-amber-700 dark:text-amber-300">{t('revert.plainText', { count: c.plainText })}</p>}
+      {c.reason && <p className="text-xs text-sub">{tMaybe(`revert.reason.${c.reason}`) ?? c.reason}</p>}
+      {c.plainText > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{t('revert.plainText', { count: c.plainText })}</p>}
       {c.conflicts.map((k, i) => (
-        <div key={i} className="overflow-hidden rounded border border-amber-500/40 font-mono text-[11px] leading-relaxed">
+        <div key={i} className="overflow-hidden rounded border border-amber-500/40 font-mono text-xs leading-relaxed">
           <div className="bg-amber-500/10 px-2 py-0.5 font-sans text-amber-700 dark:text-amber-300">
             {k.reason === 'overlap' ? t('revert.conflictOverlap') : t('revert.conflictNoSource')}
           </div>

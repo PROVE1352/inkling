@@ -4,7 +4,8 @@
  *  - Automatic values (createdTime, editedTime, createdBy, editedBy, uniqueId) are never stored in a
  *    row's props: the server fills them from page columns into every row it serves (as it does for
  *    rollups), so sorting, filtering, grouping, charts and formulas read them from `props` like any
- *    other value. Writes to them are refused.
+ *    other value. Writes to them are refused. `votes` (docs/adr/2900-*) is read like them: its value is
+ *    the number of rows in row_votes, which only the vote route writes.
  *  - email / phone are stored text, like url.
  *  - The view filter tree (`viewConfig.filter`) adds OR groups and NOT to the flat AND list
  *    (`viewConfig.filters`, still read and still written when the tree is a plain AND list). One
@@ -15,6 +16,8 @@
  */
 import { z } from 'zod'
 import { isFormulaErrorCell } from './formula'
+import { localDay } from './zoneDay'
+import type { DayOf } from './zoneDay'
 import type { CollectionField, FieldType, RowDTO, ViewConfig } from './index'
 
 // ---------------------------------------------------------------------------
@@ -22,7 +25,7 @@ import type { CollectionField, FieldType, RowDTO, ViewConfig } from './index'
 // ---------------------------------------------------------------------------
 
 /** Values the server fills in from the page itself; never stored in props, never written. */
-export const AUTO_FIELD_TYPES = ['createdTime', 'editedTime', 'createdBy', 'editedBy', 'uniqueId'] as const
+export const AUTO_FIELD_TYPES = ['createdTime', 'editedTime', 'createdBy', 'editedBy', 'uniqueId', 'votes'] as const
 export type AutoFieldType = (typeof AUTO_FIELD_TYPES)[number]
 const AUTO = new Set<string>(AUTO_FIELD_TYPES)
 
@@ -58,6 +61,64 @@ export const VIA_PROP_PREFIX = 'via:'
 export function viaPropKey(fieldId: string): string {
   return `${VIA_PROP_PREFIX}${fieldId}`
 }
+
+// ---------------------------------------------------------------------------
+// votes (docs/adr/2900-* .. 2904-*)
+// ---------------------------------------------------------------------------
+
+/** Settings of a votes property; an absent flag is off. */
+export const votesConfigSchema = z.object({
+  /** one vote a person: voting for another row takes the earlier vote back */
+  single: z.boolean().optional(),
+  /** votes a person has; absent = no limit */
+  max: z.number().int().min(1).max(1000).optional(),
+  /** counts only, for everyone; cannot be turned off once there are votes */
+  anonymous: z.boolean().optional(),
+  /** no more votes, and none taken back */
+  closed: z.boolean().optional(),
+})
+export type VotesConfig = z.infer<typeof votesConfigSchema>
+
+/**
+ * PUT /pages/:id/votes/:fieldId: the state wanted, so that a repeated request changes nothing. `anonymous`: whether the
+ * person saw the names hidden when they pressed; a vote meant to be hidden is never cast with a name (docs/adr/2902-*).
+ */
+export const voteSchema = z.object({ voted: z.boolean(), anonymous: z.boolean() }).strict()
+
+/** The settings as stored: only what is on, and no `max` next to `single`. */
+export function cleanVotesConfig(c: VotesConfig | undefined): VotesConfig {
+  return {
+    ...(c?.single ? { single: true } : c?.max ? { max: c.max } : {}),
+    ...(c?.anonymous ? { anonymous: true } : {}),
+    ...(c?.closed ? { closed: true } : {}),
+  }
+}
+
+/** How many votes a person has in this property (null = no limit). */
+export function votesAllowed(f: Pick<CollectionField, 'votes'>): number | null {
+  return f.votes?.single ? 1 : (f.votes?.max ?? null)
+}
+
+/** Answer of PUT /pages/:id/votes/:fieldId: the row's count, and how many of their votes the person has used. */
+export interface VoteDTO {
+  count: number
+  voted: boolean
+  used: number
+  /** null = no limit */
+  max: number | null
+  /** `single`: the rows the earlier vote was taken back from */
+  movedFrom?: string[]
+}
+
+/** Next to a votes cell, for the web app: `true` when the viewer voted for the row. */
+export const VOTED_PROP_PREFIX = 'voted:'
+export const votedPropKey = (fieldId: string): string => `${VOTED_PROP_PREFIX}${fieldId}`
+/** Next to a votes cell: ids of the members who voted, first vote first. Absent while names are hidden. */
+export const VOTERS_PROP_PREFIX = 'voters:'
+export const votersPropKey = (fieldId: string): string => `${VOTERS_PROP_PREFIX}${fieldId}`
+
+/** `value` of the filter condition "my vote" (op `contains`) on a votes property. */
+export const VOTED_BY_ME = 'me'
 
 /** Unique ID prefix: letters and digits (any script), at most 12; empty = the bare number. */
 export const UNIQUE_ID_PREFIX_RE = /^[\p{L}\p{N}]{0,12}$/u
@@ -126,6 +187,7 @@ export const FIELD_CAPS: Record<FieldType, { sort: boolean; filter: boolean; gro
   createdBy: { sort: true, filter: true, group: true, form: false, write: false },
   editedBy: { sort: true, filter: true, group: true, form: false, write: false },
   uniqueId: { sort: true, filter: true, group: false, form: false, write: false },
+  votes: { sort: true, filter: true, group: false, form: false, write: false },
 }
 
 /** Raw page columns the automatic values come from. */
@@ -170,6 +232,12 @@ export function fillAutoProps(fields: CollectionField[], props: Record<string, u
       }
       case 'uniqueId':
         props[f.id] = typeof src.rowNumber === 'number' ? src.rowNumber : null
+        break
+      case 'votes':
+        // no vote until the server's fillVotes has read them (voteRead.ts)
+        props[f.id] = 0
+        delete props[votedPropKey(f.id)]
+        delete props[votersPropKey(f.id)]
         break
     }
   }
@@ -262,28 +330,31 @@ export function viewFilterCount(tree: ViewFilter | null): number {
   return tree.items.reduce((n, i) => n + (isFilterGroup(i) ? i.items.length : 1), 0)
 }
 
-const dayOf = (v: unknown): string => (typeof v === 'string' ? v.slice(0, 10) : '')
-
-/** One condition against a row's value (the value as served: automatic values filled in). */
+/**
+ * One condition against a row's value (the value as served: automatic values filled in). `dayOf`
+ * tells the day of a timestamp: by default in the zone this runs in (docs/adr/2740-*).
+ */
 export function matchesFilter(
   field: CollectionField,
   value: unknown,
   op: FilterOp,
   target: string | number | boolean | undefined,
+  dayOf: DayOf = localDay,
 ): boolean {
   // a formula error (web marker) reads as an empty value
   if (isFormulaErrorCell(value)) value = null
-  const isEmpty = value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
+  // no vote is nothing in a votes cell
+  const isEmpty = value === undefined || value === null || value === '' || (field.type === 'votes' && value === 0) || (Array.isArray(value) && value.length === 0)
   switch (op) {
     case 'empty':
       return isEmpty
     case 'notEmpty':
       return !isEmpty
   }
-  // timestamps compare by their UTC day against YYYY-MM-DD (the server's `today` is UTC as well)
+  // timestamps compare by their day (whose: `dayOf`) against YYYY-MM-DD
   if (isTimestampType(field.type)) {
     if (isEmpty) return op === 'ne'
-    const a = dayOf(value)
+    const a = typeof value === 'string' ? dayOf(value) : ''
     const b = String(target ?? '').slice(0, 10)
     switch (op) {
       case 'eq':
@@ -296,6 +367,21 @@ export function matchesFilter(
         return a < b
       case 'contains':
         return String(value).includes(String(target ?? ''))
+    }
+    return true
+  }
+  if (field.type === 'votes') {
+    const n = typeof value === 'number' ? value : 0
+    const t = Number(target)
+    switch (op) {
+      case 'eq':
+        return n === t
+      case 'ne':
+        return n !== t
+      case 'gt':
+        return n > t
+      case 'lt':
+        return n < t
     }
     return true
   }
@@ -350,10 +436,12 @@ export function matchesFilter(
 }
 
 /** true / false, or null when the condition names a field that no longer exists (ignored). */
-function evalCondition(c: FilterCondition, props: Record<string, unknown>, byId: Map<string, CollectionField>): boolean | null {
+function evalCondition(c: FilterCondition, props: Record<string, unknown>, byId: Map<string, CollectionField>, dayOf: DayOf): boolean | null {
   const field = byId.get(c.fieldId)
   if (!field) return null
-  const hit = matchesFilter(field, props[c.fieldId], c.op, c.value)
+  // "my vote" is the viewer's, next to the count (docs/adr/2900-*)
+  const mine = field.type === 'votes' && c.op === 'contains'
+  const hit = mine ? props[votedPropKey(field.id)] === true : matchesFilter(field, props[c.fieldId], c.op, c.value, dayOf)
   return c.not ? !hit : hit
 }
 
@@ -371,12 +459,13 @@ export function matchesViewFilter(
   props: Record<string, unknown>,
   fields: CollectionField[] | Map<string, CollectionField>,
   tree: ViewFilter | null,
+  dayOf: DayOf = localDay,
 ): boolean {
   if (!tree || tree.items.length === 0) return true
   const byId = fields instanceof Map ? fields : new Map(fields.map((f) => [f.id, f]))
   const results = tree.items.map((item) => {
-    if (!isFilterGroup(item)) return evalCondition(item, props, byId)
-    const r = combine(item.mode, item.items.map((c) => evalCondition(c, props, byId)))
+    if (!isFilterGroup(item)) return evalCondition(item, props, byId, dayOf)
+    const r = combine(item.mode, item.items.map((c) => evalCondition(c, props, byId, dayOf)))
     return r === null ? null : item.not ? !r : r
   })
   return combine(tree.mode, results) ?? true

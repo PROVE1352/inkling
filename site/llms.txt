@@ -1,6 +1,6 @@
 # Inkling
 
-> Self-hosted notes app with a built-in MCP server, where people and their AI agents read and edit the same notes. Agents find the sections that answer a question within a token budget (find_context), change one section against the version they read (patch_section), and can leave their edits as suggestions for a person to accept. This site describes Inkling {{VERSION}}.
+> Self-hosted notes app with a built-in MCP server, where people and their AI agents read and edit the same notes. Agents find the sections that answer a question within a token budget (find_context), change one section against the version they read (patch_section), and can leave their edits as suggestions for a person to accept. For each page, people choose what AI connections may do there and below: hidden, read only, add at the end, suggest, or edit (the default). This site describes Inkling {{VERSION}}.
 
 The docs pages on this site are rendered from the repository; every page has its Markdown source next to it (docs/NAME.html and docs/NAME.md). The links below point at the Markdown. The MCP server of a running Inkling instance is at https://<its domain>/mcp; each person connects their own client with OAuth 2.1 or an agent connection token. Source code: https://github.com/PROVE1352/inkling
 
@@ -9,7 +9,7 @@ The docs pages on this site are rendered from the repository; every page has its
 - [Demo server]({{#DEMO_TRIAL}}{{DEMO_ROOT}}{{/DEMO_TRIAL}}{{^DEMO_TRIAL}}{{DEMO_URL}}{{/DEMO_TRIAL}}): a public Inkling server to try it on, run by one person. {{#DEMO_TRIAL}}"Try without an account" on its sign-in screen lets you in at once (that account and what is in it are deleted after 24 hours); to keep using it, sign up. {{/DEMO_TRIAL}}Sign-up takes an ID and a password, no email address. Limits are tight and the server may stop or be reset without notice; keep nothing important there{{/DEMO}}
 - [MCP connector and agent guide](docs/MCP.md): connecting Claude Code, claude.ai and other MCP clients, agent connection tokens, tool profiles, every tool, and the order an agent should use them in (find_context, read_page outline and section, patch_section, suggestions, claims, inbox, catch_up, changes_since, get_instructions)
 - [Recipes with other MCP servers](docs/RECIPES.md): Inkling as the shared memory next to game engines, design tools and code hosts
-- [User guide](docs/GUIDE.md): where each feature is in the web app, including connecting an AI app, reviewing suggestions, reverting agent edits and team agents
+- [User guide](docs/GUIDE.md): where each feature is in the web app, including connecting an AI app, AI access of a page, reviewing suggestions, reverting agent edits and team agents
 
 ## Install and run a server
 - [README](https://github.com/PROVE1352/inkling/blob/main/README.md): quick start (`./deploy/local.sh` for a local trial, Docker Compose with Caddy on a server), configuration, limits
@@ -23,7 +23,7 @@ The docs pages on this site are rendered from the repository; every page has its
 - [Performance log](docs/PERFORMANCE.md): every performance change with numbers before and after and how they were measured
 - [Templates](docs/TEMPLATES.md), [Query blocks](docs/QUERY.md), [Webhooks](docs/WEBHOOKS.md)
 - [Plugins (experimental)](docs/PLUGINS.md), [Vault sync (experimental)](docs/VAULT-SYNC.md)
-- [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md)
+- [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Comparison with other apps](docs/COMPARISON.md)
 
 ## Korean
 {{KO_DOCS}}

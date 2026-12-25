@@ -7,6 +7,7 @@ import { InstanceBadge } from '../InstanceBadge'
 import { Markdown } from './LegalMarkdown'
 import { LegalLanguageSelect, LegalLinks } from './LegalLinks'
 import { useLegalDoc, useLegalMode, type LegalDocName } from './legalApi'
+import { ArrowLeftIcon } from '../Icons'
 
 /**
  * /terms and /privacy (docs/adr/2519-*): this server's documents, readable without signing in, drawn
@@ -35,8 +36,8 @@ export function LegalDocPage({ doc }: { doc: LegalDocName }) {
             <span className="text-sm font-semibold text-ink">Inkling</span>
             <InstanceBadge placement="auth" />
           </div>
-          <Link to={back} className="text-xs text-accent hover:underline">
-            ← {t('legal.back')}
+          <Link to={back} className="flex shrink-0 items-center gap-1 text-xs text-accent hover:underline">
+            <ArrowLeftIcon size={13} /> {t('legal.back')}
           </Link>
         </header>
 
@@ -57,7 +58,7 @@ export function LegalDocPage({ doc }: { doc: LegalDocName }) {
                 </p>
               )}
               <Markdown source={q.data.markdown} />
-              <p className="mt-8 border-t border-line pt-3 text-[11px] text-sub">{t('legal.version', { version: q.data.version })}</p>
+              <p className="mt-8 border-t border-line pt-3 text-xs text-sub">{t('legal.version', { version: q.data.version })}</p>
             </>
           )}
         </article>

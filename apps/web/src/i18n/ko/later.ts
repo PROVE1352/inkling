@@ -35,7 +35,7 @@ export default {
   'later.due_other': '리마인더 {count}건',
   'later.timeZone': '시간은 {zone} 기준입니다.',
   'later.saveNotification': '이 알림을 나중에 보기에 저장',
-  'notifications.laterReminder': '리마인더: "{title}"',
+  'notifications.laterReminder': '나중에 보기에서 맞춘 리마인더',
 
   'threads.title': '스레드',
   'threads.subtitle': '따라가는 댓글 스레드에 달린 새 답글입니다.',
@@ -51,6 +51,11 @@ export default {
   'threads.followHint': '이 스레드에 답글이 달리면 알려 줍니다',
   'threads.resolved': '해결됨',
   'threads.markRead': '읽음',
+  'threads.showInPage': '글에서 보기',
+  'threads.blockGone': '문단이 지워짐',
+  'threads.noComment': '이 스레드를 읽을 수는 있지만 이 글에 댓글을 달 수는 없습니다.',
+  'threads.deleted': '지워진 스레드입니다.',
+  'threads.loadError': '스레드를 불러오지 못했습니다.',
 
   'notifSettings.threadsTitle': '댓글 스레드',
   'notifSettings.threadAutoFollow': '내가 시작하거나 답글 단 스레드 자동으로 따라가기',

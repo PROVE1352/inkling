@@ -9,6 +9,8 @@ import type { Document, Hocuspocus } from '@hocuspocus/server'
  *    document. So a document that is not the one in the map is left alone, and requests for the same one share a run.
  *  - Someone who opened the page in the last steps of an unload got the document that was being removed, and
  *    nothing they typed was stored. So it counts as in use from the moment it is asked for.
+ *  - Someone who opened the page right after its load had failed got the empty document of that load. So that one
+ *    leaves first, and the page is loaded again.
  */
 export function keepOneDocument(h: Hocuspocus): void {
   const unload = h.unloadDocument.bind(h)
@@ -25,18 +27,25 @@ export function keepOneDocument(h: Hocuspocus): void {
 
   const create = h.createDocument.bind(h)
   h.createDocument = async (...args) => {
-    const here = h.documents.get(args[0])
+    const name = args[0]
+    let here = h.documents.get(name)
+    while (here?.isLoading && !h.loadingDocuments.has(name)) {
+      await h.unloadDocument(here).catch((err: unknown) => console.error('[inkling] unload failed', name, err))
+      if (h.documents.get(name) === here) h.documents.delete(name)
+      here = h.documents.get(name)
+    }
     // one that is still loading has nobody to leave it
-    if (!here || h.loadingDocuments.has(args[0])) return create(...args)
-    here.addDirectConnection()
+    if (!here || h.loadingDocuments.has(name)) return create(...args)
+    const doc = here
+    doc.addDirectConnection()
     // whoever asked connects as soon as this resolves, before the next turn
     setImmediate(() => {
-      here.removeDirectConnection()
-      if (here.getConnectionsCount() > 0) return
+      doc.removeDirectConnection()
+      if (doc.getConnectionsCount() > 0) return
       // whoever left meanwhile was not the last one: what Hocuspocus does when the last one leaves
-      const store = `onStoreDocument-${here.name}`
-      const left = h.debouncer.isDebounced(store) ? (h.debouncer.executeNow(store) as Promise<unknown>) : h.unloadDocument(here)
-      left.catch((err: unknown) => console.error('[inkling] unload failed', here.name, err))
+      const store = `onStoreDocument-${doc.name}`
+      const left = h.debouncer.isDebounced(store) ? (h.debouncer.executeNow(store) as Promise<unknown>) : h.unloadDocument(doc)
+      left.catch((err: unknown) => console.error('[inkling] unload failed', doc.name, err))
     })
     return create(...args)
   }

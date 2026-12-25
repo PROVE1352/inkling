@@ -7,6 +7,204 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-25
+
+Undoing an AI edit could delete what a person had typed at the same time, and a cut database connection could lose an answer
+or save a change in part. No database migration.
+
+0.29.0 was not published as a release of its own. If you come from 0.28, this version brings everything listed under 0.29.0
+below, with its three database migrations: **read its "Upgrade notes" before you update.**
+
+### Fixed
+- **Undoing an AI edit keeps what people wrote.** When a person and an agent changed a page at the same time, the person's
+  text could be recorded as the agent's. Undoing the agent's edit then deleted it too and reported no conflict; the text was
+  still in the version "Before revert". Changes are now recorded under the name of whoever made them, also when several people
+  and agents write at once, and so are the mentions in them. A section that several people typed in at the same moment has no
+  name. Changes recorded before this version keep the name they have, so look at the page after you undo an older AI edit.
+- **A cut database connection no longer leaves a request without an answer or a change saved in part.** The database driver
+  (postgres.js 3.4.9) could do both when Postgres restarted. Inkling ships a patched copy, and the image build stops when the
+  patch is missing.
+- One request that could not be sent to the database (a missing value, too many values) could fail another request on the same
+  connection and leave a third without an answer. It now fails alone.
+- With very many requests waiting on one connection, starting a transaction could fail and leave it open on that connection.
+- A page that no longer exists does not stay in the server's memory after something tried to write to it.
+
+### Changed
+- Two agents that take turns writing to a very large page (over 1 MB) wait longer for their answers, because each change is
+  indexed under its own author.
+
+## [0.29.0] - 2026-12-25
+
+You decide per page what AI connections may see and do, a database can hold votes, and agents read, count and write with
+far fewer tokens. Three database migrations. **Read "Upgrade notes" at the end before you update**, above all if you
+share pages with guests, set `TZ`, or have scripts that use an API token. Routes and fields are in docs/API.md under
+"v0.29.0 changes".
+
+### Added
+- **AI access for a page.** **AI access** in a page's menu sets what AI connections may do there and below: hidden, read
+  only, add at the end, suggest, or edit, which is the default and what they could do before. The title and text of a
+  hidden page do not reach an AI in search, lists, exports or vault sync; a refused change can still tell that something
+  hidden is there, and GUIDE lists what a limit cannot cover (a title written on another page, public links). The
+  strictest limit on the way up applies; it is lifted by the person who set it or by an owner or admin, and only owners
+  and admins make exceptions.
+  Moving a page never opens it to AI without a question. People are not affected (docs/adr/2760-* .. 2768-*).
+- **Dividers with AI access.** The **+** between two pages of the sidebar draws a line right there. It is dragged by
+  itself, its removal can be undone, and it can set the AI access of the pages under it. Agents can draw lines and narrow
+  AI access; when they ask for more, a person answers. Pasting something that looks like keys or a `.env` file asks once
+  whether to hide the page from AI.
+- **Votes**, a new kind of property. Press a cell to vote and press again to take it back; allow one choice or several,
+  set a number of votes per person, hide names, or close the vote. People vote for themselves in the app: tokens, AIs,
+  imports and automations cannot. Views and charts sort, filter and group by votes (docs/adr/2900-* .. 2904-*).
+- **"New database" asks what you want to organize.** Choose a use, type column names, or paste cells from a spreadsheet,
+  and see the table before it is made. Nothing is created until you press the button, and a pasted value that does not fit
+  its column is pointed out, not dropped (docs/adr/2670-* .. 2672-*).
+- **Canvas**: cards move on everybody's screen while they are dragged or resized, with the name of the person holding
+  them. Undo and redo work.
+- **Bell**: clear items one by one or everything read, with undo. A comment item opens its thread, and opening a page reads
+  its mentions, assignments, due dates and changes. A page has one due reminder, not one a day (docs/adr/2700-* .. 2703-*).
+- **Threads**: read, answer and resolve a thread where it is listed. Links, bold and code in comments are drawn, and a
+  thread says when its paragraph was deleted. A text that could not be sent stays in the box (docs/adr/2650-* .. 2653-*).
+- **Public forms can close by themselves** on a date and time. Automation conditions can use "any", "not" and groups.
+- **`inklingctl` for agents with a shell**: find, read, edit, append, new, rows, add-rows, upload, inbox and more. They
+  are the MCP tools through an AI connection, so all its rules apply, but files and rows go to the server without passing
+  through the model. 200 rows from a CSV file cost about 110 tokens instead of 9,300. It is built from this repository
+  (apps/cli/README.md, docs/adr/2620-* .. 2624-*).
+- **MCP**, one new tool in the full profile, `set_page` (icon, pin, title order, favorites), and new abilities:
+  - `create_rows` adds up to 200 rows at once, all or none, says what is wrong by row, and can be sent again safely
+    with a `key`. It takes the place of `create_row`, which still works until 0.30.
+  - `query_rows` says how many rows match and counts on the server with `groupBy` and `measure`.
+  - `patch_section` and `patch_sections` change a few words with `find`: 44 tokens to write instead of 406 (median).
+  - `read_page` takes several sections in one call; `create_view` changes an existing view; `create_page` copies a page
+    (`copyOf`); `@Name` in a comment mentions the member; `list_workspaces` lists `members`.
+  - Answers say when a page and a section were last edited, and which `inkling:` lines a write could not use and why.
+    New built-in template "Handoff".
+- **Graph**: dotted lines join pages that name another page without a link, connected groups have colors, and the most
+  linked pages are listed. **Link** beside an unlinked mention makes it a link (docs/adr/2631-*, 2633-*).
+- **Search and ⌘K** also find commands and settings by name. Table blocks have switches for the header row and column.
+- While you are online, a line names pages whose offline edits are not uploaded yet.
+- A failed backup is pushed to administrators who have push on. Settings › Account can disconnect a
+  sign-in service and lists your linked Slack accounts.
+
+### Changed
+- **Guests can open the databases shared with them**, also those under a shared page. They see all rows and properties
+  and the names of members in the rows (see Upgrade notes).
+- **Changing a property's type keeps its values.** Text becomes the options of a select, a select becomes text, and text
+  that reads as a number, date or yes/no becomes one. The dialog says before saving how many values do not fit; those
+  cells look empty and show the value again when you change the type back (docs/adr/2730-*, 2731-*).
+- **Two people can edit a database's properties or views at the same time.** You are asked only when both changed the same
+  part of a property. A role change applies to pages that are already open (docs/adr/2720-* .. 2722-*).
+- **"Today" is the day of the server's time zone** (`TZ`) where the reader's is not known: in agents' queries and values,
+  public pages and downloads. Created and last edited time are compared by the local day (docs/adr/2740-*).
+- **One menu for a page**, the same in the sidebar, on right click and over the page, with **Export** and **More** as
+  submenus and a new **Copy link**. Workspace settings have seven tabs instead of ten, and import and export moved there from
+  the workspace menu. Old links work (docs/adr/2690-* .. 2693-*).
+- **Easier to read**: no text under 12 px or below a contrast of 4.5:1, line icons instead of emoji, and pen tools that
+  fit on a phone. Black ink shows light on a dark page. Korean and English texts were gone over.
+- **Reloading into a new version is about as quick as a plain reload** (1.5 s to 0.3 s in our test), because it is in
+  place before the notice appears. A release that changes only the server no longer makes browsers load the app again.
+- **PDF previews load only the pages you look at**, and by themselves up to 25 MB (10 MB before). The first page of a
+  25 MB file came in 2.6 s instead of 10.5 s at 20 Mbit/s.
+- **Moving between pages sends fewer requests**: 10 instead of 14, and 4 instead of 9 for a page you have opened before.
+- **The request limit counts people, not addresses**: 600 requests a minute for a person in the browser, 300 for an API
+  token or AI connection. People in one office no longer share a limit. Sign-in, sign-up, public links and forms keep
+  their limits per address (docs/adr/2660-*, 2805-*, docs/OPERATIONS.md section 19).
+- **A long page answers an agent with its outline first**; `full=true` gives the text. Finding one answer in a page of
+  15,900 tokens took 4,600 tokens instead of 16,300, with one or two more calls (docs/adr/2640-*).
+- **Public pages**: toggles fold and start closed, code has its language and colors, and attached files can be downloaded.
+- **A shared workspace is not deleted for good in its first seven days**, and any owner can restore it (docs/adr/2810-*).
+- With pen mode open in two places, strokes appear on the other screen in about a second. When a page's ink cannot be
+  loaded the pen stops and says so; before, it took strokes that were never saved.
+- Moving, pinning and sorting pages no longer counts as editing them.
+- Export as PDF waits for charts and query results further down. New tables start with a header row. A number alone
+  (`#191919`) is no longer a tag. Query blocks find names in any case, and people by e-mail address.
+- **Vault sync** (experimental): a note leaves the vault only when its page is in the trash. Notes of pages you no longer see
+  stay, a note edited during a run is not written over, images in table cells are kept, and read-only tokens can keep
+  a vault up to date (docs/adr/2850-* .. 2853-*).
+- `inklingctl login` opens the browser and makes an AI connection; `login --password` signs you in as a person.
+- **Server**: the weekly restore test is skipped, with the reason in Admin › Backups, when the disk lacks room. The app
+  container has an init process, the Caddy and rclone containers rotate their logs, and a weak database password is named
+  at boot. A change that waits too long for another one answers 503 with `Retry-After` instead of 500.
+
+### Fixed
+- Canvas: moving several cards at once, resizing from a top or left edge and moving with the arrow keys were not saved.
+- When a session ran out in an open tab, the app went back and forth between home and the sign-in screen and stayed blank.
+- A page made a moment ago opened from its link as missing.
+- The tab could freeze on a code block with a very long line, or when a wide table row was pasted.
+- A page opened for the first time on a device lost its editor when the connection dropped.
+- Downloads and imports keep links to renamed pages and links with another text. Callouts from Markdown no longer start
+  with an empty line, Notion callouts stay callouts, and `\$` in pasted Markdown becomes `$`.
+- An agent that edits a paragraph no longer turns a link with another text into plain text, and agents that share one
+  `inklingctl` session no longer overwrite each other.
+- An AI connection survives when the answer to a token renewal is lost.
+- Date automations of a deleted workspace kept running, failed and turned themselves off.
+- When the database is away for a moment, or the server stops, links, tags, mentions and automations of recent edits are
+  made up for instead of skipped, and an automation action is not done twice (docs/adr/2933-*).
+- Link previews show tables, callouts and formulas as text and scroll to the end. Long menus scroll in a low window.
+- If a password reset mail cannot be sent, the request goes to the admins. A password change that fails no longer uses up
+  the code, and a double click sends one mail.
+- A database view or chart that takes too long says so instead of showing a server error.
+
+### Security
+- **Values of removed properties, and values a row brought from another database, were sent** to guests, to API tokens and
+  into template files. They stay on the server now (docs/adr/2905-*). Guests also got the ids of some hidden rows,
+  databases and members.
+- A copy of a page keeps the prompt-injection warnings of the original. Older copies get theirs back after the update.
+- A chart leaves a public page as soon as its database is made private or trashed; it could stay for ten minutes.
+- A picture or attachment can no longer be opened from the browser's cache after you lose access to its page.
+- **Accounts**: a single-use signup key resets its person's password for 30 days only, and not once a confirmed address
+  can be mailed a code. A sign-in or token made at the moment of a password change no longer outlives it. Connecting a
+  sign-in service asks for the password, and a reset disconnects such services. A failed sign-in takes the same time
+  whether or not the account exists, and new invite codes have 16 characters (docs/adr/2840-* .. 2845-*).
+- Any earlier refresh token of an AI connection now ends it, not only the one before the current.
+- The request limit could be passed by with made-up credentials on some routes. Signing in on a tab whose session ran out
+  no longer shows the last person's page list.
+- Agents: tokens no longer get the e-mail addresses of other members, a token for one page tree gets only that tree's
+  people, and a form with a public link does not ask for more through a token. Where agents' edits wait for a person,
+  agents no longer move, rename, trash or restore pages either.
+- `nodemailer` 10.6.11 (address parser).
+
+### Upgrade notes
+- **Three migrations** (0068, 0070 and 0071; there is no 0069; 71 applied migrations): five new tables, three new
+  columns and three triggers on `pages`. They run in the boot transaction. No new setting and no new dependency.
+  Nothing is hidden from AI after the update: connections see what they saw.
+- **Guests.** Databases under a page that is shared with a guest open for that guest after the update, with all rows and
+  properties, also the ones a view hides, and the names of members in the rows. This includes guests you invited
+  earlier. Before you update, look at Workspace settings › Members › Guests, and move a database out of a shared page
+  or take the guest's access away if they should not see it.
+- **`TZ`.** On a server that sets it, "today" in agents' queries and values, public pages and downloads becomes the day
+  there; it was the UTC day. Filters on created and last edited time compare by the local day: the reader's in tables and
+  charts, the server's in automations, `query_rows` and exports. Results near midnight can change.
+- **Your own Postgres** needs `max_connections` of 20 or more if you come from 0.28.2 or earlier (docs/OPERATIONS.md,
+  "Database timeouts"). The bundled one needs nothing.
+- **Compose files changed**: get them with `git pull`, and start the Caddy and rclone overlays again too, so that their
+  logs rotate.
+- **Signup keys** stop resetting a password 30 days after the account was made, so most of your existing keys stop at the
+  first start. On a server without mail people then ask an admin through "Forgot password". The key of the only admin keeps
+  working until it is revoked, and the Admin screen offers that. `deploy/reset-password.sh` now also disconnects sign-in
+  services.
+- **Agents**: open a new session, or reconnect under `/mcp`, to see the new tools. A client that allows tools by name asks
+  once for `create_rows` and `set_page`. A client that copies whole pages must pass `full=true` to `read_page`.
+- **Scripts with an API token**:
+  - `GET /api/workspaces/:id/members` gives an empty `email` for everyone but the token's own person, and
+    `/member-candidates` answers 403. A token for one page tree gets only that tree's people.
+  - Ink routes answer 403 `AGENT_INK_OFF` while the workspace setting for handwriting is off, which is the default.
+  - Changing `type` in `PUT …/collection/fields` converts the cells. Values of removed properties are not in answers any
+    more.
+  - Moving and pinning no longer change `updatedAt`. Files are `private, no-cache`; ask with `If-None-Match`.
+  - Where agents' edits wait for a person, a token no longer changes or removes a view, nor moves, renames or trashes pages.
+  - `FROM #2026` in a query is a syntax error; number-only tags leave the tag list at the first start.
+- **Vault sync**: a vault whose server address changed stops until you run it once with `--server-moved`. In a workspace with
+  pages hidden from AI, an `inklingctl` older than 0.29 stops with `SYNC_CLIENT_OUTDATED` and changes nothing; build the
+  new one.
+- The first reload into 0.29 still takes as long as before. The one after it is quick.
+- **Going back to 0.28**: restore the backup you made before the update. If you go back with the database as it is:
+  - 0.28 does not know AI access. **Every page you hid from AI is shown to AI connections again, and read-only pages can be
+    edited.** Disconnect the connections and tokens that must not see them first (docs/OPERATIONS.md, "Upgrades").
+  - 0.28 cannot save the properties of a database that has a Votes property. Change it to Number first, which keeps the
+    counts, or delete it.
+  - A public form that closed on its date takes answers again. Turn its link off first.
+  - Guests, tokens and template files get the values of removed properties again.
+
 ## [0.28.3] - 2026-12-25
 
 ### Fixed
@@ -16,12 +214,14 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
   never answered until a restart. `/api/health` still answered, so the container looked healthy. Answers to a public form
   could do it without signing in, but only when the person who published the form is no longer an owner or admin and the database
   is locked.
-- **A change whose database connection is cut is saved whole or not at all.** After such a stop, part of a change could still be
+- **A change whose database connection is cut is no longer saved in part after such a stop.** Before, part of a change could be
   saved although the request had answered with an error. Several new share links at once could leave pages public that way,
   sometimes without an entry in the audit log. If the connection is cut right after saving, the change is there and the
   request can still answer with an error.
 - **Connections to the database come back after they were cut**, for example when Postgres restarts under load. Some of them
-  stayed unusable until a restart. In rare cases one still does (docs/KNOWN-ISSUES.md, "Operations").
+  stayed unusable until a restart. A fault of the database driver remains: very rarely, when a
+  connection is cut (Postgres restarts), a request gets no answer until the app restarts, or a change is saved in part (seen
+  once in 1,800 cuts). Restart the app together with Postgres. A fix is being tested.
 - **Text is no longer lost when a page is closed and opened again while the server is still storing it.** In rare cases, mostly when
   the database was slow, the server then kept the page twice: people in it did not see each other's text, and some of what
   was typed during that time could be overwritten. Text stored before that was not affected.

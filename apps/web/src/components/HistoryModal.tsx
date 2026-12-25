@@ -181,11 +181,11 @@ export function HistoryModal({
                   <span className="truncate text-xs font-medium text-ink">
                     {s.step ? t('history.aiStep', { n: s.step.n }) : snapLabel(s.label)}
                   </span>
-                  {snapStep(s.step) && <span className="truncate text-[11px] text-sub">{snapStep(s.step)}</span>}
+                  {snapStep(s.step) && <span className="truncate text-xs text-sub">{snapStep(s.step)}</span>}
                   {snapAuthor(s) && (
-                    <span className="truncate text-[11px] text-sub">{snapAuthor(s)}</span>
+                    <span className="truncate text-xs text-sub">{snapAuthor(s)}</span>
                   )}
-                  <span className="flex items-center gap-1.5 text-[11px] text-sub">
+                  <span className="flex items-center gap-1.5 text-xs text-sub">
                     <span>{relativeTime(s.createdAt)}</span>
                     <span aria-hidden>·</span>
                     <span>{fmtBytes(s.bytes)}</span>

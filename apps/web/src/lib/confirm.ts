@@ -10,6 +10,11 @@ export type ConfirmRequest = {
   id: number
   message: string
   confirmLabel: string
+  cancelLabel?: string
+  /** 'plain': the question deletes nothing, so its button is not red */
+  tone?: 'danger' | 'plain'
+  /** 'cancel': the question opens something up, so staying as it is has the accent, the first focus and Enter */
+  primary?: 'confirm' | 'cancel'
   resolve: (ok: boolean) => void
 }
 
@@ -32,7 +37,11 @@ export function getConfirm(): ConfirmRequest | null {
   return current
 }
 
-export function askConfirm(message: string, confirmLabel: string = t('common.delete')): Promise<boolean> {
+export function askConfirm(
+  message: string,
+  confirmLabel: string = t('common.delete'),
+  opts: Pick<ConfirmRequest, 'cancelLabel' | 'tone' | 'primary'> = {},
+): Promise<boolean> {
   // Resolve any request already showing as cancelled and replace it with the new one
   current?.resolve(false)
   return new Promise((resolve) => {
@@ -41,6 +50,7 @@ export function askConfirm(message: string, confirmLabel: string = t('common.del
       id,
       message,
       confirmLabel,
+      ...opts,
       resolve: (ok) => {
         if (current?.id === id) {
           current = null

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, triggerDownload } from '../../api'
 import { useT } from '../../i18n'
 import { Modal } from '../Modal'
-import { Row } from '../SettingsRows'
+import { Row, ROW_BUTTON_SIZE } from '../SettingsRows'
 import { Spinner } from '../Spinner'
 import { DownloadIcon } from '../Icons'
 import * as offline from '../../lib/offline/runtime'
@@ -42,7 +42,7 @@ export function DeleteAccount() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="rounded-md border border-red-500/40 px-2 py-1 text-xs text-red-600 transition-colors duration-150 hover:bg-red-500/10"
+          className={`${ROW_BUTTON_SIZE} border-red-500/40 text-red-600 hover:bg-red-500/10`}
         >
           {t('accountLifecycle.deleteButton')}
         </button>

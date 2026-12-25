@@ -329,6 +329,20 @@ export interface ParseNotationOptions {
    * the default, become the text `@label`.
    */
   mentions?: 'all' | ReadonlySet<string>
+  /** Told about every `inkling:` line that becomes nothing, or loses a property (`droppedNotation`). */
+  onDropped?: (d: DroppedToken) => void
+}
+
+/** An `inkling:` line that was not taken as written (docs/adr/2794-*). */
+export interface DroppedToken {
+  /** 1-based line of the Markdown. */
+  line: number
+  /** What the line is: `chart`, `pageEmbed`, `columns`, … */
+  type: string
+  /** Why the whole line was dropped; absent when only `ignored` was. */
+  why?: string
+  /** Property names that were left out of a block that was kept. */
+  ignored?: string[]
 }
 
 export interface NotationImport {
@@ -342,76 +356,149 @@ const BLOCK_TOKEN_RE = /^([ \t>]*)<!--[ \t]*inkling:([A-Za-z]+)[ \t]+(\{.*\})[ \
 const MENTION_TOKEN_RE = /@\[([^[\]\n]*)\]\((user|page|agent):([A-Za-z0-9_-]{1,64}|[0-9a-fA-F-]{36}\/(?:grant|token):[0-9a-fA-F-]{36})\)/g
 const CODE_SPAN_RE = /(`+)[\s\S]*?\1/g
 
-/** A token's props, checked against the block's prop schema; null when the token is not usable. */
-function tokenBlock(type: string, json: string): AnyBlock | null {
-  if (!PARSE_TOKEN_BLOCKS.has(type)) return null
-  if (type === 'chart') return chartTokenBlock(json)
-  if (type === 'button') return buttonTokenBlock(json)
-  const schema = propSchemaOf(type)
-  if (!schema) return null
-  let raw: unknown
-  try {
-    raw = JSON.parse(json)
-  } catch {
+/** Why a token is not usable, or which of its properties were left out. */
+class TokenNotes {
+  why?: string
+  readonly ignored: string[] = []
+  drop(why: string): null {
+    this.why = why
     return null
   }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+}
+
+/** The object of a token, or null (with the reason) when its JSON does not parse. */
+function tokenObject(json: string, notes: TokenNotes): Record<string, unknown> | null {
+  try {
+    // always an object: the line's pattern asks for `{…}`
+    return JSON.parse(json) as Record<string, unknown>
+  } catch {
+    return notes.drop('the JSON does not parse')
+  }
+}
+
+/** A token's props, checked against the block's prop schema; null when the token is not usable. */
+function tokenBlock(type: string, json: string, notes: TokenNotes): AnyBlock | null {
+  const schema = PARSE_TOKEN_BLOCKS.has(type) ? propSchemaOf(type) : null
+  if (!schema) return notes.drop(`no such block; there are ${[...PARSE_TOKEN_BLOCKS].sort().join(', ')}`)
+  const raw = tokenObject(json, notes)
+  if (!raw) return null
+  if (type === 'chart') return chartTokenBlock(raw, notes)
+  if (type === 'button') return buttonTokenBlock(raw, notes)
   const props: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [k, v] of Object.entries(raw)) {
     const spec = schema[k]
-    if (!spec) continue
+    if (!spec) {
+      notes.ignored.push(k)
+      continue
+    }
     const want = spec.type ?? typeof spec.default
     if (want === 'number' && typeof v === 'number' && Number.isFinite(v)) props[k] = v
     else if (want === 'boolean' && typeof v === 'boolean') props[k] = v
     else if (want === 'string' && typeof v === 'string') {
-      if (spec.values && !spec.values.includes(v)) continue
-      props[k] = v
-    }
+      if (spec.values && !spec.values.includes(v)) notes.ignored.push(k)
+      else props[k] = v
+    } else notes.ignored.push(k)
   }
   // links an agent writes must be ones the app would create itself
   const url = typeof props.url === 'string' ? props.url : ''
-  if (type === 'pageEmbed' && !UUID_RE.test(String(props.pageId ?? ''))) return null
+  if (type === 'pageEmbed' && !UUID_RE.test(String(props.pageId ?? ''))) return notes.drop('pageId is not a full page id')
   // a database view's view (docs/adr/2120-*): an id, or left out (the collection's first view)
-  if (type === 'pageEmbed' && typeof props.viewId === 'string' && props.viewId && !UUID_RE.test(props.viewId)) delete props.viewId
-  if (type === 'linkEmbed' && !parseHttpUrl(url)) return null
-  if ((type === 'file' || type === 'audio' || type === 'image' || type === 'video') && !(FILE_URL_RE.test(url) || parseHttpUrl(url))) return null
-  if (type === 'pluginBlock' && (typeof props.pluginId !== 'string' || !props.pluginId || String(props.data ?? '').length > PLUGIN_DATA_MAX)) return null
+  if (type === 'pageEmbed' && typeof props.viewId === 'string' && props.viewId && !UUID_RE.test(props.viewId)) {
+    delete props.viewId
+    notes.ignored.push('viewId')
+  }
+  if (type === 'linkEmbed' && !parseHttpUrl(url)) return notes.drop('url is not an http(s) address')
+  if ((type === 'file' || type === 'audio' || type === 'image' || type === 'video') && !(FILE_URL_RE.test(url) || parseHttpUrl(url))) {
+    return notes.drop('url is neither /files/<id> nor an http(s) address')
+  }
+  if (type === 'pluginBlock') {
+    if (typeof props.pluginId !== 'string' || !props.pluginId) return notes.drop('pluginId is missing')
+    if (String(props.data ?? '').length > PLUGIN_DATA_MAX) return notes.drop(`data is over ${PLUGIN_DATA_MAX} characters`)
+  }
   return { type, props, children: [] }
 }
 
 /** A button token (docs/adr/2244-*): label, color and the actions the shared schema accepts (others dropped). */
-function buttonTokenBlock(json: string): AnyBlock | null {
-  let raw: unknown
-  try {
-    raw = JSON.parse(json)
-  } catch {
-    return null
-  }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const r = raw as { label?: unknown; color?: unknown; actions?: unknown }
+function buttonTokenBlock(r: { label?: unknown; color?: unknown; actions?: unknown }, notes: TokenNotes): AnyBlock {
   const props: Record<string, unknown> = {}
   if (typeof r.label === 'string') props.label = r.label.slice(0, 200)
   if (typeof r.color === 'string' && (BUTTON_COLORS as readonly string[]).includes(r.color)) props.color = r.color
   if (Array.isArray(r.actions)) {
     const actions = parseButtonActions(JSON.stringify(r.actions))
+    if (actions.length < r.actions.length) notes.ignored.push(`${r.actions.length - actions.length} of ${r.actions.length} actions`)
     if (actions.length) props.actions = buttonActionsJson(actions)
   }
   return { type: 'button', props, children: [] }
 }
 
 /** A chart token: `{}` (being set up) or a config the shared schema accepts; else not a block. */
-function chartTokenBlock(json: string): AnyBlock | null {
-  let raw: unknown
-  try {
-    raw = JSON.parse(json)
-  } catch {
-    return null
-  }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+function chartTokenBlock(raw: Record<string, unknown>, notes: TokenNotes): AnyBlock | null {
   if (Object.keys(raw).length === 0) return { type: 'chart', props: { config: '' }, children: [] }
   const r = chartBlockConfigSchema.safeParse(raw)
-  if (!r.success) return null
+  if (!r.success) {
+    const i = r.error.issues[0]
+    return notes.drop(`${i.path.length ? `${i.path.join('.')}: ` : ''}${i.message}`)
+  }
   return { type: 'chart', props: { config: canonicalChartJson(r.data) }, children: [] }
+}
+
+/** `inkling:` comments that only inform a reader and may come back with an edit: nothing to report. */
+const INFO_TOKENS = new Set(['chart-data', 'view-info', 'snapshot'])
+
+/** An `inkling:` comment the line parser did not take: inside other text, over several lines, or without its JSON. */
+function strayToken(line: string): Omit<DroppedToken, 'line'> | null {
+  const m = /<!--[ \t]*\/?inkling:([A-Za-z-]+)/.exec(line)
+  if (!m || INFO_TOKENS.has(m[1])) return null
+  for (const c of line.matchAll(CODE_SPAN_RE)) if (m.index >= c.index && m.index < c.index + c[0].length) return null
+  const type = m[1]
+  if (type === 'columns' || type === 'column') return { type, why: 'a column marker stands alone on its line, not indented or in a quote' }
+  if (!PARSE_TOKEN_BLOCKS.has(type)) return { type, why: `no such block; there are ${[...PARSE_TOKEN_BLOCKS].sort().join(', ')}` }
+  return { type, why: `write it on one line of its own, with its JSON: <!-- inkling:${type} {…} -->` }
+}
+
+interface ColumnLine {
+  line: number
+  mark: ColumnMark
+  /** Something other than a marker stands between this marker and the one before. */
+  textBefore: boolean
+}
+
+/** The column markers `groupColumns` leaves without effect, by the same rules, from the lines alone. */
+function droppedColumns(lines: ColumnLine[]): DroppedToken[] {
+  const out: DroppedToken[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const { line, mark } = lines[i]
+    if (mark.kind !== 'open') {
+      out.push({ line, type: mark.kind === 'close' ? '/columns' : 'column', why: 'there is no <!-- inkling:columns --> before it' })
+      continue
+    }
+    let depth = 1
+    let end = i + 1
+    for (; end < lines.length; end++) {
+      const k = lines[end].mark.kind
+      if (k === 'open') depth++
+      else if (k === 'close' && --depth === 0) break
+    }
+    if (end === lines.length) {
+      out.push({ line, type: 'columns', why: `there is no ${COLUMNS_CLOSE} after it` })
+      continue
+    }
+    const inner = lines.slice(i + 1, end)
+    const n = inner.filter((x) => x.mark.kind === 'column').length
+    if (inner.some((x) => x.mark.kind === 'open')) out.push({ line, type: 'columns', why: 'columns cannot be inside columns' })
+    else if (n < MIN_COLUMNS || n > MAX_COLUMNS) out.push({ line, type: 'columns', why: `${n} ${COLUMN_MARK} inside; it takes ${MIN_COLUMNS} to ${MAX_COLUMNS}` })
+    else if (inner[0].textBefore) out.push({ line, type: 'columns', why: `the first thing inside has to be ${COLUMN_MARK}` })
+    i = end
+  }
+  return out
+}
+
+/** What a write of `md` does not take over from its `inkling:` lines, in line order (docs/adr/2794-*). */
+export function droppedNotation(md: string): DroppedToken[] {
+  if (!md.includes('inkling:')) return []
+  const out: DroppedToken[] = []
+  extractNotation(md, { onDropped: (d) => out.push(d) })
+  return out.sort((a, b) => a.line - b.line)
 }
 
 /** Cuts block tokens and mention tokens out of `md` (outside fenced code and code spans). */
@@ -423,6 +510,8 @@ export function extractNotation(md: string, opts: ParseNotationOptions = {}): No
   const blockSources = new Map<string, AnyBlock>()
   const columnMarks = new Map<string, ColumnMark>()
   const mentionSources = new Map<string, { kind: string; id: string; label: string; literal: string }>()
+  const columnLines: ColumnLine[] = []
+  let sinceMark = false
 
   let out = md
   if (hasTokens) {
@@ -470,14 +559,21 @@ export function extractNotation(md: string, opts: ParseNotationOptions = {}): No
         // stay comments, which BlockNote's parser drops
         const key = sentinel(s, 'B')
         columnMarks.set(key, mark)
+        columnLines.push({ line: i + 1, mark, textBefore: sinceMark })
+        sinceMark = false
         next.push(cm[1].trimEnd(), cm[1] + key, cm[1].trimEnd())
         prevLine = 'other'
         continue
       }
       const bt = line.includes('<!--') ? BLOCK_TOKEN_RE.exec(line) : null
       if (bt) {
-        const block = tokenBlock(bt[2], bt[3])
+        const notes = new TokenNotes()
+        const block = tokenBlock(bt[2], bt[3], notes)
+        if (notes.why || notes.ignored.length) {
+          opts.onDropped?.({ line: i + 1, type: bt[2], ...(notes.why ? { why: notes.why } : { ignored: notes.ignored }) })
+        }
         if (block) {
+          sinceMark = true
           const key = sentinel(s, 'B')
           blockSources.set(key, block)
           // a blank line on both sides: the sentinel is a paragraph of its own
@@ -485,8 +581,14 @@ export function extractNotation(md: string, opts: ParseNotationOptions = {}): No
           prevLine = 'token'
           continue
         }
+      } else if (opts.onDropped && line.includes('inkling:')) {
+        const d = strayToken(line)
+        if (d) opts.onDropped({ line: i + 1, ...d })
       }
-      if (line.trim()) prevLine = 'other'
+      if (line.trim()) {
+        prevLine = 'other'
+        sinceMark = true
+      }
       if (!line.includes('@[')) {
         next.push(line)
         continue
@@ -509,6 +611,7 @@ export function extractNotation(md: string, opts: ParseNotationOptions = {}): No
       next.push(rebuilt + line.slice(last))
     }
     out = next.join('\n')
+    if (opts.onDropped) for (const d of droppedColumns(columnLines)) opts.onDropped(d)
   }
 
   const allowed = (kind: string, id: string) =>
@@ -664,8 +767,12 @@ function calloutFromQuote(b: AnyBlock, content: Inline[]): AnyBlock | null {
   if (t.styles && Object.keys(t.styles).length) return null
   const m = /^\[!([A-Za-z]+)\][ \t]?/.exec(t.text)
   if (!m || !CALLOUT_SET.has(m[1].toLowerCase())) return null
-  const rest = t.text.slice(m[0].length)
-  const body = rest ? [{ ...t, text: rest }, ...content.slice(1)] : content.slice(1)
+  // `> [!note]` alone on its line (Obsidian, GitHub): the body starts on the next line, not with an
+  // empty one, and its lines without the space the quote's soft breaks leave (docs/adr/2742-*)
+  const rest = t.text.slice(m[0].length).replace(/^[ \t]*\n\s*/, '')
+  const body = [...(rest ? [{ ...t, text: rest }] : []), ...content.slice(1)].map((c) =>
+    c.type === 'text' ? { ...c, text: String((c as StyledText).text ?? '').replace(/\n[ \t]+/g, '\n') } : c,
+  )
   return { id: b.id, type: 'callout', props: { type: m[1].toLowerCase() }, content: body, children: b.children ?? [] }
 }
 

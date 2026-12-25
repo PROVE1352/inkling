@@ -1,4 +1,5 @@
-import { and, asc, eq, gt, isNull } from 'drizzle-orm'
+import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm'
+import { tagPattern } from '@inkling/shared'
 import { db } from '../db/index'
 import { bumpIndexEpoch } from '../versions'
 import { pageDocs, pageTags } from '../db/schema'
@@ -11,15 +12,15 @@ const MAX_TAG_LEN = 80
 
 /**
  * Extract `#tags` from plain text.
- *   Pattern: `#` at line start or after whitespace, followed by a run of [letters, digits, _ / -].
+ *   Pattern (shared/tags.ts): `#` at line start or after whitespace, followed by a run of
+ *   [letters, digits, _ / -] that is not all digits.
  *   Stored as written (case preserved), but distinct per page by lowercase
  *   (kept once per page so counts mean "number of pages with that tag").
  */
 export function extractTags(text: string): string[] {
-  const re = /(^|\s)#([\p{L}\p{N}_/-]+)/gu
   const seen = new Set<string>()
   const out: string[] = []
-  for (const m of text.matchAll(re)) {
+  for (const m of text.matchAll(tagPattern())) {
     let tag = m[2]
     if (!tag) continue
     if (tag.length > MAX_TAG_LEN) tag = tag.slice(0, MAX_TAG_LEN)
@@ -77,13 +78,13 @@ export function blocksToTagText(blocks: AnyBlock[]): string {
 
 /**
  * Resync page_tags from blocks (delete all, then reinsert).
- * Swallows every error internally (logs only) so callers (store/import) never fail.
+ * Swallows every error internally (logs only) so callers (store/import) never fail. False: not written.
  */
 export async function reindexPageTags(
   pageId: string,
   blocks: AnyBlock[],
   precomputedTagText?: string,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const tags = extractTags(precomputedTagText ?? blocksToTagText(blocks))
     await db.transaction(async (tx) => {
@@ -96,9 +97,21 @@ export async function reindexPageTags(
       }
     })
     bumpIndexEpoch()
+    return true
   } catch (err) {
     console.error('[inkling] page_tags reindex failed', pageId, err)
+    return false
   }
+}
+
+/**
+ * Removes the tags of digits alone that were indexed before 0.29 (`#191919`, docs/adr/2802-*): a page
+ * nobody edits is not indexed again. One statement at boot, which finds nothing the next time.
+ */
+export async function dropNumberTags(): Promise<number> {
+  const gone = await db.delete(pageTags).where(sql`${pageTags.tag} ~ '^[0-9]+$'`).returning({ pageId: pageTags.pageId })
+  if (gone.length > 0) bumpIndexEpoch()
+  return gone.length
 }
 
 /**
@@ -114,6 +127,8 @@ export async function backfillPageTags(
   let cursor: string | null = null
   let filled = 0
   try {
+    const gone = await dropNumberTags()
+    if (gone > 0) log(`[inkling] ${gone} number-only tags removed from the index`)
     for (;;) {
       const rows = await db
         .select({ pageId: pageDocs.pageId, state: pageDocs.state })

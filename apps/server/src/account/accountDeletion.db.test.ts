@@ -396,15 +396,50 @@ describe('[db] account deletion', { skip: !BASE_URL }, async () => {
     const m = await makeUser(`Mem${tag()}`)
     const ws = await makeWs(p, [{ id: m.id }], `Now ws ${tag()}`)
     const f = await blob(ws.id, null, p.id)
+    const deletedAgo = (days: number) => db.update(schema.workspaces).set({ deletedAt: new Date(Date.now() - days * 86_400_000) }).where(eq(schema.workspaces.id, ws.id))
     const now = (u: U, name: string) => call(u.cookie, 'DELETE', `/workspaces/${ws.id}/permanent`, { name })
     assert.equal((await now(p, ws.name)).statusCode, 404) // not deleted yet
     assert.equal((await call(p.cookie, 'DELETE', `/workspaces/${ws.id}`, { name: ws.name })).statusCode, 204)
     assert.equal((await now(m, ws.name)).statusCode, 403)
     assert.equal((await now(p, 'wrong')).statusCode, 400)
+    // with another member it waits seven days after the deletion (docs/adr/2810-*)
+    const early = await now(p, ws.name)
+    assert.equal(early.statusCode, 409, early.body)
+    assert.equal(early.json().error.code, 'WORKSPACE_GRACE')
+    assert.equal(await exists('workspaces', ws.id), true)
+    await deletedAgo(7.01)
+    assert.equal((await now(m, ws.name)).statusCode, 403)
     assert.equal((await now(p, ws.name)).statusCode, 204)
     assert.equal(await exists('workspaces', ws.id), false)
     assert.equal(existsSync(path.join(uploads, f)), false)
     assert.equal((await now(p, ws.name)).statusCode, 404)
+  })
+
+  it('delete now: at once when nobody else is a member', async () => {
+    const p = await makeUser(`Solo${tag()}`)
+    const ws = await makeWs(p, [], `Solo ws ${tag()}`)
+    assert.equal((await call(p.cookie, 'DELETE', `/workspaces/${ws.id}`, { name: ws.name })).statusCode, 204)
+    assert.equal((await call(p.cookie, 'DELETE', `/workspaces/${ws.id}/permanent`, { name: ws.name })).statusCode, 204)
+    assert.equal(await exists('workspaces', ws.id), false)
+  })
+
+  it('leaving is no way around the grace: a just deleted shared workspace passes on, still deleted', async () => {
+    for (const days of [1, 8]) {
+      const p = await makeUser(`Quit${tag()}`)
+      const m = await makeUser(`Heir${tag()}`)
+      const ws = await makeWs(p, [{ id: m.id }], `Team ${tag()}`)
+      assert.equal((await call(p.cookie, 'DELETE', `/workspaces/${ws.id}`, { name: ws.name })).statusCode, 204)
+      await db.update(schema.workspaces).set({ deletedAt: new Date(Date.now() - days * 86_400_000) }).where(eq(schema.workspaces.id, ws.id))
+      const within = days < 7
+      const plan = (await call(p.cookie, 'GET', '/me/delete-preview')).json() as import('./routes').DeletePreviewDTO
+      assert.deepEqual([plan.deleted.map((w) => w.id), plan.transferred.map((t) => t.id)], within ? [[], [ws.id]] : [[ws.id], []])
+      assert.equal((await deleteAccount(p.id, { by: 'self' })).deleted, true)
+      assert.equal(await exists('workspaces', ws.id), within)
+      if (!within) continue
+      const types = ((await call(m.cookie, 'GET', '/notifications')).json().notifications as { type: string }[]).map((n) => n.type).sort()
+      assert.deepEqual(types, ['workspace_deleted', 'workspace_owner'])
+      assert.equal((await call(m.cookie, 'POST', `/workspaces/${ws.id}/restore`)).statusCode, 200)
+    }
   })
 
   it('the audit scrub touches name fields only: a nickname like "member" leaves role values alone', async () => {

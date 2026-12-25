@@ -122,6 +122,16 @@ describe('tools/list (docs/adr/1945-*)', () => {
     // tools that create pages (docs/adr/2592-*): 13,303 → 13,483 tok (53,162 → 53,881 chars).
     // 0.28.1: renameOptions on update_fields (docs/adr/2613-*), repository paths and old wording taken out:
     // 13,483 → 13,489 tok (53,881 → 53,907 chars), under the same cap.
+    // 0.29: create_rows for create_row, read_page full, list_workspaces members, shorter descriptions
+    // (docs/adr/2640-*, 2643-*, 2644-*): 13,489 → 13,077 tok (53,907 → 52,259 chars); core 7,826 → 7,565.
+    // shorter wording in find_context: 13,041 tok (52,116 chars); core 7,530.
+    // groupBy and measure on query_rows (docs/adr/2870-*): 13,136 tok (52,496 chars).
+    // divider, ai and section on rename_page, dividers and AI limits in list_pages (docs/adr/2764-*): with closesAt on create_chart (2811) 13,368 tok (53,422 chars);
+    // the meaning of the marks and the default place of a new page said in the answers: 13,196 tok (52,734 chars).
+    // set_page +160, view on create_view +24, copyOf +31, @Name +7 (docs/adr/2910-* .. 2913-*), less 141 of wording
+    // said twice (diff_versions, reply_comment, move_page, update_page, …): 13,226 → 13,307 tok (53,181 chars); core 7,688 → 7,648.
+    // the votes property on create_collection and update_fields (docs/adr/2901-*): 13,227 → 13,256 tok (52,857 → 52,976 chars).
+    // all of these together: 13,317 tok (53,221 chars); core 7,728.
     assert.ok(tokens < 13_500, `tools/list ~${tokens} tok`)
   })
 
@@ -165,7 +175,8 @@ describe('tools/list (docs/adr/1945-*)', () => {
 
 describe('outline lines and anchors (docs/adr/1942-*)', () => {
   it('one line per section: indent by depth, full anchor, no repeated heading text', async () => {
-    const { outlineLines, outlineVersion } = await import('../mcp')
+    const { outlineLines } = await import('../mcp')
+    const { outlineVersion } = await import('./outline')
     const sections = [
       { anchor: '_intro', headingPath: '', tokens: 3, version: 'v0' },
       { anchor: '요강-요약', headingPath: '요강 요약', tokens: 1, version: 'v1' },

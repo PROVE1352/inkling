@@ -426,12 +426,12 @@ function InstructionsForm({
             className={`${inputClass} font-mono`}
           />
           <div className="flex items-start gap-2">
-            <p className="min-w-0 flex-1 text-[11px] text-sub">{t('instructions.applyToHint')}</p>
+            <p className="min-w-0 flex-1 text-xs text-sub">{t('instructions.applyToHint')}</p>
             <button
               type="button"
               disabled={busy || entries.includes(`page:${pageId}`)}
               onClick={() => setApplyTo((v) => (v.trim() ? `${v.trimEnd()}\npage:${pageId}` : `page:${pageId}`))}
-              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-accent hover:bg-hover disabled:opacity-50"
+              className="shrink-0 rounded px-1.5 py-0.5 text-xs text-accent hover:bg-hover disabled:opacity-50"
             >
               {t('instructions.addThisSubtree')}
             </button>

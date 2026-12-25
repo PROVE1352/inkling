@@ -17,14 +17,15 @@ import {
   GlobalWorkerOptions,
   InvalidPDFException,
   PasswordException,
+  PDFDataRangeTransport,
   PDFWorker,
-  ResponseException,
   TextLayer,
   version,
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
 } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
+import { PdfRanges, PdfResponseError, RANGE_CHUNK_BYTES } from '../../lib/pdfRanges'
 
 export { TextLayer, version }
 export type { PDFDocumentProxy }
@@ -57,7 +58,7 @@ export type LoadError = 'password' | 'invalid' | 'missing' | 'network' | 'other'
 export function errorKind(e: unknown): LoadError {
   if (e instanceof PasswordException) return 'password'
   if (e instanceof InvalidPDFException) return 'invalid'
-  if (e instanceof ResponseException) return e.status === 404 || e.status === 403 ? 'missing' : 'network'
+  if (e instanceof PdfResponseError) return e.status === 404 || e.status === 403 ? 'missing' : 'network'
   const name = (e as { name?: string } | null)?.name
   if (name === 'PasswordException') return 'password'
   if (name === 'InvalidPDFException') return 'invalid'
@@ -68,11 +69,15 @@ export function errorKind(e: unknown): LoadError {
 
 type Progress = (loaded: number, total: number) => void
 type Entry = {
-  task: PDFDocumentLoadingTask
+  ranges: PdfRanges
+  task?: PDFDocumentLoadingTask
   promise: Promise<PDFDocumentProxy>
   loaded: boolean
+  closed: boolean
   refs: number
   listeners: Set<Progress>
+  /** told once when the server refuses a part of a document that was already open */
+  lost: Set<(e: unknown) => void>
   last: { loaded: number; total: number }
   timer?: ReturnType<typeof setTimeout>
 }
@@ -82,10 +87,11 @@ const KEEP_MS = 15_000
 /** How long a download nobody waits for goes on (covers a node view rebuilt in the same moment). */
 const ABORT_MS = 1_500
 
-/** Destroys a loading task, then the worker if nothing else uses it. */
+/** Stops a document's requests and destroys it, then the worker if nothing else uses it. */
 function drop(e: Entry): void {
-  void e.task
-    .destroy()
+  e.closed = true
+  e.ranges.stop()
+  void Promise.resolve(e.task?.destroy())
     .catch(() => {})
     .then(() => {
       if (docs.size === 0 && worker) {
@@ -95,47 +101,92 @@ function drop(e: Entry): void {
     })
 }
 
+/** pdf.js asks for the parts it needs here; lib/pdfRanges.ts fetches them (docs/adr/2801-*). */
+class Transport extends PDFDataRangeTransport {
+  constructor(
+    total: number,
+    first: Uint8Array,
+    private readonly entry: Entry,
+    private readonly onLost: (e: unknown) => void,
+  ) {
+    super(total, first)
+  }
+  override requestDataRange(begin: number, end: number): void {
+    this.entry.ranges.part(begin, end).then(
+      (data) => {
+        if (data && !this.entry.closed) this.onDataRange(begin, data)
+      },
+      (e) => this.onLost(e),
+    )
+  }
+}
+
+async function open(url: string, e: Entry): Promise<PDFDocumentProxy> {
+  const { data, total } = await e.ranges.first()
+  if (e.closed) throw new Error('closed')
+  e.last = { loaded: data.length, total }
+  // Only what is looked at: the end of the file (its table of contents) and the parts of the pages drawn.
+  // A small file, or an answer without ranges, is here whole already.
+  const source =
+    data.length >= total
+      ? { data }
+      : {
+          range: new Transport(total, data, e, (err) => {
+            if (e.closed) return // every part that was waited for says so
+            // The file is gone or no longer ours: whoever shows it says so, and the next opening asks anew
+            if (docs.get(url) === e) docs.delete(url)
+            e.lost.forEach((l) => l(err))
+            drop(e)
+          }),
+        }
+  e.task = getDocument({
+    ...source,
+    worker: sharedWorker(),
+    rangeChunkSize: RANGE_CHUNK_BYTES,
+    disableStream: true,
+    disableAutoFetch: true,
+    cMapUrl: `${DATA}cmaps/`,
+    cMapPacked: true,
+    standardFontDataUrl: `${DATA}standard_fonts/`,
+    wasmUrl: `${DATA}wasm/`,
+    iccUrl: `${DATA}iccs/`,
+    enableXfa: false,
+    maxImageSize: MAX_IMAGE_PIXELS,
+    canvasMaxAreaInBytes: MAX_IMAGE_AREA_BYTES,
+    // pages are drawn on this thread (the renderer worker is another file and another CSP question)
+    disableWorkerRendering: true,
+    stopAtErrors: false,
+    verbosity: 0,
+  })
+  const doc = await e.task.promise
+  e.ranges.opened()
+  return doc
+}
+
 /**
- * Opens (or shares) the document at `url`. `onProgress` gets the bytes received; `total` is 0 while the
- * server has not said (the /files route sends no Content-Length). Every acquire needs one release().
+ * Opens (or shares) the document at `url`. `onProgress` gets the bytes received; `total` is 0 until the
+ * server said it. `onLost` is called when the server later refuses a part. Every acquire needs one release().
  */
-export function acquire(url: string, onProgress?: Progress): Promise<PDFDocumentProxy> {
+export function acquire(url: string, onProgress?: Progress, onLost?: (e: unknown) => void): Promise<PDFDocumentProxy> {
   let e = docs.get(url)
   if (!e) {
-    const task = getDocument({
-      url,
-      worker: sharedWorker(),
-      // same-origin request, so the session cookie goes along; nothing cross-site is ever loaded
-      withCredentials: false,
-      // pdf.js asks for byte ranges only when the response says Accept-Ranges: bytes (it does not
-      // today); otherwise it streams the whole file once
-      rangeChunkSize: 262_144,
-      cMapUrl: `${DATA}cmaps/`,
-      cMapPacked: true,
-      standardFontDataUrl: `${DATA}standard_fonts/`,
-      wasmUrl: `${DATA}wasm/`,
-      iccUrl: `${DATA}iccs/`,
-      enableXfa: false,
-      maxImageSize: MAX_IMAGE_PIXELS,
-      canvasMaxAreaInBytes: MAX_IMAGE_AREA_BYTES,
-      // pages are drawn on this thread (the renderer worker is another file and another CSP question)
-      disableWorkerRendering: true,
-      stopAtErrors: false,
-      verbosity: 0,
-    })
     const created: Entry = {
-      task,
-      promise: task.promise,
+      ranges: new PdfRanges(url, (loaded) => {
+        created.last = { loaded, total: created.last.total }
+        created.listeners.forEach((l) => l(loaded, created.last.total))
+      }),
+      promise: undefined as never,
       loaded: false,
+      closed: false,
       refs: 0,
       listeners: new Set(),
+      lost: new Set(),
       last: { loaded: 0, total: 0 },
     }
-    task.onProgress = ({ loaded, total }: { loaded: number; total: number }) => {
-      created.last = { loaded, total: total || 0 }
-      created.listeners.forEach((l) => l(loaded, total || 0))
-    }
-    task.promise.then(
+    // a refusal while opening (the parts after the first) ends the opening too: pdf.js would wait for good
+    const refused = new Promise<never>((_, reject) => created.lost.add(reject))
+    created.promise = Promise.race([open(url, created), refused])
+    created.promise.then(
       () => {
         created.loaded = true
       },
@@ -153,6 +204,7 @@ export function acquire(url: string, onProgress?: Progress): Promise<PDFDocument
     e.timer = undefined
   }
   e.refs++
+  if (onLost) e.lost.add(onLost)
   if (onProgress) {
     e.listeners.add(onProgress)
     onProgress(e.last.loaded, e.last.total)
@@ -160,9 +212,10 @@ export function acquire(url: string, onProgress?: Progress): Promise<PDFDocument
   return e.promise
 }
 
-export function release(url: string, onProgress?: Progress): void {
+export function release(url: string, onProgress?: Progress, onLost?: (e: unknown) => void): void {
   const e = docs.get(url)
   if (!e) return
+  if (onLost) e.lost.delete(onLost)
   if (onProgress) e.listeners.delete(onProgress)
   e.refs = Math.max(0, e.refs - 1)
   if (e.refs > 0 || e.timer) return
@@ -174,6 +227,9 @@ export function release(url: string, onProgress?: Progress): void {
   // still downloading: stop the transfer soon (a node view rebuilt in the same moment takes it over)
   e.timer = setTimeout(close, e.loaded ? KEEP_MS : ABORT_MS)
 }
+
+/** How long the document at `url` still waits because the server asked for it, in ms. */
+export const waitingFor = (url: string): number => docs.get(url)?.ranges.waiting ?? 0
 
 /** Open documents and whether the worker is up: read by the browser check (docs/adr/2483-*). */
 ;(globalThis as { __inklingPdfStats?: () => { docs: number; worker: boolean } }).__inklingPdfStats = () => ({

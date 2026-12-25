@@ -21,6 +21,29 @@ async function nextPipedLine(): Promise<string> {
   return pipedLines[pipedIndex++] ?? ''
 }
 
+/** Whether something arrives on a non-TTY stdin within `ms`; it stays readable for the prompts. */
+export async function stdinHasInput(ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const finish = (has: boolean) => {
+      clearTimeout(timer)
+      process.stdin.removeListener('readable', onReadable)
+      process.stdin.removeListener('end', onEnd)
+      if (!has) process.stdin.destroy() // an open, silent stdin must not keep the process waiting
+      resolve(has)
+    }
+    const onReadable = () => {
+      const chunk = process.stdin.read() as Buffer | null
+      if (chunk === null) return
+      process.stdin.unshift(chunk)
+      finish(true)
+    }
+    const onEnd = () => finish(false)
+    const timer = setTimeout(() => finish(false), ms)
+    process.stdin.on('readable', onReadable)
+    process.stdin.on('end', onEnd)
+  })
+}
+
 const CTRL_C = 3
 const CTRL_D = 4
 const BACKSPACE = 8

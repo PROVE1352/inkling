@@ -5,7 +5,8 @@ import type { DefaultReactSuggestionItem } from '@blocknote/react'
 import { useMembers, usePages } from '../api'
 import { AGENT_MENTION_KIND } from '@inkling/shared'
 import { connectionLabel, useAgentConnections } from '../teamAgentsApi'
-import { pageIcon } from '../lib/pageIcon'
+import { AgentIcon, UserIcon } from './Icons'
+import { PageIconGlyph } from './PageIconGlyph'
 import { useT } from '../i18n'
 import { liveStatus, statusByUser, statusLabel } from '../memberStatusApi'
 
@@ -44,6 +45,7 @@ export function MentionMenu({
       const status = liveStatus(m.status)
       items.push({
         title: m.name,
+        icon: <UserIcon size={16} />,
         subtext: status ? `${statusLabel(status)} · ${m.email}` : m.email,
         onItemClick: () => insertMention('user', m.id, m.name),
       })
@@ -59,6 +61,7 @@ export function MentionMenu({
       agents++
       items.push({
         title: label,
+        icon: <AgentIcon size={16} />,
         subtext: statuses.has(c.userId) ? `${statusLabel(statuses.get(c.userId)!)} · ${t('teamAgents.connectionSub')}` : t('teamAgents.connectionSub'),
         onItemClick: () => insertMention(AGENT_MENTION_KIND, c.ref, label),
       })
@@ -69,7 +72,8 @@ export function MentionMenu({
       const title = p.title || t('common.untitled')
       if (q && !title.toLowerCase().includes(q)) continue
       items.push({
-        title: `${pageIcon(p)} ${title}`,
+        title,
+        icon: <PageIconGlyph page={p} size={16} />,
         subtext: t('common.page'),
         onItemClick: () => insertMention('page', p.id, title),
       })

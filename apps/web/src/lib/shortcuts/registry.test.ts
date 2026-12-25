@@ -96,10 +96,19 @@ describe('registry', () => {
   })
 
   it('the tools behind "More" in the page menu are palette commands without a default key', () => {
-    for (const id of ['page.split', 'page.present', 'page.agentView', 'page.verify', 'page.exportPdf']) {
+    for (const id of ['page.fullWidth', 'page.lock', 'page.expandCanvas', 'page.agentDefault', 'page.split', 'page.present', 'page.agentView', 'page.verify', 'page.exportPdf']) {
       const def = shortcutById(id)
       assert.ok(def, id)
       assert.equal(def.scope, 'page', id)
+      assert.equal(def.keys, undefined, id)
+      assert.notEqual(def.palette, false, id)
+    }
+  })
+
+  it('import and export are palette commands, so they are found without the workspace settings (docs/adr/2692-*)', () => {
+    for (const id of ['app.exportAll', 'app.importFiles', 'app.importFolder', 'app.importNotion']) {
+      const def = shortcutById(id)
+      assert.ok(def, id)
       assert.equal(def.keys, undefined, id)
       assert.notEqual(def.palette, false, id)
     }

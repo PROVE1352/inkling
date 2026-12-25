@@ -11,7 +11,7 @@ import type {
   SheetSyncDTO,
   SheetSyncInput,
 } from '@inkling/shared'
-import { BATCH_MAX_ROWS } from '@inkling/shared'
+import { BATCH_MAX_ROWS, HIDDEN_RELATION_TARGET } from '@inkling/shared'
 import { api, qk, useAuthMode, useMemberScope } from '../api'
 
 export const qkx = {
@@ -21,16 +21,15 @@ export const qkx = {
   ical: ['icalStatus'] as const,
 }
 
-/** Rows of a (relation target) collection for the picker — server applies visibility. */
+/** Rows of a (relation target) collection for the picker — server applies visibility, a page guest's too (docs/adr/2146-*). */
 export function useRowOptions(pageId: string | undefined, q: string, enabled = true) {
-  const member = useMemberScope()
   return useQuery({
     queryKey: qkx.rowOptions(pageId ?? '', q),
     queryFn: () =>
       api<RowOptionsDTO>(
         `/api/pages/${pageId}/collection/row-options?limit=50${q ? `&q=${encodeURIComponent(q)}` : ''}`,
       ),
-    enabled: !!pageId && enabled && member,
+    enabled: !!pageId && pageId !== HIDDEN_RELATION_TARGET && enabled,
     staleTime: 15_000,
     retry: false,
   })
@@ -38,16 +37,21 @@ export function useRowOptions(pageId: string | undefined, q: string, enabled = t
 
 /** Gallery "first image" covers: { rowId: '/files/<id>' }. */
 export function useCovers(pageId: string, enabled: boolean) {
-  const member = useMemberScope()
   return useQuery({
     queryKey: qkx.covers(pageId),
     queryFn: () =>
       api<{ covers: Record<string, string> }>(`/api/pages/${pageId}/collection/covers`).then(
         (r) => r.covers,
       ),
-    enabled: enabled && member,
+    enabled,
     staleTime: 60_000,
   })
+}
+
+/** Takes back a page that was just made: to the trash and out of it (in the trash is gone enough). */
+export async function removeForGood(pageId: string): Promise<void> {
+  await api(`/api/pages/${pageId}`, { method: 'DELETE' })
+  await api(`/api/pages/${pageId}/purge`, { method: 'DELETE' }).catch(() => {})
 }
 
 /** Insert many rows, chunked by BATCH_MAX_ROWS and ~4 MB of JSON. Reports progress. */

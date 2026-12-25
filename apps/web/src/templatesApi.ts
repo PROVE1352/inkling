@@ -6,7 +6,8 @@ import type {
   TemplateDTO,
   TemplatePreviewDTO,
 } from '@inkling/shared'
-import { api, parseError, qk } from './api'
+import { api, refused, qk } from './api'
+import { sayHiddenFromAi } from './lib/aiAsk'
 
 // Template gallery data (docs/adr/0925-*): preview, instantiate (with {{input}} answers and the
 // browser time zone), import and export. The list/save/delete hooks live in api.ts.
@@ -27,6 +28,8 @@ export interface FromTemplateResult {
   page: PageMetaDTO
   pages: PageMetaDTO[]
   cursor?: TemplateCursorDTO
+  /** The template was saved from pages hidden from AI: the new page is hidden too. */
+  aiHidden?: true
 }
 
 /** The browser's IANA zone, so {{date}} / {{time}} follow the creator's clock. */
@@ -47,6 +50,7 @@ export function useInstantiateTemplate(wsId: string) {
         body: JSON.stringify({ ...input, workspaceId: wsId, tz: browserTimeZone() }),
       }),
     onSuccess: (r) => {
+      if (r.aiHidden) sayHiddenFromAi(qc, wsId, [r.page.id])
       qc.setQueryData<PageMetaDTO[]>(qk.pages(wsId), (old) => {
         if (!old) return r.pages
         const have = new Set(old.map((p) => p.id))
@@ -69,7 +73,7 @@ export function useImportTemplate(wsId: string) {
         `/api/workspaces/${wsId}/templates/import${vars.private ? '?private=1' : ''}`,
         { method: 'POST', credentials: 'same-origin', body: fd },
       )
-      if (!res.ok) throw await parseError(res)
+      if (!res.ok) throw await refused(res)
       return ((await res.json()) as { template: TemplateDTO }).template
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.templates(wsId) }),

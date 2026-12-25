@@ -23,7 +23,6 @@ import {
 import {
   ApiError,
   useAuthMode,
-  triggerDownload,
   useAuditLog,
   useBlockAgent,
   useBulkUnpublish,
@@ -47,9 +46,12 @@ import { useLayout } from '../components/AppLayout'
 import { ConfirmPopover } from '../components/ConfirmPopover'
 import { EmojiPicker } from '../components/EmojiPicker'
 import {
+  ClockIcon,
   DownloadIcon,
+  FileTextIcon,
   GlobeIcon,
   HistoryIcon,
+  KeyIcon,
   LockIcon,
   LogOutIcon,
   MenuIcon,
@@ -58,22 +60,21 @@ import {
   SlidersIcon,
   TrashIcon,
   UsersIcon,
-  ClockIcon,
-  KeyIcon,
-  FileTextIcon,
 } from '../components/Icons'
 import { MembersPanel, RoleBadge } from '../components/MembersPanel'
 import { GuestsPanel } from '../components/GuestsPanel'
 import { Modal } from '../components/Modal'
-import { NavButtons } from '../components/NavButtons'
+import { BackButton, NavButtons } from '../components/NavButtons'
 import { useRootSort, useSetAgentDefaultParent } from '../sidebarOrderApi'
-import { Group, Row, Select, Toggle } from '../components/SettingsRows'
+import { Group, Row, ROW_BUTTON, ROW_BUTTON_SIZE, Select, Toggle } from '../components/SettingsRows'
 import { Spinner } from '../components/Spinner'
+import { WorkspaceFiles } from '../components/WorkspaceFiles'
 import { WebhooksPanel } from '../components/WebhooksPanel'
 import { SlackPanel } from '../components/SlackPanel'
 import { LargePagesPanel } from '../components/LargePagesPanel'
 import { WorkspaceAvatar } from '../components/WorkspaceAvatar'
 import { DeletedWorkspacesList, WorkspaceDangerDialogs, type DangerAction } from '../components/WorkspaceDanger'
+import { capsOf, groupWorkspaceTabs, visibleWorkspaceTabs, type WorkspaceTabId } from '../lib/settingsPlaces'
 import { fmtDate, fmtDateTime, fmtNumber, fmtRelative, useT, type TKey } from '../i18n'
 import { useOnboarding } from '../onboarding/api'
 import { AI_CONNECT_PATH, samplePageOf } from '../onboarding/firstSteps'
@@ -82,27 +83,18 @@ import { AI_CONNECT_PATH, samplePageOf } from '../onboarding/firstSteps'
 // One screen for what used to be spread over the switcher menu and four modals. Tabs follow the
 // caller's role (WorkspaceDTO.can, computed by the server); every rule is enforced server-side too.
 
-type Tab = 'general' | 'members' | 'sharing' | 'agents' | 'audit' | 'review' | 'large' | 'webhooks' | 'slack' | 'danger'
-
-const TABS: { id: Tab; label: TKey; icon: ReactNode; show: (c: WorkspaceCapabilities) => boolean }[] = [
-  { id: 'general', label: 'wsSettings.tabGeneral', icon: <SlidersIcon size={15} />, show: () => true },
-  { id: 'members', label: 'wsSettings.tabMembers', icon: <UsersIcon size={15} />, show: () => true },
-  { id: 'sharing', label: 'wsSettings.tabSharing', icon: <GlobeIcon size={15} />, show: (c) => c.manage },
-  { id: 'agents', label: 'wsSettings.tabAgents', icon: <KeyIcon size={15} />, show: (c) => c.manage },
-  { id: 'audit', label: 'wsSettings.tabAudit', icon: <HistoryIcon size={15} />, show: (c) => c.manage },
-  { id: 'review', label: 'wsSettings.tabReview', icon: <ClockIcon size={15} />, show: () => true },
-  // Large pages (docs/adr/1103-*): owners and admins, like the audit log.
-  { id: 'large', label: 'wsSettings.tabLargePages', icon: <FileTextIcon size={15} />, show: (c) => c.manage },
-  { id: 'webhooks', label: 'wsSettings.tabWebhooks', icon: <PlugIcon size={15} />, show: (c) => c.editSettings },
-  { id: 'slack', label: 'slack.tab', icon: <MessageIcon size={15} />, show: (c) => c.editSettings },
-  { id: 'danger', label: 'wsSettings.tabDanger', icon: <TrashIcon size={15} />, show: () => true },
-]
-
-/** Older servers without WorkspaceDTO.can: derive the owner-only behaviour they had. */
-function capsOf(ws: WorkspaceDTO): WorkspaceCapabilities {
-  if (ws.can) return ws.can
-  const owner = ws.role === 'owner'
-  return { manage: owner, editSettings: owner, addMembers: true, inviteLink: owner, export: true, publish: owner }
+const TAB_ICONS: Record<WorkspaceTabId, ReactNode> = {
+  general: <SlidersIcon size={15} />,
+  members: <UsersIcon size={15} />,
+  files: <DownloadIcon size={15} />,
+  sharing: <GlobeIcon size={15} />,
+  agents: <KeyIcon size={15} />,
+  audit: <HistoryIcon size={15} />,
+  review: <ClockIcon size={15} />,
+  large: <FileTextIcon size={15} />,
+  webhooks: <PlugIcon size={15} />,
+  slack: <MessageIcon size={15} />,
+  danger: <TrashIcon size={15} />,
 }
 
 export function WorkspaceSettings() {
@@ -113,6 +105,25 @@ export function WorkspaceSettings() {
   const [params, setParams] = useSearchParams()
   const workspaces = useWorkspaces()
   const ws = workspaces.data?.find((w) => w.id === wsId)
+  // ?tab=danger: the end of the general tab. The rows above it arrive one after another, so it is followed for a moment.
+  const dangerRef = useRef<HTMLDivElement>(null)
+  const toDanger = params.get('tab') === 'danger' && !!ws
+  useEffect(() => {
+    const el = dangerRef.current
+    if (!toDanger || !el?.parentElement) return
+    const show = () => el.scrollIntoView({ block: 'end' })
+    const ro = new ResizeObserver(show)
+    ro.observe(el.parentElement)
+    const stop = () => ro.disconnect()
+    const id = window.setTimeout(stop, 1500)
+    const events = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const
+    for (const e of events) window.addEventListener(e, stop, { once: true, passive: true })
+    return () => {
+      stop()
+      window.clearTimeout(id)
+      for (const e of events) window.removeEventListener(e, stop)
+    }
+  }, [toDanger])
   const off = useDisabledFeatures() // webhooks / slack turned off by the server (docs/adr/2507-*)
 
   if (!ws) {
@@ -123,15 +134,12 @@ export function WorkspaceSettings() {
     )
   }
   const can = capsOf(ws)
-  const visible = TABS.filter(
-    (x) =>
-      x.show(can) &&
-      !((x.id === 'webhooks' || x.id === 'slack') && off.has(x.id)) &&
-      // the "Public links" tab, with public links turned off on this server
-      !(x.id === 'sharing' && off.has('public-links')),
-  )
-  const requested = params.get('tab') as Tab | null
-  const tab: Tab = visible.some((x) => x.id === requested) ? (requested as Tab) : 'general'
+  const visible = visibleWorkspaceTabs(ws, off)
+  const requested = params.get('tab') as WorkspaceTabId | null
+  const tab: WorkspaceTabId = visible.some((x) => x.id === requested) ? (requested as WorkspaceTabId) : 'general'
+  const groups = groupWorkspaceTabs(visible)
+  const group = groups.find((g) => g.parts.some((x) => x.id === tab))
+  const general = group?.id === 'general'
   const goBack = () => {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
     if (idx > 0) navigate(-1)
@@ -140,7 +148,7 @@ export function WorkspaceSettings() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -150,13 +158,7 @@ export function WorkspaceSettings() {
           <MenuIcon size={18} />
         </button>
         <NavButtons />
-        <button
-          type="button"
-          onClick={goBack}
-          className="rounded-md px-2 py-1 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-        >
-          ← {t('common.back')}
-        </button>
+        <BackButton onClick={goBack} />
         <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium text-ink">
           <WorkspaceAvatar name={ws.name} icon={ws.icon} size={18} />
           <span className="truncate">{t('wsSettings.title', { name: ws.name })}</span>
@@ -165,34 +167,58 @@ export function WorkspaceSettings() {
 
       <nav
         aria-label={t('wsSettings.tabsLabel')}
-        className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-1.5"
+        className="flex shrink-0 nd-bar gap-1 overflow-x-auto px-3 pb-1.5"
       >
-        {visible.map((x) => (
+        {groups.map((g) => (
           <button
-            key={x.id}
+            key={g.id}
             type="button"
-            aria-current={tab === x.id ? 'page' : undefined}
-            onClick={() => setParams({ tab: x.id }, { replace: true })}
+            aria-current={g === group ? 'page' : undefined}
+            onClick={() => setParams({ tab: g.parts[0].id }, { replace: true })}
             className={`flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm transition-colors duration-150 ${
-              tab === x.id ? 'bg-active font-medium text-ink' : 'text-sub hover:bg-hover hover:text-ink'
+              g === group ? 'bg-active font-medium text-ink' : 'text-sub hover:bg-hover hover:text-ink'
             }`}
           >
-            {x.icon}
-            {t(x.label)}
+            {TAB_ICONS[g.parts[0].id]}
+            {t(g.label)}
           </button>
         ))}
       </nav>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
         <div className="nd-enter mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
-          {tab === 'general' && <WorkspaceUsage wsId={wsId} />}
-          {tab === 'general' && <GeneralTab ws={ws} can={can} />}
+          {/* a tab of several parts: which one, on top (the general tab is one page, its last part at the end) */}
+          {group && group.parts.length > 1 && !general && (
+            <div className="mb-5 flex flex-wrap gap-1" role="group" aria-label={t(group.label)}>
+              {group.parts.map((x) => (
+                <button
+                  key={x.id}
+                  type="button"
+                  aria-pressed={x.id === tab}
+                  onClick={() => setParams({ tab: x.id }, { replace: true })}
+                  className={`rounded-full px-3 py-1 text-sm transition-colors duration-150 pointer-coarse:min-h-11 ${
+                    x.id === tab ? 'bg-active font-medium text-ink' : 'text-sub hover:bg-hover hover:text-ink'
+                  }`}
+                >
+                  {t(x.label)}
+                </button>
+              ))}
+            </div>
+          )}
+          {general && <WorkspaceUsage wsId={wsId} />}
+          {general && <GeneralTab ws={ws} can={can} />}
+          {general && (
+            <div ref={dangerRef}>
+              <DangerTab ws={ws} />
+            </div>
+          )}
           {tab === 'members' && (
             <>
               <MembersPanel wsId={wsId} workspace={ws} />
               {can.manage && <GuestsPanel wsId={wsId} />}
             </>
           )}
+          {tab === 'files' && <WorkspaceFiles ws={ws} can={can} />}
           {tab === 'sharing' && <SharingTab ws={ws} can={can} />}
           {tab === 'agents' && <AgentsTab ws={ws} />}
           {tab === 'audit' && <AuditTab ws={ws} />}
@@ -200,7 +226,6 @@ export function WorkspaceSettings() {
           {tab === 'large' && <LargePagesPanel wsId={wsId} />}
           {tab === 'webhooks' && <WebhooksPanel wsId={wsId} />}
           {tab === 'slack' && <SlackPanel wsId={wsId} />}
-          {tab === 'danger' && <DangerTab ws={ws} />}
         </div>
       </div>
     </div>
@@ -212,7 +237,7 @@ function errText(err: unknown, fallback: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// General: name, icon, policies, retention, export
+// General: name, icon, policies, retention
 // ---------------------------------------------------------------------------
 
 function DaysInput({
@@ -404,25 +429,6 @@ function GeneralTab({ ws, can }: { ws: WorkspaceDTO; can: WorkspaceCapabilities 
 
           {settings.data?.twoFactor && <TwoFactorPolicyGroup ws={ws} can={can} policy={settings.data.twoFactor} />}
           <Group title={t('wsSettings.groupContent')}>
-            <Row title={t('wsSettings.exportPolicy')} desc={t('wsSettings.exportPolicyDesc')}>
-              <Select
-                value={s.exportPolicy}
-                options={policyOptions}
-                disabled={!owner || update.isPending}
-                label={t('wsSettings.exportPolicy')}
-                onChange={(v) => save({ exportPolicy: v })}
-              />
-            </Row>
-            <Row title={t('wsSettings.exportNow')} desc={t('wsSettings.exportNowDesc')}>
-              <button
-                type="button"
-                disabled={!can.export}
-                onClick={() => triggerDownload(`/api/workspaces/${ws.id}/export`)}
-                className="flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-sm text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-50"
-              >
-                <DownloadIcon size={14} /> {t('workspace.exportAll')}
-              </button>
-            </Row>
             <Row
               title={t('wsSettings.trashRetention')}
               desc={
@@ -619,7 +625,7 @@ function SharingTab({ ws, can }: { ws: WorkspaceDTO; can: WorkspaceCapabilities 
 
       <section className="mb-8">
         <div className="mb-1 flex items-center gap-2 px-1">
-          <h2 className="flex-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
+          <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-sub">
             {t('wsSettings.publicPages', { count: items.length })}
           </h2>
           {items.length > 0 && (
@@ -744,14 +750,14 @@ function AgentsTab({ ws }: { ws: WorkspaceDTO }) {
 
   return (
     <>
-      <p className="mb-4 text-xs leading-relaxed text-sub">{t('agents.intro')}</p>
+      <p className="mb-4 px-1 text-xs leading-relaxed text-sub">{t('agents.intro')}</p>
       <AgentPolicyGroup ws={ws} connections={connections.map((c) => ({ key: `grant:${c.grantId}`, label: `${c.client.name} · ${c.user.name}` }))} />
       <AgentInkGroup ws={ws} />
       <AgentTaintGroup ws={ws} />
       <AgentUploadsGroup ws={ws} />
       <AgentDefaultGroup ws={ws} />
       <section className="mb-8">
-        <h2 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-sub">{t('agents.connections')}</h2>
+        <h2 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-sub">{t('agents.connections')}</h2>
         <div className="divide-y divide-line rounded-lg border border-line">
           {agents.isLoading ? (
             <div className="flex justify-center py-6">
@@ -824,7 +830,7 @@ function AgentsTab({ ws }: { ws: WorkspaceDTO }) {
 
       <section className="mb-8">
         <div className="mb-1 flex items-center gap-2 px-1">
-          <h2 className="flex-1 text-[11px] font-semibold uppercase tracking-wide text-sub">{t('agents.blocks')}</h2>
+          <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-sub">{t('agents.blocks')}</h2>
           <BlockAllPicker
             members={(members.data ?? []).filter((m) => mayTouch(m.id))}
             disabled={block.isPending}
@@ -914,7 +920,7 @@ function AgentPolicyGroup({ ws, connections }: { ws: WorkspaceDTO; connections: 
         </div>
       )}
       {p?.updatedBy && (
-        <p className="px-4 py-2 text-[11px] text-sub">
+        <p className="px-4 py-2 text-xs text-sub">
           {t('agentPolicy.setBy', { name: p.updatedBy.name, time: p.updatedAt ? new Date(p.updatedAt).toLocaleString() : '' })}
         </p>
       )}
@@ -1308,19 +1314,19 @@ function ReviewTab({ ws, can }: { ws: WorkspaceDTO; can: WorkspaceCapabilities }
         </label>
       </div>
       <section className="mb-8">
-        <h2 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
+        <h2 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-sub">
           {t('review.priority', { count: items.length })}
           {items.length > 0 && <span className="ml-2 normal-case">{t('review.totalMinutes', { count: totalMinutes })}</span>}
         </h2>
         <ReviewList wsId={ws.id} items={items} empty={t('review.empty')} kind="stale" />
       </section>
       <section className="mb-8">
-        <h2 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-sub">{t('review.archive')}</h2>
+        <h2 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-sub">{t('review.archive')}</h2>
         <ReviewList wsId={ws.id} items={due.data?.archive ?? []} empty={t('review.archiveEmpty')} kind="archive" />
         <p className="mt-2 px-1 text-xs text-sub">{t('review.archiveNote')}</p>
       </section>
       <section className="mb-8">
-        <h2 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-sub">{t('review.living')}</h2>
+        <h2 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-sub">{t('review.living')}</h2>
         <ReviewList wsId={ws.id} items={due.data?.living ?? []} empty={t('review.livingEmpty')} kind="living" />
         <p className="mt-2 px-1 text-xs text-sub">{t('review.livingNote')}</p>
       </section>
@@ -1345,7 +1351,7 @@ function DangerTab({ ws }: { ws: WorkspaceDTO }) {
           <button
             type="button"
             onClick={() => setDanger('leave')}
-            className="flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-sm text-ink hover:bg-hover"
+            className={ROW_BUTTON}
           >
             <LogOutIcon size={14} /> {t('wsDanger.leave')}
           </button>
@@ -1355,7 +1361,7 @@ function DangerTab({ ws }: { ws: WorkspaceDTO }) {
             <button
               type="button"
               onClick={() => setDanger('transfer')}
-              className="flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-sm text-ink hover:bg-hover"
+              className={ROW_BUTTON}
             >
               <UsersIcon size={14} /> {t('wsDanger.transfer')}
             </button>
@@ -1366,7 +1372,7 @@ function DangerTab({ ws }: { ws: WorkspaceDTO }) {
             <button
               type="button"
               onClick={() => setDanger('delete')}
-              className="flex items-center gap-1.5 rounded-md bg-red-600 px-2.5 py-1 text-sm text-white hover:opacity-90"
+              className={`${ROW_BUTTON_SIZE} border-transparent bg-red-600 text-white hover:opacity-90`}
             >
               <TrashIcon size={14} /> {t('wsDanger.delete')}
             </button>

@@ -1,5 +1,6 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
+import { setBookmarkSchema } from '@inkling/shared'
 import type { BookmarkDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import { db } from '../db/index'
@@ -47,10 +48,11 @@ export async function registerBookmarkRoutes(app: FastifyInstance): Promise<void
     return { bookmarks: result }
   })
 
-  // Toggle a bookmark — findVisiblePage guard. Delete if present (off), else insert at my max+1000 (on).
+  // Set or, without a body, toggle a bookmark — findVisiblePage guard. Off deletes it, on inserts at my max+1000.
   app.post('/pages/:id/bookmark', { preHandler: requireUser }, async (req) => {
     const user = getUser(req)
     const id = idParam(req.params)
+    const { bookmarked: wanted } = setBookmarkSchema.parse(req.body ?? {})
 
     const page = await findVisiblePage(id, user.id)
     if (!page) throw notFound()
@@ -64,6 +66,7 @@ export async function registerBookmarkRoutes(app: FastifyInstance): Promise<void
         .limit(1)
     )[0]
 
+    if (wanted !== undefined && wanted === !!existing) return { bookmarked: wanted }
     if (existing) {
       await db
         .delete(bookmarks)

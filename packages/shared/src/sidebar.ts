@@ -180,6 +180,10 @@ export const setDividerSchema = z
         return t === '' ? null : t
       })
       .refine((v) => v === null || [...v].length <= DIVIDER_LABEL_MAX, { message: `A divider label is at most ${DIVIDER_LABEL_MAX} characters` }),
+    /** on: moves the divider of this sibling here, with its AI access (docs/adr/2764-*); label left out = keeps its label */
+    from: z.uuid().optional(),
+    /** browser only: these pages of the list drop the AI limit they kept and take that of where they stand now (docs/adr/2762-*) */
+    openToAi: z.array(z.uuid()).min(1).max(1000).optional(),
   })
   .strict()
 /** PUT /pages/:id/child-sort (browser only, people who may edit the page). */

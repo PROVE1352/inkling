@@ -32,9 +32,9 @@ function worker({ clients = [], ua = 'Mozilla/5.0 Chrome/141.0 Safari/537.36' } 
 const pushEvent = (payload) => ({ data: { json: () => payload } })
 
 describe('push-sw.js', () => {
-  it('registers push, notificationclick and pushsubscriptionchange, and marks the import', () => {
+  it('registers its handlers and marks the import', () => {
     const w = worker()
-    assert.deepEqual(Object.keys(w.handlers).sort(), ['notificationclick', 'push', 'pushsubscriptionchange'])
+    assert.deepEqual(Object.keys(w.handlers).sort(), ['activate', 'fetch', 'notificationclick', 'push', 'pushsubscriptionchange'])
     assert.equal(w.self.__inklingPush, 1)
   })
 
@@ -96,5 +96,63 @@ describe('push-sw.js', () => {
     const empty = worker()
     await empty.fire('notificationclick', { notification: { data: { url: '//evil.example' }, close() {} } })
     assert.deepEqual(empty.opened, ['https://notes.example.com/'])
+  })
+})
+
+// Old and new build side by side (docs/adr/2681-*): a real event target with a stand-in for Workbox's listener,
+// which deletes the previous build's files inside 'activate'.
+describe('push-sw.js hand-over between builds', () => {
+  const setup = ({ registration = {}, windows = [] } = {}) => {
+    const later = []
+    const state = { windows, deleted: 0 }
+    const real = new WeakSet() // Node cannot make an event trusted: the browser's own are the ones listed here
+    const self = Object.assign(new EventTarget(), {
+      location: { origin: 'https://notes.example.com' },
+      navigator: { userAgent: '' },
+      registration,
+      clients: { matchAll: async () => state.windows.map((id) => ({ id })) },
+    })
+    const listen = self.addEventListener.bind(self)
+    const pick = (t, k) => (k === 'isTrusted' ? real.has(t) : typeof t[k] === 'function' ? t[k].bind(t) : t[k])
+    self.addEventListener = (type, fn) => listen(type, (e) => fn(new Proxy(e, { get: pick })))
+    class ExtendableEvent extends Event {
+      waitUntil() {
+        throw new Error('InvalidStateError')
+      }
+    }
+    const fire = (type, props = {}) => {
+      const e = Object.assign(new Event(type), { held: [], waitUntil: (p) => e.held.push(p) }, props)
+      real.add(e)
+      self.dispatchEvent(e)
+      return e
+    }
+    vm.runInNewContext(SRC, { self, URL, ExtendableEvent, setTimeout: (fn) => later.push(fn), clearTimeout, MessageChannel, atob, fetch: async () => ({ ok: false }) })
+    listen('activate', (e) => e.waitUntil(Promise.resolve().then(() => state.deleted++)))
+    const load = async (id) => {
+      const e = fire('fetch', { request: { mode: 'navigate' }, resultingClientId: id })
+      assert.equal(e.held.length, 0)
+      const timers = later.splice(0)
+      timers.forEach((fn) => fn())
+      await new Promise((r) => setTimeout(r, 5))
+      return timers.length
+    }
+    return { state, fire, load }
+  }
+
+  it('keeps the old files on activation and while a window of the old build is open', async () => {
+    const w = setup({ windows: ['old', 'new'] })
+    assert.equal(w.fire('activate').held.length, 0)
+    w.fire('fetch', { request: { mode: 'cors' } })
+    assert.deepEqual([await w.load('new'), w.state.deleted], [1, 0])
+    w.state.windows = ['new', 'new-2']
+    assert.deepEqual([await w.load('new-2'), w.state.deleted], [1, 1])
+    assert.deepEqual([await w.load('new-3'), w.state.deleted], [0, 1])
+  })
+
+  it('leaves the files alone while yet another build is coming in', async () => {
+    const w = setup({ registration: { installing: {} }, windows: ['new'] })
+    w.fire('activate')
+    await w.load('new')
+    assert.equal(w.state.deleted, 0)
   })
 })

@@ -32,6 +32,7 @@ export const SESSION_ONLY: Rule[] = [
   { method: 'POST', url: '/api/pages/:id/share', reason: 'publishes a page to the web' },
   { method: 'PATCH', url: '/api/pages/:id/share', reason: 'public link password and expiry' },
   { method: 'DELETE', url: '/api/pages/:id/share', reason: 'public link' },
+  { method: 'PUT', url: '/api/pages/:id/votes/:fieldId', reason: 'people vote for themselves (docs/adr/2901-*)' },
   // 0.28.1 (docs/adr/2614-*): the same kind of settings as the public page link and the webhooks
   { method: 'POST', url: '/api/collection-views/:id/form-link', reason: 'publishes a form to the web' },
   { method: 'DELETE', url: '/api/collection-views/:id/form-link', reason: 'public form link' },
@@ -41,6 +42,8 @@ export const SESSION_ONLY: Rule[] = [
   { method: 'DELETE', url: '/api/workspaces/:id/slack/links/:userId', reason: 'Slack app settings' },
   { method: 'POST', url: '/api/slack/link/preview', reason: 'links an outside account to the person' },
   { method: 'POST', url: '/api/slack/link/confirm', reason: 'links an outside account to the person' },
+  { method: '*', url: '/api/me/slack-links', reason: 'the outside accounts linked to the person' },
+  { method: 'DELETE', url: '/api/me/slack-links/:id', reason: 'the outside accounts linked to the person' },
   { method: 'POST', url: '/api/pages/:id/publish/notion', reason: 'sends a page to an outside service' },
   { method: 'PUT', url: '/api/pages/:id/collection/sheet-sync', reason: 'stores an outside URL the server fetches' },
   { method: 'DELETE', url: '/api/pages/:id/collection/sheet-sync', reason: 'sheet sync settings' },
@@ -51,6 +54,8 @@ export const SESSION_ONLY: Rule[] = [
   { method: 'GET', url: '/api/me/agent-pending-workspaces', reason: 'names chosen by whoever added the person' },
   { method: 'POST', url: '/api/workspaces/:id/invite/regenerate', reason: 'invite code' },
   { method: 'POST', url: '/api/workspaces/:id/members', reason: 'membership' },
+  // docs/adr/2766-*: names and addresses of people outside the workspace; only the member form uses it
+  { method: 'GET', url: '/api/workspaces/:id/member-candidates', reason: 'people of other workspaces' },
   { method: 'PATCH', url: '/api/workspaces/:id/members/:userId', reason: 'member roles' },
   { method: 'DELETE', url: '/api/workspaces/:id/members/:userId', reason: 'membership' },
   { method: 'POST', url: '/api/workspaces/:id/transfer', reason: 'ownership' },
@@ -66,7 +71,6 @@ export const SESSION_ONLY: Rule[] = [
 export const RANGED_DENY: Rule[] = [
   { method: 'POST', url: '/api/workspaces', reason: 'a new workspace is outside the range' },
   { method: 'GET', url: '/api/workspaces/invite-preview', reason: 'other workspaces' },
-  { method: 'GET', url: '/api/workspaces/:id/member-candidates', reason: 'people of other workspaces' },
 ]
 
 /**

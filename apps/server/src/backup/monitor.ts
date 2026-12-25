@@ -2,8 +2,9 @@
  * Backup failure alerts (docs/adr/0607-*). Polls the sidecar's status.json and, for each new
  * problem (failed run, failed restore test, failed remote copy, silent sidecar):
  *   1. creates an in-app notification (type 'backup_failed') for every admin,
- *   2. mails the admins when SMTP is configured,
- *   3. calls notifyBackupFailureExternal() — the hook for future instance-level channels.
+ *   2. pushes it to the devices where they turned push on (docs/adr/2792-*),
+ *   3. mails the admins when SMTP is configured,
+ *   4. calls notifyBackupFailureExternal() — the hook for future instance-level channels.
  *
  * Dedupe is DB-based and restart-safe: an alert is "already sent" when a backup_failed
  * notification exists that was created at or after the alert's timestamp.
@@ -14,6 +15,7 @@ import { notifications, users } from '../db/schema'
 import { env, mailEnabled } from '../env'
 import { resolveLocale } from '../i18n'
 import { appOrigin, backupFailedMail, sendMail } from '../mail'
+import { pushForInserted } from '../push/deliver'
 import { currentAlert, isConfigured, readStatus, type BackupAlert } from './store'
 
 const POLL_MS = 2 * 60 * 1000
@@ -84,10 +86,12 @@ export async function checkBackupAlerts(log: (msg: string) => void, now = Date.n
     .from(users)
     .where(eq(users.isAdmin, true))
   if (admins.length === 0) return false
-  await db.insert(notifications).values(
-    admins.map((a) => ({ userId: a.id, type: 'backup_failed' as const, actorId: null })),
-  )
+  const rows = await db
+    .insert(notifications)
+    .values(admins.map((a) => ({ userId: a.id, type: 'backup_failed' as const, actorId: null })))
+    .returning({ id: notifications.id })
   log(`[backup] alert (${alert.kind}): ${alert.message} — notified ${admins.length} admin(s)`)
+  await pushForInserted(rows.map((r) => r.id))
   await mailAdmins(admins, alert, log)
   await notifyBackupFailureExternal(alert, log)
   return true

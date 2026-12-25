@@ -392,6 +392,126 @@ describe('[db] later list, reminders and followed threads', { skip: !HAS_DB }, a
     assert.equal((await api(s.a, 'PUT', `/threads/${t.id}/follow`, { following: true })).statusCode, 404)
   })
 
+  // --- threads on the screen (docs/adr/2653-*) ---------------------------------------------------
+
+  const seen = (u: U, pageId: string, threads: { threadId: string; lastCommentId: string }[]) => api(u, 'POST', `/pages/${pageId}/threads/read`, { threads })
+  const pageUnread = async (u: U, pageId: string) => (await api(u, 'GET', `/pages/${pageId}/thread-follows`)).json().unread as string[]
+  const newIn = async (u: U, wsId: string) =>
+    Object.fromEntries(
+      ((await api(u, 'GET', `/threads?workspaceId=${wsId}&all=1`)).json().threads as { threadId: string; newReplies: number }[]).map((t) => [t.threadId, t.newReplies]),
+    )
+
+  it('threads seen on a page: read up to the last comment shown, the bell with them, several in one request', async () => {
+    const s = await setup()
+    const t1 = await comment(s.a, s.page.id, 'one')
+    const t2 = await comment(s.a, s.page.id, 'two')
+    const r1 = await comment(s.b, s.page.id, 'first reply', t1.id)
+    const r2 = await comment(s.b, s.page.id, 'second reply', t1.id)
+    const q = await comment(s.c, s.page.id, 'reply in two', t2.id)
+    assert.deepEqual(new Set(await pageUnread(s.a, s.page.id)), new Set([t1.id, t2.id]))
+    // the second reply had not been drawn yet: it stays new, and so does the bell item that tells of it
+    const part = await seen(s.a, s.page.id, [{ threadId: t1.id, lastCommentId: r1.id }])
+    assert.deepEqual(part.json(), { ok: true, notificationsRead: 0 })
+    assert.deepEqual(await newIn(s.a, s.ws.id), { [t1.id]: 1, [t2.id]: 1 })
+    assert.equal((await notifs(s.a.id, 'comment_reply')).filter((n) => n.read === '0').length, 2)
+    // both in one request
+    const both = await seen(s.a, s.page.id, [{ threadId: t1.id, lastCommentId: r2.id }, { threadId: t2.id, lastCommentId: q.id }])
+    assert.deepEqual(both.json(), { ok: true, notificationsRead: 2 })
+    assert.deepEqual(await newIn(s.a, s.ws.id), { [t1.id]: 0, [t2.id]: 0 })
+    assert.deepEqual(await pageUnread(s.a, s.page.id), [])
+    assert.equal((await api(s.a, 'GET', '/notifications')).json().unread, 0)
+    // an older comment never takes the mark back
+    await seen(s.a, s.page.id, [{ threadId: t1.id, lastCommentId: t1.id }])
+    assert.deepEqual(await newIn(s.a, s.ws.id), { [t1.id]: 0, [t2.id]: 0 })
+  })
+
+  it('threads seen on a page: a mention in a thread I do not follow is unread there until seen; others keep theirs', async () => {
+    const s = await setup()
+    const t = await comment(s.a, s.page.id, 'start')
+    const m = await comment(s.b, s.page.id, '@Carol look', t.id, [s.c.id])
+    assert.deepEqual(await pageUnread(s.c, s.page.id), [t.id])
+    assert.equal((await seen(s.c, s.page.id, [{ threadId: t.id, lastCommentId: m.id }])).json().notificationsRead, 1)
+    assert.deepEqual(await pageUnread(s.c, s.page.id), [])
+    assert.deepEqual(await pageUnread(s.a, s.page.id), [t.id], "Carol's reading does not read for Alice")
+    // seeing a thread does not follow it
+    assert.equal((await api(s.c, 'GET', `/threads/${t.id}/follow`)).json().source, null)
+  })
+
+  it('threads seen on a page: nothing outside that page, no word about threads I cannot see', async () => {
+    const s = await setup()
+    const bobPage = await h.makeDocPage(s.ws.id, s.b.id, 'Bob notes', [])
+    const t = await comment(s.a, bobPage.id, 'question')
+    const r = await comment(s.b, bobPage.id, 'answer', t.id)
+    const own = await comment(s.a, s.page.id, 'own')
+    const mark = { threadId: t.id, lastCommentId: r.id }
+    // another page's thread, a reply as the thread, a comment of another thread: the same quiet answer as an unknown id
+    const unknown = { threadId: '00000000-0000-4000-8000-000000000000', lastCommentId: '00000000-0000-4000-8000-000000000001' }
+    for (const x of [mark, { threadId: r.id, lastCommentId: r.id }, { threadId: t.id, lastCommentId: own.id }, unknown]) {
+      const res = await seen(s.a, s.page.id, [x])
+      assert.deepEqual([res.statusCode, res.json()], [200, { ok: true, notificationsRead: 0 }])
+    }
+    assert.equal((await newIn(s.a, s.ws.id))[t.id], 1)
+    // Bob makes the page private: for Alice it is like a page that does not exist
+    await db.execute(sql`UPDATE pages SET scope = 'private' WHERE id = ${bobPage.id}`)
+    const hidden = await seen(s.a, bobPage.id, [mark])
+    const missing = await seen(s.a, unknown.threadId, [mark])
+    assert.equal(hidden.statusCode, 404)
+    assert.equal(hidden.body, missing.body)
+    assert.equal((await api(s.a, 'GET', `/pages/${bobPage.id}/thread-follows`)).statusCode, 404)
+    assert.equal((await notifs(s.a.id, 'comment_reply')).filter((n) => n.read === '0').length, 1)
+    // an outsider
+    const out = await h.makeUser('Mallory')
+    assert.equal((await seen(out, s.page.id, [{ threadId: own.id, lastCommentId: own.id }])).statusCode, 404)
+    // bounds
+    assert.equal((await seen(s.a, s.page.id, [])).statusCode, 400)
+    assert.equal((await seen(s.a, s.page.id, Array.from({ length: 101 }, () => mark))).statusCode, 400)
+  })
+
+  // --- the commented paragraph (docs/adr/2652-*) ---------------------------------------------------
+
+  it('Threads view says when the commented paragraph was deleted, and takes it back when it returns', async () => {
+    const { blocksToStateBuffer, stateToBlocks } = await import('./md/convert')
+    const { encodeStoredState } = await import('./yState')
+    const { anchorStats } = await import('./threadAnchors')
+    const Y = await import('yjs')
+    const s = await setup()
+    const load = async (id: string) => ((await db.execute(sql`SELECT state FROM page_docs WHERE page_id = ${id}`)) as unknown as { state: Buffer }[])[0].state
+    const store = (id: string, state: Uint8Array) => db.execute(sql`UPDATE page_docs SET state = ${Buffer.from(state)}, updated_at = now() WHERE page_id = ${id}`)
+    const page = await h.makeDocPage(s.ws.id, s.a.id, 'Two', [{ type: 'paragraph', content: '남는 문단' }, { type: 'paragraph', content: '지울 문단' }] as never)
+    const first = await load(page.id)
+    const [keep, drop] = stateToBlocks(first).map((b) => b.id as string)
+    const post = async (blockId: string) => (await api(s.a, 'POST', `/pages/${page.id}/comments`, { blockId, body: 'x' })).json().comment.id as string
+    const [onKept, onDropped, onUnsaved] = [await post(keep), await post(drop), await post('a-block-still-on-its-way')]
+    const gone = async () => {
+      const list = (await api(s.a, 'GET', `/threads?workspaceId=${s.ws.id}&all=1`)).json().threads as { threadId: string; anchorGone: boolean }[]
+      const of = (id: string) => list.find((t) => t.threadId === id)!.anchorGone
+      return [of(onKept), of(onDropped), of(onUnsaved)]
+    }
+    // stored before the comments were written: nothing is said about any of them yet
+    assert.deepEqual(await gone(), [false, false, false])
+
+    for (const encode of [encodeStoredState, (d: InstanceType<typeof Y.Doc>) => Y.encodeStateAsUpdate(d)]) {
+      // delete the second paragraph in the document itself, as the editor does
+      const doc = new Y.Doc()
+      Y.applyUpdate(doc, Y.encodeStateAsUpdate((await import('./yState')).docFromStoredState(blocksToStateBuffer(stateToBlocks(first)))))
+      const group = [...doc.share.keys()].map((k) => doc.getXmlFragment(k)).find((f) => f.length > 0)!.get(0) as InstanceType<typeof Y.XmlElement>
+      const second = group.get(1) as InstanceType<typeof Y.XmlElement>
+      assert.equal(second.getAttribute('id'), drop)
+      await store(page.id, encode(doc))
+      assert.deepEqual(await gone(), [false, false, true])
+      group.delete(1, 1)
+      await store(page.id, encode(doc))
+      assert.deepEqual(await gone(), [false, true, true])
+      // asked again with nothing written: no state is read
+      const reads = anchorStats.stateReads
+      await gone()
+      assert.equal(anchorStats.stateReads, reads)
+    }
+    // undo or a restored version brings the block back under its id
+    await store(page.id, first)
+    assert.deepEqual(await gone(), [false, false, true])
+  })
+
   it('migration backfill: earlier authors of a thread follow it, read up to the upgrade', async () => {
     const s = await setup()
     const root = await comment(s.a, s.page.id, 'old thread')

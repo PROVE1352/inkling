@@ -97,6 +97,41 @@ export const setWorkspaceNotificationLevelSchema = z.object({
 })
 
 // ---------------------------------------------------------------------------
+// Clearing the bell (docs/adr/2700-*)
+// ---------------------------------------------------------------------------
+
+/**
+ * Items that opening their page reads (docs/adr/2702-*). Comments are read when their thread was on the
+ * screen, an approval request when it was looked at, a Later reminder on the Later list.
+ */
+export type PageReadType = 'doc_mention' | 'task_assigned' | 'page_owner' | 'reminder' | 'page_update' | 'agent_digest'
+
+/** Most ids POST /notifications/restore takes: the undo of one "Clear read". */
+export const RESTORE_NOTIFICATIONS_MAX = 5000
+
+/** POST /notifications/clear: the given items, or everything already read. */
+export const clearNotificationsSchema = z.union([
+  z.strictObject({ ids: z.array(z.uuid()).min(1).max(500) }),
+  z.strictObject({ read: z.literal(true) }),
+])
+export type ClearNotificationsInput = z.infer<typeof clearNotificationsSchema>
+
+export interface ClearNotificationsResult {
+  /** Items that left the bell. */
+  cleared: string[]
+  /** Those of them that were unread, so an undo can put them back unread. */
+  wasUnread: string[]
+  unread: number
+}
+
+/** POST /notifications/restore: undo of a clear. */
+export const restoreNotificationsSchema = z.object({
+  ids: z.array(z.uuid()).min(1).max(RESTORE_NOTIFICATIONS_MAX),
+  unread: z.array(z.uuid()).max(RESTORE_NOTIFICATIONS_MAX).optional(),
+})
+export type RestoreNotificationsInput = z.infer<typeof restoreNotificationsSchema>
+
+// ---------------------------------------------------------------------------
 // Activity screen (people + AI, newest first) and diffs
 // ---------------------------------------------------------------------------
 

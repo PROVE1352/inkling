@@ -13,7 +13,7 @@ import {
   useTransferOwnership,
   useWorkspaceDeletePreview,
 } from '../api'
-import { useT } from '../i18n'
+import { intlLocale, useT } from '../i18n'
 import { DownloadIcon, RestoreIcon } from './Icons'
 import { Modal } from './Modal'
 import { Group, useSettingsFlat } from './SettingsRows'
@@ -315,7 +315,10 @@ function DeleteWorkspaceModal({
             <li>{t('wsDanger.deleteMembers', { count: p.members })}</li>
           </ul>
         ) : null}
-        <p className="text-sm text-sub">{t('wsDanger.deleteRestore', { days: p?.restoreDays ?? 30 })}</p>
+        <p className="text-sm text-sub">
+          {t('wsDanger.deleteRestore', { days: p?.restoreDays ?? 30 })}
+          {!!p?.graceDays && <> {t('wsDanger.deleteGrace', { days: p.graceDays })}</>}
+        </p>
         <div className="flex flex-wrap items-center gap-2 text-sm text-sub">
           {t('wsDanger.deleteExportHint')}
           <button
@@ -381,6 +384,14 @@ export function DeletedWorkspacesList({ compact = false }: { compact?: boolean }
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm text-ink">{w.name}</div>
                 <div className="text-xs text-sub">{t('wsDanger.daysLeft', { count: days })}</div>
+                {/* Other members: no "Delete now" in the first days (docs/adr/2810-*). */}
+                {w.permanentFrom && (
+                  <div className="break-keep text-xs text-sub" data-testid="purge-from">
+                    {t('wsDanger.graceUntil', {
+                      date: new Date(w.permanentFrom).toLocaleString(intlLocale(), { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
+                    })}
+                  </div>
+                )}
               </div>
               <button
                 type="button"
@@ -397,7 +408,7 @@ export function DeletedWorkspacesList({ compact = false }: { compact?: boolean }
               >
                 <RestoreIcon size={14} /> {t('wsDanger.restore')}
               </button>
-              <PurgeDeletedButton ws={w} />
+              {!w.permanentFrom && <PurgeDeletedButton ws={w} />}
             </div>
           )
         })
@@ -413,7 +424,7 @@ export function DeletedWorkspacesList({ compact = false }: { compact?: boolean }
 
   return (
     <section className={compact ? 'w-full max-w-2xl' : 'mb-8'}>
-      <h2 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
+      <h2 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-sub">
         {t('wsDanger.deletedTitle')}
       </h2>
       {!compact && <p className="mb-2 px-1 text-xs text-sub">{t('wsDanger.deletedDesc')}</p>}

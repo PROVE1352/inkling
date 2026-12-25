@@ -30,5 +30,5 @@ reused: a form link must let visitors write one row and read nothing.
 - Reusing the page share token: publishing the form would publish the rows.
 
 ## Consequences
-- Expiry and passwords of page links (ADR 1170, 1171) are not offered for forms in this version.
+- Passwords of page links (ADR 1171) are not offered for forms. A closing date is: ADR 2811 (0.29).
 - Tests: `forms.db.test.ts`.

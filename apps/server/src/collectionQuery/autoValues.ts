@@ -1,14 +1,17 @@
 /**
  * Automatic values of collection rows (docs/adr/2140-*, 2141-*): created / edited time, created /
  * edited by and the unique ID come from the row's page columns, never from props. Every reader that
- * serves rows fills them in, in JS (`fillAutoProps`) or in SQL (`autoPropsSql`), so sort, filter,
+ * serves rows fills them in, in JS (`fillAuto`) or in SQL (`autoPropsSql`), so sort, filter,
  * group, charts and formulas read them from props like stored values.
  */
 import { sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
-import { fillAutoProps, isAutoFieldType, viaPropKey } from '@inkling/shared'
+import { fillAutoProps, isAutoFieldType, viaPropKey, votedPropKey } from '@inkling/shared'
 import type { AutoSource, CollectionField } from '@inkling/shared'
+import { currentConnectionKey } from '../agentAccess'
+import type { db } from '../db/index'
 import { pages } from '../db/schema'
+import { fillVotes, type VotesFor } from '../voteRead'
 
 /** Drizzle select columns the automatic values need. */
 export const autoSourceColumns = {
@@ -25,23 +28,24 @@ export function autoFields(fields: CollectionField[]): CollectionField[] {
   return fields.filter((f) => isAutoFieldType(f.type))
 }
 
-/** Fill the automatic values into rows that carry the page columns (in place). */
-export function fillRowsAuto<R extends Partial<AutoSource> & { props: Record<string, unknown> }>(fields: CollectionField[], rows: R[]): void {
+/**
+ * Fill the automatic values into rows (in place) from the page columns they were read with (`src`, same order).
+ * The votes are no page column: they are read here, for these rows, when the database has a votes property.
+ * `votes` says what this reader may see of them; rows made in this request ('new') have none.
+ */
+export async function fillAuto(
+  fields: CollectionField[],
+  rows: { id: string; props: Record<string, unknown> }[],
+  src: AutoSource[],
+  votes: VotesFor | 'new',
+  exec?: Pick<typeof db, 'execute'>,
+): Promise<void> {
   const auto = autoFields(fields)
   if (!auto.length) return
-  for (const r of rows) {
-    if (!r.createdAt || !r.updatedAt) continue
-    fillAutoProps(auto, r.props, r as AutoSource)
-  }
-}
-
-/** Fill the automatic values into DTOs from the page rows they were made from (same order). */
-export function fillAutoInto(fields: CollectionField[], dtos: { props: Record<string, unknown> }[], src: AutoSource[]): void {
-  const auto = autoFields(fields)
-  if (!auto.length) return
-  dtos.forEach((d, i) => {
-    if (src[i]) fillAutoProps(auto, d.props, src[i])
+  rows.forEach((r, i) => {
+    if (src[i]) fillAutoProps(auto, r.props, src[i])
   })
+  if (votes !== 'new') await fillVotes(auto, rows, votes, exec)
 }
 
 const isoSql = (col: SQL) => sql`to_char(${col} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
@@ -60,9 +64,11 @@ export function autoSourceSelectSql(): SQL {
 /**
  * jsonb object of the automatic values of `fields` for the unaliased `pages` row (or a derived table
  * named pages), the same values fillAutoProps serves (an empty one as JSON null); `'{}'` when there
- * are none. Use as `props || <this>`.
+ * are none. Use as `props || <this>`. `viewerId`: their own vote comes next to the count of a votes property,
+ * for the filter "my vote", only where the answer goes to that person (a connection is not told its person's hidden
+ * one, docs/adr/2902-*).
  */
-export function autoPropsSql(fields: CollectionField[]): SQL {
+export function autoPropsSql(fields: CollectionField[], viewerId: string | null = null): SQL {
   const auto = autoFields(fields)
   if (!auto.length) return sql`'{}'::jsonb`
   const c = autoSourceColumns
@@ -85,6 +91,14 @@ export function autoPropsSql(fields: CollectionField[]): SQL {
         break
       case 'uniqueId':
         pairs.push(sql`${f.id}::text, ${c.rowNumber}`)
+        break
+      case 'votes':
+        pairs.push(sql`${f.id}::text, (SELECT count(*)::int FROM row_votes v WHERE v.page_id = "pages"."id" AND v.collection_id = "pages"."parent_id" AND v.field_id = ${f.id})`)
+        pairs.push(
+          viewerId
+            ? sql`${votedPropKey(f.id)}::text, (SELECT true FROM row_votes v WHERE v.page_id = "pages"."id" AND v.collection_id = "pages"."parent_id" AND v.field_id = ${f.id} AND v.user_id = ${viewerId}::uuid${currentConnectionKey() ? sql` AND NOT v.hidden` : sql``})`
+            : sql`${votedPropKey(f.id)}::text, NULL::boolean`,
+        )
         break
     }
   }

@@ -1,3 +1,5 @@
+import { settleCreated } from '../aiAccess'
+import { placed } from '../aiSections'
 // Notion "Markdown & CSV" export importer (docs/adr/0960-*).
 //
 // Three phases:
@@ -97,7 +99,7 @@ export interface NotionImportReport {
   skippedCount: number
   /** Sibling pages renamed "Title (2)" because their titles collided. */
   renamed: number
-  /** Notion callouts imported as quotes / equations imported as code. */
+  /** Notion callouts / equations imported as callout and math blocks. */
   callouts: number
   equations: number
   /**
@@ -833,6 +835,7 @@ export async function importNotionZip(args: NotionImportArgs): Promise<{ pages: 
         })),
       )
     }
+    await settleCreated(tx, values.filter((v) => v.parentId === parentId).map((v) => v.id)) // docs/adr/2762-*
     return rows
   })
 
@@ -926,9 +929,13 @@ export async function importNotionZip(args: NotionImportArgs): Promise<{ pages: 
 
       await db.insert(pageDocs).values({ pageId: n.id, state: blocksToStateBuffer(blocks) }).onConflictDoNothing()
       if (lead.title && !n.renamed && !n.isRow && lead.title !== n.title) {
-        await db.update(pages).set({ title: lead.title.slice(0, 500) }).where(eq(pages.id, n.id))
+        const title = lead.title.slice(0, 500)
+        await withTreeLock(workspaceId, async (tx) => {
+          await tx.update(pages).set({ title }).where(eq(pages.id, n.id))
+          if (!n.parentKey) await placed(tx, [n.id], 'made') // its place in a list sorted by title
+        })
         const row = createdById.get(n.id)
-        if (row) row.title = lead.title.slice(0, 500)
+        if (row) row.title = title
       }
       await reindexPageLinks(n.id, blocks)
       await reindexPageText(n.id, blocks)

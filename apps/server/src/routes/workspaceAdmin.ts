@@ -44,6 +44,7 @@ import { findVisiblePage } from '../pageDto'
 import { assertPageEditable } from '../editLock'
 import { computeReviewScores, ensureReviewScores, listReviewBucket, localISODate, pageReview } from '../review'
 import { countReads } from '../pageReads'
+import { refreshUserAccess } from '../liveAccess'
 import { closeUserWorkspaceConnections } from '../liveConnections'
 import { secretBoxAvailable } from '../secretBox'
 import { twoFactorBlockedSql, twoFactorDeadline, userSatisfiesTwoFactor } from '../twoFactorPolicy'
@@ -610,6 +611,8 @@ export async function registerWorkspaceAdminRoutes(app: FastifyInstance): Promis
         : []
     })
     outboxCommitted(queued)
+    // the page owner edits past a lock: both people's open pages follow (docs/adr/2721-*)
+    if (prev?.ownerId !== ownerId) for (const u of [prev?.ownerId, ownerId]) if (u) await refreshUserAccess(u, page.workspaceId)
     await computeReviewScores(page.workspaceId, new Date(), [page.id])
     return { review: await pageReview(page.id) }
   })

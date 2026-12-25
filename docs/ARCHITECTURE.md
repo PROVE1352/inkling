@@ -31,6 +31,14 @@ flowchart LR
   ST --> VOL
 ```
 
+The repository has four parts:
+
+- **Server** (`apps/server`): Node 22 and Fastify 5 (REST under `/api`), Hocuspocus for Yjs collaboration on `/collab`,
+  Drizzle ORM on PostgreSQL 16 with migrations applied at boot, and the MCP endpoint at `/mcp` with its OAuth server.
+- **Web** (`apps/web`): React 19, Vite and Tailwind CSS 4, the BlockNote editor, React Flow for the canvas and d3-force for the graph.
+- **CLI** (`apps/cli`): `inklingctl`, for AI agents with a shell and for vault sync ([README](../apps/cli/README.md)).
+- **Shared** (`packages/shared`): zod schemas, DTOs and the query parser, used by the server and the web app.
+
 ## Why a CRDT (Yjs)
 
 The core problem of concurrent editing is "if two people edit the same paragraph at the same time, who wins?"

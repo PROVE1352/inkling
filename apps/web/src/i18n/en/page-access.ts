@@ -31,12 +31,12 @@ export default {
   'access.pending': 'Invitation pending',
   'access.cancelInvite': 'Cancel invitation',
   'access.membersNote': 'Other members can edit by default, and owners and admins always have full access. Subpages follow this page.',
+  'access.databaseGuestNote': 'Guests see all rows and properties of this database, also properties a view hides and the names of members in the rows. With Can edit they add rows and change values. Voting, assigning people and changing properties or views are for members.',
   'access.yourLevel': 'Your access: {level}',
 
   'guest.badge': 'Guest',
   'guest.workspaceNote': 'You are a guest here. Only the pages shared with you are shown.',
   'guest.homeHint': 'Open a page shared with you from the sidebar.',
-  'guest.collectionUnavailable': 'Databases are not available to guests yet.',
   'guest.noPages': 'No pages are shared with you in this workspace.',
 
   'guests.title': 'Guests',

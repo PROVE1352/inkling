@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { aiCacheKey } from '../aiScope'
 import { actorFor, assertAllEditable, assertPageEditable } from '../editLock'
 import { and, asc, eq, isNull, max, sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
@@ -13,25 +14,27 @@ import type {
   CollectionDTO,
   CollectionField,
   CollectionViewDTO,
+  FieldTypeChangeDTO,
   RowDTO,
   RowRefDTO,
   ViewConfig,
   ViewType,
   WorkspaceAccessRole,
 } from '@inkling/shared'
-import { isAutoFieldType, subItemsField, VIA_PROP_PREFIX } from '@inkling/shared'
+import { isAutoFieldType, patchViewConfig, subItemsField, VIA_PROP_PREFIX, viewConfigSchema, VOTED_PROP_PREFIX, VOTERS_PROP_PREFIX, WAS_PROP_PREFIX, wasPropKey } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import {
   applyFieldsUpdate,
   FieldConfigError,
   idList,
+  lockFieldTargets,
   normalizeRelationWrite,
   resolveRelations,
   syncPairedLinks,
 } from '../collectionRelations'
 import { db, retryOnDeadlock } from '../db/index'
 import { ifNoneMatch } from '../httpCache'
-import { workspaceVersion } from '../versions'
+import { voteEpoch, workspaceVersion } from '../versions'
 import { collectionViews, collections, pages } from '../db/schema'
 import { AppError, badRequest, forbidden, notFound } from '../errors'
 import { rowVersionSql } from '../collectionQuery/compile'
@@ -39,27 +42,35 @@ import { actorOf, withEditActor } from '../context/attribution'
 import { z } from 'zod'
 import { idParam, requireMembership, requireMembershipAcl } from '../helpers'
 import { gateWrite } from '../aclVersion'
-import { assertAgentAllowed } from '../agentAccess'
+import { assertAgentAllowed, currentConnectionKey } from '../agentAccess'
 import { agentChangeRefused, agentPolicyOf } from '../autoAccept'
 import { fieldsVersion, takenAway } from '../collectionFields'
+import { convertCells, placeOf, registerFieldCheckRoute } from '../fieldConvert'
+import { mergeFields } from '../fieldsMerge'
+import { requestLocale } from '../i18n'
 import { findVisiblePage, pageColumns, toRowDTO, visibleTo } from '../pageDto'
-import { memberOrGuestSql } from '../pageGrants'
+import { guestCacheKey, memberOrGuestSql } from '../pageGrants'
 import { enqueueAssignments, newAssignees, taskAssignments } from '../notify/producers'
 import { outboxCommitted } from '../outbox'
 import type { OutboxTopic } from '../outbox'
 import { changedPropKeys, propsEventText, recordPageEvents } from '../context/changeLog'
 import type { PageRow } from '../pageDto'
 import { registerCollectionExtRoutes } from './collectionsExt'
-import { registerFormRoutes } from './forms'
+import { assertFormAsksKnown, assertFormAsksNoMore, assertPropertiesAskNoMore, assertFormDeadlineChange, registerFormRoutes } from './forms'
 import { registerAutomationRoutes } from './automations'
 import { nonMemberPersonIds } from '../collectionRelations'
 import { connectionKey } from '../leases'
 import { normalizeAgentProps } from '../teamAgents'
-import { autoSourceColumns, fillAutoInto } from '../collectionQuery/autoValues'
+import { autoSourceColumns, fillAuto } from '../collectionQuery/autoValues'
 import { assertNoSubItemCycle } from '../collectionQuery/rowFields'
-import { guestPeopleNames, redactHiddenTargets, stripAgentKeys } from '../collectionQuery/guestView'
+import { assertHiddenPairsStay, fieldsForAi, guestPeopleNames, hideParent, redactHiddenTargets, redactViews, restoreHiddenTargets, restoreViewFilters, viewsForAi } from '../collectionQuery/guestView'
+import { definedConfig, keepUnseen, serveProps } from '../collectionQuery/servedProps'
 import { assertWorkspaceGrowth, jsonBytes } from '../quota/room'
 import { versionArg } from '../versionArg'
+import { registerVoteRoutes, settleHiddenVotes, watchVotes } from '../votes'
+
+/** Keys the server puts next to a cell: never taken from a write. */
+const SERVED_ONLY = [VIA_PROP_PREFIX, WAS_PROP_PREFIX, VOTED_PROP_PREFIX, VOTERS_PROP_PREFIX]
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -70,6 +81,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * shared updatePropsSchema (and the web app, which never sends it) stays unchanged.
  */
 const baseVersionSchema = z.object({ baseVersion: z.string().min(1).max(64).optional().transform(versionArg) })
+/** PUT …/collection/fields: the list the editor started from (docs/adr/2720-*). */
+const baseFieldsSchema = z.object({ baseFields: updateFieldsSchema.shape.fields.optional() })
+/** Twice the default: the body holds the list twice. */
+const FIELDS_BODY_LIMIT = 2 * 1024 * 1024
 
 interface ViewRow {
   id: string
@@ -97,7 +112,7 @@ const viewColumns = {
   sortOrder: collectionViews.sortOrder,
 } as const
 
-/** Assembles a collection definition (fields + views) into a DTO. */
+/** A collection definition (fields + views) as it is stored; `viewsFor` before the views are sent. */
 export async function loadCollectionDTO(pageId: string): Promise<CollectionDTO> {
   const col = (
     await db
@@ -137,7 +152,8 @@ export async function requireCollectionPage(pageId: string, userId: string, opts
  * visible links, rollups, formulas, and the guest rules.
  */
 export async function rowsForViewer(
-  page: { workspaceId: string; role: WorkspaceAccessRole },
+  /** the database */
+  page: { id: string; workspaceId: string; role: WorkspaceAccessRole },
   fields: CollectionField[],
   rows: (Parameters<typeof toRowDTO>[0] & AutoSource & { props: unknown })[],
   userId: string,
@@ -145,24 +161,32 @@ export async function rowsForViewer(
   // relation cells → visible links only; rollups computed set-wise (no per-row queries).
   // Automatic values first (docs/adr/2140-*): formulas may read them.
   const dtos = rows.map((r) => toRowDTO(r, { ...((r.props ?? {}) as Record<string, unknown>) }))
-  fillAutoInto(fields, dtos, rows)
+  // a guest sees the counts of a vote and nothing else (docs/adr/2901-*)
+  await fillAuto(fields, dtos, rows, { in: page.id, ...(page.role === 'guest' ? {} : { viewer: userId, membersOf: page.workspaceId }) })
   const { refs } = await resolveRelations(page.workspaceId, fields, dtos, userId)
+  // last: without the values nobody sees on the screen, for a guest and for a connection (docs/adr/2905-*)
+  serveProps(fields, dtos, page.role)
 
   // A guest cannot read the member list (docs/adr/2146-*): the names of the people in the person
   // cells of these rows come with them, members only, names only.
   if (page.role === 'guest') {
-    // a member's agent connection next to a person cell names that connection: not for guests
-    for (const d of dtos) stripAgentKeys(d.props)
-    const people = await guestPeopleNames(page.workspaceId, fields, dtos)
+    const people = await guestPeopleNames(page.workspaceId, fields, dtos, userId)
     return { fields: await redactHiddenTargets(fields, userId), rows: dtos, refs, people }
   }
-  return { fields, rows: dtos, refs }
+  return { fields: await fieldsForAi(fields, userId), rows: dtos, refs }
+}
+
+/** The views as this reader gets them: a member as they are stored, a guest and a connection without what is not theirs. */
+async function viewsFor(role: WorkspaceAccessRole, views: CollectionViewDTO[], fields: CollectionField[], rows: RowDTO[], userId: string): Promise<CollectionViewDTO[]> {
+  if (role === 'guest') return redactViews(views, fields, rows)
+  if (currentConnectionKey() === null) return views
+  return viewsForAi(views.map((v) => ({ ...v, config: definedConfig(v.config, fields) })), userId)
 }
 
 /** View id → the view and its page, or null (→ 404) */
-async function findView(id: string): Promise<{ id: string; pageId: string } | null> {
+async function findView(id: string): Promise<{ id: string; pageId: string; type: string; config: unknown } | null> {
   const rows = await db
-    .select({ id: collectionViews.id, pageId: collectionViews.pageId })
+    .select({ id: collectionViews.id, pageId: collectionViews.pageId, type: collectionViews.type, config: collectionViews.config })
     .from(collectionViews)
     .where(eq(collectionViews.id, id))
     .limit(1)
@@ -175,6 +199,7 @@ export async function collectionEtag(
   userId: string,
   rowsParam: string,
 ): Promise<string> {
+  const votes = voteEpoch(pageId)
   const [ws, views] = await Promise.all([
     workspaceVersion(workspaceId),
     db.execute(sql`
@@ -185,7 +210,8 @@ export async function collectionEtag(
     `) as unknown as Promise<{ v: string }[]>,
   ])
   const h = createHash('sha1')
-    .update(`${userId}|${pageId}|${rowsParam}|${ws}|${views[0]?.v ?? ''}`)
+    // what is shared with a guest decides which links they see, and changes without any page changing
+    .update(`${userId}|${aiCacheKey(userId)}|${pageId}|${rowsParam}|${ws}|${views[0]?.v ?? ''}|${votes}|${guestCacheKey(userId)}`)
     .digest('base64url')
   return `W/"col-${h}"`
 }
@@ -193,10 +219,14 @@ export async function collectionEtag(
 export async function registerCollectionRoutes(app: FastifyInstance): Promise<void> {
   // relations/rollups helpers, batch rows, covers, sheets sync (experimental) — collectionsExt.ts
   await registerCollectionExtRoutes(app)
+  // what a change of the properties would do to the cells (docs/adr/2730-*)
+  registerFieldCheckRoute(app)
   // form views: public links and public answers (docs/adr/1820-*)
   await registerFormRoutes(app)
   // database automations and the server side of button blocks (docs/adr/2240-*, 2244-*)
   await registerAutomationRoutes(app)
+  // a person's own vote on a row (docs/adr/2900-*)
+  registerVoteRoutes(app)
 
   // Collection definition + rows
   app.get('/pages/:id/collection', { preHandler: requireUser }, async (req, reply) => {
@@ -213,6 +243,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     reply.header('Cache-Control', 'private, no-cache')
     reply.header('ETag', etag)
     if (ifNoneMatch(req.headers['if-none-match'], etag)) {
+      watchVotes(id, user.id, null)
       return reply.code(304).send()
     }
 
@@ -221,7 +252,9 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     const version = page.role === 'guest' ? {} : { fieldsVersion: fieldsVersion(collection.fields) }
     // ?rows=0 → definition only (field pickers for relation/rollup targets)
     if ((req.query as { rows?: string } | undefined)?.rows === '0') {
-      return { collection, rows: [], refs: {}, ...version }
+      const fields = page.role === 'guest' ? await redactHiddenTargets(collection.fields, user.id) : await fieldsForAi(collection.fields, user.id)
+      const views = await viewsFor(page.role, collection.views, fields, [], user.id)
+      return { collection: { ...collection, fields, views }, rows: [], refs: {}, ...version }
     }
     // Collection access is already guarded. Rows (children) inherit the parent's scope, but apply
     // visibleTo once more defensively so nobody else's private rows leak.
@@ -231,12 +264,14 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
       .where(and(eq(pages.parentId, id), isNull(pages.deletedAt), visibleTo(user.id)))
       .orderBy(asc(pages.sortOrder), asc(pages.createdAt))
 
+    watchVotes(id, user.id, collection.fields, Date.now(), rows.length)
     const { fields, ...seen } = await rowsForViewer(page, collection.fields, rows, user.id)
-    return { collection: { ...collection, fields }, ...seen, ...version }
+    const views = await viewsFor(page.role, collection.views, fields, seen.rows, user.id)
+    return { collection: { ...collection, fields, views }, ...seen, ...version }
   })
 
   // Replace all fields
-  app.put('/pages/:id/collection/fields', { preHandler: requireUser }, async (req) => {
+  app.put('/pages/:id/collection/fields', { preHandler: requireUser, bodyLimit: FIELDS_BODY_LIMIT }, async (req) => {
     const user = getUser(req)
     const id = idParam(req.params)
     const page = await requireCollectionPage(id, user.id)
@@ -245,22 +280,15 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
 
     const body = updateFieldsSchema.parse(req.body)
     const { baseVersion } = baseVersionSchema.parse(req.body)
+    const { baseFields } = baseFieldsSchema.parse(req.body)
     // an agent where edits wait for a person: adding is open, taking away is not (docs/adr/2610-*)
     const policy = await agentPolicyOf(page)
     await assertWorkspaceGrowth(db, page.workspaceId, jsonBytes(body.fields)) // full workspace: LIMIT_STORAGE, and the bytes count at once (docs/adr/2533-*)
-    const ids = body.fields.map((f) => f.id)
-    if (new Set(ids).size !== ids.length) {
-      throw badRequest('Duplicate field IDs')
-    }
 
-    // relation/rollup validation + two-way pairing run in one transaction with the write.
-    // Every collection the update may touch (this one + old/new relation targets) is locked up
-    // front in id order, so two schema edits on paired collections cannot deadlock (A-M12).
-    const relTargets = (fs: CollectionField[]) =>
-      fs
-        .filter((f) => f.type === 'relation')
-        .map((f) => f.relation?.targetPageId)
-        .filter((t): t is string => typeof t === 'string' && UUID_RE.test(t))
+    // relation/rollup validation + two-way pairing run in one transaction with the write; every
+    // collection the update may touch (this one + old/new relation targets) is locked up front.
+    const at = placeOf(page, user.id, (await requestLocale(req, user.id)) === 'ko')
+    let changes: FieldTypeChangeDTO[] = []
     try {
       await retryOnDeadlock(() =>
         db.transaction(async (tx) => {
@@ -275,24 +303,37 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
           const [pre] = (await tx.execute(
             sql`SELECT fields FROM collections WHERE page_id = ${id}`,
           )) as unknown as { fields: unknown }[]
-          const lockIds = [
-            ...new Set([id, ...relTargets((pre?.fields ?? []) as CollectionField[]), ...relTargets(body.fields as CollectionField[])]),
-          ].sort()
-          const locked = (await tx.execute(
-            sql`SELECT page_id AS "pageId", fields FROM collections
-                 WHERE page_id = ANY(${`{${lockIds.join(',')}}`}::uuid[])
-                 ORDER BY page_id FOR UPDATE`,
-          )) as unknown as { pageId: string; fields: unknown }[]
+          const incoming = await restoreHiddenTargets((pre?.fields ?? []) as CollectionField[], body.fields as CollectionField[], user.id, tx)
+          const locked = await lockFieldTargets(tx, id, (pre?.fields ?? []) as CollectionField[], incoming)
           const oldFields = (locked.find((r) => r.pageId === id)?.fields ?? []) as CollectionField[]
           // the whole list is replaced: a caller that read an older one must not undo what came since (docs/adr/2613-*)
           const currentVersion = fieldsVersion(oldFields)
-          if (baseVersion !== undefined && baseVersion !== currentVersion) {
+          let input = incoming
+          if (baseFields && baseVersion !== currentVersion) {
+            // what the editor changed, on top of what is stored now (docs/adr/2720-*)
+            const base = await restoreHiddenTargets((pre?.fields ?? []) as CollectionField[], baseFields as CollectionField[], user.id, tx)
+            const merged = mergeFields(base, input, oldFields)
+            if ('conflicts' in merged) {
+              // `current` is what is stored: a relation to a database hidden from AI names none here either (docs/adr/2761-*)
+              const shown = new Map((await fieldsForAi(oldFields, user.id, tx)).map((f) => [f.id, f]))
+              const conflicts = merged.conflicts.map((c) => ({ ...c, current: c.current && (shown.get(c.id) ?? null) }))
+              throw new AppError(409, 'FIELDS_CONFLICT', 'Someone else changed the same property', undefined, { currentVersion, conflicts })
+            }
+            input = updateFieldsSchema.parse({ fields: merged.fields }).fields // both sides' additions together may pass a limit
+          } else if (baseVersion !== undefined && baseVersion !== currentVersion) {
             throw new AppError(409, 'FIELDS_CHANGED', 'The properties changed since you read them', undefined, { currentVersion })
           }
-          const taken = policy ? takenAway(oldFields, body.fields as CollectionField[]) : null
+          await assertHiddenPairsStay(oldFields, input, user.id, tx)
+          const taken = policy ? takenAway(oldFields, input) : null
           const refused = taken ? agentChangeRefused(policy, taken) : null
           if (refused) throw refused
-          const fields = await applyFieldsUpdate(tx, page, oldFields, body.fields, user.id)
+          const next = await applyFieldsUpdate(tx, page, oldFields, input, user.id)
+          // a property of another type takes its values along (docs/adr/2730-*)
+          const converted = await convertCells(tx, at, oldFields, next)
+          const { fields } = converted
+          if (req.authVia !== 'cookie') await assertPropertiesAskNoMore(tx, id, oldFields, fields) // docs/adr/2910-*
+          await settleHiddenVotes(tx, id, fields, oldFields) // names stay hidden once hidden (docs/adr/2902-*)
+          changes = converted.changes
           await tx
             .update(collections)
             .set({ fields, updatedAt: new Date() })
@@ -307,7 +348,9 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     }
 
     const collection = await loadCollectionDTO(id)
-    return { collection, fieldsVersion: fieldsVersion(collection.fields) }
+    const fields = await fieldsForAi(collection.fields, user.id)
+    const views = await viewsFor(role, collection.views, fields, [], user.id)
+    return { collection: { ...collection, fields, views }, fieldsVersion: fieldsVersion(collection.fields), ...(changes.length ? { changes } : {}) }
   })
 
   // Add a view
@@ -319,6 +362,8 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
 
     const body = createViewSchema.parse(req.body)
     await assertWorkspaceGrowth(db, coll.workspaceId, jsonBytes(body)) // full workspace: LIMIT_STORAGE, and the bytes count at once (docs/adr/2533-*)
+    const { fields } = await loadCollectionDTO(id)
+    if (body.config?.form && req.authVia !== 'cookie') assertFormAsksKnown(body.config, fields)
     const [{ maxSort }] = await db
       .select({ maxSort: max(collectionViews.sortOrder) })
       .from(collectionViews)
@@ -330,7 +375,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
       .values({ pageId: id, name: body.name, type: body.type, config: body.config ?? {}, sortOrder })
       .returning(viewColumns)
 
-    return { view: toViewDTO(row) }
+    return { view: (await viewsFor(coll.role, [toViewDTO(row)], fields, [], user.id))[0] }
   })
 
   // Update a view (config is replaced as a whole)
@@ -342,23 +387,52 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     if (!view) throw notFound()
     const page = await findVisiblePage(view.pageId, user.id)
     if (!page) throw notFound()
-    await requireMembership(page.workspaceId, user.id)
+    const role = await requireMembership(page.workspaceId, user.id)
     await assertPageEditable(view.pageId, user.id)
+
+    // a view has no versions to go back to: where agent edits wait for a person it is not theirs to change (docs/adr/2910-*)
+    const refused = agentChangeRefused(await agentPolicyOf(page), 'changing an existing view')
+    if (refused) throw refused
 
     const body = updateViewSchema.parse(req.body)
     await assertWorkspaceGrowth(db, page.workspaceId, jsonBytes(body)) // full workspace: LIMIT_STORAGE, and the bytes count at once (docs/adr/2533-*)
     const updates: Partial<typeof collectionViews.$inferInsert> = {}
     if (body.name !== undefined) updates.name = body.name
-    if (body.config !== undefined) updates.config = body.config
+    if (body.config !== undefined) updates.config = await restoreViewFilters(view.config, body.config, user.id)
     if (body.sortOrder !== undefined) updates.sortOrder = body.sortOrder
 
-    const [row] = await db
-      .update(collectionViews)
-      .set(updates)
-      .where(eq(collectionViews.id, viewId))
-      .returning(viewColumns)
+    const connection = currentConnectionKey() !== null
+    const { row, fields } = await db.transaction(async (tx) => {
+      const [of] = connection ? await tx.select({ fields: collections.fields }).from(collections).where(eq(collections.pageId, view.pageId)) : []
+      const fields = (of?.fields ?? []) as CollectionField[]
+      if (body.configPatch || (body.config !== undefined && (connection || view.type === 'form'))) {
+        const [cur] = await tx
+          .select({ id: collectionViews.id, type: collectionViews.type, config: collectionViews.config })
+          .from(collectionViews)
+          .where(eq(collectionViews.id, viewId))
+          .for('update')
+        if (!cur) throw notFound()
+        if (body.configPatch) {
+          // the settings that change, on top of what is stored now: someone else may just have changed another (docs/adr/2722-*)
+          const config = patchViewConfig((cur.config ?? {}) as ViewConfig, await restoreViewFilters(cur.config, body.configPatch, user.id, tx))
+          viewConfigSchema.shape.columnWidths.parse(config.columnWidths) // the limit is on all widths together
+          updates.config = config
+        }
+        // a connection read the view without its conditions on removed properties: they stay as they are (docs/adr/2905-*)
+        if (connection) updates.config = keepUnseen((cur.config ?? {}) as ViewConfig, updates.config as ViewConfig, fields)
+        // the whole result, however it was sent: a patch must not reopen a form either (docs/adr/2811-*)
+        if (cur.type === 'form') {
+          const browser = req.authVia === 'cookie'
+          await assertFormDeadlineChange(tx, cur, updates.config as ViewConfig, { role, browser })
+          await assertFormAsksNoMore(tx, cur, updates.config as ViewConfig, { browser })
+        }
+      }
+      const [r] = await tx.update(collectionViews).set(updates).where(eq(collectionViews.id, viewId)).returning(viewColumns)
+      if (!r) throw notFound()
+      return { row: r, fields }
+    })
 
-    return { view: toViewDTO(row) }
+    return { view: (await viewsFor(role, [toViewDTO(row)], fields, [], user.id))[0] }
   })
 
   // Delete a view (400 if it is the last one)
@@ -372,6 +446,9 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     if (!page) throw notFound()
     await requireMembership(page.workspaceId, user.id)
     await assertPageEditable(view.pageId, user.id)
+
+    const refused = agentChangeRefused(await agentPolicyOf(page), 'removing a view') // docs/adr/2910-*
+    if (refused) throw refused
 
     const siblings = await db
       .select({ id: collectionViews.id })
@@ -475,7 +552,8 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
         for (const [key, value] of Object.entries(body.props)) {
           const field = fieldById.get(key)
           // computed and automatic values are never stored (docs/adr/2140-*), nor the via labels served next to them
-          if (field?.type === 'rollup' || field?.type === 'formula' || isAutoFieldType(field?.type) || key.startsWith(VIA_PROP_PREFIX)) continue
+          if (field?.type === 'rollup' || field?.type === 'formula' || isAutoFieldType(field?.type) || SERVED_ONLY.some((p) => key.startsWith(p))) continue
+          del.push(wasPropKey(key)) // a cell written now does not go back to an older value (docs/adr/2731-*)
           if (field && field === parentField) {
             // sub-items (docs/adr/2144-*): one parent, never the row itself or one of its sub-items
             let next = await normalizeRelationWrite(tx, field, oldProps[key], value, user.id)
@@ -548,11 +626,13 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     // Relation cells return only visible links (hidden links stay stored but are never exposed in the response).
     const dto = toRowDTO(row, { ...merged })
     // automatic values as of this write; the last editor is set by the change log in the same transaction
-    fillAutoInto(parentFields, [dto], [row])
+    if (target.parentId) await fillAuto(parentFields, [dto], [row], { in: target.parentId, ...(role === 'guest' ? {} : { viewer: user.id, membersOf: target.workspaceId }) })
     if (target.parentId && parentFields.length) {
       await resolveRelations(target.workspaceId, parentFields, [dto], user.id)
     }
-    if (role === 'guest') stripAgentKeys(dto.props)
+    serveProps(parentFields, [dto], role)
+    // a guest of the row alone is not told its database, nor the values it has there
+    if (role === 'guest' && (await hideParent(dto, user.id))) dto.props = {}
     // `version` only for callers that use the version check (response unchanged for the web app)
     return baseVersion !== undefined ? { row: dto, version } : { row: dto }
   })

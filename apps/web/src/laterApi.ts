@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   LaterItemDTO,
   LaterListDTO,
+  PageThreadsDTO,
+  ReadPageThreadsInput,
   SaveLaterInput,
   ThreadFollowDTO,
   ThreadListDTO,
@@ -101,19 +103,20 @@ export function useDeleteLater() {
 
 // --- threads ----------------------------------------------------------------------
 
-export function useThreads(wsId: string, all = false) {
+export function useThreads(wsId: string, all = false, enabled = true) {
   return useQuery({
     queryKey: qkLater.threads(wsId, all),
     queryFn: () => api<ThreadListDTO>(`/api/threads?workspaceId=${encodeURIComponent(wsId)}${all ? '&all=1' : ''}`),
-    enabled: !!wsId,
+    enabled: !!wsId && enabled,
     refetchInterval: 60_000,
   })
 }
 
-export function useThreadFollows(pageId: string | undefined, enabled = true) {
+/** My follow rows on a page and which of its threads have something unread. */
+export function usePageThreads(pageId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: qkLater.follows(pageId ?? ''),
-    queryFn: () => api<{ follows: ThreadFollowDTO[] }>(`/api/pages/${pageId}/thread-follows`).then((r) => r.follows),
+    queryFn: () => api<PageThreadsDTO>(`/api/pages/${pageId}/thread-follows`),
     enabled: !!pageId && enabled,
   })
 }
@@ -125,9 +128,9 @@ export function useFollowThread(pageId?: string) {
       api<ThreadFollowDTO>(`/api/threads/${threadId}/follow`, { method: 'PUT', body: JSON.stringify({ following }) }),
     onMutate: ({ threadId, following }) => {
       if (!pageId) return
-      qc.setQueryData<ThreadFollowDTO[]>(qkLater.follows(pageId), (old) => {
-        const rest = (old ?? []).filter((f) => f.threadId !== threadId)
-        return [...rest, { threadId, following, source: 'manual' }]
+      qc.setQueryData<PageThreadsDTO>(qkLater.follows(pageId), (old) => {
+        const rest = (old?.follows ?? []).filter((f) => f.threadId !== threadId)
+        return { unread: old?.unread ?? [], follows: [...rest, { threadId, following, source: 'manual' }] }
       })
     },
     onSettled: () => qc.invalidateQueries({ queryKey: qkLater.threadsAll }),
@@ -141,6 +144,25 @@ export function useMarkThreadRead() {
     onSettled: () => {
       qc.invalidateQueries({ queryKey: qkLater.threadsAll })
       qc.invalidateQueries({ queryKey: qk.notifications })
+    },
+  })
+}
+
+/** Threads that were on the screen, each up to its last comment shown (components/comments/useSeenThreads.ts). */
+export function useReadPageThreads(pageId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (threads: ReadPageThreadsInput['threads']) =>
+      api<{ ok: true; notificationsRead: number }>(`/api/pages/${pageId}/threads/read`, { method: 'POST', body: JSON.stringify({ threads }) }),
+    onMutate: () => Date.now(),
+    // The inbox notice of the server refreshes the lists here as in the other tabs. Only when it did not come
+    // (the socket is down) are they asked for again, so that a thread seen does not load everything twice.
+    onSuccess: (_r, _v, sentAt) => {
+      window.setTimeout(() => {
+        for (const queryKey of [qkLater.threadsAll, qk.notifications]) {
+          qc.invalidateQueries({ queryKey, predicate: (q) => q.state.dataUpdatedAt < sentAt && q.state.fetchStatus === 'idle' })
+        }
+      }, 1500)
     },
   })
 }

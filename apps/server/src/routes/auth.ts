@@ -1,5 +1,5 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { and, count, eq, gt, isNull, lt, or, sql } from 'drizzle-orm'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { and, count, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import {
   changePasswordSchema,
@@ -12,15 +12,16 @@ import {
 import { isTrialEmail, type AuthModeDTO, type AuthModeLimitsDTO, type SidebarPrefsDTO, type UserDTO } from '@inkling/shared'
 import {
   DELEGATED_EMAIL_SUFFIX,
-  consumeResetCode,
+  claimMailedResetCode,
+  claimVerifyToken,
   externalAccountName,
   consumeVerifyToken,
   isDelegatedEmail,
-  issueResetCode,
   issueVerifyToken,
   normalizeCode,
   promoteIfNoAdmin,
   promoteIfNoAdminInTx,
+  resetPasswordWithCode,
   setPassword,
   verificationEnforced,
   withAdminLock,
@@ -40,8 +41,6 @@ import {
 } from '../auth'
 import { db } from '../db/index'
 import {
-  emailVerifications,
-  passwordResetCodes,
   passwordResetRequests,
   signupKeys,
   users,
@@ -57,14 +56,14 @@ import { ipPrefixKey } from '../ipPrefix'
 import { appOrigin, resetCodeMail, sendMail, verifyMail } from '../mail'
 import { enabledExperimentalFeatures } from '../features'
 import { z } from 'zod'
-import { normalizeLocale, requestLocale, resolveLocale, type Locale } from '../i18n'
+import { headerLocale, normalizeLocale, requestLocale, resolveLocale, type Locale } from '../i18n'
 import { toSidebarPrefsDTO } from './sidebarPrefs'
 import { DEFAULT_WORKSPACE_RESTORE_DAYS, limits, restrictedSignup } from '../limits'
 import { runBeforeSignup, runOnSignup, type SignupContext } from '../signupHooks'
 import { noteTakenSignup } from '../account/signupGuards'
 import { authModeExtraFields, meExtraFields } from '../restrictedExtras'
 import { linkedLogins } from './oidc'
-import { parseRegisterBody, spendPasswordCheck } from '../account/loginId'
+import { parseRegisterBody, prepareSpentCheck, spendPasswordCheck } from '../account/loginId'
 import { oidcEnabled } from '../oidc'
 import {
   createLoginChallenge,
@@ -161,19 +160,20 @@ async function delegatedLogin(
   return 'unavailable'
 }
 
-/** String equality that compares equal-length values to reduce timing differences */
-function safeEqual(a: string, b: string): boolean {
-  const ha = Buffer.from(sha256hex(a), 'hex')
-  const hb = Buffer.from(sha256hex(b), 'hex')
-  return timingSafeEqual(ha, hb)
-}
-const sha256hex = (s: string) => createHash('sha256').update(s).digest('hex')
-
 const setupClosed = () =>
   new AppError(403, 'SETUP_CLOSED', 'This server already has an account; the setup link no longer works. Sign in, or ask an admin for a signup key')
 
 const emailNotVerified = () =>
   new AppError(403, 'EMAIL_NOT_VERIFIED', 'Email verification required. Open the verification link in your inbox.')
+
+/** The row of a key that can still sign someone up. */
+const usableKey = (key: string) =>
+  and(
+    // stored as SHA-256 of the canonical key (docs/adr/1110-*)
+    eq(signupKeys.key, hashSignupKey(key)),
+    lt(signupKeys.usedCount, signupKeys.maxUses),
+    or(isNull(signupKeys.expiresAt), sql`${signupKeys.expiresAt} > now()`),
+  )
 
 /**
  * Consume an Inkling signup key (atomically). true when valid.
@@ -191,14 +191,7 @@ export async function consumeSignupKey(key: string): Promise<boolean> {
       // person's recovery code (docs/adr/1110-*).
       keyEnc: sql`CASE WHEN ${signupKeys.usedCount} + 1 >= ${signupKeys.maxUses} THEN NULL ELSE ${signupKeys.keyEnc} END`,
     })
-    .where(
-      and(
-        // stored as SHA-256 of the canonical key (docs/adr/1110-*)
-        eq(signupKeys.key, hashSignupKey(key)),
-        lt(signupKeys.usedCount, signupKeys.maxUses),
-        or(isNull(signupKeys.expiresAt), sql`${signupKeys.expiresAt} > now()`),
-      ),
-    )
+    .where(usableKey(key))
     .returning({ key: signupKeys.key })
   return updated.length > 0
 }
@@ -253,6 +246,7 @@ async function restrictedAuthMode(): Promise<Partial<AuthModeDTO>> {
 
 export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   const log = (msg: string) => app.log.info(msg)
+  void prepareSpentCheck().catch(() => undefined)
 
   // Auth mode (no auth needed): the web uses it to switch the sign-in/sign-up screen UI.
   app.get('/auth/mode', async (): Promise<AuthModeDTO & { defaultLocale: Locale | null }> => ({
@@ -276,13 +270,14 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     ...(await authModeExtraFields()),
   }))
 
-  /** Send the verification mail (issues the token). Failure is AppError(502). */
+  /** Send the verification mail (issues the token unless given one). Failure is AppError(502). */
   const sendVerification = async (
     u: { id: string; email: string; name: string },
     origin: string,
     locale: Locale,
+    issued?: string,
   ) => {
-    const token = await issueVerifyToken(u.id, u.email)
+    const token = issued ?? (await issueVerifyToken(u.id, u.email))
     await sendMail(u.email, verifyMail({ name: u.name, token, origin, locale }), log)
   }
 
@@ -323,18 +318,22 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     await runBeforeSignup(hookCtx)
 
     // Signup key check (Inkling's own keys).
+    const invalidKey = async () => {
+      await recordFailure(req, 'signup-key')
+      return new AppError(403, 'INVALID_SIGNUP_KEY', 'Signup key is invalid or expired')
+    }
     const signupKey = setupCode ? '' : body.signupKey?.trim() || ''
     if (env.signupRequireKey && !setupCode) {
       if (!signupKey) {
         throw new AppError(400, 'SIGNUP_KEY_REQUIRED', 'Signup key required')
       }
-      if (!(await consumeSignupKey(signupKey))) {
-        await recordFailure(req, 'signup-key')
-        throw new AppError(403, 'INVALID_SIGNUP_KEY', 'Signup key is invalid or expired')
-      }
+      const [usable] = await db.select({ key: signupKeys.key }).from(signupKeys).where(usableKey(signupKey)).limit(1)
+      if (!usable) throw await invalidKey()
     }
 
-    const passwordHash = await hashPassword(body.password)
+    // Between looking at the key and spending it: a busy server refuses here (429) with the key unspent.
+    const passwordHash = await hashPassword(body.password, req)
+    if (env.signupRequireKey && !setupCode && !(await consumeSignupKey(signupKey))) throw await invalidKey()
     // Only accounts created while verification is enforced are blocked before verifying (not retroactive).
     // The first admin made with the setup code is not: the code already proves who runs the server,
     // and a mail misconfiguration must not lock the only admin out (the mail still goes out).
@@ -360,6 +359,8 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
             // Record only a key that was actually consumed and verified (key → signup tracing, basis for single-use-key resets).
             signupKey: env.signupRequireKey && signupKey ? hashSignupKey(signupKey) : null,
             mustVerifyEmail: mustVerify,
+            // the language the sign-up screen was in, for this person's mail; not a guess when none was sent
+            locale: headerLocale(req),
             ...(setupCode ? { isAdmin: true } : {}),
           })
           .returning({
@@ -478,7 +479,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       // An account with piled-up wrong 2FA codes is delayed here too, before the argon2 check:
       // a correct password must not reset the code counter (docs/adr/1061-*).
       assertAccount(totpAccountKey(acct), { secondFactor: true })
-      const ok = await verifyPassword(local.passwordHash, body.password)
+      const ok = await verifyPassword(local.passwordHash, body.password, req)
       if (!ok) throw await fail()
       // Reveal the verification state only after the password matched (no account-existence leak).
       if (verificationEnforced() && local.mustVerifyEmail && !local.emailVerifiedAt) {
@@ -504,13 +505,17 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
 
     // An account created by OpenID Connect sign-in has no password here, and the typed one must not
     // travel on to the delegated auth server either (docs/adr/1161-*).
-    if (local && local.origin === 'oidc') throw await fail()
+    // It costs a password check like any other failure, so its speed says nothing.
+    if (local && local.origin === 'oidc') {
+      await spendPasswordCheck(body.password, req)
+      throw await fail()
+    }
 
     // --- 2) Delegate to the external auth server ---
     const delegatedUrl = env.delegatedAuthUrl
     if (!delegatedUrl) {
-      // Sign-in IDs: an unknown ID costs the same password hash check as a known one (docs/adr/2512-*).
-      if (limits.loginIdMode === 'username') await spendPasswordCheck(body.password)
+      // An unknown address or ID costs the same password hash check as a known one (docs/adr/2512-*, 2842-*).
+      await spendPasswordCheck(body.password, req)
       throw await fail()
     }
 
@@ -536,7 +541,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     const email = `${username.toLowerCase()}${DELEGATED_EMAIL_SUFFIX}`
     let row = (await db.select(cols).from(users).where(eq(users.email, email)).limit(1))[0]
     if (!row) {
-      const passwordHash = await hashPassword(randomBytes(32).toString('base64url'))
+      const passwordHash = await hashPassword(randomBytes(32).toString('base64url'), req)
       try {
         row = (
           await db
@@ -686,7 +691,8 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
    * Sign-in screen "Reset password": email + code + new password.
    * Code: (i) a single-use reset code issued by an admin or the automatic mail, or (ii) the signup
    * key that person signed up with, but only when that key was single-use (maxUses=1), so a
-   * shared key cannot change someone else's password.
+   * shared key cannot change someone else's password, and only while they have no better way
+   * (signupKeyRecovers, docs/adr/2840-*).
    * Every failure gets the same message regardless of whether/what kind of account exists.
    */
   app.post('/auth/reset-password', strictRateLimit, async (req) => {
@@ -704,27 +710,20 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     if (isTrialEmail(email)) throw await fail()
 
     const [u] = await db
-      .select({ id: users.id, origin: users.origin, signupKey: users.signupKey })
+      .select({ id: users.id, origin: users.origin })
       .from(users)
       .where(eq(users.email, email))
       .limit(1)
-    if (!u || u.origin !== 'local') throw await fail()
-
-    let ok = await consumeResetCode(u.id, code)
-    // users.signup_key holds the key's SHA-256 (docs/adr/1110-*)
-    if (!ok && u.signupKey && safeEqual(u.signupKey, hashSignupKey(code))) {
-      const [k] = await db
-        .select({ maxUses: signupKeys.maxUses })
-        .from(signupKeys)
-        .where(eq(signupKeys.key, u.signupKey))
-        .limit(1)
-      ok = !!k && k.maxUses === 1
+    if (!u || u.origin !== 'local') {
+      await resetPasswordWithCode(randomUUID(), code, body.newPassword, req) // the same lookups, for nobody
+      throw await fail()
     }
-    if (!ok) throw await fail()
+    const disconnected = await resetPasswordWithCode(u.id, code, body.newPassword, req)
+    if (!disconnected) throw await fail()
 
     recordSuccess(req, email)
-    await setPassword(u.id, body.newPassword)
-    return { ok: true }
+    // the sign-in services that no longer open the account (docs/adr/2845-*): only when there were some
+    return { ok: true, ...(disconnected.length ? { disconnected } : {}) }
   })
 
   /**
@@ -733,7 +732,8 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
    * - No such account: store nothing.
    * - Local account with a verified email + mail enabled: mail a reset code automatically,
    *   bypassing the admin queue (in the background, so response time reveals nothing), in the
-   *   recipient's saved locale. One mail per 5 minutes.
+   *   recipient's saved locale. One mail per 5 minutes. If it cannot be sent, the request goes to
+   *   the admin queue instead (docs/adr/2841-*).
    * - Otherwise (unverified, mail off, delegated account): merge into one pending request in the
    *   admin queue (refreshed at most once a minute).
    */
@@ -763,36 +763,38 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       .limit(1)
     if (!u) return accepted
 
+    const askAdmin = () =>
+      db
+        .insert(passwordResetRequests)
+        .values({ userId: u.id, note: body.note?.trim() || null, ip: req.ip })
+        .onConflictDoUpdate({
+          target: passwordResetRequests.userId,
+          targetWhere: sql`${passwordResetRequests.status} = 'pending'`,
+          set: { note: body.note?.trim() || null, ip: req.ip, createdAt: new Date() },
+          setWhere: lt(passwordResetRequests.createdAt, new Date(Date.now() - 60_000)),
+        })
+        .then(
+          () => undefined,
+          (err: { code?: unknown; cause?: { code?: unknown } }) => req.log.warn(`[auth] password reset request not saved (${String(err?.cause?.code ?? err?.code ?? 'unknown')})`),
+        )
+
     if (u.origin === 'local' && mailEnabled && u.emailVerifiedAt) {
       const origin = appOrigin(req)
       void (async () => {
-        const recent = await db
-          .select({ h: passwordResetCodes.codeHash })
-          .from(passwordResetCodes)
-          .where(
-            and(
-              eq(passwordResetCodes.userId, u.id),
-              isNull(passwordResetCodes.createdBy),
-              gt(passwordResetCodes.createdAt, new Date(Date.now() - 5 * 60_000)),
-            ),
-          )
-          .limit(1)
-        if (recent.length > 0) return
-        const { code, expiresAt } = await issueResetCode(u.id, null)
+        const issued = await claimMailedResetCode(u.id)
+        if (!issued) return
+        const { code, expiresAt } = issued
         await sendMail(u.email, resetCodeMail({ name: u.name, email: u.email, code, expiresAt, origin, locale: resolveLocale(u.locale) }), log)
-      })().catch(() => undefined)
+      })().catch(async (err: unknown) => {
+        // When the mail cannot go out, an admin hears of the request instead.
+        req.log.warn(`[auth] password reset mail not sent (${err instanceof AppError ? err.code : err instanceof Error ? err.name : 'unknown'}); left for an admin`)
+        await askAdmin()
+      })
       return accepted
     }
 
-    await db
-      .insert(passwordResetRequests)
-      .values({ userId: u.id, note: body.note?.trim() || null, ip: req.ip })
-      .onConflictDoUpdate({
-        target: passwordResetRequests.userId,
-        targetWhere: sql`${passwordResetRequests.status} = 'pending'`,
-        set: { note: body.note?.trim() || null, ip: req.ip, createdAt: new Date() },
-        setWhere: lt(passwordResetRequests.createdAt, new Date(Date.now() - 60_000)),
-      })
+    // Not waited for, as the mail is not: the time of the answer does not tell that there is an account.
+    void askAdmin()
     return accepted
   })
 
@@ -815,13 +817,15 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       }
       assertNotBanned(req)
       assertAccount(me.email)
-      if (!(await verifyPassword(u.passwordHash, body.currentPassword))) {
+      if (!(await verifyPassword(u.passwordHash, body.currentPassword, req))) {
         await recordFailure(req, 'change-password', me.email)
         throw new AppError(400, 'INVALID_PASSWORD', 'Current password is incorrect')
       }
       recordSuccess(req, me.email)
       await setPassword(me.id, body.newPassword, {
         keepSessionToken: req.cookies?.[SESSION_COOKIE],
+        expectPasswordHash: u.passwordHash,
+        req,
       })
       return { ok: true }
     },
@@ -865,12 +869,15 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         .from(users)
         .where(eq(users.email, body.email.trim().toLowerCase()))
         .limit(1)
-      if (!c || c.origin !== 'local' || !(await verifyPassword(c.passwordHash, body.password))) {
+      const known = c?.origin === 'local' ? c : null
+      // An unknown address costs the same check as a wrong password, as at sign-in (docs/adr/2842-*).
+      if (!known) await spendPasswordCheck(body.password, req)
+      if (!known || !(await verifyPassword(known.passwordHash, body.password, req))) {
         await recordFailure(req, 'login', acct)
         throw invalid()
       }
       recordSuccess(req, acct)
-      userId = c.id
+      userId = known.id
     }
 
     const [u] = await db
@@ -890,20 +897,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     }
     if (u.emailVerifiedAt) return { ok: true, alreadyVerified: true }
 
-    const recent = await db
-      .select({ h: emailVerifications.tokenHash })
-      .from(emailVerifications)
-      .where(
-        and(
-          eq(emailVerifications.userId, u.id),
-          gt(emailVerifications.createdAt, new Date(Date.now() - 60_000)),
-        ),
-      )
-      .limit(1)
-    if (recent.length > 0) {
-      throw new AppError(429, 'RATE_LIMITED', 'Just sent. Try again in a minute.')
-    }
-    await sendVerification(u, appOrigin(req), await requestLocale(req, u.id))
+    const token = await claimVerifyToken(u.id, u.email)
+    if (!token) throw new AppError(429, 'RATE_LIMITED', 'Just sent. Try again in a minute.')
+    await sendVerification(u, appOrigin(req), await requestLocale(req, u.id), token)
     return { ok: true }
   })
 }

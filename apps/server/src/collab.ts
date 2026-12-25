@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { getSessionUser, SESSION_COOKIE } from './auth'
 import { hasRequestGates, runRequestGates } from './requestGates'
 import { upgradeOriginAllowed } from './csrf'
-import { db } from './db/index'
+import { db, pgCode } from './db/index'
 import { pages, workspaceMembers } from './db/schema'
 export { flushDocIndexes } from './docIndexer'
 import { visibleTo } from './pageDto'
@@ -19,9 +19,10 @@ import { CAP_EDIT, capsFor } from './editLock'
 import { liveWorkspace } from './workspaceLive'
 import { isTwoFactorBlocked } from './twoFactorPolicy'
 import { flushDocIndex, flushDocIndexes, indexPassSeq, scheduleDocIndex } from './docIndexer'
-import { noteLiveEdit, registerTypingFlush } from './context/attribution'
+import { noteLiveEdit, returnEdits, takeEdits, trackEdits } from './context/attribution'
+import type { Edits, Step } from './context/attribution'
 import { keepOneDocument } from './collabUnload'
-import { maybeAutoSnapshotStored } from './snapshotStore'
+import { maybeAutoSnapshotStored, storeBodiesFirst } from './snapshotStore'
 import { collabStorageReadOnly, noteBodyStore, noteBodyStoreWritten } from './quota/storage'
 import {
   admitCollabUpdate,
@@ -119,9 +120,20 @@ const persistence: Extension = {
   async onStoreDocument({ documentName, document, socketId }) {
     // Non-UUID documents such as inbox are never stored/snapshotted/indexed: skip every store hook.
     if (!isPageDocument(documentName)) return
+    // Its load failed: it is empty, and storing it would replace the page's text with nothing.
+    if (!loadedDocs.has(document)) {
+      console.error(`[inkling] ${documentName} was not loaded and is not stored`)
+      if (socketId === 'server') throw new Error(`document ${documentName} is not loaded`)
+      return
+    }
     try {
       await storeLive(documentName, document, socketId)
     } catch (err) {
+      if (await pageIsGone(documentName, err)) {
+        dropUnsaved(documentName, document)
+        if (socketId === 'server') throw err
+        return
+      }
       // The write failed after its retries (docs/adr/1921-*). Hocuspocus would only store again on
       // the next change, and once the last client leaves nothing comes: a retry timer stores it,
       // and the unload guard below keeps the document in memory until one store succeeds.
@@ -149,6 +161,7 @@ const persistence: Extension = {
       do await storeLive(documentName, document, 'server')
       while (document.getConnectionsCount() === 0 && liveDocChangedSinceStore(document))
     } catch (err) {
+      if (await pageIsGone(documentName, err)) return dropUnsaved(documentName, document)
       if (collabDestroying) {
         console.error(`[inkling] ${documentName}: unsaved changes lost at shutdown, the store failed`, err)
         return
@@ -170,18 +183,36 @@ const loadedDocs = new WeakSet<Y.Doc>()
  * DirectConnection store (debounce 0) can run while a client store is mid-flight, and the
  * one holding the older state could finish last and overwrite page_docs. Inside the chain
  * we encode from the live Y.Doc, so whichever store runs last writes the newest state.
+ *
+ * Resolves when the body is in the database and an index pass has covered it, its own or one for a newer body
+ * (server writes answer after that). Only the body is waited for inside the chain (docs/adr/2933-*): an index
+ * pass that waits for a transaction must not keep the next body out. So other stores, and people who come and
+ * leave, can overtake the end of this function: what runs after it must not assume the document is still the
+ * one in memory (collabUnload.ts).
  */
-function storeLive(documentName: string, document: Y.Doc & { getConnectionsCount?: () => number }, socketId: string | undefined): Promise<void> {
-  return serialStore(documentName, async () => {
+async function storeLive(documentName: string, document: Y.Doc & { getConnectionsCount?: () => number }, socketId: string | undefined): Promise<void> {
+  await (await storeBody(documentName, document, socketId)).indexed
+}
+
+/** The body only; `indexed` is still to come. */
+async function storeBody(documentName: string, document: Y.Doc & { getConnectionsCount?: () => number }, socketId: string | undefined): Promise<{ indexed: Promise<void> }> {
+  let indexed!: Promise<void>
+  await serialStore(documentName, async () => {
     // Update counter at encode time: the live doc equals what this store writes (docs/adr/1041-*).
     const seq = liveDocSeq(document)
     // the growth counted for the storage limit that this encode covers (quota/collabGrowth.ts)
     const pending = collabPendingBytes(documentName)
     const state = Buffer.from(encodeStoredState(document))
-    const used = await storeDocument(documentName, state, Buffer.from(Y.encodeStateVector(document)), document, socketId, document, seq)
-    noteCollabStored(documentName, state.length, pending, used)
+    const edits = takeEdits(document)
+    const stored = await storeDocument(documentName, state, Buffer.from(Y.encodeStateVector(document)), document, socketId, document, seq, edits).catch((err) => {
+      returnEdits(document, edits, state)
+      throw err
+    })
+    indexed = stored.indexed
+    noteCollabStored(documentName, state.length, pending, stored.used)
     clearStoreRetry(documentName, document)
   })
+  return { indexed }
 }
 
 interface StoreRetry {
@@ -223,8 +254,9 @@ async function runStoreRetry(documentName: string, r: StoreRetry): Promise<void>
     return
   }
   try {
-    await storeLive(documentName, doc, r.pinned ? 'server' : undefined)
+    await storeBody(documentName, doc, r.pinned ? 'server' : undefined)
   } catch (err) {
+    if (await pageIsGone(documentName, err)) return dropUnsaved(documentName, doc)
     r.attempt++
     console.error(`[inkling] collab store retry ${r.attempt} of ${documentName} failed`, err)
     scheduleStoreRetry(documentName, doc)
@@ -232,7 +264,30 @@ async function runStoreRetry(documentName: string, r: StoreRetry): Promise<void>
 }
 
 /**
- * A store succeeded: drop the retry. A pinned document is released, and a document nobody is on any
+ * Whether a store failed because the page was deleted for good. Only when Postgres says both that the body refers to
+ * no page and, asked again, that there is none: any other failure, of the question too, means that the page may be there.
+ */
+async function pageIsGone(documentName: string, err: unknown): Promise<boolean> {
+  if (pgCode(err) !== '23503') return false
+  try {
+    const rows = (await db.execute(sql`SELECT count(*)::int AS n FROM pages WHERE id = ${documentName}`)) as unknown as { n: number }[]
+    return rows[0]?.n === 0
+  } catch {
+    return false
+  }
+}
+
+/** The page is gone, so its unsaved changes have nowhere to go: no retry, and the document may leave memory. */
+function dropUnsaved(documentName: string, document: Y.Doc): void {
+  console.warn(`[inkling] ${documentName} was deleted for good; its unsaved changes are dropped`)
+  noteLiveStored(document, liveDocSeq(document), null)
+  clearStoreRetry(documentName, document)
+  // also without a retry: the failed store of a server write ends before Hocuspocus's own unload
+  unloadIfLeft(documentName, document)
+}
+
+/**
+ * A store succeeded, or the page is gone: drop the retry. A pinned document is released, and a document nobody is on any
  * more (pinned, or left behind when a failed DirectConnection store skipped Hocuspocus's own
  * unload) is unloaded now that it is saved.
  */
@@ -243,6 +298,12 @@ function clearStoreRetry(documentName: string, document: Y.Doc): void {
   if (r.timer) clearTimeout(r.timer)
   const doc = document as Y.Doc & { getConnectionsCount: () => number; removeDirectConnection: () => void }
   if (r.pinned) doc.removeDirectConnection()
+  unloadIfLeft(documentName, document)
+}
+
+/** Unloads a saved (or dropped) document that nobody is on. */
+function unloadIfLeft(documentName: string, document: Y.Doc): void {
+  const doc = document as Y.Doc & { getConnectionsCount: () => number }
   if (doc.getConnectionsCount() === 0 && hocuspocus.documents.get(documentName) === document) {
     // after the store chain step that called us, so the guard's own store does not wait on itself
     setImmediate(() => {
@@ -305,7 +366,8 @@ async function storeDocument(
   socketId: string | undefined,
   live: Y.Doc | null = null,
   seq: number | null = null,
-): Promise<number | null> {
+  edits?: { before: Step[]; now: Edits },
+): Promise<{ used: number | null; indexed: Promise<void> }> {
   const lastClientGone = document?.getConnectionsCount?.() === 0
   const immediate = socketId === 'server' || lastClientGone
   const digest = stateDigest(state)
@@ -321,8 +383,7 @@ async function storeDocument(
     }
     if (live) noteLiveStored(live, seq, prev.stamp)
     storeStats.skipped++
-    if (immediate) await flushDocIndex(documentName)
-    return null
+    return { used: null, indexed: immediate ? flushDocIndex(documentName) : Promise.resolve() }
   }
   storeStats.written++
   {
@@ -379,8 +440,7 @@ async function storeDocument(
     // Derived indexes (backlinks, search text, tags, dated tasks). Server-side DirectConnection
     // edits (REST/MCP/sync) and the final store after the last client leaves index right away;
     // live typing is debounced and diffed in docIndexer. Failures never fail the store.
-    await scheduleDocIndex(documentName, state, immediate, stamp)
-    return used
+    return { used, indexed: scheduleDocIndex(documentName, state, immediate, stamp, edits) }
   }
 }
 
@@ -426,6 +486,7 @@ export const hocuspocus = new Hocuspocus({
     const loaded = loadedStamps.get(documentName)
     loadedStamps.delete(documentName)
     trackLiveDoc(document, loaded?.stamp ?? null)
+    trackEdits(document, documentName)
     loadedDocs.add(document)
     // What an update from a socket really added (0.22.1 N4, quota/collabGrowth.ts): Yjs encodes only the
     // new structs and deletions, and emits nothing for an update the document already held. Hocuspocus
@@ -478,7 +539,7 @@ export const hocuspocus = new Hocuspocus({
     // applies their awareness too.
     if (messageType === AWARENESS_MESSAGE) {
       const ctx = (context ?? {}) as { awareness?: SocketAwareness }
-      const why = admitAwarenessFrame(update, ctx, ctx.awareness, (document as unknown as { awareness?: AwarenessLike }).awareness)
+      const why = admitAwarenessFrame(update, ctx, ctx.awareness, (document as unknown as { awareness?: AwarenessLike }).awareness, !!connection.readOnly)
       if (why) refuseFrame(connection, `awareness ${why}`)
     }
     // The inbox (0.22.1 N1(b)): the server only sends on it (stateless notices) and the web app never
@@ -614,7 +675,7 @@ export const hocuspocus = new Hocuspocus({
     // docGen is read here, before any content is sent to this connection, and handed to it in
     // `connected` (docs/adr/2201-*): a client never pairs a newer generation with older content.
     // workspaceId: the storage counters of live editing (quota/collabGrowth.ts) are per workspace
-    return { userId: user.id, sessionToken: token, docGen: page.docGen, schema, schemaNeeds, workspaceId: page.workspaceId }
+    return { userId: user.id, sessionToken: token, docGen: page.docGen, schema, schemaNeeds, workspaceId: page.workspaceId, ...(guest ? { guest: true } : {}) }
   },
   // The page's document generation for device copies (docs/adr/2201-*). Older clients ignore it.
   async connected({ context, connectionInstance, documentName }) {
@@ -771,23 +832,16 @@ onInstanceFullChange((full) => {
   })
 })
 
-// Before a server edit of a page someone is typing in, index the live document first, so the
-// typing is logged as the typist's and the edit's change rows hold only the edit (CF-2,
-// docs/adr/1625-*). The state indexed here is not stored yet; the edit's store follows at once.
-registerTypingFlush(async (pageId) => {
-  const doc = hocuspocus.documents.get(pageId)
-  if (!doc) return
-  await scheduleDocIndex(pageId, encodeStoredState(doc), true, null)
-})
-
 /**
  * Broadcast a stateless message to the collab clients that have the page open.
  * No-op if the document is not in memory (= nobody has it open); only clients with it open need it.
  * Fully isolated so a broadcast failure never breaks the caller (REST API).
+ * `membersOnly`: page guests on the document do not get it, for changes of something a guest cannot read.
  */
-export function broadcastToPage(pageId: string, msg: object): void {
+export function broadcastToPage(pageId: string, msg: object, opts: { membersOnly?: boolean } = {}): void {
   try {
-    hocuspocus.documents.get(pageId)?.broadcastStateless(JSON.stringify(msg))
+    const filter = opts.membersOnly ? (c: { context?: unknown }) => !(c.context as { guest?: boolean } | undefined)?.guest : undefined
+    hocuspocus.documents.get(pageId)?.broadcastStateless(JSON.stringify(msg), filter)
   } catch (err) {
     console.error('[inkling] broadcastToPage failed', pageId, err)
   }
@@ -907,8 +961,9 @@ export function attachCollab(httpServer: HttpServer): void {
       }
 
       const ip = clientIp(req)
-      // The connection cap counts an IPv6 client per /64 (0.22.1 N1, every server: the cap is), like the
-      // global request limit (rateLimitKey.ts) and the byte bucket above; IPv4 (mapped ones too) per address.
+      // The upgrade throttle and the connection cap count an IPv6 client per /64 (0.22.1 N1, every server:
+      // the cap is), like the request limit (requestLimit.ts) and the byte bucket above; IPv4 (mapped ones
+      // too) per address.
       const connKey = ipPrefixKey(ip, 64)
 
       // 0) Audit F3: sliding-window throttle on upgrade attempts (regardless of auth,
@@ -923,11 +978,11 @@ export function attachCollab(httpServer: HttpServer): void {
           else upgradeHits.set(k, fresh)
         }
       }
-      const hits = (upgradeHits.get(ip) ?? []).filter(
+      const hits = (upgradeHits.get(connKey) ?? []).filter(
         (t) => now - t < UPGRADE_WINDOW_MS,
       )
       hits.push(now)
-      upgradeHits.set(ip, hits)
+      upgradeHits.set(connKey, hits)
       if (hits.length > MAX_UPGRADES_PER_WINDOW) {
         socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n')
         socket.destroy()
@@ -972,11 +1027,11 @@ export function attachCollab(httpServer: HttpServer): void {
           else connCountByIp.set(connKey, n)
           // Keep the upgradeHits map from growing without bound: clear expired records of IPs with no connections
           if (!connCountByIp.has(connKey)) {
-            const fresh = (upgradeHits.get(ip) ?? []).filter(
+            const fresh = (upgradeHits.get(connKey) ?? []).filter(
               (t) => Date.now() - t < UPGRADE_WINDOW_MS,
             )
-            if (fresh.length === 0) upgradeHits.delete(ip)
-            else upgradeHits.set(ip, fresh)
+            if (fresh.length === 0) upgradeHits.delete(connKey)
+            else upgradeHits.set(connKey, fresh)
           }
         })
         wss.emit('connection', ws, req)
@@ -992,6 +1047,15 @@ export function attachCollab(httpServer: HttpServer): void {
 
 /** Clean up Hocuspocus on shutdown */
 export async function destroyCollab(): Promise<void> {
+  storeBodiesFirst(true)
+  try {
+    await flushCollab()
+  } finally {
+    storeBodiesFirst(false)
+  }
+}
+
+async function flushCollab(): Promise<void> {
   // Documents waiting for a store retry (docs/adr/1921-*): one last attempt each, now.
   for (const [name, r] of [...storeRetries]) {
     if (r.timer) clearTimeout(r.timer)

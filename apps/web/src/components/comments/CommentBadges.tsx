@@ -1,17 +1,24 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import type { CommentDTO } from '@inkling/shared'
 import { useComments } from '../../api'
+import { commentPreview } from '../../lib/commentMarkup'
 import { FOLDS_EVENT } from '../../lib/headingFolds'
 import { onBlockCommentRequest, pendingBlockComment } from '../../lib/commentRequest'
 import type { InklingEditor } from '../CollabEditor'
 import { useT } from '../../i18n'
+import { MessageIcon } from '../Icons'
 
 interface Badge {
   blockId: string
   count: number
+  /** The latest comment on the block, for the tooltip */
+  latest: string
   top: number
   left: number
 }
+
+const cut = (s: string, max = 120) => (s.length > max ? `${s.slice(0, max)}…` : s)
 
 // Overlays a 💬 count badge on the DOM ([data-id]) of blocks that have comments.
 // Absolutely positioned in the scroll container's content coordinates → moves with its scroll (portal).
@@ -33,11 +40,10 @@ export function CommentBadges({
   const [tick, setTick] = useState(0)
 
   // Comment count per block (resolved or not)
-  const counts = new Map<string, number>()
-  for (const c of comments.data ?? []) {
-    counts.set(c.blockId, (counts.get(c.blockId) ?? 0) + 1)
-  }
-  const countKey = [...counts.entries()].map(([k, v]) => `${k}:${v}`).join(',')
+  const counts = new Map<string, { count: number; last: CommentDTO }>()
+  // oldest first: the last one stays
+  for (const c of comments.data ?? []) counts.set(c.blockId, { count: (counts.get(c.blockId)?.count ?? 0) + 1, last: c })
+  const countKey = [...counts.entries()].map(([k, v]) => `${k}:${v.count}:${v.last.id}:${v.last.body}`).join(',')
 
   useLayoutEffect(() => {
     const container = containerRef.current
@@ -47,7 +53,7 @@ export function CommentBadges({
     }
     const cRect = container.getBoundingClientRect()
     const next: Badge[] = []
-    counts.forEach((count, blockId) => {
+    counts.forEach(({ count, last }, blockId) => {
       const el = container.querySelector(`[data-id="${blockId}"]`)
       if (!el) return
       const r = el.getBoundingClientRect()
@@ -56,6 +62,7 @@ export function CommentBadges({
       next.push({
         blockId,
         count,
+        latest: `${last.author.name}: ${cut(commentPreview(last.body))}`,
         top: r.top - cRect.top + container.scrollTop + 12,
         left: r.right - cRect.left + container.scrollLeft - 4,
       })
@@ -116,11 +123,12 @@ export function CommentBadges({
           key={b.blockId}
           type="button"
           onClick={() => onOpen(b.blockId)}
-          title={tr('comments.badgeTitle', { count: b.count })}
+          title={`${tr('comments.badgeTitle', { count: b.count })}\n${b.latest}`}
+          aria-label={tr('comments.badgeTitle', { count: b.count })}
           style={{ position: 'absolute', top: b.top, left: b.left }}
-          className="nd-pop z-10 flex -translate-y-1/2 items-center gap-0.5 rounded-full border border-line bg-app px-1.5 py-0.5 text-[10px] leading-none text-sub shadow-sm transition-colors hover:text-accent"
+          className="nd-pop z-10 flex -translate-y-1/2 items-center gap-1 rounded-full border border-line bg-app px-1.5 py-0.5 text-xs leading-none text-sub shadow-sm transition-colors hover:text-accent"
         >
-          <span className="leading-none">💬</span>
+          <MessageIcon size={12} className="shrink-0" />
           {b.count}
         </button>
       ))}

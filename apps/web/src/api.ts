@@ -7,6 +7,8 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
+import { limitedPages } from './lib/aiLevel'
+import { useEffect, useState } from 'react'
 import {
   patchItems,
   patchRowProps,
@@ -21,6 +23,9 @@ import { localizeApiError } from './i18n/errors'
 import { noteServerBuild } from './lib/update'
 import { authRetryDelay, parseRetryAfter, shouldRetryAuth } from './lib/authGate'
 import * as offline from './lib/offline/runtime'
+import { clearCommentDrafts } from './lib/commentDrafts'
+import { watchInkNotices } from './lib/inkNotices'
+import { withRead } from './lib/notificationItems'
 import { dropPushSubscriptionHere } from './lib/push'
 import type {
   AdminUserDTO,
@@ -69,12 +74,14 @@ import type {
   SignupKeyDTO,
   UserDTO,
   ViewConfig,
+  ViewConfigPatch,
   ViewType,
   WorkspaceDTO,
   WorkspaceRole,
   DeletedWorkspaceDTO,
   WorkspaceDeletePreviewDTO,
 } from '@inkling/shared'
+import { patchViewConfig } from '@inkling/shared'
 
 // Extension fields the server adds without changing the shared DTOs (docs/adr/0901-*).
 /** /auth/me: the user's saved UI language (null = follow the server/browser default) and sidebar menus (docs/adr/1020-*). */
@@ -147,7 +154,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function parseError(res: Response): Promise<ApiError> {
+async function parseError(res: Response): Promise<ApiError> {
   let code = 'INTERNAL'
   let message = ''
   let details: Record<string, unknown> = {}
@@ -189,6 +196,26 @@ export class OfflineError extends TypeError {
   }
 }
 
+/**
+ * The error of an answer that is not ok, after telling the app what it means for the whole tab: a session
+ * that is gone, two-step verification or consent the server now asks for. Every request goes through this,
+ * uploads and imports too, so the right screen comes up whichever request was refused first (LIMITS-12).
+ */
+export async function refused(res: Response): Promise<ApiError> {
+  const err = await parseError(res)
+  // The server no longer knows this session (expired, "log out everywhere", password change):
+  // this device's offline copies go with it (docs/adr/2203-*).
+  if (err.status === 401 && err.code === 'UNAUTHORIZED') void offline.wipeOffline()
+  if (typeof window !== 'undefined') {
+    // A workspace started requiring two-step verification (docs/adr/1112-*): the layout refetches
+    // the workspace list and shows the setup screen instead of a trail of failed requests.
+    if (err.code === 'TWO_FACTOR_REQUIRED') window.dispatchEvent(new CustomEvent(TWO_FACTOR_REQUIRED_EVENT, { detail: err.details }))
+    // Not agreed to this server's current terms (LEGAL_DIR): components/legal reloads /auth/me (CONSENT_REQUIRED_EVENT).
+    if (err.code === 'CONSENT_REQUIRED') window.dispatchEvent(new CustomEvent('inkling:consent-required'))
+  }
+  return err
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
@@ -209,18 +236,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
   noteServerBuild(res.headers) // X-Inkling-Build vs this bundle (lib/update.ts, docs/adr/0991-*)
   if (!res.ok) {
-    const err = await parseError(res)
-    // The server no longer knows this session (expired, "log out everywhere", password change):
-    // this device's offline copies go with it (docs/adr/2203-*).
-    if (err.status === 401 && err.code === 'UNAUTHORIZED') void offline.wipeOffline()
-    // A workspace started requiring two-step verification (docs/adr/1112-*): the layout refetches
-    // the workspace list and shows the setup screen instead of a trail of failed requests.
-    if (err.code === 'TWO_FACTOR_REQUIRED' && typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent(TWO_FACTOR_REQUIRED_EVENT, { detail: err.details }))
-    }
-    // Not agreed to this server's current terms (LEGAL_DIR): components/legal reloads /auth/me (CONSENT_REQUIRED_EVENT).
-    if (err.code === 'CONSENT_REQUIRED' && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('inkling:consent-required'))
-    throw err
+    throw await refused(res)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
@@ -265,7 +281,7 @@ export function pollingQuery<TRaw, T = TRaw>(
       })
       noteServerBuild(res.headers) // idle tabs mostly poll: check before the 304 early return
       if (res.status === 304 && prev !== undefined) return prev
-      if (!res.ok) throw await parseError(res)
+      if (!res.ok) throw await refused(res)
       const raw = (await res.json()) as TRaw
       const data = pick ? pick(raw) : (raw as unknown as T)
       rememberEtag(data, res.headers.get('etag'))
@@ -306,7 +322,7 @@ export async function uploadFile(
     credentials: 'same-origin',
     body: fd,
   })
-  if (!res.ok) throw await parseError(res)
+  if (!res.ok) throw await refused(res)
   const body = (await res.json()) as { file: FileDTO }
   return body.file.url
 }
@@ -438,12 +454,22 @@ const fetchWorkspaces = () =>
     },
   )
 
+/**
+ * How long a list that every page shows counts as fresh (docs/adr/2661-*). Opening a page mounts some
+ * twenty components that read these lists; without this each opening asked for them again. A change made
+ * here still refetches at once (invalidateQueries ignores freshness), the page tree is polled every 20 s,
+ * and signing in marks everything old.
+ */
+const LIST_FRESH_MS = 30_000
+const TREE_FRESH_MS = 10_000
+
 /** `enabled: false` holds the request back (the entry screen asks only once it knows who is signed in). */
 export function useWorkspaces(opts: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: qk.workspaces,
     queryFn: fetchWorkspaces,
     enabled: opts.enabled ?? true,
+    staleTime: LIST_FRESH_MS,
   })
 }
 
@@ -456,7 +482,7 @@ export function useWorkspaces(opts: { enabled?: boolean } = {}) {
 export function useMemberScope(wsId?: string): boolean {
   const params = useParams()
   const id = wsId || params.wsId || ''
-  const { data } = useQuery({ queryKey: qk.workspaces, queryFn: fetchWorkspaces, enabled: !!id })
+  const { data } = useQuery({ queryKey: qk.workspaces, queryFn: fetchWorkspaces, enabled: !!id, staleTime: LIST_FRESH_MS })
   if (!id) return true
   if (!data) return false
   return data.find((w) => w.id === id)?.role !== 'guest'
@@ -491,9 +517,25 @@ export function usePages(wsId: string) {
         },
       ),
     enabled: !!wsId,
+    staleTime: TREE_FRESH_MS,
     refetchInterval: 20_000,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: 'always',
   })
+}
+
+/**
+ * The page tree does not list `pageId` (a page someone made a moment ago, opened from a link): ask once
+ * more now, not at the next poll. True while the answer is on its way, so the page is not called missing.
+ */
+export function useAskForMissingPage(wsId: string, pageId: string | undefined, pages: PageMetaDTO[] | undefined): boolean {
+  const queryClient = useQueryClient()
+  const [asked, setAsked] = useState<string | null>(null)
+  const missing = !!pageId && !!pages && !pages.some((p) => p.id === pageId)
+  useEffect(() => {
+    if (!missing || asked === pageId) return
+    void queryClient.invalidateQueries({ queryKey: qk.pages(wsId) }).finally(() => setAsked(pageId!))
+  }, [missing, asked, pageId, wsId, queryClient])
+  return missing && asked !== pageId
 }
 
 export function useMembers(wsId: string) {
@@ -505,6 +547,7 @@ export function useMembers(wsId: string) {
         (r) => r.members,
       ),
     enabled: !!wsId && member,
+    staleTime: LIST_FRESH_MS,
   })
 }
 
@@ -579,6 +622,30 @@ export function useGraph(wsId: string) {
     queryFn: () => api<GraphDTO>(`/api/workspaces/${wsId}/graph`),
     enabled: !!wsId && member,
     staleTime: 15_000,
+  })
+}
+
+/** Title mentions for the dotted lines of the graph (docs/adr/2631-*); asked for only when they are shown. */
+export function useGraphMentions(wsId: string, enabled: boolean) {
+  const member = useMemberScope(wsId)
+  return useQuery({
+    queryKey: [...qk.graph(wsId), 'mentions'] as const,
+    queryFn: () => api<{ edges: GraphEdgeDTO[] }>(`/api/workspaces/${wsId}/graph/mentions`).then((r) => r.edges),
+    enabled: !!wsId && enabled && member,
+    staleTime: 60_000,
+  })
+}
+
+/** Makes the first place where `sourceId` writes this page's title a link (docs/adr/2633-*). */
+export function useLinkMention(pageId: string, wsId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (sourceId: string) => api(`/api/pages/${pageId}/unlinked/${sourceId}/link`, { method: 'POST' }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.unlinked(pageId) })
+      void qc.invalidateQueries({ queryKey: qk.backlinks(pageId) })
+      void qc.invalidateQueries({ queryKey: qk.graph(wsId) })
+    },
   })
 }
 
@@ -763,16 +830,28 @@ export function useToggleBookmark(wsId: string) {
  */
 export type LoginResult = { user: UserDTO } | { totpRequired: true; challenge: string }
 
+/**
+ * Someone signed in on this tab. What it cached before may be another account's (a session can run out
+ * without a logout), private titles included, so it goes as at a logout: a query no screen uses is
+ * removed, one a screen uses starts empty and is read again. `me` becomes the new person and is read
+ * again for the fields only /auth/me has (origin, verification status, admin badge). How this server
+ * signs people in is nobody's data and stays, so the form does not blink.
+ */
+export function signedIn(qc: QueryClient, user: UserDTO): void {
+  const personal = (q: { queryKey: readonly unknown[] }) => q.queryKey[0] !== qk.me[0] && q.queryKey[0] !== qk.authMode[0]
+  qc.removeQueries({ type: 'inactive', predicate: personal })
+  qc.setQueryData(qk.me, user)
+  void qc.resetQueries({ predicate: personal })
+  void qc.invalidateQueries({ queryKey: qk.me })
+}
+
 export function useLogin() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: LoginInput) => api<LoginResult>('/api/auth/login', jsonBody(input)),
     onSuccess: (r) => {
       if (!('user' in r)) return
-      qc.setQueryData(qk.me, r.user)
-      // Refetch to fill fields only /auth/me has (origin, verification status, admin badge)
-      qc.invalidateQueries({ queryKey: qk.me })
-      qc.invalidateQueries({ queryKey: qk.workspaces })
+      signedIn(qc, r.user)
     },
   })
 }
@@ -784,9 +863,7 @@ export function useLoginTotp() {
     mutationFn: (input: { challenge: string; code: string }) =>
       api<{ user: UserDTO; recoveryCodeUsed: boolean }>('/api/auth/login/totp', jsonBody(input)),
     onSuccess: (r) => {
-      qc.setQueryData(qk.me, r.user)
-      qc.invalidateQueries({ queryKey: qk.me })
-      qc.invalidateQueries({ queryKey: qk.workspaces })
+      signedIn(qc, r.user)
     },
   })
 }
@@ -852,9 +929,7 @@ export function useRegister() {
       ),
     onSuccess: (r) => {
       if (r.verificationRequired) return
-      qc.setQueryData(qk.me, r.user)
-      qc.invalidateQueries({ queryKey: qk.me })
-      qc.invalidateQueries({ queryKey: qk.workspaces })
+      signedIn(qc, r.user)
     },
   })
 }
@@ -890,6 +965,7 @@ export function useLogout() {
         await api<void>('/api/auth/logout', { method: 'POST' })
         reached = true
       } finally {
+        clearCommentDrafts()
         await Promise.allSettled([offline.wipeOffline(), reached ? Promise.resolve() : dropPushSubscriptionHere()])
       }
     },
@@ -906,8 +982,14 @@ export function useLogout() {
 export function useResetPassword() {
   return useMutation({
     mutationFn: (input: ResetPasswordInput) =>
-      api<{ ok: true }>('/api/auth/reset-password', jsonBody(input)),
+      api<{ ok: true; disconnected?: DisconnectedLogin[] }>('/api/auth/reset-password', jsonBody(input)),
   })
+}
+
+/** A sign-in service a password reset disconnected (docs/adr/2845-*). */
+export interface DisconnectedLogin {
+  name: string
+  email: string | null
 }
 
 export function useForgotPassword() {
@@ -920,11 +1002,21 @@ export function useForgotPassword() {
 /**
  * Settings › Account: connect the OpenID Connect provider to the signed-in account (docs/adr/1161-*).
  * The server answers the provider URL; the caller navigates there. A JSON POST rather than a link, so
- * the Origin check applies (a cross-site page cannot start a link on someone's account).
+ * the Origin check applies (a cross-site page cannot start a link on someone's account). The password
+ * (and the two-step code when it is on) is asked for again.
  */
 export function useOidcLink() {
   return useMutation({
-    mutationFn: (returnTo: string) => api<{ url: string }>('/api/auth/oidc/link', jsonBody({ returnTo })),
+    mutationFn: (input: { returnTo: string; password: string; code?: string }) => api<{ url: string }>('/api/auth/oidc/link', jsonBody(input)),
+  })
+}
+
+/** Settings › Account: disconnect a sign-in service; other browsers are signed out (docs/adr/2845-*). */
+export function useOidcUnlink() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { id: string; password?: string; code?: string }) => api<{ ok: true }>('/api/auth/oidc/unlink', jsonBody(input)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.me }),
   })
 }
 
@@ -1158,8 +1250,11 @@ export function useUpdatePage(wsId: string) {
     mutationKey: [...pagesWriteKey(wsId), 'update'],
     // Optimistic update: replace the page's fields in the cache at once. Rollback touches only the fields this
     // mutation wrote (docs/adr/0853-*), never a whole-list snapshot.
-    onMutate: ({ id, input }: UpdatePageVars) =>
-      optimisticPagesPatch(qc, wsId, new Map([[id, input as Partial<PageMetaDTO>]])),
+    onMutate: async ({ id, input }: UpdatePageVars) => {
+      const limited = limitedBeforeMove(qc, wsId, [{ id, input }])
+      return { ...(await optimisticPagesPatch(qc, wsId, new Map([[id, input as Partial<PageMetaDTO>]]))), limited }
+    },
+    onSuccess: (_page, _vars, ctx) => askAfterMoves(qc, wsId, ctx?.limited),
     onError: (err, _vars, ctx) => {
       revertPagesPatch(qc, wsId, ctx?.undo)
       // Refused by an edit lock the client did not know about yet: refresh the lock state now
@@ -1168,6 +1263,24 @@ export function useUpdatePage(wsId: string) {
     },
     onSettled: () => invalidatePagesIfIdle(qc, wsId),
   })
+}
+
+type MovedLimited = { id: string; parentId: string | null }[]
+
+/** Pages that AI connections are limited on and that this moves: a move keeps their limit (docs/adr/2762-*). */
+function limitedBeforeMove(qc: QueryClient, wsId: string, moves: UpdatePageVars[]): MovedLimited {
+  const moving = moves.filter((m) => m.input.parentId !== undefined || m.input.sortOrder !== undefined)
+  if (!moving.length) return []
+  const pages = qc.getQueryData<PageMetaDTO[]>(qk.pages(wsId))
+  const ids = new Set(limitedPages(pages, moving.map((m) => m.id)))
+  return moving
+    .filter((m) => ids.has(m.id))
+    .map((m) => ({ id: m.id, parentId: m.input.parentId !== undefined ? m.input.parentId : (pages?.find((p) => p.id === m.id)?.parentId ?? null) }))
+}
+
+/** Asks whether they take the AI access of their new place, when that allows more (docs/adr/2767-*). */
+function askAfterMoves(qc: QueryClient, wsId: string, moved: MovedLimited | undefined): void {
+  if (moved?.length) void import('./lib/aiAsk').then((m) => m.askAfterMove(qc, wsId, moved))
 }
 
 // --- Optimistic pages-cache helpers shared by useUpdatePage / useMovePages (docs/adr/0853-*) ---
@@ -1338,12 +1451,12 @@ export function useMovePages(wsId: string) {
         ),
       ),
     mutationKey: [...pagesWriteKey(wsId), 'move'],
-    onMutate: (moves: UpdatePageVars[]) =>
-      optimisticPagesPatch(
-        qc,
-        wsId,
-        new Map(moves.map((m) => [m.id, m.input as Partial<PageMetaDTO>])),
-      ),
+    onMutate: async (moves: UpdatePageVars[]) => {
+      const limited = limitedBeforeMove(qc, wsId, moves)
+      const patched = await optimisticPagesPatch(qc, wsId, new Map(moves.map((m) => [m.id, m.input as Partial<PageMetaDTO>])))
+      return { ...patched, limited }
+    },
+    onSuccess: (_r, _vars, ctx) => askAfterMoves(qc, wsId, ctx?.limited),
     // Partial failure (BatchError) also reverts every move of the batch; the refetch below then
     // shows whichever moves the server did apply.
     onError: (_err, _vars, ctx) => revertPagesPatch(qc, wsId, ctx?.undo),
@@ -1405,7 +1518,7 @@ export async function importWorkspace(
     credentials: 'same-origin',
     body: fd,
   })
-  if (!res.ok) throw await parseError(res)
+  if (!res.ok) throw await refused(res)
   const body = (await res.json()) as { pages: PageMetaDTO[]; duplicateAttachments?: number }
   // Identical attachments are stored once (docs/adr/1122-*); absent for .md and Notion imports.
   return { pages: body.pages, duplicateAttachments: body.duplicateAttachments ?? 0 }
@@ -1425,7 +1538,7 @@ export async function importFolder(
     credentials: 'same-origin',
     body: fd,
   })
-  if (!res.ok) throw await parseError(res)
+  if (!res.ok) throw await refused(res)
   const body = (await res.json()) as { pages: PageMetaDTO[] }
   return body.pages
 }
@@ -1493,16 +1606,30 @@ export function useRowDetail(rowId: string, collectionId: string | undefined) {
   })
 }
 
-// Replace all fields (PUT)
+/**
+ * Save a property list. `baseFields` is the list the edit started from: what someone else changed since
+ * stays, and only the same property changed twice is refused (409 FIELDS_CONFLICT, lib/fieldConflicts.ts,
+ * docs/adr/2720-*). Without it the list is replaced as a whole.
+ */
+export function saveFields(pageId: string, fields: CollectionField[], baseFields?: CollectionField[]) {
+  return api<{ collection: CollectionDTO }>(`/api/pages/${pageId}/collection/fields`, {
+    method: 'PUT',
+    body: JSON.stringify({ fields, ...(baseFields ? { baseFields } : {}) }),
+  }).then((r) => r.collection)
+}
+
 export function useUpdateFields(pageId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (fields: CollectionField[]) =>
-      api<{ collection: CollectionDTO }>(`/api/pages/${pageId}/collection/fields`, {
-        method: 'PUT',
-        body: JSON.stringify({ fields }),
-      }).then((r) => r.collection),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.collection(pageId) }),
+    mutationFn: ({ fields, baseFields }: { fields: CollectionField[]; baseFields: CollectionField[] }) => saveFields(pageId, fields, baseFields),
+    onSuccess: (collection) => {
+      // The next edit starts from what was stored, not from the list before it: one's own last change
+      // would look like someone else's.
+      qc.setQueryData<CollectionBundle>(qk.collection(pageId), (old) =>
+        old && { ...old, collection: { ...old.collection, fields: collection.fields } },
+      )
+      return qc.invalidateQueries({ queryKey: qk.collection(pageId) })
+    },
   })
 }
 
@@ -1520,10 +1647,10 @@ export function useCreateView(pageId: string) {
   })
 }
 
-type UpdateViewInput = { name?: string; config?: ViewConfig; sortOrder?: number }
+type UpdateViewInput = { name?: string; configPatch?: ViewConfigPatch; sortOrder?: number }
 type UpdateViewVars = { viewId: string; input: UpdateViewInput }
 
-// Update a view (PATCH). The server replaces config entirely — the view in the cache is replaced optimistically
+// Update a view (PATCH). The server applies the changed settings to the stored ones — the view in the cache is replaced optimistically
 // so sort/filter clicks feel instant.
 export function useUpdateView(pageId: string) {
   const qc = useQueryClient()
@@ -1536,6 +1663,7 @@ export function useUpdateView(pageId: string) {
       }).then((r) => r.view),
     onMutate: async ({ viewId, input }: UpdateViewVars) => {
       await qc.cancelQueries({ queryKey: key })
+      const { configPatch, ...rest } = input
       const previous = qc.getQueryData<CollectionBundle>(key)
       if (previous) {
         qc.setQueryData<CollectionBundle>(key, {
@@ -1543,7 +1671,7 @@ export function useUpdateView(pageId: string) {
           collection: {
             ...previous.collection,
             views: previous.collection.views.map((v) =>
-              v.id === viewId ? { ...v, ...input } : v,
+              v.id === viewId ? { ...v, ...rest, ...(configPatch ? { config: patchViewConfig(v.config, configPatch) } : {}) } : v,
             ),
           },
         })
@@ -1791,7 +1919,11 @@ export function useUpdateComment(pageId: string) {
         method: 'PATCH',
         body: JSON.stringify({ resolved, body }),
       }).then((r) => r.comment),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.comments(pageId) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.comments(pageId) })
+      // the Threads view shows the state and the first words
+      qc.invalidateQueries({ queryKey: ['threads'] })
+    },
   })
 }
 
@@ -1800,7 +1932,10 @@ export function useDeleteComment(pageId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => api<void>(`/api/comments/${id}`, { method: 'DELETE' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.comments(pageId) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.comments(pageId) })
+      qc.invalidateQueries({ queryKey: ['threads'] })
+    },
   })
 }
 
@@ -1825,7 +1960,11 @@ export function useMarkRead() {
   return useMutation({
     mutationFn: (ids?: string[]) =>
       api<{ unread: number }>('/api/notifications/read', jsonBody(ids ? { ids } : {})),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.notifications }),
+    // the badge goes down at once (and opening the page of an item just pressed has nothing left to read)
+    onMutate: (ids) => {
+      qc.setQueryData<NotificationsResult>(qk.notifications, (old) => old && withRead(old, (n) => !ids || ids.includes(n.id)))
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.notifications }),
   })
 }
 
@@ -1987,7 +2126,7 @@ function useAdminUserMutation<TIn, TOut>(fn: (input: TIn) => Promise<TOut>) {
 
 export const useIssueTempPassword = () =>
   useAdminUserMutation((id: string) =>
-    api<{ password: string }>(`/api/admin/users/${id}/temp-password`, { method: 'POST' }),
+    api<{ password: string; disconnected?: DisconnectedLogin[] }>(`/api/admin/users/${id}/temp-password`, { method: 'POST' }),
   )
 
 export const useIssueResetCode = () =>
@@ -2120,9 +2259,10 @@ export function useSetAdmin() {
 // Ink layer (pen annotations)
 // ---------------------------------------------------------------------------
 
-// Read once when the page opens. Not polled: ink is drawn by you on your own tablet, and swapping
-// the screen with a server response mid-stroke makes strokes jump.
+// Read when the page opens and when the server says there is a newer version (docs/adr/2813-*), not
+// polled. The layer decides when a newer version may change the screen: never in the middle of a stroke.
 export function usePageInk(pageId: string | undefined, enabled = true) {
+  useInkNotices(pageId, enabled)
   return useQuery({
     queryKey: qk.ink(pageId ?? ''),
     queryFn: () => api<{ ink: InkDTO }>(`/api/pages/${pageId}/ink`).then((r) => r.ink),
@@ -2132,13 +2272,21 @@ export function usePageInk(pageId: string | undefined, enabled = true) {
   })
 }
 
+function useInkNotices(pageId: string | undefined, enabled: boolean) {
+  const qc = useQueryClient()
+  useEffect(() => {
+    if (pageId && enabled) return watchInkNotices(qc, pageId, qk.ink)
+  }, [qc, pageId, enabled])
+}
+
 /**
  * Whether the page has ink strokes, for the PDF preview's rule (docs/adr/2481-*): the same query as the
- * ink layer, read only while `enabled` (a page body with PDF blocks, pen mode off) and then refreshed every
- * minute and on window focus, since the server does not announce another member's first stroke. `saving`
+ * ink layer, read only while `enabled` (a page body with PDF blocks, pen mode off) and again when the server
+ * announces newer ink; every minute and on window focus for a closed socket. `saving`
  * is true while this tab is still saving ink (the layer flushes when pen mode turns off).
  */
 export function usePageInkPresence(pageId: string, enabled: boolean): { state: 'loading' | 'error' | number; saving: boolean } {
+  useInkNotices(pageId, enabled)
   const q = useQuery({
     queryKey: qk.ink(pageId),
     queryFn: () => api<{ ink: InkDTO }>(`/api/pages/${pageId}/ink`).then((r) => r.ink),
@@ -2691,7 +2839,7 @@ export async function importNotion(
     credentials: 'same-origin',
     body: fd,
   })
-  if (!res.ok) throw await parseError(res)
+  if (!res.ok) throw await refused(res)
   return (await res.json()) as { pages: PageMetaDTO[]; report: NotionImportReportDTO }
 }
 

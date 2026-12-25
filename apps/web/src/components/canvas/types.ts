@@ -40,4 +40,6 @@ export interface RFNodeData extends Record<string, unknown> {
   url?: string
   name?: string
   color?: string
+  /** Who moves or resizes this card right now, on another screen (never stored) */
+  heldBy?: { name: string; color: string }
 }

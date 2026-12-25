@@ -180,7 +180,7 @@ function AgentUsageSection({ a }: { a: AgentUsage }) {
           </table>
         </div>
       )}
-      {a.more > 0 && <p className="mt-1 text-[11px] text-sub">{tr('adminStatus.agents.more', { count: a.more })}</p>}
+      {a.more > 0 && <p className="mt-1 text-xs text-sub">{tr('adminStatus.agents.more', { count: a.more })}</p>}
     </div>
   )
 }
@@ -224,7 +224,7 @@ export function AdminStatusCards() {
               <Card key={g.id} g={g} />
             ))}
           </div>
-          <p className="mt-2 text-[11px] text-sub">{tr('adminStatus.offHint')}</p>
+          <p className="mt-2 text-xs text-sub">{tr('adminStatus.offHint')}</p>
           {d.agents && <AgentUsageSection a={d.agents} />}
           {d.semantic && <SemanticSection s={d.semantic} />}
         </>

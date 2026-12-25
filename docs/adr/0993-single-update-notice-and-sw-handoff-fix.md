@@ -1,6 +1,6 @@
 # 0993. One update notice at the app root; the SW hand-off looks up the waiting worker on accept
 
-- Status: Accepted
+- Status: Accepted (hand-off replaced by [2681](2681-the-new-worker-takes-over-before-the-click.md))
 - Date: 2026-11-07
 
 ## Context

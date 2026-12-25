@@ -1,3 +1,4 @@
+import { hideFromAi, settleCreated } from '../aiAccess'
 import { assertWorkspaceRoom } from '../quota/room'
 import { randomUUID } from 'node:crypto'
 import { and, asc, eq, inArray, isNull, max } from 'drizzle-orm'
@@ -15,7 +16,7 @@ import type {
   ViewType,
   WorkspaceRole,
 } from '@inkling/shared'
-import { TEMPLATE_MAX_HEIGHT, TEMPLATE_MAX_PAGES } from '@inkling/shared'
+import { isFilterGroup, TEMPLATE_MAX_HEIGHT, TEMPLATE_MAX_PAGES } from '@inkling/shared'
 import { db } from '../db/index'
 import { collectionViews, collections, pageDocs, pages } from '../db/schema'
 import { AppError } from '../errors'
@@ -32,8 +33,10 @@ import type { PageRow } from '../pageDto'
 import { assertPlacement, withTreeLock } from '../pageTree'
 import { collectInputs, hasVariables, renderString } from './variables'
 import type { VarContext } from './variables'
+import { definedConfig, definedKeys, onlyKeys } from '../collectionQuery/servedProps'
 import { insertRowTemplates, snapshotRowTemplates } from '../rowTemplates'
 import type { TRowTemplate } from '../rowTemplates'
+import { openVotes } from '../votes'
 
 /**
  * Template tree model (docs/adr/0920-*, 0921-*).
@@ -134,11 +137,33 @@ export function assertTreeLimits(root: TNode): void {
 const b64 = (buf: Uint8Array): string => Buffer.from(buf).toString('base64')
 const unb64 = (s: string | undefined): Uint8Array => (s ? new Uint8Array(Buffer.from(s, 'base64')) : new Uint8Array())
 
+/**
+ * A template is used in other workspaces and downloaded: it takes the values of the properties its databases have, not
+ * what a removed property or an earlier database left in the rows (docs/adr/2905-*). In place.
+ */
+export function dropGoneValues(root: TNode): TNode {
+  const keys = new Map<TNode, Set<string>>()
+  for (const { node, parent } of walk(root)) {
+    if (node.kind === 'collection') keys.set(node, definedKeys(node.fields ?? []))
+    if (node.props) {
+      const of = parent && keys.get(parent)
+      const props = of ? onlyKeys(node.props, of) : {}
+      if (Object.keys(props).length) node.props = props
+      else delete node.props
+    }
+    if (node.kind !== 'collection') continue
+    for (const t of node.rowTemplates ?? []) t.props = onlyKeys(t.props ?? {}, keys.get(node)!)
+    for (const v of node.views ?? []) v.config = definedConfig(v.config ?? {}, node.fields ?? [])
+  }
+  return root
+}
+
 /** Legacy content (blocks) or v2 → tree. The legacy root is a doc titled with the template name. */
 export function contentToTree(content: unknown, name: string, icon: string | null): TNode {
   if (content && typeof content === 'object' && !Array.isArray(content) && (content as { v?: unknown }).v === 2) {
     const root = (content as TemplateContentV2).root
-    if (root && typeof root === 'object' && Array.isArray(root.children)) return root
+    // also templates saved before 0.29
+    if (root && typeof root === 'object' && Array.isArray(root.children)) return dropGoneValues(root)
   }
   const blocks = Array.isArray(content) ? (structuredClone(content) as AnyBlock[]) : []
   return {
@@ -379,9 +404,8 @@ export async function snapshotTree(
     kind: r.kind,
     title: r.title,
     icon: r.icon,
-    ...(!isRoot && r.props && typeof r.props === 'object' && Object.keys(r.props).length
-      ? { props: structuredClone(r.props as Record<string, unknown>) }
-      : {}),
+    // dropGoneValues below takes out what is no value of the database
+    ...(!isRoot && r.props && typeof r.props === 'object' && Object.keys(r.props).length ? { props: structuredClone(r.props as Record<string, unknown>) } : {}),
     ...(Array.isArray(r.properties) && r.properties.length
       ? { properties: structuredClone(r.properties as PageProperty[]) }
       : {}),
@@ -456,7 +480,7 @@ export async function snapshotTree(
           field.relation = { targetPageId: field.relation.targetPageId }
         }
       }
-      nodes.get(f.pageId)!.fields = fields
+      nodes.get(f.pageId)!.fields = openVotes(fields)
     }
     const viewRows = await db
       .select({
@@ -487,7 +511,7 @@ export async function snapshotTree(
       }
     }
   }
-  return root
+  return dropGoneValues(root)
 }
 
 // ---------------------------------------------------------------------------
@@ -603,6 +627,8 @@ export interface InstantiateArgs {
   rootTitle: string
   /** Extra page property on the root (withDate templates). */
   rootProperty?: PageProperty
+  /** the template was saved from pages AI connections do not see: neither do they see what is made from it */
+  aiHidden?: boolean
 }
 
 export interface InstantiateResult {
@@ -708,6 +734,13 @@ export async function instantiateTree(a: InstantiateArgs): Promise<InstantiateRe
         return f
       })
       p.views = structuredClone(node.views ?? [])
+      const links = new Set(p.fields.filter((f) => f.type === 'relation').map((f) => f.id))
+      for (const { config } of p.views) {
+        for (const c of [...(config.filters ?? []), ...(config.filter?.items ?? []).flatMap((i) => (isFilterGroup(i) ? i.items : [i]))]) {
+          // a row of the template: the filter looks for its copy
+          if (links.has(c.fieldId) && typeof c.value === 'string') c.value = remapId(c.value) ?? c.value
+        }
+      }
       if (node.rowTemplates?.length) p.rowTemplates = node.rowTemplates
     }
     prepared.push(p)
@@ -753,6 +786,8 @@ export async function instantiateTree(a: InstantiateArgs): Promise<InstantiateRe
           .returning(pageColumns)),
       )
     }
+    if (a.aiHidden) await hideFromAi(tx, a.workspaceId, prepared.filter((p) => p.parentId === null).map((p) => p.id), a.userId) // docs/adr/2761-*
+    await settleCreated(tx, prepared.filter((p) => p.parentId === null).map((p) => p.id)) // docs/adr/2762-*
     const docs = prepared.filter((p) => p.state)
     for (let i = 0; i < docs.length; i += 50) {
       await tx.insert(pageDocs).values(docs.slice(i, i + 50).map((p) => ({ pageId: p.id, state: p.state! })))

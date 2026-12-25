@@ -21,7 +21,8 @@ import type { Section } from './chunker'
 import { applySectionPatch, buildEchoIndex } from './sectionPatch'
 import type { EchoIndex, PatchMode, PatchOutcome } from './sectionPatch'
 import { resolveMovedSection } from './sectionMoves'
-import { pageMentionKeys, readSectionBlocks } from './sectionSource'
+import { withPageLinks } from './pageLinks'
+import { currentBlocks, pageMentionKeys, readSectionBlocks } from './sectionSource'
 import { isAgentVia } from '../agentVia'
 
 /**
@@ -99,6 +100,8 @@ async function stepLabels(locale: () => Promise<Locale>): Promise<{ before: stri
  * nothing happened since, else a new "Before AI edit" row), `write` runs, and the page after it is
  * stored as one "AI edit" row with what `write` reports changed (null = nothing written: no step).
  * People's writes (no agent `via`) run as they are. Returns the write's result and the step rows.
+ * The page is written when its step is stored: a step that cannot be stored is logged, never an error, which
+ * would make the agent send the same text again.
  */
 export async function asAgentStep<T>(
   pageId: string,
@@ -111,7 +114,12 @@ export async function asAgentStep<T>(
   const labels = await stepLabels(locale)
   const before = await agentStepStart(pageId, user, labels[opts.beforeLabel ?? 'before'])
   const { result, step } = await write()
-  const id = step ? await agentStepEnd(pageId, user, labels.step, step) : null
+  const id = step
+    ? await agentStepEnd(pageId, user, labels.step, step).catch((err: unknown) => {
+        console.error('[inkling] AI step not stored', pageId, err)
+        return null
+      })
+    : null
   return { result, before, step: id }
 }
 
@@ -193,7 +201,7 @@ export async function patchSectionAs(
   locale: () => Promise<Locale>,
 ): Promise<SectionPatchResult> {
   const id = page.id
-  const resolveTitle = await buildTitleResolver(page.workspaceId, new Map(), user.id)
+  const resolveTitle = await withPageLinks(await buildTitleResolver(page.workspaceId, new Map(), user.id), body.markdown, () => currentBlocks(id))
   // Mention chips already in the page may be kept or moved, not created (docs/adr/1500-*).
   const notation = { mentions: await pageMentionKeys(id, body.markdown) }
   const incoming =

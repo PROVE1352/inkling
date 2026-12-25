@@ -7,7 +7,7 @@ import { comments, pages, pageTexts, slackIntegrations, slackUserLinks, users, w
 import { resolveLocale } from '../i18n'
 import type { NotifyInput } from '../notify/engine'
 import type { NotifyKind } from '../notify/kinds'
-import { backoffMs, drainOutbox, enqueue, kickOutbox, outboxCommitted, ownedOrOrphaned, registerOutboxHandler, wakeAt } from '../outbox'
+import { backoffMs, deliveryStarted, drainOutbox, enqueue, kickOutbox, outboxCommitted, ownedOrOrphaned, registerOutboxHandler, wakeAt } from '../outbox'
 import type { Exec, OutboxRow, RetryPolicy } from '../outbox'
 import { localISODate } from '../review'
 import { liveWorkspace } from '../workspaceLive'
@@ -232,6 +232,7 @@ export async function runSlackPass(): Promise<number> {
       kickOutbox('slack')
     })
     running.add(p)
+    deliveryStarted(p)
   }
   if (rows.length === 0) await armNextWake()
   return rows.length

@@ -9,6 +9,8 @@ import { shortAnchors, splitSections } from '../context/chunker'
 import { matchRenamedKnown, renameHints } from '../context/renamedKnown'
 import type { KnownRename } from '../context/renamedKnown'
 import { currentBlocks } from '../context/sectionSource'
+import { sectionEditedLine } from './editDates'
+import { sectionDatesFor } from './sectionDates'
 import { cleanText, wrapUntrusted } from './trust'
 import { versionArg } from '../versionArg'
 
@@ -163,11 +165,14 @@ export async function readChangedSections(
   const ac = await loadAgentContext(ctx, [pageId], { read: true })
   const f = pageFacts(ac, pageId)
   const large = largeLine(ac, pageId)
+  const dates = await sectionDatesFor(bodies.map((b) => ({ pageId, anchor: b.section.anchor })))
+  const edited = sectionEditedLine(f.editedOn, dates, pageId, bodies.map((b) => b.section.anchor)) // docs/adr/2871-*
   const head = [
     `# ${cleanText(outline.page.title || 'Untitled')}`,
     `(page ${shortId(pageId)}; ${changed.length} changed or new, ${unchangedCount} unchanged, ` +
       `${renames.length ? `${renames.length} renamed (body unchanged), ` : ''}${removed.length} removed of your ${known.size} known sections)`,
     `can: ${f.can}`,
+    ...(edited ? [cleanText(edited)] : []),
     ...(large ? [large] : []),
     ...renameLines,
     ...(removed.length ? [`removed: ${removed.map((a) => `§${cleanText(a)}`).join(', ')}`] : []),

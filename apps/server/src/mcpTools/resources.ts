@@ -115,7 +115,7 @@ export function registerResources(server: McpServer, ctx: ToolCtx): void {
       const notFound = () => new McpError(RESOURCE_NOT_FOUND, `Resource not found or not visible to you: ${uri.toString().slice(0, 200)}`)
       if (typeof id !== 'string' || !/^[0-9a-fA-F-]{8,36}$/.test(id)) throw notFound()
       const handlers = (server.server as unknown as { _requestHandlers: Map<string, Handler> })._requestHandlers
-      const res = (await handlers.get('tools/call')!({ method: 'tools/call', params: { name: 'read_page', arguments: { pageId: id } } }, extra)) as CallToolResult
+      const res = (await handlers.get('tools/call')!({ method: 'tools/call', params: { name: 'read_page', arguments: { pageId: id, full: true } } }, extra)) as CallToolResult
       const body = (res.content ?? []).map((c) => (c.type === 'text' ? c.text : '')).join('\n')
       if (res.isError) {
         if (/not found|not visible|no page you can see|is not a page id/i.test(body)) throw notFound()

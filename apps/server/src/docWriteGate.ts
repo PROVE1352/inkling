@@ -25,6 +25,8 @@ export function pageEditGate(
   userId: string,
   checked: CheckedAccess,
   bit: number = CAP_EDIT,
+  /** only adds at the end: enough where AI connections may only add (docs/adr/2762-*) */
+  append = false,
 ): DocGate {
   return async (apply) => {
     // A full workspace or an oversized page takes no body write (LIMIT_STORAGE, docs/adr/2506-*);
@@ -36,7 +38,7 @@ export function pageEditGate(
       checked,
       async (fresh, tx) => {
         await assertAgentAllowed(workspaceId, fresh.acl.version, tx)
-        await assertPageEditable(pageId, userId, { role: fresh.role, acl: fresh.acl, exec: tx, bit })
+        await assertPageEditable(pageId, userId, { role: fresh.role, acl: fresh.acl, exec: tx, bit, append })
       },
       apply,
     )

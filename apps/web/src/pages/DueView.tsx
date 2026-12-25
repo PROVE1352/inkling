@@ -78,20 +78,20 @@ function DueRow({
           {item.kind !== 'task' && item.icon ? `${item.icon} ` : ''}
           {item.title || t('common.untitled')}
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-sub">
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-sub">
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${KIND_DOT[item.kind]}`} aria-hidden />
           <span className="shrink-0">{KIND_LABEL[item.kind]}</span>
-          <span className="text-sub/50">·</span>
+          <span aria-hidden className="text-sub/50">·</span>
           <span className="truncate">{itemSource(item)}</span>
         </span>
       </button>
       <span
         title={item.date}
-        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+        className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
           item.done
             ? 'bg-hover text-sub'
             : overdue
-              ? 'bg-red-500/15 text-red-500'
+              ? 'bg-red-500/10 text-red-700 dark:bg-red-500/15 dark:text-red-300'
               : item.section === 'today'
                 ? 'bg-accent-soft text-accent'
                 : 'bg-hover text-sub'
@@ -146,7 +146,7 @@ export function DueView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -164,7 +164,7 @@ export function DueView() {
         <ThemeToggle />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
         <div className="nd-enter mx-auto max-w-3xl px-3 py-5 sm:px-6 sm:py-8">
           {/* Quick add — appended as a checklist item to the workspace's "Tasks" document */}
           <form onSubmit={submit} className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2">
@@ -175,7 +175,7 @@ export function DueView() {
               placeholder={t('due.addPlaceholder')}
               aria-label={t('due.taskTitleLabel')}
               maxLength={300}
-              className="min-w-0 flex-1 basis-40 bg-transparent px-1 py-1 text-sm text-ink outline-none placeholder:text-sub/70 max-sm:text-base"
+              className="min-w-0 flex-1 basis-40 bg-transparent px-1 py-1 text-sm text-ink outline-none placeholder:text-sub max-sm:text-base"
             />
             <input
               type="date"
@@ -192,7 +192,7 @@ export function DueView() {
               {t('common.add')}
             </button>
           </form>
-          <p className="mt-1.5 px-1 text-[11px] text-sub">
+          <p className="mt-1.5 px-1 text-xs text-sub [&_code]:whitespace-nowrap">
             {t('due.helpBefore')} <code>{t('due.helpExample1')}</code>
             {' · '}
             <code>9/30</code>
@@ -231,11 +231,11 @@ export function DueView() {
                             {t(label)}
                           </button>
                         ) : (
-                          <span className={key === 'overdue' ? 'text-red-500' : key === 'today' ? 'text-accent' : 'text-sub'}>
+                          <span className={key === 'overdue' ? 'text-red-600' : key === 'today' ? 'text-accent' : 'text-sub'}>
                             {t(label)}
                           </span>
                         )}
-                        <span className="rounded-full bg-hover px-1.5 text-[10px] font-medium text-sub">
+                        <span className="rounded-full bg-hover px-1.5 text-xs font-medium text-sub">
                           {list.length}
                         </span>
                       </h2>

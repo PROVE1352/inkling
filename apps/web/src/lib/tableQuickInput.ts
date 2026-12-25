@@ -3,8 +3,8 @@
 // - tableQuickInput(): a BlockNote extension. Enter at the end of a paragraph whose whole text is a pipe
 //   row ("| 이름 | 역할 | 마감 |") turns the paragraph into a table: those cells as the header row and one
 //   empty row, caret in the first cell of the empty row. One ⌘Z gives the typed text back.
-// - insertSizedTable(): an empty table of a given size where the caret is (the "/표 3x4" slash item and
-//   the "Insert table" palette command).
+// - insertSizedTable(): an empty table of a given size where the caret is ("/표", the "/표 3x4" slash item
+//   and the "Insert table" palette command).
 //
 // Like inklingShortcuts (docs/adr/1406-*) it listens for keydown on the editor's element in the capture
 // phase, before ProseMirror's keymaps, and leaves the key alone unless every condition holds.
@@ -56,12 +56,14 @@ export function caretToCell(editor: InklingEditor, blockId: string, row: number,
   ;(editor._tiptapEditor as unknown as TipTapLike).commands.setTextSelection(pos)
 }
 
-const tableBlock = (rows: string[][], headerRows = 0) => ({
+// The first row is always the header: Markdown (export, agents) has no table without one, so the page
+// shows from the start what they read (docs/adr/2784-*).
+const tableBlock = (rows: string[][]) => ({
   type: 'table',
-  content: { type: 'tableContent', ...(headerRows ? { headerRows } : {}), rows: rows.map((cells) => ({ cells })) },
+  content: { type: 'tableContent', headerRows: 1, rows: rows.map((cells) => ({ cells })) },
 })
 
-/** An empty `cols` × `rows` table: replaces the caret's block when it is an empty paragraph, else goes below it. */
+/** An empty `cols` × `rows` table, its first row the header: replaces the caret's block when it is an empty paragraph, else goes below it. */
 export function insertSizedTable(editor: InklingEditor, cols: number, rows: number): boolean {
   if (!editor.isEditable) return false
   const cur = editor.getTextCursorPosition().block
@@ -98,7 +100,7 @@ function pipeRowToTable(editor: InklingEditor, header: string[]): void {
   const block = editor.getTextCursorPosition().block
   // the conversion is an undo step of its own: one ⌘Z brings the typed row back, nothing more
   stopUndoCapture(editor)
-  editor.updateBlock(block, tableBlock([header, header.map(() => '')], 1) as never)
+  editor.updateBlock(block, tableBlock([header, header.map(() => '')]) as never)
   stopUndoCapture(editor)
   caretToCell(editor, block.id, 1, 0)
 }

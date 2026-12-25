@@ -24,6 +24,7 @@ export default {
   'slashMenu.sub.image': 'Photo or picture',
   'slashMenu.sub.file': 'Attachment such as a PDF',
   'slashMenu.sub.link_embed': 'YouTube, Figma or a link card',
+  'slashMenu.sub.db_new': 'A new table, shown here',
   'slashMenu.sub.db_view': 'One view of a database',
   'slashMenu.sub.chart': 'Bar, line or pie chart',
   'slashMenu.sub.query': 'Pages that match a query',
@@ -44,6 +45,8 @@ export default {
   'blockMenu.duplicate': 'Duplicate',
   'blockMenu.comment': 'Comment',
   'blockMenu.color': 'Color',
+  'blockMenu.headerRow': 'Header row',
+  'blockMenu.headerColumn': 'Header column',
   'blockMenu.delete': 'Delete',
   // the text toolbar
   'formatBar.comment': 'Comment',

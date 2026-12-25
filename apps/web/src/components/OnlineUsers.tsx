@@ -33,16 +33,17 @@ export function OnlineUsers({ users, statuses }: { users: CollabUser[]; statuses
           key={u.clientId}
           title={status ? `${u.name} · ${statusLabel(status)}` : u.name}
           data-status={status ? '' : undefined}
-          className="relative flex h-6 w-6 select-none items-center justify-center rounded-full border-2 border-app text-[10px] font-semibold text-white"
+          className="relative flex h-6 w-6 select-none items-center justify-center rounded-full border-2 border-app text-xs font-semibold text-white"
           style={{
-            backgroundColor: u.color,
+            // darker than the cursor colour: the white letter stays readable, as in the notifications
+            backgroundColor: `color-mix(in oklab, ${u.color} 75%, black)`,
             marginLeft: i === 0 ? 0 : -8,
             zIndex: shown.length - i,
           }}
         >
           {initial(u.name)}
           {status?.emoji && (
-            <span aria-hidden className="pointer-events-none absolute -bottom-1 -right-1 text-[10px] leading-none">
+            <span aria-hidden className="pointer-events-none absolute -bottom-1 -right-1 text-xs leading-none">
               {status.emoji}
             </span>
           )}
@@ -51,7 +52,7 @@ export function OnlineUsers({ users, statuses }: { users: CollabUser[]; statuses
       })}
       {extra > 0 && (
         <span
-          className="flex h-6 w-6 select-none items-center justify-center rounded-full border-2 border-app bg-sub text-[10px] font-semibold text-white"
+          className="flex h-6 w-6 select-none items-center justify-center rounded-full border-2 border-app bg-[color-mix(in_oklab,var(--color-ink)_12%,var(--color-app))] text-xs font-semibold text-ink"
           style={{ marginLeft: -8, zIndex: 0 }}
           title={t('online.more', { count: extra })}
         >

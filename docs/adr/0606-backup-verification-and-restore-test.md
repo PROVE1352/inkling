@@ -1,6 +1,6 @@
 # 0606. Verify every set; test-restore weekly into a temporary database
 
-- Status: Accepted
+- Status: Accepted; amended by 2793 (disk space is checked first)
 - Date: 2026-11-07
 
 ## Context

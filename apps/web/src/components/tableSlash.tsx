@@ -10,7 +10,7 @@ type T = (key: TKey, params?: TParams) => string
  * "/표 3x4", "/table 3*4" (docs/adr/1642-*): one extra slash item for a table of that size (3 columns ×
  * 4 rows). The menu filters by title and aliases, so the item carries the query itself as an alias. While
  * only the column count is typed ("/표 3") the item is still there — BlockNote closes the menu after a few
- * keys without results — and inserts 3 × 3 if picked. Plain "/표" stays BlockNote's own item.
+ * keys without results — and inserts 3 × 3 if picked.
  */
 export function tableSizeSlashItems(editor: InklingEditor, query: string, t: T): SlashItem[] {
   const size = tableSizeFromQuery(query)

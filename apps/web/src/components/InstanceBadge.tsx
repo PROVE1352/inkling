@@ -23,7 +23,7 @@ export function InstanceBadge({ placement }: { placement: 'sidebar' | 'banner' |
       <div
         data-instance-banner
         title={title}
-        className="flex shrink-0 items-center justify-center border-b border-line bg-accent-soft px-3 py-0.5 text-[11px] font-semibold tracking-wide text-ink md:hidden [[data-sidebar-shell]:has(>[inert])~main_&]:md:flex"
+        className="flex shrink-0 items-center justify-center border-b border-line bg-accent-soft px-3 py-0.5 text-xs font-semibold tracking-wide text-ink md:hidden [[data-sidebar-shell]:has(>[inert])~main_&]:md:flex"
       >
         <span className="truncate">{label}</span>
       </div>
@@ -33,7 +33,7 @@ export function InstanceBadge({ placement }: { placement: 'sidebar' | 'banner' |
     <span
       title={title}
       data-instance-badge={placement}
-      className="inline-block max-w-full truncate rounded border border-accent/40 bg-accent-soft px-1.5 py-px align-middle text-[11px] font-semibold tracking-wide text-ink"
+      className="inline-block max-w-full truncate rounded border border-accent/40 bg-accent-soft px-1.5 py-px align-middle text-xs font-semibold tracking-wide text-ink"
     >
       {label}
     </span>

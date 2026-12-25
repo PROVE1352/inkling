@@ -141,8 +141,10 @@ export async function syncDocMentions(
   pageId: string,
   blocks: AnyBlock[],
   mentions: ReturnType<typeof scanMentions>,
-  actor: EditActor | null,
+  /** Who wrote them, or who wrote in the top-level block with an index. */
+  by: EditActor | null | ((top: number) => EditActor | null),
 ): Promise<void> {
+  const actorAt = typeof by === 'function' ? by : () => by
   // People by id; agent chips by `<person>/<connection>` (docs/adr/1861-*), so handing a page line to
   // a person's agent and mentioning the person are separate entries of the set.
   const ids = [...new Set(mentions.map((m) => mentionKey(m)))].sort()
@@ -187,6 +189,7 @@ export async function syncDocMentions(
     for (const key of agentKeys) {
       const m = mentions.find((x) => mentionKey(x) === key)!
       const toAgent = live.has(key)
+      const actor = actorAt(m.top)
       await enqueueNotify(tx, {
         workspaceId: prevRow.workspaceId,
         pageId,
@@ -199,8 +202,15 @@ export async function syncDocMentions(
       })
     }
     // One event per added person (each gets the line that mentions them).
+    /** By who wrote the mention. */
+    const pings = new Map<string | null, string[]>()
     for (const userId of added.filter((k) => !k.includes('/'))) {
       const m = mentions.find((x) => !x.connection && x.userId === userId)!
+      const actor = actorAt(m.top)
+      if (!isAgentVia(actor?.via) && userId !== actor?.userId) {
+        const from = actor?.userId ?? null
+        pings.set(from, [...(pings.get(from) ?? []), userId])
+      }
       await enqueueNotify(tx, {
         workspaceId: prevRow.workspaceId,
         pageId,
@@ -213,15 +223,15 @@ export async function syncDocMentions(
     }
     // People's mentions ping the channel; agent-written ones do not (docs/adr/1002-*).
     // Only members are named in the channel (a chip can carry any user id).
-    const people = added.filter((k) => !k.includes('/'))
-    if (!isAgentVia(actor?.via) && people.length) {
+    const people = [...pings.values()].flat()
+    if (people.length) {
       const members = (await tx.execute(sql`
         SELECT user_id AS "userId" FROM workspace_members
          WHERE workspace_id = ${prevRow.workspaceId} AND user_id = ANY(${`{${people.join(',')}}`}::uuid[])
       `)) as unknown as { userId: string }[]
-      const named = people.filter((id) => members.some((m) => m.userId === id) && id !== actor?.userId)
-      if (named.length) {
-        await enqueueWebhookEvent(tx, { type: 'mention', workspaceId: prevRow.workspaceId, pageId, actorId: actor?.userId ?? null, mentionedUserIds: named })
+      for (const [actorId, list] of pings) {
+        const named = list.filter((id) => members.some((m) => m.userId === id))
+        if (named.length) await enqueueWebhookEvent(tx, { type: 'mention', workspaceId: prevRow.workspaceId, pageId, actorId, mentionedUserIds: named })
       }
     }
     return true

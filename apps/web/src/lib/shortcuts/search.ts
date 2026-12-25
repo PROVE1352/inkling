@@ -104,6 +104,17 @@ export function searchCommands<T extends Searchable>(items: readonly T[], query:
   return scored.map((s) => s.it)
 }
 
+/** Items whose name holds every word of the query (no scattered letters, from two characters on), best first. */
+export function nameMatches<T extends Searchable>(items: readonly T[], query: string): T[] {
+  const words = query.trim().split(/\s+/).filter(Boolean)
+  if (query.trim().length < 2) return []
+  return searchCommands(
+    items.filter((it) => words.every((w) => it.texts.some((t) => scoreText(t, w) > 30))),
+    query,
+    [],
+  )
+}
+
 export const RECENT_MAX = 5
 
 export function pushRecent(list: readonly string[], id: string): string[] {

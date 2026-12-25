@@ -24,6 +24,7 @@ export type BackupStatus = {
   lastFailure?: BackupRunInfo
   lastVerify?: BackupRunInfo
   lastRestoreTest?: BackupRunInfo
+  restoreTestSkipped?: BackupRunInfo | null
   lastRestore?: BackupRunInfo
   remote?: BackupRunInfo
   setCount?: number

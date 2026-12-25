@@ -1,5 +1,5 @@
 // Imported by the generated service worker (vite.config.ts workbox.importScripts).
-// Web push handlers go here: 'push' and 'notificationclick'. Plain script, no imports, no build step.
+// Plain script, no imports, no build step. Web push handlers and, at the end, the hand-over from one build to the next.
 //
 // Web push (docs/adr/2220-* .. 2223-*):
 //  - push:                    show the notification the server sent (JSON: title, body, url, tag, id).
@@ -179,5 +179,41 @@
         if (r.ok && old && old.endpoint && old.endpoint !== sub.endpoint) await post('DELETE', '/api/push/subscriptions', { endpoint: old.endpoint })
       })().catch(() => undefined),
     )
+  })
+})()
+
+// Old and new build side by side (docs/adr/2681-*). A new worker takes over as soon as it is installed, while
+// open tabs still run the previous build and may ask for its files (vite.config.ts serves them from the cache).
+// Workbox deletes those files on 'activate'. This script runs before Workbox adds its listeners, so it stops the
+// event here and sends it again once every open window was loaded by this worker.
+;(() => {
+  const LATER_MS = 10000
+  const loaded = new Set() // ids of windows whose page came from this worker
+  let waiting = false
+  let done = false
+
+  async function cleanUp() {
+    // Yet another build is coming in: its files are in the same cache, and this worker does not know them.
+    if (self.registration.installing || self.registration.waiting) return
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    if (!open.every((c) => loaded.has(c.id))) return
+    done = true
+    const jobs = []
+    const again = new ExtendableEvent('activate')
+    again.waitUntil = (job) => jobs.push(job) // the real one refuses an event made by a script
+    self.dispatchEvent(again)
+    await Promise.all(jobs)
+  }
+
+  self.addEventListener('activate', (event) => {
+    if (event.isTrusted) event.stopImmediatePropagation()
+  })
+  self.addEventListener('fetch', (event) => {
+    if (event.request.mode !== 'navigate') return
+    if (event.resultingClientId) loaded.add(event.resultingClientId)
+    if (waiting || done) return
+    waiting = true
+    // not waitUntil: a worker held by it could not be replaced for as long
+    setTimeout(() => cleanUp().catch(() => {}).then(() => (waiting = false)), LATER_MS)
   })
 })()

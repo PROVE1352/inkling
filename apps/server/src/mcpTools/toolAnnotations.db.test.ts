@@ -91,6 +91,7 @@ describe('[db] tool annotations and the read-only connection', { skip: !HAS_DB }
     query_rows: { collectionId },
     update_row: { rowId, properties: { Status: 'Done' }, baseVersion: 'x' },
     create_row: { collectionId, title: 'second' },
+    create_rows: { collectionId, rows: [{ Title: 'third' }] },
     create_chart: { pageId, collectionId, kind: 'bar', groupBy: 'Status' },
     create_view: { collectionId, type: 'table', name: 'All' },
     split_page: { pageId, dry_run: true },
@@ -111,6 +112,7 @@ describe('[db] tool annotations and the read-only connection', { skip: !HAS_DB }
     create_collection: { workspaceId: ws.id, title: 'More', fields: [] },
     update_fields: { collectionId, order: ['Status'] },
     check_notes: { workspaceId: ws.id },
+    set_page: { pageId, pinned: true }, // 0.29 (docs/adr/2911-*)
     create_workspace: { name: 'Read-only check' }, // 0.26 (docs/adr/2596-*)
     more_tools: {},
   }

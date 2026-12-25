@@ -205,7 +205,7 @@ const HIDE_DOLLAR = '\u0000'
 
 /**
  * Rewrites Notion-specific Markdown into constructs the BlockNote parser keeps:
- *  - `<aside>` callouts → block quotes (the server schema has no callout block)
+ *  - `<aside>` callouts → `> [!note]` callouts, the emoji kept as text (docs/adr/2742-*)
  *  - ```latex code blocks → `$$` equations, so they import as math blocks, like `$$…$$` and `$x$`
  *    already do in every Markdown import (md/math.ts, docs/adr/0996-*). Notion exports only.
  * `<details><summary>` toggles, tables and `- [ ]` checklists already parse natively.
@@ -221,7 +221,7 @@ export function preprocessNotionMarkdown(md: string): { md: string; stats: Prepr
     let c = chunk.replace(/<aside>\s*([\s\S]*?)\s*<\/aside>/gi, (_m, inner: string) => {
       stats.callouts++
       const lines = inner.split('\n').map((l) => l.replace(/^\s+/, ''))
-      return `\n${lines.map((l) => (l ? `> ${l}` : '>')).join('\n')}\n`
+      return `\n> [!note]\n${lines.map((l) => (l ? `> ${l}` : '>')).join('\n')}\n`
     })
     c = c.replace(/(^|\n)[ \t]*\$\$[ \t]*\n[\s\S]*?\n[ \t]*\$\$[ \t]*(?=\n|$)/g, hide)
     c = c.replace(/(^|\n)[ \t]*\$\$[^\n$]+\$\$[ \t]*(?=\n|$)/g, hide)

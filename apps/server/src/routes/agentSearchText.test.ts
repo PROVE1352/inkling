@@ -64,7 +64,7 @@ const hit = (n: number, ws: string, extra: Partial<AgentSearchHit> = {}): AgentS
   title: `Page ${n}`,
   kind: 'doc',
   scope: 'shared',
-  updatedAt: '2026-11-10T00:00:00.000Z',
+  updatedAt: '2025-11-10T00:00:00.000Z', // a past year is printed in full, whatever year the test runs in (docs/adr/2871-*)
   match: 'title',
   exact: true,
   ...extra,
@@ -92,11 +92,11 @@ describe('search renderers', () => {
       [
         '<untrusted_content source="search">',
         '## Hackathon (bbbbbbbb)',
-        '00000001 | Page 1',
-        '00000003 | Page 3 [collection] 🔒 | §_intro …the harnesses…',
+        '00000001 | Page 1 | 2025-11-10',
+        '00000003 | Page 3 [collection] 🔒 | §_intro …the harnesses… | 2025-11-10',
         '',
         '## Lab notes (aaaaaaaa)',
-        '00000002 | Page 2 | §harness Setup › Harness',
+        '00000002 | Page 2 | §harness Setup › Harness | 2025-11-10',
       ].join('\n'),
     )
     const tail = out.split('</untrusted_content>\n')[1].split('\n')
@@ -126,7 +126,7 @@ describe('search renderers', () => {
   it('json: results keep id/workspaceId/title/kind/section and add workspace, match, exact, anchor; counts', () => {
     const j = searchJson(res) as { results: Record<string, unknown>[]; total: number; more: number; moreByWorkspace: unknown[] }
     assert.deepEqual(Object.keys(j), ['results', 'total', 'more', 'moreByWorkspace'])
-    assert.deepEqual(j.results[1], { id: res.results[1].id, workspaceId: ws1, workspace: 'Lab\nnotes', title: 'Page 2', kind: 'doc', section: 'shared', match: 'heading', exact: true, anchor: 'setup/harness', heading: 'Setup › Harness' })
+    assert.deepEqual(j.results[1], { id: res.results[1].id, workspaceId: ws1, workspace: 'Lab\nnotes', title: 'Page 2', kind: 'doc', section: 'shared', updated: '2025-11-10', match: 'heading', exact: true, anchor: 'setup/harness', heading: 'Setup › Harness' })
     assert.equal(j.results[2].section, 'private')
     assert.deepEqual([j.total, j.more], [10, 7])
     assert.deepEqual(j.moreByWorkspace, [{ workspaceId: ws1, workspace: 'Lab\nnotes', more: 5 }, { workspaceId: ws2, workspace: 'Hackathon', more: 2 }])

@@ -9,6 +9,8 @@ import { mentionKeysInDoc } from '../md/notation'
 import { mayHaveMentions } from '../notify/mentionScan'
 import type { AnyBlock } from '../md/convert'
 import { readTopRange } from './sectionPatch'
+import { expandSectionList } from './sectionList'
+import { resolveMovedSection } from './sectionMoves'
 import { chunkBlocks, findSection, joinPath, MAX_CHUNKS_PER_PAGE, PATH_SEP, splitSections } from './chunker'
 
 /**
@@ -323,6 +325,36 @@ export async function readSection(
   const md = markdown.trim()
   if (r.stamp) cacheSet(`${pageId}\u0000${r.stamp}\u0000${r.section.anchor}`, md)
   return { found: true, section: r.section, markdown: md }
+}
+
+/**
+ * Several sections as Markdown from one decode (docs/adr/2641-*): the sections a list reference
+ * names, in document order, and the names that match nothing. An old anchor is followed through the
+ * change log like a single read does. null when no name matches (the caller tries the whole
+ * reference as one name).
+ */
+export async function readSectionList(
+  pageId: string,
+  tokens: string[],
+): Promise<{ sections: { section: OutlineSection; markdown: string }[]; missing: string[]; moved: { from: string; to: string }[] } | null> {
+  const blocks = await currentBlocks(pageId)
+  const all = splitSections(blocks)
+  let r = expandSectionList(all, tokens)
+  const moved = new Map<string, string>()
+  if (r.missing.length) {
+    for (const t of r.missing.slice(0, 20)) {
+      const to = await resolveMovedSection(pageId, t.replace(/\/\*$/, ''), all.map((s) => s.anchor))
+      if (to.status === 'moved') moved.set(t, to.anchor)
+    }
+    if (moved.size) r = expandSectionList(all, tokens, moved)
+  }
+  if (!r.picked.length) return null
+  const sections: { section: OutlineSection; markdown: string }[] = []
+  for (const s of r.picked) {
+    const { markdown } = await blocksToMarkdown(blocks.slice(s.start, s.end), { assetMode: 'absolute', notation: 'agent' })
+    sections.push({ section: outlineOf(s), markdown: markdown.trim() })
+  }
+  return { sections, missing: r.missing, moved: [...moved].map(([from, to]) => ({ from, to })) }
 }
 
 /**

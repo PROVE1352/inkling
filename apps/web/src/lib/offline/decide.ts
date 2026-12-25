@@ -64,3 +64,12 @@ export function decide(local: LocalCopy, server: ServerCheck, decodeSv: (sv: Uin
   if (!server.canEdit) return { kind: 'recover', reason: 'readonly' }
   return { kind: 'merge' }
 }
+
+/**
+ * Whether an open page has to say that there is nothing to show without the server: no copy on this device
+ * and the server's document never arrived. A page that did load keeps its editor when the line drops;
+ * what is typed then is stored and uploaded like any other edit (docs/adr/2202-*).
+ */
+export function nothingToShow(s: { hadCopy: boolean; loaded: boolean; unreachable: boolean }): boolean {
+  return s.unreachable && !s.hadCopy && !s.loaded
+}

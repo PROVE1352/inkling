@@ -426,7 +426,7 @@ export function IntroOverlay({ onClose, wsId = '' }: { onClose: (finished: boole
               ))}
             </div>
           </div>
-          <p className="mt-2 hidden text-xs text-sub/80 sm:block">{t('intro.keys')}</p>
+          <p className="mt-2 hidden text-xs text-sub sm:block">{t('intro.keys')}</p>
         </div>
       </div>
     </div>

@@ -40,9 +40,9 @@ export default {
   'math.tooLong': '수식이 너무 깁니다 (최대 {max}자)',
 
   // [[ / ![[ menus
-  'wikilink.newPage': '＋ 새 페이지: "{title}"',
+  'wikilink.newPage': '새 페이지: "{title}"',
   'wikilink.embed': '임베드',
-  'wikilink.newPageEmbed': '＋ 새 페이지 임베드: "{title}"',
+  'wikilink.newPageEmbed': '새 페이지 임베드: "{title}"',
 
   // @ mentions
   'mention.noName': '이름 없음',
@@ -84,7 +84,7 @@ export default {
 
   // Share modal
   'share.title': '웹에 공유',
-  'share.folderNotice': '이 폴더와 하위 페이지 전체가 링크로 공개됩니다 (개인 🔒 페이지 제외)',
+  'share.folderNotice': '이 폴더와 하위 페이지 전체가 링크로 공개됩니다(개인 페이지 제외)',
   'share.exposedShared_other': '현재 {count}개 페이지 공개 중',
   'share.exposedPending_other': '현재 {count}개 페이지 공개 예정',
   'share.shareFailed': '공개에 실패했습니다.',
@@ -110,7 +110,7 @@ export default {
   'templates.delete': '템플릿 삭제',
   'templates.builtin': '기본 템플릿',
   'templates.mine': '내 템플릿',
-  'templates.mineEmpty': '페이지 ⋯ 메뉴의 “템플릿으로 저장”으로 만들 수 있어요.',
+  'templates.mineEmpty': '페이지 ⋯ 메뉴의 “템플릿으로 저장”으로 만들 수 있습니다.',
   'templates.date': '날짜',
   'templates.titlePlaceholder': '제목 (비우면 “{name}” 사용)',
 
@@ -178,7 +178,7 @@ export default {
   'move.failed': '이동에 실패했습니다.',
   'move.shared': '공유',
   'move.private': '개인',
-  'move.toRoot': '{section} 루트로',
+  'move.toRoot': '{section} 맨 위 단계로',
   'move.hint': '선택한 페이지의 하위로 이동합니다. 다른 섹션으로 옮기면 하위 페이지까지 함께 이동합니다. 자기 자신과 하위 페이지는 선택할 수 없습니다.',
 
   // Page cover
@@ -199,7 +199,7 @@ export default {
   'notion.warnings_other': '경고 {count}건',
   'notion.intro': '{title} 페이지를 노션의 대상 페이지 아래 새 하위 페이지로 업로드합니다.',
   'notion.parentUrl': '대상 페이지 URL',
-  'notion.disabled': '노션 업로드가 비활성 상태입니다. 서버 {env} 에 {token} 을 설정한 뒤 다시 시도하세요.',
+  'notion.disabled': '노션 업로드가 비활성 상태입니다. 서버 {env}에 {token}을 설정한 뒤 다시 시도하세요.',
   'notion.sending': '보내는 중…',
   'notion.send': '보내기',
 
@@ -212,10 +212,14 @@ export default {
   'comments.deleteThreadConfirm_other': '스레드 전체를 지울까요? 답글 {count}개도 함께 지워지고 되돌릴 수 없습니다.',
   'comments.block': '블록',
   'comments.goToBlock': '블록으로 이동',
+  'comments.blockGone': '댓글이 달린 문단이 지워졌습니다',
+  'comments.blockGoneHint': '이 댓글이 달린 문단은 이제 글에 없습니다. 문단을 되돌리면 댓글 위치도 다시 이어집니다.',
   'comments.replyPlaceholder': '답글…',
   'comments.reply': '답글',
   'comments.resolved': '해결됨',
   'comments.resolve': '해결',
+  'comments.reopen': '다시 열기',
+  'comments.notSent': '보내지 못했습니다. 쓰던 글은 그대로 있습니다. {reason}',
   'comments.commentOnBlock': '현재 블록에 댓글',
   'comments.newThread': '새 스레드',
   'comments.placeholder': '댓글을 입력하세요. @로 멘션',
@@ -236,14 +240,19 @@ export default {
   'ink.highlighter': '형광펜',
   'ink.eraser': '지우개',
   'ink.color': '색 {color}',
+  'ink.colorRed': '빨강',
+  'ink.colorBlue': '파랑',
+  'ink.colorBlack': '검정',
+  'ink.colorBlackHint': '검정 (어두운 화면에서는 밝게 보이고, 저장은 검정으로 됩니다)',
+  'ink.colorGreen': '초록',
+  'ink.colorYellow': '노랑',
   'ink.undo': '되돌리기',
   'ink.clearTitle': '이 페이지 필기 전체 지우기',
-  'ink.clear': '전체',
   'ink.clearConfirm': '전체 지울까요?',
   'ink.strokes_other': '{count}획',
-  'ink.build': '배포 빌드',
   'ink.exitTitle': '필기 모드 끄기 (Esc)',
   'ink.saveFailed': '필기 저장에 실패했습니다. 연결을 확인해 주세요.',
-  'ink.loadFailed': '이 페이지의 필기를 불러오지 못했습니다. 불러오기 전까지는 저장하지 않습니다.',
+  'ink.loadFailed': '이 페이지의 필기를 불러오지 못해 지금은 펜을 쓸 수 없습니다.',
+  'ink.loadFailedPending': '방금 그은 획은 불러온 뒤에 저장됩니다. 그 전에 필기 모드를 끄면 사라집니다.',
   'ink.layer': '필기 레이어',
 } satisfies Partial<Record<keyof typeof en, string>>

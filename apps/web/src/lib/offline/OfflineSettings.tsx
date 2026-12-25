@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMe } from '../../api'
-import { Group, Row, Toggle } from '../../components/SettingsRows'
+import { Group, Row, ROW_BUTTON, Toggle } from '../../components/SettingsRows'
 import { fmtDateTime, useT, type TKey } from '../../i18n'
 import { fmtBytes } from '../../status/text'
 import { askConfirm } from '../confirm'
 import { isInstalledApp } from './settings'
 import { adoptUser, deleteRecovery, listRecovery, refreshCounts, setOfflineEnabled, useOfflineStatus, wipeOffline } from './runtime'
 import type { RecoveryItem, RecoveryReason } from './store'
+import { ExternalLinkIcon } from '../../components/Icons'
 
 // The editor is in its own chunk: only load it when a recovery item is opened.
 const RecoveryPreview = lazy(() => import('./RecoveryPreview').then((m) => ({ default: m.RecoveryPreview })))
@@ -20,8 +21,7 @@ const REASON: Record<RecoveryReason, TKey> = {
   outdated: 'offline.reason.outdated',
 }
 
-const btn =
-  'rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-40'
+const btn = ROW_BUTTON
 
 /** Settings → Offline (docs/adr/2203-*): the device switch, what is stored, delete now, recovery items. */
 export function OfflineSettings() {
@@ -101,8 +101,8 @@ export function OfflineSettings() {
                   {t('offline.recoveryOpen')}
                 </button>
                 {wsId && (
-                  <Link className={btn} to={`/w/${it.wsId}/p/${it.pageId}`}>
-                    ↗
+                  <Link className={btn} to={`/w/${it.wsId}/p/${it.pageId}`} aria-label={t('offline.recoveryGo')} title={t('offline.recoveryGo')}>
+                    <ExternalLinkIcon size={13} />
                   </Link>
                 )}
                 <button

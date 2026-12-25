@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
-import { followThreadSchema, THREADS_LIST_MAX, threadsQuerySchema } from '@inkling/shared'
-import type { ThreadFollowDTO, ThreadListDTO, ThreadSummaryDTO } from '@inkling/shared'
+import { followThreadSchema, readPageThreadsSchema, THREADS_LIST_MAX, threadsQuerySchema } from '@inkling/shared'
+import type { PageThreadsDTO, ReadPageThreadsInput, ThreadFollowDTO, ThreadListDTO, ThreadSummaryDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import { broadcastToUser } from '../collab'
 import { db } from '../db/index'
@@ -9,6 +9,7 @@ import { notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { targetVisibleSql } from '../later'
 import { findVisiblePage } from '../pageDto'
+import { goneAnchors } from '../threadAnchors'
 
 /**
  * Followed comment threads (docs/adr/1412-*).
@@ -51,6 +52,55 @@ export async function markThreadRead(userId: string, threadId: string): Promise<
   return rows.length
 }
 
+/** SQL over `notifications n JOIN comments c ON c.id = n.comment_id`: an unread comment item in the person's own bell. */
+const unreadBellSql = (userId: string) => sql`
+  n.user_id = ${userId} AND n.read = '0' AND n.type IN ('comment', 'comment_reply', 'comment_mention')
+  AND (n.connection IS NULL OR n.person_too)`
+
+/** Threads of a page the person has something unread in: new replies in a followed one, or a bell item. */
+async function unreadThreadsOfPage(userId: string, pageId: string): Promise<string[]> {
+  const rows = (await db.execute(sql`
+    SELECT f.thread_id AS id FROM thread_follows f
+     WHERE f.user_id = ${userId} AND f.page_id = ${pageId} AND f.following
+       AND EXISTS (SELECT 1 FROM comments c WHERE c.thread_id = f.thread_id AND c.id <> f.thread_id
+                    AND c.created_at > f.last_read_at AND c.author_id IS DISTINCT FROM ${userId})
+    UNION
+    SELECT c.thread_id FROM notifications n JOIN comments c ON c.id = n.comment_id
+     WHERE ${unreadBellSql(userId)} AND c.page_id = ${pageId}
+  `)) as unknown as { id: string }[]
+  return rows.map((r) => r.id)
+}
+
+/**
+ * Threads that were on the screen (docs/adr/2653-*): read up to the last comment that was shown, so a
+ * reply that arrived in between stays new. Ids that are not threads of this page change nothing and
+ * are not reported. Returns the number of bell items read.
+ */
+export async function markPageThreadsRead(userId: string, pageId: string, threads: ReadPageThreadsInput['threads']): Promise<number> {
+  const [r] = (await db.execute(sql`
+    WITH seen AS (
+      SELECT l.thread_id, max(l.created_at) AS upto
+        FROM jsonb_to_recordset(${JSON.stringify(threads)}::jsonb) AS x("threadId" uuid, "lastCommentId" uuid)
+        JOIN comments l ON l.id = x."lastCommentId" AND l.thread_id = x."threadId" AND l.page_id = ${pageId}
+       GROUP BY l.thread_id
+    ), followed AS (
+      UPDATE thread_follows f SET last_read_at = s.upto, updated_at = now() FROM seen s
+       WHERE f.user_id = ${userId} AND f.thread_id = s.thread_id AND f.last_read_at < s.upto
+      RETURNING 1
+    ), bell AS (
+      UPDATE notifications SET read = '1'
+       WHERE id IN (SELECT n.id FROM notifications n JOIN comments c ON c.id = n.comment_id JOIN seen s ON s.thread_id = c.thread_id
+                     WHERE ${unreadBellSql(userId)} AND c.created_at <= s.upto)
+      RETURNING 1
+    )
+    SELECT (SELECT count(*) FROM followed)::int AS followed, (SELECT count(*) FROM bell)::int AS bell
+  `)) as unknown as { followed: number; bell: number }[]
+  // every tab and device of this person: the bell and the Threads badge go down. `read`: nothing new came, so
+  // the workspace list and Later are not asked again (AppLayout)
+  if (r.followed + r.bell > 0) broadcastToUser(userId, { t: 'notifications', read: true })
+  return r.bell
+}
+
 export async function readThreads(userId: string, workspaceId: string, all: boolean): Promise<ThreadListDTO> {
   const rows = (await db.execute(sql`
     WITH f AS (
@@ -65,7 +115,7 @@ export async function readThreads(userId: string, workspaceId: string, all: bool
         FROM f JOIN comments c ON c.thread_id = f.thread_id
        GROUP BY f.thread_id, f.last_read_at
     ), v AS (
-      SELECT s.*, r.page_id, r.block_id, r.resolved, r.body AS root_body, r.author_id AS root_author_id,
+      SELECT s.*, r.page_id, r.block_id, r.created_at AS "rootAt", r.resolved, r.body AS root_body, r.author_id AS root_author_id,
              p.title, p.workspace_id
         FROM s
         JOIN comments r ON r.id = s.thread_id
@@ -74,7 +124,7 @@ export async function readThreads(userId: string, workspaceId: string, all: bool
          ${all ? sql`` : sql`AND s."newReplies" > 0`}
     )
     SELECT v.thread_id AS "threadId", v.page_id AS "pageId", v.workspace_id AS "workspaceId", v.title AS "pageTitle",
-           v.block_id AS "blockId", v.resolved, ra.name AS "rootAuthor", left(v.root_body, 400) AS "rootBody",
+           v.block_id AS "blockId", v."rootAt", v.resolved, ra.name AS "rootAuthor", left(v.root_body, 400) AS "rootBody",
            v."newReplies", v.replies, v."lastActivityAt", v.last_read_at AS "lastReadAt",
            lr.body AS "lastBody", lr.created_at AS "lastAt", lr.name AS "lastAuthor",
            count(*) FILTER (WHERE v."newReplies" > 0) OVER () AS unread
@@ -93,6 +143,7 @@ export async function readThreads(userId: string, workspaceId: string, all: bool
     workspaceId: string
     pageTitle: string | null
     blockId: string
+    rootAt: Date | string
     resolved: '0' | '1'
     rootAuthor: string | null
     rootBody: string | null
@@ -105,12 +156,14 @@ export async function readThreads(userId: string, workspaceId: string, all: bool
     lastAuthor: string | null
     unread: string | number
   }[]
+  const gone = await goneAnchors(rows)
   const threads: ThreadSummaryDTO[] = rows.map((r) => ({
     threadId: r.threadId,
     pageId: r.pageId,
     workspaceId: r.workspaceId,
     pageTitle: r.pageTitle ?? '',
     blockId: r.blockId,
+    anchorGone: gone.has(r.threadId),
     resolved: r.resolved === '1',
     rootAuthor: r.rootAuthor,
     rootExcerpt: excerpt(r.rootBody),
@@ -139,17 +192,31 @@ export async function registerThreadRoutes(app: FastifyInstance): Promise<void> 
     return readThreads(user.id, q.workspaceId, q.all)
   })
 
-  // My follow rows on one page (the comment panel's follow buttons).
-  app.get('/pages/:id/thread-follows', { preHandler: requireUser }, async (req) => {
+  // My follow rows on one page and its threads with something unread (the comment panel).
+  app.get('/pages/:id/thread-follows', { preHandler: requireUser }, async (req): Promise<PageThreadsDTO> => {
     const user = getUser(req)
     const id = idParam(req.params)
     const page = await findVisiblePage(id, user.id)
     if (!page) throw notFound()
     await requireMembership(page.workspaceId, user.id, { guests: true })
-    const rows = (await db.execute(sql`
-      SELECT thread_id AS "threadId", following, source FROM thread_follows WHERE user_id = ${user.id} AND page_id = ${id}
-    `)) as unknown as ThreadFollowDTO[]
-    return { follows: rows }
+    const [rows, unread] = await Promise.all([
+      db.execute(sql`
+        SELECT thread_id AS "threadId", following, source FROM thread_follows WHERE user_id = ${user.id} AND page_id = ${id}
+      `) as unknown as Promise<ThreadFollowDTO[]>,
+      unreadThreadsOfPage(user.id, id),
+    ])
+    return { follows: rows, unread }
+  })
+
+  // Threads seen in the comment panel or an opened row of the Threads view: one request for all of them.
+  app.post('/pages/:id/threads/read', { preHandler: requireUser }, async (req) => {
+    const user = getUser(req)
+    const id = idParam(req.params)
+    const { threads } = readPageThreadsSchema.parse(req.body)
+    const page = await findVisiblePage(id, user.id)
+    if (!page) throw notFound()
+    await requireMembership(page.workspaceId, user.id, { guests: true })
+    return { ok: true, notificationsRead: await markPageThreadsRead(user.id, id, threads) }
   })
 
   app.get('/threads/:id/follow', { preHandler: requireUser }, async (req) => {
@@ -177,7 +244,7 @@ export async function registerThreadRoutes(app: FastifyInstance): Promise<void> 
     return followState(user.id, id)
   })
 
-  // Opened from the Threads view (or the comment panel): read up to now, bell items of the thread too.
+  // "Mark read" in the Threads view: read up to now, bell items of the thread too.
   app.post('/threads/:id/read', { preHandler: requireUser }, async (req) => {
     const user = getUser(req)
     const id = idParam(req.params)

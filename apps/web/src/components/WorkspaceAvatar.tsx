@@ -3,6 +3,8 @@
 // so each workspace gets its own. Previously every workspace fell back to the same 🗂️, which made
 // them hard to tell apart and looked odd (2026-09-23).
 
+import { avatarLetter } from '../lib/avatarLetter'
+
 function hueOf(name: string): number {
   let h = 0
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) >>> 0
@@ -25,19 +27,19 @@ export function WorkspaceAvatar({
       </span>
     )
   }
-  const letter = Array.from(name.trim())[0]?.toUpperCase() ?? '?'
   return (
     <span
       aria-hidden
-      className="inline-flex shrink-0 select-none items-center justify-center rounded-[5px] font-semibold leading-none text-white"
+      className="inline-flex shrink-0 select-none items-center justify-center rounded-[28%] font-semibold leading-none text-white"
       style={{
         width: size,
         height: size,
         fontSize: Math.round(size * 0.55),
-        background: `hsl(${hueOf(name)} 45% 52%)`,
+        // one lightness for every hue (oklch): the white letter reads as well on yellow-green as on blue
+        background: `oklch(0.54 0.12 ${hueOf(name)})`,
       }}
     >
-      {letter}
+      {avatarLetter(name)}
     </span>
   )
 }

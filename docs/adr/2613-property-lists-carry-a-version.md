@@ -26,7 +26,7 @@ new option with a new id, and the rows that held the old one turned blank withou
 
 ## Consequences
 - The web app does not send `baseVersion` yet: two people editing the properties at the same moment is still
-  last-write-wins.
+  last-write-wins. (Changed in 0.29: [2720](2720-property-edits-merge-on-the-server.md).)
 
 ## References
 - apps/server/src/collectionFields.ts, apps/server/src/routes/collections.ts, apps/server/src/mcpTools/structureTools.ts

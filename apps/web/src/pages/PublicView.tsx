@@ -12,6 +12,7 @@ import { safeUrl, sanitizeHtml } from '../lib/sanitizeHtml'
 import { renderMathIn } from '../lib/katex'
 import { renderMermaidIn } from '../lib/mermaidPublic'
 import { renderPublicChartsIn } from '../lib/publicCharts'
+import { colorCodeIn, foldTogglesIn, linkFilesIn } from '../lib/publicBody'
 import { useTheme } from '../lib/theme'
 import { topLevelBlocks } from '../lib/present'
 import { Presentation } from '../components/Presentation'
@@ -128,7 +129,7 @@ function PublicPasswordForm({ token }: { token: string }) {
             placeholder={t('public.passwordLabel')}
             aria-invalid={!!error}
             aria-describedby={error ? 'public-unlock-error' : undefined}
-            className="min-w-0 flex-1 rounded-md border border-line bg-app px-3 py-2 text-sm text-ink placeholder:text-sub/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="min-w-0 flex-1 rounded-md border border-line bg-app px-3 py-2 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
           <button
             type="submit"
@@ -254,6 +255,19 @@ function PublicArticle({
   useEffect(() => {
     return body.current ? renderPublicChartsIn(body.current, charts, theme) : undefined
   }, [html, charts, theme])
+  // toggles fold, code gets its language and colors, attached files are links (docs/adr/2804-*)
+  const openToggles = useRef(new Set<string>())
+  useEffect(() => {
+    const el = body.current
+    if (!el) return
+    const unfold = foldTogglesIn(el, openToggles.current)
+    linkFilesIn(el)
+    const stopColors = colorCodeIn(el)
+    return () => {
+      unfold()
+      stopColors()
+    }
+  }, [html])
   // Presentation mode on a shared page (docs/adr/1843-*): slides from the same sanitized HTML.
   const [slides, setSlides] = useState<Element[] | null>(null)
   useEffect(() => setSlides(null), [html])
@@ -462,7 +476,7 @@ function PublicFolderView({
       </aside>
 
       {/* Phone: top bar + drawer sliding down from the top */}
-      <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-app/95 px-3 py-2 backdrop-blur md:hidden">
+      <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-app px-3 py-2 md:hidden">
         <button
           type="button"
           onClick={() => setDrawerOpen((v) => !v)}

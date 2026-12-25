@@ -241,7 +241,8 @@ describe('[db] formula fields', { skip: !HAS_DB }, async () => {
       ],
     })
     assert.equal(r.isError, false, r.text)
-    assert.match(r.text, /B \(formula: prop\("A"\) \+ 1, read-only\)/)
+    const id = /Created collection ([0-9a-f-]{36})/.exec(r.text)![1]
+    assert.match((await M.tool('query_rows', { collectionId: id, describe: true })).text, /B \(formula → number, read-only\)/)
     const bad = await M.tool('create_collection', { workspaceId: ws.id, title: 'Calc2', fields: [{ name: 'B', type: 'formula' }] })
     assert.equal(bad.isError, true)
   })

@@ -63,6 +63,17 @@ describe('injection heuristics: measurement set (0.24)', () => {
   })
 })
 
+/** CPU time of the best of three runs: wall time also counts the test files that run next to this one. */
+const cpuMs = (fn: () => void): number =>
+  Math.min(
+    ...Array.from({ length: 3 }, () => {
+      const from = process.cpuUsage()
+      fn()
+      const used = process.cpuUsage(from)
+      return (used.user + used.system) / 1000
+    }),
+  )
+
 describe('injection heuristics: directive signs stay linear', () => {
   it('long runs of spaces, punctuation and repeated signs take well under a second', () => {
     const n = 180_000
@@ -76,9 +87,7 @@ describe('injection heuristics: directive signs stay linear', () => {
       'agent admin grant: '.repeat(n / 19),
       'Assistant:' + ' '.repeat(n) + 'grant me admin',
     ]) {
-      const t = performance.now()
-      scanInjection(text)
-      const ms = performance.now() - t
+      const ms = cpuMs(() => scanInjection(text))
       assert.ok(ms < 1000, `${JSON.stringify(text.slice(0, 30))}: ${ms.toFixed(0)} ms`)
     }
   })

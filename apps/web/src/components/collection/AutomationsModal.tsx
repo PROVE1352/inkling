@@ -3,13 +3,13 @@
 // the rules (as their author); this screen only sets them up. Without edit rights it reads only.
 import { useState } from 'react'
 import type { AutomationDTO, AutomationRunDTO, CollectionField, MemberDTO } from '@inkling/shared'
-import { AUTOMATIONS_MAX_PER_COLLECTION, AUTOMATION_DISABLE_AFTER, summarizeAutomation } from '@inkling/shared'
+import { AUTOMATIONS_MAX_PER_COLLECTION, AUTOMATION_DISABLE_AFTER } from '@inkling/shared'
 import { useT, fmtRelative } from '../../i18n'
 import { askConfirm } from '../../lib/confirm'
 import { useAutomationRuns, useAutomations, useDeleteAutomation, useUpdateAutomation } from '../../lib/automationsApi'
 import { Modal } from '../Modal'
 import { Spinner } from '../Spinner'
-import { EditIcon, HistoryIcon, PlusIcon, TrashIcon } from '../Icons'
+import { ArrowLeftIcon, EditIcon, HistoryIcon, PlusIcon, TrashIcon } from '../Icons'
 import { AutomationEditor, automationActionKey } from './AutomationEditor'
 
 function RunRow({ run, rule }: { run: AutomationRunDTO; rule: AutomationDTO }) {
@@ -20,7 +20,7 @@ function RunRow({ run, rule }: { run: AutomationRunDTO; rule: AutomationDTO }) {
     <li className="flex flex-col gap-0.5 px-3 py-1.5 text-xs" data-automation-run={run.status}>
       <div className="flex items-center gap-2">
         <span
-          className={`shrink-0 rounded px-1.5 text-[11px] ${
+          className={`shrink-0 rounded px-1.5 text-xs ${
             run.status === 'ok'
               ? 'bg-green-100 text-green-800 dark:bg-green-500/25 dark:text-green-100'
               : failed
@@ -35,12 +35,12 @@ function RunRow({ run, rule }: { run: AutomationRunDTO; rule: AutomationDTO }) {
           {fmtRelative(run.at)}
         </time>
       </div>
-      <div className="flex flex-wrap gap-x-3 text-[11px] text-sub">
+      <div className="flex flex-wrap gap-x-3 text-xs text-sub">
         <span>{run.actorName ? t('automation.runBy', { name: run.actorName }) : t('automation.runByDate')}</span>
         {run.depth > 0 && <span>{t('automation.runDepth', { n: run.depth })}</span>}
       </div>
       {(failed || run.status === 'skipped') && (run.error || run.failedAction !== null) && (
-        <p className="text-[11px] text-red-600">
+        <p className="text-xs text-red-600">
           {run.failedAction !== null
             ? t('automation.runFailedAt', {
                 n: run.failedAction + 1,
@@ -54,14 +54,31 @@ function RunRow({ run, rule }: { run: AutomationRunDTO; rule: AutomationDTO }) {
   )
 }
 
+/** When → what, in the reader's language (`summarizeAutomation` is the English line agents read). */
+function summary(rule: AutomationDTO, fields: CollectionField[], t: ReturnType<typeof useT>): string {
+  const name = (id: string) => fields.find((f) => f.id === id)?.name?.trim() || t('common.untitled')
+  const w = rule.trigger
+  let when: string
+  if (w.type === 'rowAdded') when = t('automation.trigger.rowAdded')
+  else if (w.type === 'fieldChanged') {
+    const value = typeof w.to === 'string' ? (fields.find((f) => f.id === w.fieldId)?.options?.find((o) => o.id === w.to)?.name ?? w.to) : w.to
+    when = value === undefined ? t('automation.summary.changed', { field: name(w.fieldId) }) : t('automation.summary.changedTo', { field: name(w.fieldId), value: String(value) })
+  } else
+    when = w.daysBefore
+      ? t('automation.summary.daysBefore', { field: name(w.fieldId), count: w.daysBefore })
+      : t('automation.summary.onDate', { field: name(w.fieldId) })
+  const filtered = rule.condition?.items.length ? ` · ${t('automation.summary.filtered')}` : ''
+  return `${when}${filtered} → ${rule.actions.map((a) => t(automationActionKey(a.type))).join(', ')}`
+}
+
 function RunsPanel({ collectionId, rule, onBack }: { collectionId: string; rule: AutomationDTO; onBack: () => void }) {
   const t = useT()
   const runs = useAutomationRuns(collectionId, rule.id)
   return (
     <div className="flex flex-col gap-3" data-automation-runs>
       <div className="flex items-center gap-2">
-        <button type="button" onClick={onBack} className="rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink">
-          ← {t('automation.back')}
+        <button type="button" onClick={onBack} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink">
+          <ArrowLeftIcon size={13} /> {t('automation.back')}
         </button>
         <span className="min-w-0 truncate text-sm font-medium text-ink">{rule.name}</span>
       </div>
@@ -147,7 +164,7 @@ export function AutomationsModal({
                     <span className="truncate text-sm font-medium text-ink">{rule.name}</span>
                     {rule.autoDisabledAt && (
                       <span
-                        className="shrink-0 rounded bg-red-100 px-1.5 text-[11px] text-red-800 dark:bg-red-500/25 dark:text-red-100"
+                        className="shrink-0 rounded bg-red-100 px-1.5 text-xs text-red-800 dark:bg-red-500/25 dark:text-red-100"
                         title={t('automation.autoDisabledHint', { n: AUTOMATION_DISABLE_AFTER })}
                         data-automation-auto-disabled
                       >
@@ -155,10 +172,10 @@ export function AutomationsModal({
                       </span>
                     )}
                   </div>
-                  <p className="truncate text-xs text-sub" title={summarizeAutomation(rule, fields)}>
-                    {summarizeAutomation(rule, fields)}
+                  <p className="truncate text-xs text-sub" title={summary(rule, fields, t)}>
+                    {summary(rule, fields, t)}
                   </p>
-                  {rule.createdByName && <p className="text-[11px] text-sub">{t('automation.author', { name: rule.createdByName })}</p>}
+                  {rule.createdByName && <p className="text-xs text-sub">{t('automation.author', { name: rule.createdByName })}</p>}
                 </div>
                 <label className="flex shrink-0 items-center gap-1 pt-0.5 text-xs text-sub">
                   <input

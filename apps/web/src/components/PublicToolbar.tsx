@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react'
-import { DownloadIcon, MonitorIcon, MoonIcon, MoreHorizontalIcon, SunIcon, WidthIcon } from './Icons'
+import { CheckIcon, DownloadIcon, MonitorIcon, MoonIcon, MoreHorizontalIcon, SunIcon, WidthIcon } from './Icons'
 import { PrinterIcon } from './ExportPdfButton'
 import { PresentIcon } from './Presentation'
 import { ThemeToggle } from './ThemeToggle'
@@ -233,7 +233,7 @@ function MenuItem({
     >
       {icon}
       <span className="flex-1">{children}</span>
-      {checked && <span aria-hidden="true">✓</span>}
+      {checked && <CheckIcon size={14} className="shrink-0" />}
     </button>
   )
 }

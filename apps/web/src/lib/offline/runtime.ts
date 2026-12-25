@@ -12,6 +12,9 @@ import type * as Y from 'yjs'
 
 export type StorageState = 'off' | 'ok' | 'failed' | 'unavailable'
 
+/** A page whose edits are only on this device until somebody opens it (docs/adr/2780-*). */
+export type WaitingPage = { pageId: string; wsId: string; title: string }
+
 export type OfflineStatus = {
   enabled: boolean
   storage: StorageState
@@ -21,6 +24,8 @@ export type OfflineStatus = {
   fromDevice: boolean
   /** pages with edits stored on this device and not on the server yet */
   pendingPages: number
+  /** those of them no editor here is uploading, latest edit first */
+  waiting: readonly WaitingPage[]
   recovery: number
   docs: number
   bytes: number
@@ -32,6 +37,7 @@ let state: OfflineStatus = {
   offline: typeof navigator !== 'undefined' ? navigator.onLine === false : false,
   fromDevice: false,
   pendingPages: 0,
+  waiting: [],
   recovery: 0,
   docs: 0,
   bytes: 0,
@@ -75,6 +81,10 @@ export function initOffline(): void {
   const onNet = () => set({ offline: navigator.onLine === false })
   window.addEventListener('online', onNet)
   window.addEventListener('offline', onNet)
+  // Another tab may have uploaded them since: look again when this one comes back into view.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.waiting.length > 0) void refreshCounts()
+  })
 }
 
 export function isOfflineEnabled(): boolean {
@@ -181,6 +191,7 @@ export function isNetworkError(err: unknown): boolean {
 export async function wipeOffline(): Promise<void> {
   const prev = storePromise
   userId = null
+  clearTimeout(settleTimer)
   try {
     const store = prev ? await prev : null
     if (store) await store.wipe()
@@ -189,7 +200,7 @@ export async function wipeOffline(): Promise<void> {
   }
   if (storeFactory === createIdbStore && typeof indexedDB !== 'undefined') await deleteIdbDatabase()
   storePromise = null
-  set({ pendingPages: 0, recovery: 0, docs: 0, bytes: 0, fromDevice: false })
+  set({ pendingPages: 0, waiting: [], recovery: 0, docs: 0, bytes: 0, fromDevice: false })
 }
 
 export async function setOfflineEnabled(on: boolean): Promise<void> {
@@ -200,6 +211,23 @@ export async function setOfflineEnabled(on: boolean): Promise<void> {
     return
   }
   set({ enabled: true, storage: 'ok' })
+}
+
+/**
+ * An edit written this recently may still be on its way up (another tab that is typing, a page just
+ * left), so its page is counted as waiting only after that.
+ */
+export const SETTLE_MS = 10_000
+
+export function waitingPages(docs: DocRecord[], open: ReadonlySet<string>, now: number): { waiting: WaitingPage[]; unsettled: boolean } {
+  const left = docs.filter((d) => hasPending(d) && !open.has(d.pageId)).sort((a, b) => b.savedAt - a.savedAt)
+  const settled = left.filter((d) => now - d.savedAt >= SETTLE_MS)
+  return { waiting: settled.map(({ pageId, wsId, title }) => ({ pageId, wsId, title })), unsettled: settled.length < left.length }
+}
+
+let settleTimer: ReturnType<typeof setTimeout> | undefined
+function setWaiting(next: WaitingPage[]) {
+  if (JSON.stringify(next) !== JSON.stringify(state.waiting)) set({ waiting: next })
 }
 
 /** Recounts pending pages, recovery items and size; evicts what is over the limits. */
@@ -215,6 +243,10 @@ export async function refreshCounts(): Promise<{ docs: DocRecord[]; recovery: Re
     for (const id of evict) await store.deleteDoc(userId, id)
     if (evict.length) docs = docs.filter((d) => !evict.includes(d.pageId))
     const recovery = await store.listRecovery(userId)
+    const { waiting, unsettled } = waitingPages(docs, openPages, Date.now())
+    setWaiting(waiting)
+    clearTimeout(settleTimer)
+    if (unsettled) settleTimer = setTimeout(() => void refreshCounts(), SETTLE_MS)
     set({
       pendingPages: docs.filter(hasPending).length,
       recovery: recovery.length,
@@ -234,6 +266,7 @@ export async function openPageCopy(opts: { pageId: string; wsId: string; doc: Y.
   if (!store || !userId) return null
   const uid = userId
   openPages.add(opts.pageId)
+  setWaiting(state.waiting.filter((w) => w.pageId !== opts.pageId))
   const copy = createPageCopy({
     store,
     userId: uid,
@@ -249,7 +282,8 @@ export async function openPageCopy(opts: { pageId: string; wsId: string; doc: Y.
   copy.dispose = () => {
     openPages.delete(opts.pageId)
     dispose()
-    void refreshCounts()
+    // after the last edits are written, or they would be missed
+    void copy.flush().then(refreshCounts)
   }
   return copy
 }

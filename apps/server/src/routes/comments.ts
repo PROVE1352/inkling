@@ -28,7 +28,7 @@ import { isManagerRole } from '../workspaceAdmin'
 import { connectionKey } from '../leases'
 import { resolveAgentRefs } from '../teamAgents'
 import { isAgentVia } from '../agentVia'
-import { assertNoHandoffWhileSuggestOnly } from '../agentTaint'
+import { assertNoHandoffWhileSuggestOnly, demotionIn } from '../agentTaint'
 
 /** Display name for a removed/deleted author (comments whose author_id was set null), in the viewer's locale. */
 const DELETED_AUTHOR: Record<Locale, string> = { en: '(deleted user)', ko: '(삭제된 사용자)' }
@@ -122,11 +122,14 @@ export async function registerCommentRoutes(app: FastifyInstance): Promise<void>
 
       const page = await findVisiblePage(id, user.id)
       if (!page) throw notFound()
+      // A suggest-only connection may comment, but its comment calls nobody (docs/adr/2912-*): what it read may
+      // have told it whom to call. The text stays as sent.
+      const mentioned = body.mentionUserIds?.length && !(await demotionIn(page.workspaceId)) ? body.mentionUserIds : []
       // Membership + access version, and what the events need (thread root, participants, page
       // creator/owner, mentioned members), read in parallel.
       const [{ role, acl }, ctx] = await Promise.all([
         requireMembershipAcl(page.workspaceId, user.id, { guests: true }),
-        commentContext(id, page.workspaceId, body.threadId ?? null, body.mentionUserIds ?? []),
+        commentContext(id, page.workspaceId, body.threadId ?? null, mentioned),
       ])
       // Comments are their own bit: people keep commenting on locked pages; a lock can take it away
       // from agents only (docs/adr/0970-*). No walk without a lock in the workspace (docs/adr/1071-*).

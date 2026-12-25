@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { resetPasswordSchema } from '@inkling/shared'
-import { ApiError, useAuthMode, useForgotPassword, useResetPassword } from '../api'
+import { ApiError, useAuthMode, useForgotPassword, useResetPassword, type DisconnectedLogin } from '../api'
 import { Spinner } from '../components/Spinner'
 import { useFeatureOff } from '../components/quota/features'
 import { useT } from '../i18n'
@@ -33,11 +33,14 @@ export function ResetPassword() {
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [requested, setRequested] = useState(false)
+  // Sign-in services the reset disconnected: said before going on to the sign-in screen (docs/adr/2845-*).
+  const [disconnected, setDisconnected] = useState<DisconnectedLogin[] | null>(null)
 
   const resetOff = useFeatureOff('password-reset')
   const delegated = mode.data?.delegated ?? false
   const delegatedName = delegatedDisplayName(mode.data?.delegatedName)
 
+  const toLogin = `/login?reset=1&email=${encodeURIComponent(email.trim())}`
   const submitReset = (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
@@ -58,8 +61,10 @@ export function ResetPassword() {
       return
     }
     reset.mutate(parsed.data, {
-      onSuccess: () =>
-        navigate(`/login?reset=1&email=${encodeURIComponent(email.trim())}`, { replace: true }),
+      onSuccess: (r) => {
+        if (r.disconnected?.length) setDisconnected(r.disconnected)
+        else navigate(toLogin, { replace: true })
+      },
       onError: (err) =>
         setError(err instanceof ApiError ? err.message : t('reset.failed')),
     })
@@ -108,6 +113,30 @@ export function ResetPassword() {
           <h1 className="mb-2 text-base font-semibold text-ink">{t('reset.title')}</h1>
           <p className="text-sm text-sub">{t('limits.featureOff')}</p>
           <Link to="/login" className="mt-4 inline-block text-xs text-accent hover:underline">
+            {t('auth.toLogin')}
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
+  if (disconnected) {
+    return (
+      <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
+        <div className="w-full max-w-sm rounded-lg border border-line bg-app p-6" data-testid="reset-disconnected">
+          <h1 className="text-base font-semibold text-ink">{t('reset.doneTitle')}</h1>
+          <p className="mt-3 text-sm leading-relaxed text-ink">{t('reset.disconnected')}</p>
+          <ul className="mt-2 flex flex-col gap-1 text-sm text-ink">
+            {disconnected.map((d) => (
+              <li key={`${d.name}:${d.email}`} className="break-words">{d.email ? `${d.name} · ${d.email}` : d.name}</li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs leading-relaxed text-sub">{t('reset.disconnectedHint')}</p>
+          <Link
+            to={toLogin}
+            replace
+            className="mt-4 flex items-center justify-center rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90"
+          >
             {t('auth.toLogin')}
           </Link>
         </div>
@@ -224,7 +253,7 @@ export function ResetPassword() {
                 placeholder={t('reset.notePlaceholder')}
                 className={`${inputCls} resize-none`}
               />
-              <span className="text-right text-[11px] text-sub">{note.length}/300</span>
+              <span className="text-right text-xs text-sub">{note.length}/300</span>
             </label>
             {error && <p className="text-xs text-red-600">{error}</p>}
             <button

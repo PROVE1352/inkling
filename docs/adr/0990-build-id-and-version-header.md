@@ -1,6 +1,6 @@
 # 0990. Build id in the bundle and an X-Inkling-Build header on every API response
 
-- Status: Accepted
+- Status: Accepted (the id moved into index.html, [2682](2682-build-id-in-the-html-not-in-the-code.md))
 - Date: 2026-11-07
 
 ## Context

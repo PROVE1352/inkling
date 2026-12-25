@@ -11,7 +11,7 @@ import {
 } from '../api'
 import { useT } from '../i18n'
 import { delegatedDisplayName } from '../pages/Login'
-import { Group, Row } from './SettingsRows'
+import { Group, Row, ROW_BUTTON } from './SettingsRows'
 
 // Settings → Two-step verification (TOTP, docs/adr/1061-*). Setup shows the key and the otpauth://
 // link as text (no QR library in the bundle); the app's code confirms it, then ten recovery codes
@@ -26,8 +26,7 @@ type Mode =
 
 const input =
   'w-full rounded-md border border-line bg-app px-2 py-1.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50'
-const btn =
-  'rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-40'
+const btn = ROW_BUTTON
 const primary =
   'rounded-md bg-accent px-3 py-1 text-xs font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-50'
 
@@ -192,7 +191,7 @@ export function TwoFactorSettings() {
         >
           <p className="text-xs leading-relaxed text-sub">{t('twofa.step1')}</p>
           <div>
-            <div className="mb-1 text-[11px] font-medium text-sub">{t('twofa.secretLabel')}</div>
+            <div className="mb-1 text-xs font-medium text-sub">{t('twofa.secretLabel')}</div>
             <div className="flex items-center gap-2">
               <code
                 className="min-w-0 flex-1 select-all break-all rounded bg-side px-2 py-1.5 font-mono text-sm tracking-wider text-ink"
@@ -204,9 +203,9 @@ export function TwoFactorSettings() {
             </div>
           </div>
           <div>
-            <div className="mb-1 text-[11px] font-medium text-sub">{t('twofa.uriLabel')}</div>
+            <div className="mb-1 text-xs font-medium text-sub">{t('twofa.uriLabel')}</div>
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 select-all break-all rounded bg-side px-2 py-1.5 font-mono text-[11px] text-ink">
+              <code className="min-w-0 flex-1 select-all break-all rounded bg-side px-2 py-1.5 font-mono text-xs text-ink">
                 {m.uri}
               </code>
               <CopyButton text={m.uri} />

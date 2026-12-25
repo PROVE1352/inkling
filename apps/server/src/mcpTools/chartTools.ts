@@ -8,7 +8,8 @@
  * POST /pages/:id/content to append to the page). So the suggestion mode, edit policy, auto-accept
  * rules, locks and claims of 0.12 apply unchanged, and the token is parsed by the same notation
  * code as any other (md/notation.ts). create_view is POST /pages/:id/collection/views with the
- * new optional `config`.
+ * new optional `config`, or, with `view`, PATCH /collection-views/:id with only the settings that
+ * change (`configPatch`, docs/adr/2910-*).
  */
 import { z } from 'zod'
 import {
@@ -26,11 +27,12 @@ import {
   defaultFormSettings,
   FORM_FIELD_TYPES,
   formSettingsSchema,
+  viewConfigPatchSchema,
   viewConfigSchema,
   viewFilterOf,
   viewTypeSchema,
 } from '@inkling/shared'
-import type { ChartBlockConfig, ChartDataDTO, ChartSettings, CollectionField, CollectionViewDTO, SuggestionDTO, ViewConfig } from '@inkling/shared'
+import type { ChartBlockConfig, ChartDataDTO, ChartSettings, CollectionField, CollectionViewDTO, SuggestionDTO, ViewConfig, ViewConfigPatch } from '@inkling/shared'
 import { AfterWrite, call, text, ToolError, wrapWrite, idArg } from './core'
 import type { McpServer, ToolCtx } from './core'
 import { contextAfterWrite, runAsConnection, withApplies } from './agentContext'
@@ -107,6 +109,7 @@ type FormArgs = {
   fields: { property: string; required?: boolean; description?: string }[]
   submitLabel?: string
   successMessage?: string
+  closesAt?: string
 }
 
 /** Form settings from names (docs/adr/1820-*): properties by name or id, 'title' for the row title. */
@@ -127,13 +130,61 @@ function toFormSettings(fields: CollectionField[], a: FormArgs) {
   return r.data
 }
 
-async function loadCollection(ctx: ToolCtx, collectionId: string): Promise<CollectionDef> {
+export async function loadCollection(ctx: ToolCtx, collectionId: string): Promise<CollectionDef> {
   try {
     const res = await call(ctx, 'GET', `/api/pages/${collectionId}/collection`, { query: { rows: '0' } })
     return (res.json() as { collection: CollectionDef }).collection
   } catch {
     throw new ToolError(`Collection ${collectionId} not found (not a collection you can see). Nothing was written.`)
   }
+}
+
+/** A view by id or (case-insensitive) name. */
+function findView(def: CollectionDef, ref: string): CollectionViewDTO {
+  const byName = def.views.filter((x) => x.name.toLowerCase() === ref.toLowerCase())
+  const v = def.views.find((x) => x.id === ref) ?? byName[0]
+  if (!v) throw new ToolError(`View "${cleanText(ref)}" not found; views: ${def.views.map((x) => `"${cleanText(x.name)}"`).join(', ')}. Nothing was written.`)
+  if (v.id !== ref && byName.length > 1) throw new ToolError(`${byName.length} views are named "${cleanText(ref)}"; pass an id: ${byName.map((x) => `${x.id} (${x.type})`).join(', ')}. Nothing was written.`)
+  return v
+}
+
+const FIELD_REFS = new Set(['fieldId', 'groupByFieldId', 'dateFieldId', 'startFieldId', 'endFieldId', 'field'])
+const FIELD_LISTS = new Set(['hiddenFields', 'columnOrder', 'cardFieldIds'])
+
+/** View settings with property and option names instead of ids: the form create_view takes (docs/adr/2910-*). */
+export function settingsByName(fields: CollectionField[], config: object): Record<string, unknown> {
+  const nameOf = (id: unknown) => {
+    const f = fields.find((x) => x.id === id)
+    if (!f) return id
+    // a name that is not unique, or that reads as the row title, would come back as something else
+    const plain = f.name.toLowerCase() !== CHART_TITLE_FIELD && fields.filter((x) => x.name.toLowerCase() === f.name.toLowerCase()).length === 1
+    return plain ? f.name : `#${f.id}`
+  }
+  const walk = (v: unknown, key: string): unknown => {
+    if (typeof v === 'string') return FIELD_REFS.has(key) ? nameOf(v) : v
+    // a removed property stays in the stored lists; it has no name to send back
+    if (Array.isArray(v)) return FIELD_LISTS.has(key) ? v.filter((x) => fields.some((f) => f.id === x)).map(nameOf) : v.map((x) => walk(x, ''))
+    if (!v || typeof v !== 'object') return v
+    const o = v as Record<string, unknown>
+    if (key === 'columnWidths') return Object.fromEntries(Object.entries(o).map(([k, x]) => [String(nameOf(k)), x]))
+    const out = Object.fromEntries(Object.entries(o).map(([k, x]) => [k, walk(x, k)]))
+    const option = fields.find((f) => f.id === o.fieldId)?.options?.find((x) => x.id === o.value)
+    return option ? { ...out, value: option.name } : out
+  }
+  return walk(config, '') as Record<string, unknown>
+}
+
+/** `Views` of query_rows describe=true: one line per view, its settings as create_view takes them. */
+export function viewLines(def: Pick<CollectionDef, 'fields' | 'views'>): string[] {
+  return [
+    'Views (create_view view=<name or id> changes one):',
+    ...def.views.map((v) => {
+      // widths say nothing about what the view shows
+      const { columnWidths: _w, titleWidth: _t, ...config } = v.config
+      const settings = Object.keys(config).length ? ` ${JSON.stringify(settingsByName(def.fields, config))}` : ''
+      return `- ${cleanText(v.name)} (${v.type})${def.views.filter((x) => x.name.toLowerCase() === v.name.toLowerCase()).length > 1 ? ` ${v.id}` : ''}${settings}`
+    }),
+  ]
 }
 
 /** A property by id (`#id` as the tools print it, or bare) or (case-insensitive) name; 'title' is the row title. */
@@ -211,6 +262,17 @@ function mapViewColumns(fields: CollectionField[], c: Record<string, unknown>): 
   if (w && typeof w === 'object' && !Array.isArray(w)) {
     c.columnWidths = Object.fromEntries(Object.entries(w).map(([k, v]) => [column(k, 'columnWidths'), v]))
   }
+}
+
+/** `chart` and `form` given inside config, as query_rows describe=true prints them: names → ids. */
+function mapViewParts(fields: CollectionField[], c: Record<string, unknown>): void {
+  const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+  const ref = (o: unknown, key: string, what: string) => (isObject(o) && typeof o[key] === 'string' ? { ...o, [key]: fieldId(fields, o[key], what) } : o)
+  if (isObject(c.chart)) {
+    const parts = ['groupBy', 'series', 'measure'].filter((k) => c.chart && k in (c.chart as object))
+    c.chart = { ...c.chart, ...Object.fromEntries(parts.map((k) => [k, ref((c.chart as Record<string, unknown>)[k], 'field', `chart.${k}`)])) }
+  }
+  if (isObject(c.form) && Array.isArray(c.form.fields)) c.form = { ...c.form, fields: c.form.fields.map((q) => ref(q, 'fieldId', 'form.fields')) }
 }
 
 /**
@@ -307,8 +369,7 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
         const def = await loadCollection(ctx, args.collectionId)
         let viewId: string | undefined
         if (args.view) {
-          const v = def.views.find((x) => x.id === args.view) ?? def.views.filter((x) => x.name.toLowerCase() === args.view!.toLowerCase())[0]
-          if (!v) throw new ToolError(`View "${cleanText(args.view)}" not found; views: ${def.views.map((x) => `"${cleanText(x.name)}"`).join(', ')}. Nothing was written.`)
+          const v = findView(def, args.view)
           viewId = v.id
           chartView = v
         }
@@ -356,15 +417,16 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
     {
       title: 'Create view',
       description:
-        'Add a view to a collection. config is optional; property names are accepted wherever a field id goes ' +
-        '(groupByFieldId, hiddenFields, columnOrder, sorts/filters fieldId, …). type=chart needs chart; it draws the ' +
-        "rows the view's filters keep. type=form takes form (without it the form asks for the title and the first properties); " +
+        'Add a view to a collection, or change one (view): only what you pass changes, null clears a setting. ' +
+        'In config, property names go wherever a field id does. type=chart needs chart; it draws the ' +
+        "rows the view's filters keep. type=form takes form (default: the title and the first properties); " +
         'a form adds rows, and an owner or admin turns on its public link in the app.',
       inputSchema: {
-        collectionId: idArg('page').describe('Collection id'),
-        type: viewTypeSchema,
-        name: z.string().trim().min(1).max(60).describe('View name'),
-        config: z.record(z.string(), z.unknown()).optional().describe('sorts, filters, groupByFieldId, hiddenFields, …'),
+        collectionId: idArg('page'),
+        view: z.string().trim().min(1).max(100).optional().describe('Name or id of the view to change'),
+        type: viewTypeSchema.optional().describe('For a new view'),
+        name: z.string().trim().min(1).max(60).optional(),
+        config: z.record(z.string(), z.unknown()).optional().describe('sorts, filters, groupByFieldId, hiddenFields, columnOrder, …'),
         // create_chart's settings, checked in the handler (docs/adr/1945-*: one copy in the tool list)
         chart: z.record(z.string(), z.unknown()).optional().describe("create_chart's settings: kind, groupBy, bucket, series, measure, measureField, sort, limit, title, options"),
         form: z
@@ -382,12 +444,13 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
               .max(50),
             submitLabel: z.string().max(60).optional(),
             successMessage: z.string().max(500).optional(),
+            closesAt: z.string().max(40).optional().describe('ISO time with offset: the public link stops then'),
           })
           .optional()
           .describe('type=form: the questions, in order (text, number, select, multiSelect, date, checkbox, url, person)'),
       },
     },
-    wrapWrite(ctx, async ({ collectionId, type, name, config, chart: chartRaw, form }: { collectionId: string; type: z.infer<typeof viewTypeSchema>; name: string; config?: Record<string, unknown>; chart?: Record<string, unknown>; form?: FormArgs }) => {
+    wrapWrite(ctx, async ({ collectionId, view: viewRef, type: typeArg, name, config, chart: chartRaw, form }: { collectionId: string; view?: string; type?: z.infer<typeof viewTypeSchema>; name?: string; config?: Record<string, unknown>; chart?: Record<string, unknown>; form?: FormArgs }) => {
       let chart: SettingsArgs | undefined
       if (chartRaw) {
         const p = z.object(settingsInput).safeParse(chartRaw)
@@ -397,26 +460,41 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
         }
         chart = p.data as SettingsArgs
       }
+      if (!viewRef && (!typeArg || !name)) throw new ToolError('a new view needs type and name; to change one, pass view (its name or id). Nothing was written.')
+      const def = await loadCollection(ctx, collectionId)
+      const old = viewRef ? findView(def, viewRef) : null
+      if (old && typeArg && typeArg !== old.type) throw new ToolError(`"${cleanText(old.name)}" is a ${old.type} view and stays one; add a ${typeArg} view instead. Nothing was written.`)
+      if (old && !name && !Object.keys(config ?? {}).length && !chart && !form) throw new ToolError('Nothing to change: pass name, config, chart or form')
+      const type = old?.type ?? typeArg!
       if (chart && type !== 'chart') throw new ToolError('chart settings are for type="chart". Nothing was written.')
       if (form && type !== 'form') throw new ToolError('form settings are for type="form". Nothing was written.')
-      if (type === 'chart' && !chart) throw new ToolError('type="chart" needs chart settings (at least kind and groupBy). Nothing was written.')
-      const def = await loadCollection(ctx, collectionId)
+      if (type === 'chart' && !chart && !config?.chart && !old) throw new ToolError('type="chart" needs chart settings (at least kind and groupBy). Nothing was written.')
       const id = (ref: unknown, what: string) => (typeof ref === 'string' ? fieldId(def.fields, ref, what) : ref)
       const c: Record<string, unknown> = { ...(config ?? {}) }
       assertViewKeys(c)
-      for (const k of ['groupByFieldId', 'dateFieldId', 'startFieldId', 'endFieldId']) if (c[k] !== undefined) c[k] = id(c[k], k)
+      for (const k of ['groupByFieldId', 'dateFieldId', 'startFieldId', 'endFieldId']) if (c[k] != null) c[k] = id(c[k], k)
       mapViewColumns(def.fields, c)
       if (Array.isArray(c.sorts)) c.sorts = (c.sorts as Record<string, unknown>[]).map((x) => (x && typeof x === 'object' ? { ...x, fieldId: id(x.fieldId, 'sorts.fieldId') } : x))
       // filter values on select / multiSelect: option names → ids, as rows store them
       mapViewFilters(def.fields, c, id)
+      mapViewParts(def.fields, c)
       if (chart) c.chart = canonicalChartConfig(toSettings(chart, (ref, what) => fieldId(def.fields, ref, what)))
-      if (type === 'form') c.form = form ? toFormSettings(def.fields, form) : defaultFormSettings(def.fields)
-      const parsed = viewConfigSchema.safeParse(c)
+      // of a form, what is not passed stays (its closing date, docs/adr/2811-*)
+      if (form) c.form = { ...old?.config.form, ...toFormSettings(def.fields, form) }
+      else if (type === 'form' && !old && !c.form) c.form = defaultFormSettings(def.fields)
+      // a tree wins over a flat list, so one of them replaces the other (docs/adr/2142-*)
+      if (old && 'filters' in c && !('filter' in c)) c.filter = null
+      else if (old && 'filter' in c && !('filters' in c)) c.filters = null
+      const parsed = (old ? viewConfigPatchSchema : viewConfigSchema).safeParse(c)
       if (!parsed.success) {
         const i = parsed.error.issues[0]
         throw new ToolError(`Invalid view config: ${i ? `${i.path.join('.')}: ${i.message}` : 'bad config'}. Nothing was written.`)
       }
-      const res = await call(ctx, 'POST', `/api/pages/${collectionId}/collection/views`, { json: { name, type, config: parsed.data as ViewConfig } })
+      const res = old
+        ? await call(ctx, 'PATCH', `/api/collection-views/${old.id}`, {
+            json: { ...(name ? { name } : {}), ...(Object.keys(c).length ? { configPatch: parsed.data as ViewConfigPatch } : {}) },
+          })
+        : await call(ctx, 'POST', `/api/pages/${collectionId}/collection/views`, { json: { name, type, config: parsed.data as ViewConfig } })
       const view = (res.json() as { view: CollectionViewDTO }).view
       const done = new AfterWrite()
       const ac = await contextAfterWrite(ctx, [collectionId], done)
@@ -441,6 +519,21 @@ export function registerChartTools(server: McpServer, ctx: ToolCtx): void {
           return `${f ? cleanText(f.name) : 'Title'}${q.required ? '*' : ''}`
         })
         tail = `\nasks: ${asked.join(', ') || '(nothing)'} (* = required). Members fill it in the app; an owner or admin can turn on its public link.`
+      }
+      if (old) {
+        // views have no versions: what was there is the way back
+        const was = Object.fromEntries(Object.keys(c).filter((k) => JSON.stringify(old.config[k as keyof ViewConfig]) !== JSON.stringify(view.config[k as keyof ViewConfig])).map((k) => [k, old.config[k as keyof ViewConfig] ?? null]))
+        const before = { ...(view.name !== old.name ? { name: old.name } : {}), ...settingsByName(def.fields, was) }
+        const same = Object.keys(before).length === 0
+        return text(
+          withApplies(
+            ac,
+            `View "${cleanText(view.name)}" (${view.type}) ${same ? 'was like that already' : 'changed'}: id ${view.id}.` +
+              (same ? '' : `\n${wrapUntrusted(`before: ${JSON.stringify(before)}`, { source: 'rows', id: collectionId })}`) +
+              tail +
+              done.tail(),
+          ),
+        )
       }
       return text(withApplies(ac, `View "${cleanText(view.name)}" (${view.type}) created: id ${view.id}.${tail}${done.tail()}`))
     }),

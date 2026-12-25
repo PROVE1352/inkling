@@ -36,7 +36,7 @@ export default {
   'later.due_other': '{count} reminders due',
   'later.timeZone': 'Times are in {zone}.',
   'later.saveNotification': 'Save this notification for later',
-  'notifications.laterReminder': 'Reminder: "{title}"',
+  'notifications.laterReminder': 'A reminder you set',
 
   'threads.title': 'Threads',
   'threads.subtitle': 'New replies in the comment threads you follow.',
@@ -54,6 +54,11 @@ export default {
   'threads.followHint': 'Get notified about replies in this thread',
   'threads.resolved': 'Resolved',
   'threads.markRead': 'Mark read',
+  'threads.showInPage': 'Show in page',
+  'threads.blockGone': 'Paragraph deleted',
+  'threads.noComment': 'You can read this thread, but you cannot comment on this page.',
+  'threads.deleted': 'This thread was deleted.',
+  'threads.loadError': 'The thread could not be loaded.',
 
   'notifSettings.threadsTitle': 'Comment threads',
   'notifSettings.threadAutoFollow': 'Follow threads I start or reply in',

@@ -2,8 +2,9 @@
 // when a PDF block comes near the screen; pdf.js itself (pdfDocument.ts) is a second lazy chunk, imported
 // only when the bytes are fetched.
 //
-// - Small files load on sight, larger ones (lib/pdfPreview.ts AUTO_LOAD_MAX_BYTES) wait for a press on
-//   "Load preview (25.1 MB)"; the size and type come from /api/files/<id>/meta, never from the file.
+// - Files load on sight, with only the parts of the pages looked at (docs/adr/2801-*). Very large ones
+//   (lib/pdfPreview.ts AUTO_LOAD_MAX_BYTES) and all of them with the data saver on wait for a press on
+//   "Load preview (60.1 MB)"; the size and type come from /api/files/<id>/meta, never from the file.
 // - Pages scroll inside an area at most 70% of the screen tall. Only the pages in view and one on each
 //   side are drawn; canvases further away are released, so a 500-page file holds a handful of canvases.
 // - Text layer (select and copy), links (http/https only, new tab; links inside the document jump to
@@ -13,6 +14,7 @@
 //   prop change comes back where it was.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { refused } from '../../api'
 import { t, useT } from '../../i18n'
 import {
   autoLoads,
@@ -145,6 +147,7 @@ export function PdfPreview({ host }: PdfPreviewProps) {
     setPhase({ kind: 'meta' })
     fetch(`/api/files/${encodeURIComponent(fileId)}/meta`, { credentials: 'same-origin', headers: { accept: 'application/json' } })
       .then(async (res) => {
+        if (!res.ok) void refused(res) // consent or two-step verification asked for now: its screen comes up
         if (!live) return
         if (res.status === 404 || res.status === 403) return setPhase({ kind: 'error', reason: 'missing' })
         if (!res.ok) return setPhase({ kind: 'error', reason: 'network' })
@@ -179,11 +182,13 @@ export function PdfPreview({ host }: PdfPreviewProps) {
     // with a retry instead of a progress bar forever
     let stall: ReturnType<typeof setTimeout> | undefined
     let seen = -1
-    const arm = () => {
+    const arm = (ms = STALL_MS) => {
       clearTimeout(stall)
       stall = setTimeout(() => {
-        if (live) setPhase({ kind: 'error', reason: 'stalled' })
-      }, STALL_MS)
+        const told = lib?.waitingFor(url) ?? 0
+        if (told > 0) arm(told + STALL_MS) // the server asked for patience; it will be asked again
+        else if (live) setPhase({ kind: 'error', reason: 'stalled' })
+      }, ms)
     }
     arm()
     const onProgress = (loaded: number, total: number) => {
@@ -238,9 +243,14 @@ export function PdfPreview({ host }: PdfPreviewProps) {
   useEffect(() => {
     if (!doc || !lib) return
     const m = lib
-    void m.acquire(url)
-    return () => m.release(url)
-  }, [doc, url])
+    // the pages come as they are looked at, so the server can still say no (docs/adr/2801-*)
+    const onLost = (e: unknown) => {
+      metaCache.delete(fileId)
+      setPhase({ kind: 'error', reason: m.errorKind(e) })
+    }
+    m.acquire(url, undefined, onLost).catch(() => {})
+    return () => m.release(url, undefined, onLost)
+  }, [doc, url, fileId])
 
   // Far from the screen: canvases go at once, the document after PARK_MS (the box keeps its height, so
   // nothing below moves). Coming back loads it again (from the shared document while it is still kept)

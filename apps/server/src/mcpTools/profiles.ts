@@ -4,6 +4,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { text } from './core'
 import type { ToolCtx } from './core'
+import { runAsAi } from '../aiScope'
 
 /**
  * Tool profiles (docs/adr/2000-*).
@@ -28,7 +29,7 @@ export { parseProfile, PROFILE_ERROR, resourceWithoutProfile } from '../mcpProfi
 
 /** Tool groups that `core` leaves out of tools/list, in the order `more_tools` prints them. */
 export const HIDDEN_GROUPS: { group: string; tools: string[]; about: string }[] = [
-  { group: 'structure', tools: ['create_collection', 'update_fields', 'create_view', 'create_chart'], about: 'collection properties and views, charts in documents' },
+  { group: 'structure', tools: ['create_collection', 'update_fields', 'create_view', 'create_chart', 'set_page'], about: 'collection properties and views, charts in documents, page icon, pin and favorites' },
   { group: 'templates', tools: ['list_templates', 'create_from_template'], about: 'pages from templates' },
   { group: 'history', tools: ['list_versions', 'diff_versions', 'restore_version', 'list_trash', 'restore_page'], about: 'saved versions and the trash' },
   { group: 'upkeep', tools: ['check_notes', 'split_page'], about: 'memory check of a workspace or subtree; split a long page' },
@@ -52,9 +53,29 @@ export const CORE_TOOLS: readonly string[] = [
   'add_comment', 'list_comments', 'reply_comment', 'resolve_comment',
   'inbox', 'ack', 'catch_up', 'changes_since', 'later',
   'claim_section', 'release_section', 'list_suggestions', 'withdraw_suggestion',
-  'query_rows', 'create_row', 'update_row', 'read_file',
+  'query_rows', 'create_rows', 'update_row', 'read_file',
   'more_tools',
 ]
+
+/**
+ * Old names (docs/adr/2643-*): registered and callable, in no tools/list and not in more_tools, so a
+ * session that loaded its list before an update keeps working. Each goes away after the release named.
+ */
+export const RETIRED_TOOLS: Readonly<Record<string, { now: string; until: string }>> = {
+  create_row: { now: 'create_rows', until: '0.30' },
+}
+
+/** Takes the old names out of tools/list, in every profile. Call before applyProfile. */
+export function hideRetired(server: McpServer): void {
+  const handlers = handlersOf(server)
+  const list = handlers.get('tools/list')
+  if (!list) throw new Error('hideRetired: call it after the tools are registered')
+  handlers.set('tools/list', async (req, extra) => {
+    const answer = (await list(req, extra)) as { tools?: ListedTool[] }
+    if (!Array.isArray(answer?.tools)) return answer
+    return { ...answer, tools: answer.tools.filter((t) => !Object.hasOwn(RETIRED_TOOLS, t.name)) }
+  })
+}
 
 const HIDDEN = new Set(HIDDEN_GROUPS.flatMap((g) => g.tools))
 
@@ -72,6 +93,17 @@ function handlersOf(server: McpServer): Map<string, Handler> {
   const handlers = (server.server as unknown as { _requestHandlers?: Map<string, Handler> })._requestHandlers
   if (!handlers) throw new Error('profiles: the SDK has no request handler map')
   return handlers
+}
+
+/**
+ * Runs every request of this server (tools, prompts, resources, their lists) inside the connection's
+ * AI scope, so a read a tool makes in process, outside the injected REST calls, leaves out the same
+ * pages (docs/adr/2761-*). Call it last. A ctx not built from a token (tests) counts as "some are hidden".
+ */
+export function enterAiScope(server: McpServer, ctx: ToolCtx): void {
+  const handlers = handlersOf(server)
+  const scope = { userId: ctx.user.id, hidden: ctx.user.grantId ? ctx.user.aiHidden : undefined }
+  for (const [method, run] of [...handlers]) handlers.set(method, (req, extra) => runAsAi(scope, () => run(req, extra)))
 }
 
 /** Names of the tools registered on `server` (the SDK's own table, registration order). */

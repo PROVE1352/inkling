@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm'
+import { pageLimitedSql } from '../tokenRange'
 import type { FastifyInstance } from 'fastify'
 import type { WorkspaceUsageDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
@@ -17,7 +18,24 @@ export const USAGE_RECOUNT_MS = 60_000
  * a minute (with or without a storage limit), so deleting files and opening the settings is enough to
  * edit again, and a server without limits counts a workspace at most once a minute.
  */
-export async function workspaceUsage(workspaceId: string): Promise<WorkspaceUsageDTO> {
+/**
+ * What a connection that sees part of the workspace is told: the pages it sees with their bodies and files, not the totals,
+ * which would say how much there is besides (docs/adr/2761-*). The limits are the workspace's. null: it sees everything.
+ */
+async function visibleUsage(workspaceId: string, userId: string): Promise<{ pages: number; storageBytes: number; fileBytes: number } | null> {
+  const seen = pageLimitedSql(sql`p.id`, userId)
+  if (!seen) return null
+  const [r] = (await db.execute(sql`
+    WITH p AS MATERIALIZED (SELECT p.id FROM pages p WHERE p.workspace_id = ${workspaceId} AND ${seen})
+    SELECT (SELECT count(*)::int FROM p) AS pages,
+           (SELECT coalesce(sum(octet_length(d.state)), 0)::bigint FROM page_docs d WHERE d.page_id IN (SELECT p.id FROM p)) AS docs,
+           (SELECT coalesce(sum(${fileStorageSql(sql`f.size`)}), 0)::bigint FROM files f WHERE f.workspace_id = ${workspaceId} AND f.page_id IN (SELECT p.id FROM p)) AS files
+  `)) as unknown as { pages: number; docs: string | number; files: string | number }[]
+  return { pages: r.pages, storageBytes: Number(r.docs) + Number(r.files), fileBytes: Number(r.files) }
+}
+
+export async function workspaceUsage(workspaceId: string, userId?: string): Promise<WorkspaceUsageDTO> {
+  const part = userId ? await visibleUsage(workspaceId, userId) : null
   const [r] = (await db.execute(sql`
     SELECT (SELECT count(*)::int FROM workspace_members WHERE workspace_id = ${workspaceId}) AS members,
            (SELECT count(*)::int FROM pages WHERE workspace_id = ${workspaceId}) AS pages,
@@ -44,6 +62,7 @@ export async function workspaceUsage(workspaceId: string): Promise<WorkspaceUsag
     pages: r?.pages ?? 0,
     storageBytes,
     fileBytes,
+    ...part,
     limits: {
       ...(limits.membersPerWorkspace != null ? { members: limits.membersPerWorkspace } : {}),
       ...(limits.pagesPerWorkspace != null ? { pages: limits.pagesPerWorkspace } : {}),
@@ -57,6 +76,6 @@ export function registerUsageRoute(api: FastifyInstance): void {
     const user = getUser(req)
     const id = idParam(req.params)
     await requireMembership(id, user.id)
-    return workspaceUsage(id)
+    return workspaceUsage(id, user.id)
   })
 }

@@ -46,6 +46,22 @@ describe('menu and list rows', () => {
     assert.deepEqual(square, [])
   })
 
+  it('a line between the groups of a menu keeps air to the box', () => {
+    assert.match(rule('.nd-menu-sep'), /margin: 0\.3125rem 0\.5rem;/)
+  })
+
+  // docs/adr/2693-*: a bar without a scrolling part named under it would never get its line
+  it('the bar of every screen has its line only while the screen is scrolled', () => {
+    const pages = readdirSync(new URL('pages/', src)).filter((f) => f.endsWith('.tsx'))
+    const bars = pages
+      .map((f) => ({ f, text: readFileSync(new URL(`pages/${f}`, src), 'utf8') }))
+      .filter(({ text }) => /<header className="[^"]*\bh-12\b/.test(text))
+    assert.ok(bars.length >= 13)
+    assert.deepEqual(bars.filter(({ text }) => /<header className="[^"]*\bh-12\b[^"]*border-b/.test(text)).map((b) => b.f), [])
+    // the graph does not scroll
+    assert.deepEqual(bars.filter(({ f, text }) => f !== 'GraphView.tsx' && !text.includes('nd-under-bar')).map((b) => b.f), [])
+  })
+
   it('a menu opens in 120 ms, closes at once, and does neither under reduced motion', () => {
     assert.match(css, /\n\.nd-pop \{\n {2}animation: nd-menu-in var\(--dur-fast\)/)
     assert.match(rule('.nd-pop.nd-out'), /animation: none;\n {2}opacity: 0;/)

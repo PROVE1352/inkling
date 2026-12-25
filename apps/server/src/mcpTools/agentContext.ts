@@ -5,12 +5,14 @@ import { runAsAgent } from '../agentAccess'
 import type { AgentScope } from '../agentAccess'
 import { getBearerUser } from '../oauth'
 import { runInRange } from '../tokenRange'
+import { runAsAi } from '../aiScope'
 import type { RangeScope } from '../tokenRange'
 import { ToolError } from './core'
 import type { AfterWrite } from './core'
 import { instructionWorkspaces } from '../agentInstructions'
 import type { ToolCtx } from './core'
 import { cleanText, editPhrase } from './trust'
+import { editDay } from './editDates'
 import { INJECTION_RULES } from '@inkling/shared'
 import { suspiciousNote } from '../context/injectionScan'
 import { LARGE_PAGE_HINT } from '../context/largePage'
@@ -19,8 +21,15 @@ const idsSchema = z.array(z.uuid())
 
 // The /mcp handler builds ctx.user from the token (getBearerUser), so grant and client are set;
 // a ctx built without them (tests) resolves them from the token once.
-const scopes = new WeakMap<ToolCtx, Promise<{ agent: AgentScope; range: RangeScope | null } | null>>()
-function agentScopeOf(ctx: ToolCtx): Promise<{ agent: AgentScope; range: RangeScope | null } | null> {
+interface ToolScopes {
+  agent: AgentScope
+  range: RangeScope | null
+  /** docs/adr/2761-*: some page is hidden from AI connections (undefined = not looked up, counts as yes) */
+  aiHidden: boolean | undefined
+}
+
+const scopes = new WeakMap<ToolCtx, Promise<ToolScopes | null>>()
+function agentScopeOf(ctx: ToolCtx): Promise<ToolScopes | null> {
   let p = scopes.get(ctx)
   if (!p) {
     p = (async () => {
@@ -30,6 +39,7 @@ function agentScopeOf(ctx: ToolCtx): Promise<{ agent: AgentScope; range: RangeSc
         agent: { userId: u.id, grantId: u.grantId, clientId: u.clientId, clientName: u.via ?? null },
         // the connection range (docs/adr/1200-*), entered here exactly as requireUser does
         range: u.range ?? null,
+        aiHidden: u.aiHidden,
       }
     })()
     scopes.set(ctx, p)
@@ -60,8 +70,7 @@ export async function loadAgentContext(
   const run = () => agentContextFor(ctx.user.id, uniq, { read: opts.read, anchors: opts.anchors })
   const scope = await agentScopeOf(ctx)
   if (!scope) throw new ToolError('Request failed (HTTP 401): the access token is no longer valid; reconnect the Inkling connector')
-  const { range } = scope
-  const ac: AgentContextWithWorkspaces = await runAsAgent(scope.agent, range ? () => runInRange(range, run) : run)
+  const ac: AgentContextWithWorkspaces = await inScopes(scope, run)
   // the applies line names each instruction's workspace (C-mcp M1; titles alone can be copied)
   if (ac.applies.length) ac.appliesWs = await instructionWorkspaces(ac.applies.map((a) => a.pageId))
   return ac
@@ -133,6 +142,8 @@ export function pageFacts(c: AgentContextDTO, id: string) {
     can: p?.can ?? 'read',
     createdBy: p?.createdBy ?? null,
     lastEdit: editPhrase(p?.lastEdit ?? null),
+    /** the day of that edit (docs/adr/2871-*) */
+    editedOn: p?.editedAt ? editDay(p.editedAt) : null,
     suspicious: p?.suspicious ?? [],
     large: p?.large ?? false,
   }
@@ -165,6 +176,12 @@ export function pageSuspiciousLine(c: AgentContextDTO, id: string): string | nul
 export async function runAsConnection<T>(ctx: ToolCtx, fn: () => Promise<T>): Promise<T> {
   const scope = await agentScopeOf(ctx)
   if (!scope) throw new ToolError('Request failed (HTTP 401): the access token is no longer valid; reconnect the Inkling connector')
+  return inScopes(scope, fn)
+}
+
+/** The scopes requireUser enters for an injected request of this connection, in one place. */
+function inScopes<T>(scope: ToolScopes, fn: () => Promise<T>): Promise<T> {
   const { range } = scope
-  return runAsAgent(scope.agent, range ? () => runInRange(range, fn) : fn)
+  const seen = () => runAsAi({ userId: scope.agent.userId, hidden: scope.aiHidden }, fn)
+  return runAsAgent(scope.agent, range ? () => runInRange(range, seen) : seen)
 }

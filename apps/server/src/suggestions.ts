@@ -1,3 +1,7 @@
+import { AI_ACCESS_LIMITED } from '@inkling/shared'
+import { assertAiFormatMarkdown } from './aiFormat'
+import { aiRulesFor } from './aiRules'
+import { isAiRequest } from './aiScope'
 import { sql } from 'drizzle-orm'
 import { MAX_OPEN_SUGGESTIONS_PER_PAGE } from '@inkling/shared'
 import type { SuggestionDTO, SuggestionMode, SuggestionPreviewDTO, SuggestionStatus, SuggestionStatusFilter } from '@inkling/shared'
@@ -440,6 +444,8 @@ export async function suggestionMode(
   page: PageRow,
   access: CheckedAccess,
   suggest: boolean | undefined,
+  /** the write only adds at the end of the page (docs/adr/2762-*) */
+  append = false,
 ): Promise<{ origin: SuggestionOrigin; policy: EffectivePolicy | null } | null> {
   // A connection that read flagged content (docs/adr/2040-*, 2041-*): what it may edit or suggest
   // becomes a suggestion that no auto-accept rule takes — asked, under a lock or under a policy alike.
@@ -456,11 +462,13 @@ export async function suggestionMode(
     return { origin: 'asked', policy: null }
   }
   try {
-    await assertPageEditable(page.id, user.id, { role: access.role, acl: access.acl })
+    await assertPageEditable(page.id, user.id, { role: access.role, acl: access.acl, append })
   } catch (err) {
-    if (err instanceof AppError && err.code === 'PAGE_LOCKED' && currentAgent()) {
+    if (err instanceof AppError && (err.code === 'PAGE_LOCKED' || err.code === AI_ACCESS_LIMITED) && isAiRequest()) {
       const right = await suggestionRight(db, page.id, user.id, access.role, access.acl).catch(() => null)
       if (right === 'suggest') {
+        // AI level "suggest" (docs/adr/2762-*): always a person's to accept, whatever the policy's rules say
+        if (err.code === AI_ACCESS_LIMITED) return { origin: 'lock', policy: null }
         // an "auto" lock node accepts by its rules; "suggestions only" (or a direct node below one) waits
         const policy = await effectivePolicy(page)
         return { origin: 'lock', policy: policy.level === 'auto' ? policy : null }
@@ -487,7 +495,13 @@ export async function suggestOrCheck(
   access: CheckedAccess,
   w: { ref: string | null; markdown: string; mode: SuggestionMode; baseVersion?: string; suggest?: boolean },
 ): Promise<SuggestionDTO | null> {
-  const how = await suggestionMode(user, page, access, w.suggest)
+  const append = w.mode === 'page_append' && !w.suggest
+  const how = await suggestionMode(user, page, access, w.suggest, append)
+  // where AI connections may only add, what they add may need a set form (docs/adr/2762-*)
+  if (append && page.kind === 'doc') {
+    const rule = (await aiRulesFor(db, [page.id]))?.get(page.id)
+    if (rule) await assertAiFormatMarkdown(rule, w.markdown)
+  }
   if (how) return createSuggestion({ user, page, ref: w.ref, markdown: w.markdown, mode: w.mode, baseVersion: w.baseVersion, origin: how.origin, policy: how.policy })
   // An append to the body leaves every section as it is: claims do not stop it.
   if (w.mode !== 'page_append') await assertNotClaimed(user, page.id, w.ref)

@@ -4,7 +4,7 @@
 // `> [!type]` quote that becomes a callout. BlockNote's parser is stood in for by hand-made blocks.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { prepareMarkdownPaste } from './markdownNotation'
+import { pasteOptions, prepareMarkdownPaste } from './markdownNotation'
 
 const P = (text, styles = {}) => ({ id: 'p', type: 'paragraph', props: {}, content: text ? [{ type: 'text', text, styles }] : [], children: [] })
 
@@ -19,13 +19,50 @@ function roundTrip(md) {
   return prep.restore(blocks)
 }
 
+describe('paste: an escaped dollar is a dollar (as the server import)', () => {
+  const textOf = (md) => roundTrip(md)?.flatMap((b) => b.content.map((c) => c.text ?? `<${c.props.latex}>`)).join('\n')
+  it('loses its backslash in text, never becomes math', () => {
+    assert.equal(textOf('비용은 \\$100'), '비용은 $100')
+    assert.equal(textOf('\\$x\\$'), '$x$')
+    assert.equal(textOf('\\$5 and $a+b$ and \\$6'), '$5 and \n<a+b>\n and $6')
+    assert.equal(textOf('\\$ 5'), '$ 5')
+  })
+  it('stays as written in code, link targets and inside math; an escaped backslash is the parser’s', () => {
+    assert.equal(prepareMarkdownPaste('`echo \\$HOME`'), null)
+    assert.equal(prepareMarkdownPaste('```sh\necho \\$HOME\n```'), null)
+    assert.equal(prepareMarkdownPaste('[a](https://example.com/\\$b)'), null)
+    assert.equal(prepareMarkdownPaste('a \\\\$5'), null)
+    assert.equal(roundTrip('$y\\$z$')[0].content[0].props.latex, 'y\\$z')
+    // a code span over two lines and an indented block are found only by the parser: it gets both characters back
+    const prep = prepareMarkdownPaste('a \\$5 and \\$6')
+    const [sent] = prep.markdown.match(/Iq[a-z]+D0Q/)
+    const code = { id: 'c', type: 'codeBlock', props: {}, content: [{ type: 'text', text: `echo ${sent}HOME`, styles: {} }], children: [] }
+    const span = { ...P(''), content: [{ type: 'text', text: `${sent}HOME`, styles: { code: true } }] }
+    const link = { ...P(''), content: [{ type: 'link', href: 'https://e.com', content: [{ type: 'text', text: `${sent}5`, styles: {} }] }] }
+    const out = prep.restore([code, span, link])
+    assert.equal(out[0].content[0].text, 'echo \\$HOME')
+    assert.equal(out[1].content[0].text, '\\$HOME')
+    assert.equal(out[2].content[0].content[0].text, '$5')
+  })
+  it('in a table cell and a callout', () => {
+    const prep = prepareMarkdownPaste('| \\$5 |')
+    const [sent] = prep.markdown.match(/Iq[a-z]+D0Q/)
+    const table = { id: 't', type: 'table', content: { type: 'tableContent', rows: [{ cells: [{ type: 'tableCell', content: [{ type: 'text', text: `${sent}5`, styles: {} }] }] }] } }
+    assert.equal(prep.restore([table])[0].content.rows[0].cells[0].content[0].text, '$5')
+    const c = prepareMarkdownPaste('> [!tip] \\$5')
+    const quote = { ...P(''), type: 'quote', content: [{ type: 'text', text: c.markdown.slice(2), styles: {} }] }
+    const [callout] = c.restore([quote])
+    assert.equal(callout.type, 'callout')
+    assert.equal(callout.content[0].text, '$5')
+  })
+})
+
 describe('paste: which dollars are math (server rule)', () => {
   const literal = [
     '가격은 $5 and $10 입니다',
     '$ npm install',
     '닫는 기호가 없는 $x 줄',
     '$ x $',
-    '\\$x\\$',
     '인라인 코드 `$x$` 입니다',
     '[링크](https://example.com/$a$)',
     // bare URLs are masked on paste (the server's import does not mask them)
@@ -186,5 +223,22 @@ describe('paste: callouts', () => {
       { type: 'text', text: '값은 ', styles: {} },
       { type: 'inlineMath', props: { latex: 'x' } },
     ])
+  })
+})
+
+describe('pasted table rows without a closing bar', () => {
+  const row = (n, end = '') => '| a '.repeat(n) + end
+  it("are not put to BlockNote's question, which would hold up the tab", () => {
+    for (const text of [row(40), `text\n  ${row(60, ' x')}\nmore`, `${row(30)}\r\n${row(30)}`]) assert.deepEqual(pasteOptions(text), { prioritizeMarkdownOverHTML: false })
+  })
+  it('are found behind and before every end of a line that the expression knows', () => {
+    for (const end of ['\r', '\u2028', '\u2029']) for (const text of [`${row(30, 'x')}${end}x|`, `text${end}${row(30, 'x')}`]) assert.deepEqual(pasteOptions(text), { prioritizeMarkdownOverHTML: false }, JSON.stringify(end))
+  })
+  it('everything else is asked as before', () => {
+    for (const text of ['', 'a | b', row(5), row(60, '|'), `${row(60, '|  ')}\n|${'---|'.repeat(60)}`, '||'.repeat(4)]) assert.deepEqual(pasteOptions(text), {})
+    // the longest row that is still asked about
+    const t = performance.now()
+    ;/^\s*\|(.+\|)+\s*$/m.test(row(11, 'x'))
+    assert.ok(performance.now() - t < 50)
   })
 })

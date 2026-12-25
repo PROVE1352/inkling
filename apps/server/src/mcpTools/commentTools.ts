@@ -15,6 +15,7 @@ import type { ToolCtx } from './core'
 import { attr, cleanText, wrapUntrusted } from './trust'
 import { shortIdsFor } from './compactList'
 import { shortId } from './shortIds'
+import { commentMentions } from './commentMentions'
 
 /**
  * Comment thread tools (docs/adr/1006-*): list_comments, add_comment (with a section anchor),
@@ -105,7 +106,7 @@ export function registerCommentTools(server: McpServer, ctx: ToolCtx): void {
         'anchored in that section (§anchor, heading text or path, as in read_page outline). People review AI edits here: ' +
         'read open threads before editing a page you were asked to fix.',
       inputSchema: {
-        pageId: idArg('page').describe('Page id'),
+        pageId: idArg('page'),
         section: z.string().trim().min(1).max(500).optional().describe('Only threads in this section'),
         status: z.enum(['open', 'resolved', 'all']).optional().describe('Default open'),
       },
@@ -121,10 +122,8 @@ export function registerCommentTools(server: McpServer, ctx: ToolCtx): void {
   )
 
   /** Hand-off to other agents (docs/adr/1863-*): connections as catch_up(team=true) prints them. */
-  const HANDOFF_ARG = z
-    .array(z.string().trim().min(1).max(120))
-    .max(10)
-    .optional()
+  const HANDOFF = z.array(z.string().trim().min(1).max(120)).max(10).optional()
+  const HANDOFF_ARG = HANDOFF
     .describe("Hand to these agent connections (g:xxxxxxxx, see catch_up team); only their inbox lists it, and another person's connection tells its person")
 
   server.registerTool(
@@ -134,7 +133,7 @@ export function registerCommentTools(server: McpServer, ctx: ToolCtx): void {
       description:
         'Start a new comment thread on a page. With section (§anchor, heading text or path) it is anchored to that ' +
         "section's heading; otherwise to the page's first block. Use it to leave a suggestion when you may not edit (see " +
-        'the can: line of read_page). text (or body) is plain text.',
+        'the can: line of read_page). text (or body) is plain text; @Name mentions that member.',
       inputSchema: {
         pageId: idArg('page').describe('Page id (kind=doc)'),
         text: z.string().trim().min(1).max(4000).optional().describe('Comment text'),
@@ -168,11 +167,12 @@ export function registerCommentTools(server: McpServer, ctx: ToolCtx): void {
         blockId = map.blocks[0]?.id as string | undefined
       }
       if (!blockId) throw new ToolError("Can't comment on a page with an empty body")
+      const m = await commentMentions(ctx, pageId, message)
       const r = await call(ctx, 'POST', `/api/pages/${pageId}/comments`, {
-        json: { blockId, body: message, ...(handoffTo?.length ? { mentionConnections: handoffTo } : {}) },
+        json: { blockId, body: m.body, ...(m.userIds.length ? { mentionUserIds: m.userIds } : {}), ...(handoffTo?.length ? { mentionConnections: handoffTo } : {}) },
       })
       const c = (r.json() as { comment: { id: string } }).comment
-      return json(anchor ? { id: c.id, threadId: c.id, pageId, section: anchor } : { id: c.id, threadId: c.id, pageId })
+      return json({ id: c.id, threadId: c.id, pageId, ...(anchor ? { section: anchor } : {}), ...m.answer })
     }),
   )
 
@@ -182,9 +182,9 @@ export function registerCommentTools(server: McpServer, ctx: ToolCtx): void {
       title: 'Reply to comment thread',
       description: 'Reply in an existing comment thread (threadId = the t:<id> of list_comments, or a comment id from add_comment).',
       inputSchema: {
-        threadId: idArg('thread').describe('Thread id'),
-        text: z.string().trim().min(1).max(4000).describe('Reply text'),
-        handoffTo: HANDOFF_ARG,
+        threadId: idArg('thread'),
+        text: z.string().trim().min(1).max(4000),
+        handoffTo: HANDOFF.describe('As in add_comment'),
       },
     },
     wrapWrite(ctx, async ({ threadId, text: message, handoffTo }) => {
@@ -198,13 +198,14 @@ export function registerCommentTools(server: McpServer, ctx: ToolCtx): void {
         .where(and(eq(comments.id, threadId), eq(comments.threadId, threadId)))
         .limit(1)
       if (!root) throw notFound()
+      const m = await commentMentions(ctx, root.pageId, message)
       const r = await call(ctx, 'POST', `/api/pages/${root.pageId}/comments`, {
-        json: { blockId: root.blockId, threadId, body: message, ...(handoffTo?.length ? { mentionConnections: handoffTo } : {}) },
+        json: { blockId: root.blockId, threadId, body: m.body, ...(m.userIds.length ? { mentionUserIds: m.userIds } : {}), ...(handoffTo?.length ? { mentionConnections: handoffTo } : {}) },
         passStatuses: [404],
       })
       if (r.statusCode === 404) throw notFound()
       const c = (r.json() as { comment: { id: string } }).comment
-      return json({ id: c.id, threadId, pageId: root.pageId })
+      return json({ id: c.id, threadId, pageId: root.pageId, ...m.answer })
     }),
   )
 
@@ -216,7 +217,7 @@ export function registerCommentTools(server: McpServer, ctx: ToolCtx): void {
         'Mark a thread resolved (or reopen it with resolved=false). Agents can resolve only threads started by the person ' +
         'they act for; for anyone else\'s thread, reply with what you did and let a person resolve it.',
       inputSchema: {
-        threadId: idArg('thread').describe('Thread id'),
+        threadId: idArg('thread'),
         resolved: z.boolean().optional().describe('Default true'),
       },
     },

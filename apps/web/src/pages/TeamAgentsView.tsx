@@ -65,7 +65,7 @@ function SuggestOnlyBadge({
   const here = state.sourcesHere ?? 0
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5" data-testid="team-agent-suggest-only">
-      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400" title={t('teamAgents.suggestOnlyTip')}>
+      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400" title={t('teamAgents.suggestOnlyTip')}>
         {t('teamAgents.suggestOnly', { time: fmtDate(state.until, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) })}
       </span>
       {canRelease && here > 0 ? (
@@ -73,15 +73,15 @@ function SuggestOnlyBadge({
           type="button"
           disabled={release.isPending}
           onClick={() => release.mutate(connection)}
-          className="rounded px-1.5 py-0.5 text-[11px] text-accent hover:bg-hover disabled:opacity-60"
+          className="rounded px-1.5 py-0.5 text-xs text-accent hover:bg-hover disabled:opacity-60"
           data-testid="team-agent-release"
         >
           {t('teamAgents.releaseHere')}
         </button>
       ) : canRelease && here === 0 ? (
-        <span className="text-[11px] text-sub">{isSelf ? t('teamAgents.releaseElsewhereSelf') : t('teamAgents.releaseElsewhere', { name: personName })}</span>
+        <span className="text-xs text-sub">{isSelf ? t('teamAgents.releaseElsewhereSelf') : t('teamAgents.releaseElsewhere', { name: personName })}</span>
       ) : null}
-      {release.isError && <span className="text-[11px] text-red-600">{t('teamAgents.releaseFailed')}</span>}
+      {release.isError && <span className="text-xs text-red-600">{t('teamAgents.releaseFailed')}</span>}
     </span>
   )
 }
@@ -114,10 +114,10 @@ function AgentRow({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
         <PlugIcon size={14} className="text-sub" />
         <span className="font-medium text-ink">{a.client}</span>
-        {a.connections.length === 0 && <span className="text-[11px] text-sub">({t('teamAgents.gone')})</span>}
+        {a.connections.length === 0 && <span className="text-xs text-sub">({t('teamAgents.gone')})</span>}
         <span className="text-xs text-sub">{counts.length ? counts.join(' · ') : t('teamAgents.idle')}</span>
         {so && <SuggestOnlyBadge wsId={wsId} connection={so.key} state={so.state} canRelease={canRelease} isSelf={isSelf} personName={personName} />}
-        {a.lastAt && <span className="ml-auto text-[11px] text-sub">{relativeTime(a.lastAt)}</span>}
+        {a.lastAt && <span className="ml-auto text-xs text-sub">{relativeTime(a.lastAt)}</span>}
       </div>
       {a.recentPages.length > 0 && (
         <div className="flex flex-wrap gap-x-3 gap-y-0.5 pl-6 text-xs">
@@ -148,7 +148,7 @@ function PersonCard({
   return (
     <section className="rounded-lg border border-line p-3" data-testid="team-person">
       <h2 className="flex items-center gap-2 text-sm font-medium text-ink">
-        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-[11px] font-medium text-accent">
+        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-xs font-medium text-accent">
           {(p.name || '?').slice(0, 1).toUpperCase()}
         </span>
         {p.name}
@@ -156,7 +156,7 @@ function PersonCard({
 
       {p.claims.length > 0 && (
         <div className="mt-3">
-          <h3 className="px-2 text-[11px] font-medium uppercase tracking-wide text-sub">{t('teamAgents.claims')}</h3>
+          <h3 className="px-2 text-xs font-medium uppercase tracking-wide text-sub">{t('teamAgents.claims')}</h3>
           <ul className="mt-1 flex flex-col">
             {p.claims.map((c) => (
               <li key={`${c.pageId}:${c.anchor ?? ''}:${c.connection}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 text-xs">
@@ -164,7 +164,7 @@ function PersonCard({
                 <PageRef wsId={wsId} pageId={c.pageId} title={c.pageTitle} hidden={c.hidden} />
                 {!c.hidden && c.anchor && <span className="text-sub">§{c.anchor}</span>}
                 <span className="text-sub">· {c.client}</span>
-                <span className="ml-auto rounded-full bg-hover px-1.5 text-[10px] font-medium text-sub">
+                <span className="ml-auto rounded-full bg-hover px-1.5 text-xs font-medium text-sub">
                   {t('teamAgents.claimLeft', { min: Math.max(1, Math.round(c.ttlSeconds / 60)) })}
                 </span>
               </li>
@@ -175,7 +175,7 @@ function PersonCard({
 
       {p.suggestions.length > 0 && (
         <div className="mt-3">
-          <h3 className="px-2 text-[11px] font-medium uppercase tracking-wide text-sub">
+          <h3 className="px-2 text-xs font-medium uppercase tracking-wide text-sub">
             {t('teamAgents.waiting')} ({p.suggestions.length})
           </h3>
           <ul className="mt-1 flex flex-col">
@@ -184,7 +184,7 @@ function PersonCard({
                 <PageRef wsId={wsId} pageId={s.pageId} title={s.pageTitle} hidden={s.hidden} />
                 {!s.hidden && s.anchor && <span className="text-sub">§{s.anchor}</span>}
                 <span className="text-sub">· {s.client}</span>
-                <span className="ml-auto text-[11px] text-sub">{relativeTime(s.createdAt)}</span>
+                <span className="ml-auto text-xs text-sub">{relativeTime(s.createdAt)}</span>
               </li>
             ))}
           </ul>
@@ -193,7 +193,7 @@ function PersonCard({
 
       {p.agents.length > 0 && (
         <div className="mt-3">
-          <h3 className="px-2 text-[11px] font-medium uppercase tracking-wide text-sub">{t('teamAgents.today')}</h3>
+          <h3 className="px-2 text-xs font-medium uppercase tracking-wide text-sub">{t('teamAgents.today')}</h3>
           <ul className="mt-1 flex flex-col">
             {p.agents.map((a) => (
               <AgentRow key={a.client} wsId={wsId} a={a} states={states} canRelease={manager || isSelf} isSelf={isSelf} personName={p.name} />
@@ -222,7 +222,7 @@ export function TeamAgentsView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -240,7 +240,7 @@ export function TeamAgentsView() {
         <ThemeToggle />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
         <div className="nd-enter mx-auto max-w-3xl px-3 py-5 sm:px-6 sm:py-8">
           <p className="px-2 text-xs text-sub">{t('teamAgents.subtitle')}</p>
           {d && (

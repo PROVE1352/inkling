@@ -16,5 +16,5 @@ export function placedText(dp: DefaultParentDTO | undefined | null): string | nu
   return `placed under "${cleanText(dp.title || 'Untitled')}" (${shortId(dp.id)}), this workspace's default place for new agent pages; pass parentId to choose, or move_page(parentId=null) for the top level`
 }
 
-/** One sentence for the descriptions of tools that create pages without a parentId. */
+/** In the description of create_page only: every tool that creates pages says it in its answer (placedText). */
 export const DEFAULT_PLACE_NOTE = " Without parentId it may go under the workspace's default page for agents (the answer says so)."

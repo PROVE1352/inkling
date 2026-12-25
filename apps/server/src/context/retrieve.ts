@@ -7,7 +7,7 @@ import type { Candidate, Fragment, Scored, SectionLabel, TermGroup } from './ran
 import { fullLabel, groupTsquery, idf, pack, partialOn, queryGroups, rareGroup, scoreParts, TOP_K, TopK, UNSEEN_WEIGHT, WORD_RULES } from './rank'
 import { headingTail, shortAnchors } from './chunker'
 import { isCjkCode } from './tokens'
-import { pageInRangeSql } from '../tokenRange'
+import { pageInRangeSql, pageLimitedSql } from '../tokenRange'
 import { twoFactorBlockedSql } from '../twoFactorPolicy'
 
 /**
@@ -175,7 +175,9 @@ export async function findContext(opts: FindContextOptions): Promise<FindContext
 
   // Candidates from three index probes; `bonus` marks trigram (infix) hits so they are not cut by
   // the coarse ORDER BY. N = chunks in the searched workspaces and df = chunks containing the word
-  // are workspace statistics (not filtered by page visibility; they only weigh words).
+  // are workspace statistics (not filtered by who wrote a private page; they only weigh words). For a connection
+  // that some pages are hidden from, or that is limited to a subtree, they count what it sees: otherwise the order of the results tells whether a word is in what it cannot see (docs/adr/2761-*).
+  const limited = pageLimitedSql(sql`x.page_id`, opts.userId)
   const rows = (await db.execute(sql`
     WITH q AS (SELECT to_tsquery('simple', ${tsq}) AS tsq, ${groupQ}),
     cand AS (
@@ -189,14 +191,14 @@ export async function findContext(opts: FindContextOptions): Promise<FindContext
          AND c.ord < ${TITLE_CHUNKS}
     ),
     best AS (
-      SELECT cand.page_id, cand.ord, max(cand.bonus) AS bonus FROM cand GROUP BY cand.page_id, cand.ord
+      SELECT cand.page_id, cand.ord, max(cand.bonus) AS bonus FROM ${limited ? sql`(SELECT x.* FROM cand x WHERE ${limited}) cand` : sql`cand`} GROUP BY cand.page_id, cand.ord
     ),
     matched AS (
       SELECT best.page_id, best.ord, best.bonus, ${mCols}${titleDf ? sql`, ${tCols}` : sql``}
         FROM best JOIN page_chunks c ON c.page_id = best.page_id AND c.ord = best.ord${titleDf ? sql` JOIN pages p ON p.id = best.page_id` : sql``} CROSS JOIN q
     ),
     df AS (SELECT ${dfCols} FROM matched),
-    scope AS (SELECT count(*)::float8 AS n FROM page_chunks c WHERE c.workspace_id = ANY(${ws}::uuid[])),
+    scope AS (SELECT count(*)::float8 AS n FROM page_chunks x WHERE x.workspace_id = ANY(${ws}::uuid[])${limited ? sql` AND ${limited}` : sql``}),
     w AS MATERIALIZED (SELECT ${wCols} FROM df, scope),
     ranked AS (
       SELECT matched.page_id, matched.ord

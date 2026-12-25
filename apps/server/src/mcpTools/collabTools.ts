@@ -194,7 +194,7 @@ export function registerCollabTools(server: McpServer, ctx: ToolCtx): void {
       title: 'Release section',
       description: 'End your claim on a section (claims also end by themselves).',
       inputSchema: {
-        pageId: idArg('page').describe('Page id'),
+        pageId: idArg('page'),
         section: z.string().trim().min(1).max(500).describe('Section anchor or heading you claimed'),
       },
     },

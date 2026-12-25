@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { PageMetaDTO } from '@inkling/shared'
-import { braceValues, foldSiblings, renderCompactTree, shortIdsFor } from './compactList'
+import { braceValues, foldSiblings, renderCompactTree, treeLegend, shortIdsFor } from './compactList'
 import type { FoldItem } from './compactList'
 
 const item = (title: string, i: number, extra: Partial<FoldItem> = {}): FoldItem => ({
@@ -93,5 +93,44 @@ describe('compact list output', () => {
     assert.equal(renderCompactTree(all, { depth: 1 }), [`- Meetings ${id(1).slice(0, 8)} (+4)`, `- Private notes 🔒 ${id(2).slice(0, 8)} (+1)`].join('\n'))
     assert.equal(renderCompactTree(all, { parentId: id(2) }), `- Child ${id(3).slice(0, 8)}`)
     assert.equal(renderCompactTree([], {}), 'No pages here.')
+  })
+  it('renderCompactTree without depth: the levels that fit 100 lines, how many pages are not shown and how to open them (docs/adr/2644-*)', () => {
+    const page = (id: string, title: string, parentId: string | null, sortOrder: number) => ({ id, title, parentId, sortOrder, kind: 'doc', scope: 'shared' }) as PageMetaDTO
+    let n = 0
+    const next = () => `${(++n).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
+    const name = (i: number) => String.fromCharCode(97 + (i % 26), 97 + (Math.floor(i / 26) % 26))
+    const tree = (a: number, b: number, c: number) => {
+      const all: PageMetaDTO[] = []
+      for (let i = 0; i < a; i++) {
+        const x = next()
+        all.push(page(x, `Area ${name(i)}`, null, i))
+        for (let j = 0; j < b; j++) {
+          const y = next()
+          all.push(page(y, `Topic ${name(j)}`, x, j))
+          for (let k = 0; k < c; k++) all.push(page(next(), `Note ${name(k)}`, y, k))
+        }
+      }
+      return all
+    }
+    // 5 + 5×10 lines fit; the 500 notes do not
+    const big = tree(5, 10, 10)
+    const lines = renderCompactTree(big, {}).split('\n')
+    assert.equal(lines.length, 56)
+    assert.match(lines[1], /^ - Topic aa [0-9a-f]{8} \(\+10\)$/)
+    assert.equal(lines.at(-1), '… 500 more pages under the lines with (+N); parentId=<id> opens one, depth=3 the next level.')
+    // an asked depth is what it was: up to 500 lines
+    assert.equal(renderCompactTree(big, { depth: 64 }).split('\n').length, 501)
+    assert.equal(renderCompactTree(big, { parentId: big[1].id }).split('\n').length, 10, 'a subtree that fits is whole')
+    const small = tree(2, 3, 4)
+    assert.equal(renderCompactTree(small, {}).split('\n').length, small.length, 'a small workspace is whole, without a note')
+    // one level alone is too long
+    const flat = renderCompactTree(tree(300, 1, 0), {}).split('\n')
+    assert.equal(flat.length, 101)
+    assert.equal(flat.at(-1), "… 500 more pages; depth=1 lists up to 500 lines of this level, parentId=<id> one page's subtree.")
+  })
+
+  it('the fold is explained only where a line is folded', () => {
+    assert.doesNotMatch(treeLegend('- Set {a} 0a1b2c3d'), /Log/)
+    assert.match(treeLegend('- Log {1..3} ids: 0a1b2c3d,0a1b2c3e'), /Log \{1\.\.3\}/)
   })
 })

@@ -22,3 +22,24 @@ export function liveWorkspace(workspaceIdCol: AnyPgColumn | SQL): SQL {
 export function workspaceRestoreMs(): number {
   return workspaceRestoreDays() * 24 * 60 * 60 * 1_000
 }
+
+/**
+ * Days during which a deleted workspace with other members cannot be deleted for good by hand
+ * (docs/adr/2810-*): the other members were just told, and any owner can still restore it. Never
+ * longer than the restore window itself, after which housekeeping removes the workspace anyway.
+ */
+export const SHARED_PURGE_GRACE_DAYS = 7
+
+export function sharedPurgeGraceDays(): number {
+  return Math.min(SHARED_PURGE_GRACE_DAYS, workspaceRestoreDays())
+}
+
+/**
+ * When a workspace deleted at `deletedAt` may be deleted for good by hand: at once (null) without
+ * other members or once the grace is over, otherwise the end of the grace.
+ */
+export function permanentDeleteFrom(deletedAt: Date, otherMembers: number, now = Date.now()): Date | null {
+  if (otherMembers <= 0) return null
+  const from = new Date(deletedAt.getTime() + sharedPurgeGraceDays() * 24 * 60 * 60 * 1_000)
+  return from.getTime() > now ? from : null
+}

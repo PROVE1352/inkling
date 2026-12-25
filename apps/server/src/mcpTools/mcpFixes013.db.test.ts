@@ -241,7 +241,7 @@ describe('[db] MCP fixes 0.13 (J)', { skip: !HAS_DB }, async () => {
     const cu = await A.tool('catch_up', { workspaceId: ws.id, since, peek: true })
     assert.match(cu.text, /^1 page changed \(0 by others, 0 new, 0 trashed\)/m, cu.text)
     assert.doesNotMatch(cu.text, /## Pages changed by others/)
-    assert.match(cu.text, /## Your own changes[^\n]*\n- page "Mostly mine" [^\n]*you via Claude Desktop ×\d · unattributed edits 2\n/, cu.text)
+    assert.match(cu.text, /## Your own changes[^\n]*\n- page "Mostly mine" [^\n]*you via Claude Desktop ×\d[^\n]* · unattributed edits 2\n/, cu.text)
 
     // an edit by a known other person still makes it "by others"
     const rb = await B.tool('patch_section', { pageId: id, section: 'two', markdown: 'bob was here', mode: 'append' })

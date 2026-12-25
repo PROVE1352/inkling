@@ -67,13 +67,13 @@ function PluginRow({ p }: { p: AdminPluginDTO }) {
         <PlugIcon size={15} className="text-sub" />
         <span className="text-sm font-medium text-ink">{m?.name ?? p.id}</span>
         {m && <span className="text-xs text-sub">v{m.version}</span>}
-        <code className="rounded bg-side px-1 text-[11px] text-sub">{p.id}</code>
-        <span className={`rounded px-1.5 py-0.5 text-[11px] ${STATUS_CLS[p.status] ?? ''}`}>
+        <code className="rounded bg-side px-1 text-xs text-sub">{p.id}</code>
+        <span className={`rounded px-1.5 py-0.5 text-xs ${STATUS_CLS[p.status] ?? ''}`}>
           {S.status[p.status] ?? p.status}
         </span>
       </div>
       {m?.description && <p className="mt-1 text-xs text-sub">{m.description}</p>}
-      {m?.author && <p className="mt-0.5 text-[11px] text-sub">{m.author}</p>}
+      {m?.author && <p className="mt-0.5 text-xs text-sub">{m.author}</p>}
       {p.error && <p className="mt-1 text-xs text-red-600">{p.error}</p>}
 
       {m && (
@@ -116,7 +116,7 @@ function PluginRow({ p }: { p: AdminPluginDTO }) {
             )}
             <div className="break-all">
               <span className="font-medium">{S.adminHash}: </span>
-              <code className="text-[11px]">{p.hash?.slice(0, 16)}…</code>
+              <code className="text-xs">{p.hash?.slice(0, 16)}…</code>
             </div>
             {p.install?.approvedAt && <div>{S.adminApprovedBy(p.install.approvedByName, fmt(p.install.approvedAt))}</div>}
           </div>

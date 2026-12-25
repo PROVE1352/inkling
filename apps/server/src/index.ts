@@ -3,6 +3,7 @@ import { mkdir, readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { ZodError } from 'zod'
 import { attachCollab, destroyCollab } from './collab'
+import { rowIndexingIdle } from './rowTemplates'
 import { closeDb, db, runMigrations } from './db/index'
 import { sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
@@ -22,14 +23,15 @@ import { backfillPageTags } from './md/tagIndex'
 import { backfillPageTasks } from './md/taskIndex'
 import { backfillPageTexts } from './md/textIndex'
 import { reconcileAclVersions } from './aclVersion'
-import { backfillPageChunks } from './context/chunkIndex'
+import { backfillPageChunks, startFlagPass } from './context/chunkIndex'
 import { startStaleIndexPass } from './staleIndex'
 import { acquireInstanceLock, InstanceLockError, instanceLockSettings } from './instanceLock'
 import type { InstanceLock } from './instanceLock'
 import { env, mailEnabled } from './env'
-import { AppError, installLogSafeConsole, logSafeError } from './errors'
+import { databaseBootWarning } from './status/evaluate'
+import { AppError, installLogSafeConsole, lockTimeoutError, logSafeError } from './errors'
 import { registerApiCachePolicy, staticCacheControl } from './httpCache'
-import { guardHook, initGuard, RATE_LIMIT_MESSAGE } from './guard'
+import { guardHook, initGuard } from './guard'
 import { registerMcpRoutes } from './mcp'
 import { registerAdminRoutes } from './routes/admin'
 import { registerAuthRoutes } from './routes/auth'
@@ -48,6 +50,7 @@ import { registerInkRoutes } from './routes/ink'
 import { registerNotificationRoutes } from './routes/notifications'
 import { registerSidebarPrefsRoutes } from './routes/sidebarPrefs'
 import { registerSidebarOrderRoutes } from './routes/sidebarOrder'
+import { registerAiAccessRoutes } from './routes/aiAccess'
 import { registerActivityRoutes } from './routes/activity'
 import { registerRevertRoutes } from './routes/revert'
 import { registerInboxRoutes } from './routes/inbox'
@@ -61,7 +64,7 @@ import { startLaterReminders } from './later'
 import { registerNotionRoutes } from './routes/notion'
 import { registerOAuthApiRoutes, registerOAuthRoutes } from './routes/oauth'
 import { registerApiTokenRoutes } from './routes/apiTokens'
-import { rateLimitKey } from './rateLimitKey'
+import { registerRequestLimit } from './requestLimit'
 import { registerPageContentRoutes } from './routes/pageContent'
 import { registerEditLockRoutes } from './routes/editLock'
 import { registerPageAccessRoutes } from './routes/pageAccess'
@@ -75,7 +78,7 @@ import { registerAgentTaintRoutes } from './routes/agentTaint'
 import { registerAgentUploadRoutes } from './routes/agentUploads'
 import { agentUploadEnv, agentUploadLimitsLine } from './agentUploads'
 import { startAutoAcceptTimer } from './autoAccept'
-import { startAutomationScheduler } from './automations/runner'
+import { endAutomationRuns, haltAutomations, startAutomationScheduler, stopAutomationScheduler } from './automations/runner'
 import { registerTaskRoutes } from './routes/tasks'
 import { registerPageRoutes } from './routes/pages'
 import { registerPublicRoutes } from './routes/public'
@@ -102,7 +105,7 @@ import { registerSlackRoutes } from './routes/slack'
 import { initSlack } from './slack/notify'
 import { initPush } from './push/deliver'
 import { flushNotifications, initNotifications } from './notify/engine'
-import { startOutboxWorker, stopOutboxWorker } from './outbox'
+import { holdDeliveries, startOutboxWorker, stopOutboxWorker } from './outbox'
 import { releaseChangeWaiters } from './context/changeWait'
 import { registerUsageHooks } from './connectionUsage'
 import { clearMailTimers, initNotificationMail } from './notify/mailer'
@@ -140,9 +143,12 @@ let stopLaterReminders: (() => void) | null = null
 let stopReadFlusher: (() => Promise<void>) | null = null
 let stopSemanticIndexer: (() => Promise<void>) | null = null
 let stopStaleIndexPass: (() => void) | null = null
+let stopFlagPass: (() => void) | null = null
 let instanceLock: InstanceLock | null = null
 let shutdownStarted = false
 
+/** From the signal on: a run in progress has this long for its remaining actions, while the documents are flushed. */
+const AUTOMATIONS_END_MS = 13_000
 /** Hard cap for the whole shutdown; compose gives the container 30 s (stop_grace_period). */
 const SHUTDOWN_WATCHDOG_MS = 25_000
 const COLLAB_FLUSH_TIMEOUT_MS = 10_000
@@ -182,20 +188,30 @@ async function shutdown(reason: string, exitCode = 0): Promise<void> {
   stopReminders?.()
   stopLaterReminders?.()
   stopStaleIndexPass?.()
+  stopFlagPass?.()
   // ERR_SERVER_NOT_RUNNING from the later app.close() is tolerated by Fastify.
   if (appRef?.server.listening) appRef.server.close()
   // changes_since calls waiting for changes answer now, so the HTTP close below is not held (docs/adr/1551-*)
   releaseChangeWaiters()
+  // no automation begins any more; the one in progress goes on while its routes are open (docs/adr/2933-*)
+  stopAutomationScheduler()
+  holdDeliveries()
+  const signalled = Date.now()
+  const automations = endAutomationRuns()
   await step('collab flush', () => destroyCollab(), COLLAB_FLUSH_TIMEOUT_MS)
   // queued notification events of the last edits (mail timers are dropped; housekeeping resends)
   clearMailTimers()
   await step('notification flush', () => flushNotifications(), 3_000)
+  await step('automations', () => automations, Math.max(0, signalled + AUTOMATIONS_END_MS - Date.now()))
+  haltAutomations()
   const a = appRef
   if (a) await step('http close', () => a.close(), HTTP_CLOSE_TIMEOUT_MS)
   // buffered page read counts (docs/adr/0953-*) — after HTTP so in-flight reads are counted
   if (stopReadFlusher) await step('read counter flush', () => stopReadFlusher!(), 3_000)
   // optional semantic indexer (docs/adr/1742-*): an embedding request in flight is abandoned
   if (stopSemanticIndexer) await step('semantic indexer stop', () => stopSemanticIndexer!(), 2_000)
+  // bodies of a large create_rows batch still being indexed (docs/adr/2643-*); the next boot indexes the rest
+  await step('row indexing', () => rowIndexingIdle(), 3_000)
   // outbox consumers (docs/adr/1080-*): rows still pending stay in the table for the next boot
   await step('outbox stop', () => stopOutboxWorker(), 3_000)
   await step('db close', () => closeDb(), 6_000)
@@ -242,6 +258,8 @@ async function main(): Promise<void> {
   // 0) Configuration that must not silently fall back to request headers (C-M1).
   assertOriginConfigured()
   assertSecretKeyConfig()
+  const databaseWarning = databaseBootWarning(process.env.DATABASE_URL, env.isProd)
+  if (databaseWarning) console.warn(`[inkling] ${databaseWarning}`)
   //    OpenID Connect sign-in (docs/adr/1160-*): a half-filled set or no PUBLIC_URL refuses to boot.
   for (const w of assertOidcConfig()) console.warn(`[inkling] ${w}`)
   //    Optional semantic search (docs/adr/1740-*): a half-filled EMBEDDING_* set stays off with a warning.
@@ -419,29 +437,9 @@ async function main(): Promise<void> {
     },
   })
 
-  // Rate limit: a gentle global limit (300/min). auth/login, register and join override it per
-  // route with a strict 10/min. 429s use the app error format ({error:{code,message}}).
-  await app.register(import('@fastify/rate-limit'), {
-    global: true,
-    max: 300,
-    timeWindow: '1 minute',
-    // Static assets (SPA shell, hashed bundles, icons) are not counted: the first visit's SW
-    // precache (~60 files) alone used up the limit, so browsing a public folder or the next API
-    // calls got 429s. Only API, MCP, OAuth and files count.
-    allowList: (req) => {
-      const url = req.url
-      return (
-        req.method === 'GET' &&
-        !/^\/(api|mcp|oauth|files|collab|\.well-known)(\/|\?|$)/.test(url)
-      )
-    },
-    // The plugin throws this return value → returning an AppError makes the global error
-    // handler's AppError branch answer 429 + the {error:{code,message}} app format.
-    errorResponseBuilder: () =>
-      new AppError(429, 'RATE_LIMITED', RATE_LIMIT_MESSAGE),
-    // Per API token, not per IP, for personal API tokens (docs/adr/1201-*); everyone else by IP.
-    keyGenerator: rateLimitKey,
-  })
+  // Request limit: per person or connection once the credential was checked, per address before that
+  // (docs/adr/2660-*). auth/login, register and join have a strict limit of their own per route.
+  await registerRequestLimit(app)
 
   // Brute-force protection: IPs banned for repeated failures get a 429 on auth/token paths before any expensive work.
   await initGuard((msg) => app.log.info(msg))
@@ -473,7 +471,8 @@ async function main(): Promise<void> {
   }
 
   // 5) Global error handler
-  app.setErrorHandler((err, req, reply) => {
+  app.setErrorHandler((thrown, req, reply) => {
+    const err = lockTimeoutError(thrown) ?? thrown
     if (err instanceof AppError) {
       if (err.retryAfter) reply.header('Retry-After', String(err.retryAfter))
       return reply
@@ -590,6 +589,7 @@ async function main(): Promise<void> {
       await registerNotificationRoutes(api)
       // Per-user sidebar menu order / hidden menus (docs/adr/1020-*)
       await registerSidebarPrefsRoutes(api)
+      await registerAiAccessRoutes(api) // what AI connections may do on a page (docs/adr/2760-*)
       await registerSidebarOrderRoutes(api) // pin, title order, agents' default place (docs/adr/2590-*..2592-*)
       await (await import('./routes/workspaceListing')).registerWorkspaceListingRoutes(api) // own workspace list: groups, archive (docs/adr/2300-*)
       await (await import('./onboarding/routes')).registerOnboardingRoutes(api) // intro, checklist, sample page (docs/adr/2380-*)
@@ -666,6 +666,9 @@ async function main(): Promise<void> {
   //      + pages whose queued index pass a crash dropped (docs/adr/1924-*): stored state newer than
   //        the state the indexes reflect; paced, in the background, from 10 s after listen
   stopStaleIndexPass = startStaleIndexPass((msg) => app.log.info(msg))
+  //      + injection flags of copies made before 0.29 (docs/adr/2914-*): once per page, paced, from 20 s
+  //        after listen; a restart goes on where it stopped
+  stopFlagPass = startFlagPass((msg) => app.log.info(msg))
   //      + optional chunk embeddings (docs/adr/1740-*, 1742-*): only with EMBEDDING_URL and
   //        EMBEDDING_MODEL set; otherwise the module is not even loaded
   if (semanticConfig()) {

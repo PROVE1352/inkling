@@ -164,7 +164,7 @@ export function DayPopover({
           placeholder={tr('day.placeholder')}
           aria-label={tr('day.titleLabel')}
           maxLength={300}
-          className="w-full rounded-md border border-line bg-app px-2.5 py-2 text-sm text-ink outline-none placeholder:text-sub/70 focus-visible:border-accent max-sm:text-base"
+          className="w-full rounded-md border border-line bg-app px-2.5 py-2 text-sm text-ink outline-none placeholder:text-sub focus-visible:border-accent max-sm:text-base"
         />
         <div className="mt-2 flex gap-2">
           <button
@@ -187,7 +187,7 @@ export function DayPopover({
           </button>
         </div>
       </form>
-      <p className="mt-1.5 text-[11px] leading-snug text-sub max-sm:hidden">
+      <p className="mt-1.5 text-xs leading-snug text-sub max-sm:hidden">
         {tr('day.keyHint', { shortcut: shortcut(MOD, 'Enter') })}
       </p>
 

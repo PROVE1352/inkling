@@ -9,6 +9,7 @@ import { renderMathIn } from '../lib/katex'
 import { renderPublicChartsIn } from '../lib/publicCharts'
 import { renderMermaidIn } from '../lib/mermaidPublic'
 import { useT } from '../i18n'
+import { ArrowLeftIcon, ArrowRightIcon } from './Icons'
 
 // Presentation mode (docs/adr/1843-*): a page's blocks as full-screen slides, split at its
 // highest-level headings and at dividers. Read-only: slides show copies of the blocks (the live
@@ -192,13 +193,13 @@ export function Presentation({
         </button>
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label={t('present.previous')} className={btn}>
-            ←
+            <ArrowLeftIcon size={16} />
           </button>
           <span className="min-w-16 text-center tabular-nums text-sub" aria-live="polite">
             {t('present.position', { current: index + 1, total: count })}
           </span>
           <button type="button" onClick={() => go(index + 1)} disabled={index >= count - 1} aria-label={t('present.next')} className={btn}>
-            →
+            <ArrowRightIcon size={16} />
           </button>
         </div>
         <span className="hidden text-xs text-sub sm:block">{t('present.keysHint')}</span>

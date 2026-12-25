@@ -11,7 +11,7 @@ interface State {
 }
 
 /**
- * A transaction ends with its connection. When the connection is cut in the middle (Postgres
+ * A transaction ends with its connection (docs/adr/2932-*). When the connection is cut in the middle (Postgres
  * restarts, or ends a transaction that did nothing for a minute), postgres.js 3.4 fails `begin` but lets the
  * code go on, and sends what it still asks for, and the ROLLBACK after it, down the same connection object. That
  * one belongs to the pool again: the statement is written on its own, outside any transaction, or the process

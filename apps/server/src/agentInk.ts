@@ -5,9 +5,9 @@ import { AppError } from './errors'
 
 /**
  * "Agents can read handwriting" (docs/adr/1510-*): a workspace setting, off by default. While it is
- * off, MCP connections get nothing of the ink layer: GET /pages/:id/ink refuses agent requests
- * (read_ink is its only agent caller) and page headers do not mention ink. People in the app and
- * personal API tokens (not agent connections, docs/adr/1201-*) are not affected.
+ * off, no bearer request gets anything of the ink layer: GET and PUT /pages/:id/ink refuse MCP
+ * connections and, since 0.29, personal API tokens (docs/adr/2766-*), and page headers do not mention
+ * ink. People in the app are not affected.
  */
 
 export const AGENT_INK_OFF_CODE = 'AGENT_INK_OFF'

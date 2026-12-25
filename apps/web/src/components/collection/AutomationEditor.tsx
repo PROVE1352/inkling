@@ -1,7 +1,6 @@
 // Editor of one collection automation (docs/adr/2240-* .. 2243-*): name, trigger, an optional
 // condition and up to AUTOMATION_ACTIONS_MAX actions. Drafts may be half filled; saving validates
-// with the shared schema. The condition is a flat "all of" list here; a tree made elsewhere (any /
-// NOT / groups, e.g. by an agent) is shown as kept and sent back unchanged unless cleared.
+// with the shared schema. The condition is edited like a view's filter (FilterTree, docs/adr/2812-*).
 import { useState } from 'react'
 import type {
   AutomationAction,
@@ -9,20 +8,19 @@ import type {
   AutomationInput,
   AutomationTrigger,
   CollectionField,
-  FieldType,
-  FilterCondition,
-  FilterOp,
   MemberDTO,
   ViewFilter,
 } from '@inkling/shared'
-import { AUTOMATION_ACTIONS_MAX, VIEW_FILTER_MAX_ITEMS, automationInputSchema, isFlatAndFilter } from '@inkling/shared'
+import { AUTOMATION_ACTIONS_MAX, automationInputSchema } from '@inkling/shared'
 import { useT, type TKey } from '../../i18n'
 import { useAgentConnections } from '../../teamAgentsApi'
 import { useCreateAutomation, useUpdateAutomation } from '../../lib/automationsApi'
 import { AddRowEditor, WebhookPicker, keyed, type ActionDraft } from '../blocks/ButtonSettings'
+import { filterConditions, isIncomplete, withShownValues } from '../../lib/filterTree'
 import { ActionValuesEditor } from './ActionValuesEditor'
+import { FilterTree } from './FilterTree'
 import { useFeatureOff } from '../quota/features'
-import { PlusIcon, TrashIcon, XIcon } from '../Icons'
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from '../Icons'
 
 type ActionType = AutomationAction['type']
 const ACTION_TYPES: ActionType[] = ['setFields', 'assign', 'notify', 'webhook', 'addRow', 'assignAgent']
@@ -30,47 +28,9 @@ const ACTION_TYPES: ActionType[] = ['setFields', 'assign', 'notify', 'webhook', 
 const INPUT =
   'w-full rounded-md border border-line bg-app px-2 py-1 text-sm text-ink outline-none focus:border-accent disabled:opacity-70'
 const SMALL = 'rounded border border-line bg-app px-1.5 py-1 text-xs text-ink outline-none focus-visible:border-accent'
-const LABEL = 'mb-0.5 block text-[11px] font-medium text-sub'
+const LABEL = 'mb-0.5 block text-xs font-medium text-sub'
 
 export const automationActionKey = (type: ActionType): TKey => `automation.action.${type}` as TKey
-
-const OP_KEY: Record<FilterOp, TKey> = {
-  contains: 'filter.opContains',
-  eq: 'filter.opEq',
-  ne: 'filter.opNe',
-  empty: 'filter.opEmpty',
-  notEmpty: 'filter.opNotEmpty',
-  gt: 'filter.opGt',
-  lt: 'filter.opLt',
-}
-
-// The operators the view filter offers per type (ViewSettings.tsx keeps the same list).
-function opsForType(type: FieldType): FilterOp[] {
-  switch (type) {
-    case 'number':
-    case 'date':
-    case 'createdTime':
-    case 'editedTime':
-    case 'uniqueId':
-      return ['eq', 'ne', 'gt', 'lt', 'empty', 'notEmpty']
-    case 'select':
-    case 'person':
-    case 'createdBy':
-    case 'editedBy':
-      return ['eq', 'ne', 'empty', 'notEmpty']
-    case 'multiSelect':
-      return ['contains', 'empty', 'notEmpty']
-    case 'checkbox':
-      return ['eq']
-    case 'relation':
-      return ['empty', 'notEmpty']
-    case 'rollup':
-    case 'formula':
-      return ['eq', 'ne', 'gt', 'lt', 'contains', 'empty', 'notEmpty']
-    default:
-      return ['contains', 'eq', 'ne', 'empty', 'notEmpty']
-  }
-}
 
 /** A value input typed by the field: option, true/false, number, date or text. */
 function TypedValue({
@@ -239,90 +199,6 @@ function TriggerEditor({
             </>
           )}
         </div>
-      )}
-    </div>
-  )
-}
-
-function ConditionEditor({
-  condition,
-  fields,
-  members,
-  onChange,
-}: {
-  condition: ViewFilter | null
-  fields: CollectionField[]
-  members?: MemberDTO[]
-  onChange: (c: ViewFilter | null) => void
-}) {
-  const t = useT()
-  const byId = new Map(fields.map((f) => [f.id, f]))
-  if (condition && !isFlatAndFilter(condition)) {
-    return (
-      <div className="flex items-center gap-2 text-xs text-sub">
-        <span>{t('automation.conditionKept')}</span>
-        <button type="button" onClick={() => onChange(null)} className="rounded px-1.5 py-0.5 text-sub hover:bg-hover hover:text-ink">
-          {t('automation.conditionClear')}
-        </button>
-      </div>
-    )
-  }
-  const items = (condition?.items ?? []) as FilterCondition[]
-  const setItems = (next: FilterCondition[]) => onChange(next.length ? { mode: 'and', items: next } : null)
-  const setAt = (i: number, c: FilterCondition) => setItems(items.map((x, j) => (j === i ? c : x)))
-  return (
-    <div className="flex flex-col gap-1.5">
-      {items.length === 0 && <p className="text-xs text-sub">{t('automation.conditionNone')}</p>}
-      {items.map((c, i) => {
-        const f = byId.get(c.fieldId)
-        const ops = f ? opsForType(f.type) : (['contains'] as FilterOp[])
-        return (
-          <div key={i} className="flex flex-wrap items-center gap-1.5">
-            <select
-              className={`${SMALL} min-w-0 flex-1`}
-              name={`condition-field-${i}`}
-              aria-label={t('automation.field')}
-              value={c.fieldId}
-              onChange={(e) => {
-                const nf = byId.get(e.target.value)
-                setAt(i, { fieldId: e.target.value, op: nf ? opsForType(nf.type)[0] : 'contains' })
-              }}
-            >
-              {fields.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
-            <select className={SMALL} name={`condition-op-${i}`} aria-label={t('automation.conditionOp')} value={c.op} onChange={(e) => setAt(i, { ...c, op: e.target.value as FilterOp })}>
-              {ops.map((op) => (
-                <option key={op} value={op}>
-                  {t(OP_KEY[op])}
-                </option>
-              ))}
-            </select>
-            {f && c.op !== 'empty' && c.op !== 'notEmpty' && (
-              <TypedValue field={f} value={c.value} members={members} name={`condition-value-${i}`} onChange={(v) => setAt(i, { ...c, value: v })} />
-            )}
-            <button
-              type="button"
-              onClick={() => setItems(items.filter((_, j) => j !== i))}
-              aria-label={t('filter.remove')}
-              className="rounded p-1 text-sub hover:bg-hover hover:text-red-600"
-            >
-              <XIcon size={13} />
-            </button>
-          </div>
-        )
-      })}
-      {fields.length > 0 && items.length < VIEW_FILTER_MAX_ITEMS && (
-        <button
-          type="button"
-          onClick={() => setItems([...items, { fieldId: fields[0].id, op: opsForType(fields[0].type)[0] }])}
-          className="flex items-center gap-1 self-start rounded px-1.5 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
-        >
-          <PlusIcon size={12} /> {t('automation.conditionAdd')}
-        </button>
       )}
     </div>
   )
@@ -580,9 +456,8 @@ export function AutomationEditor({
     if (!drafts.length) return setError(t('automation.needAction'))
     // an empty "becomes" or condition value would save a rule that never matches
     if (trigger.type === 'fieldChanged' && (trigger.to === '' || Number.isNaN(trigger.to))) return setError(t('automation.incompleteTrigger'))
-    const conds = condition && isFlatAndFilter(condition) ? (condition.items as FilterCondition[]) : []
-    if (conds.some((c) => c.op !== 'empty' && c.op !== 'notEmpty' && (c.value === undefined || c.value === '' || Number.isNaN(c.value))))
-      return setError(t('automation.incompleteCondition'))
+    const shown = withShownValues(condition, (id) => fields.find((f) => f.id === id)?.type)
+    if (filterConditions(shown).some(isIncomplete)) return setError(t('automation.incompleteCondition'))
     for (let i = 0; i < drafts.length; i++) {
       const d = drafts[i]
       const noTarget = d.type === 'notify' && !d.fieldId && !d.creator && !(Array.isArray(d.userIds) && d.userIds.length)
@@ -591,7 +466,7 @@ export function AutomationEditor({
     const input = {
       name: name.trim(),
       trigger,
-      condition: condition && condition.items.length ? condition : null,
+      condition: shown,
       actions: drafts.map(cleanAction),
     }
     const r = automationInputSchema.safeParse(input)
@@ -620,8 +495,16 @@ export function AutomationEditor({
       </section>
 
       <section>
-        <span className={LABEL}>{t('automation.condition')}</span>
-        <ConditionEditor condition={condition} fields={fields} members={members} onChange={setCondition} />
+        <FilterTree
+          tree={condition ?? { mode: 'and', items: [] }}
+          fields={fields}
+          members={members}
+          forViewer={false}
+          title={<span className="text-xs font-medium text-sub">{t('automation.condition')}</span>}
+          emptyText={t('automation.conditionNone')}
+          addText={t('automation.conditionAdd')}
+          onChange={setCondition}
+        />
       </section>
 
       <section>
@@ -640,9 +523,9 @@ export function AutomationEditor({
                     onClick={() => move(i, -1)}
                     aria-label={t('button.moveUp')}
                     title={t('button.moveUp')}
-                    className="rounded px-1.5 text-sub hover:bg-hover hover:text-ink disabled:opacity-30"
+                    className="rounded p-1 text-sub hover:bg-hover hover:text-ink disabled:opacity-30"
                   >
-                    ↑
+                    <ArrowUpIcon size={13} />
                   </button>
                   <button
                     type="button"
@@ -650,9 +533,9 @@ export function AutomationEditor({
                     onClick={() => move(i, 1)}
                     aria-label={t('button.moveDown')}
                     title={t('button.moveDown')}
-                    className="rounded px-1.5 text-sub hover:bg-hover hover:text-ink disabled:opacity-30"
+                    className="rounded p-1 text-sub hover:bg-hover hover:text-ink disabled:opacity-30"
                   >
-                    ↓
+                    <ArrowDownIcon size={13} />
                   </button>
                   <button
                     type="button"
@@ -688,7 +571,7 @@ export function AutomationEditor({
               type="button"
               data-automation-add-action
               onClick={() => setDrafts((list) => [...list, newDraft(addType)])}
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
             >
               <PlusIcon size={12} /> {t('button.addAction')}
             </button>

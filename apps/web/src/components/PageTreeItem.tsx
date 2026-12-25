@@ -1,31 +1,19 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import {
-  triggerDownload,
-  useBookmarks,
-  useCreatePage,
-  useDuplicatePage,
-  useExpandToCanvas,
-  useToggleBookmark,
-  useUpdatePage,
-  useSharedList,
-} from '../api'
+import { ApiError, useCreatePage, useUpdatePage, useSharedList } from '../api'
 import { toast } from '../lib/toast'
-import { useWorkspaces, ApiError } from '../api'
-import { useChildSort, usePinPage, useSetAgentDefaultParent, useSetDivider } from '../sidebarOrderApi'
+import { aiMarksShown, type PageAiMark } from '@inkling/shared'
+import { useRemoveDivider, useSetDivider } from '../sidebarOrderApi'
 import { t } from '../i18n'
 import { PageIconGlyph } from './PageIconGlyph'
 import { type TreeNode, useTreeNav, useTreeRow } from './PageTree'
 import { useTreeDnd } from './dnd/AppDnd'
 import { EmojiPicker } from './EmojiPicker'
-import { MoveModal } from './MoveModal'
-import { NotionPublishModal } from './NotionPublishModal'
-import { PageRowMenu } from './PageRowMenu'
+import { MENU_BOX, MenuList } from './MenuList'
+import { AiSign, DividerGap, TreeDivider } from './TreeDivider'
+import { usePageMenu } from './usePageMenu'
 import { useIsGuest } from '../lib/useGuest'
-import { SaveAsTemplateModal } from './SaveAsTemplateModal'
-import { ShareModal } from './ShareModal'
-import { PageLockModal } from './PageLockModal'
 import {
   ChevronRightIcon,
   MoreHorizontalIcon,
@@ -37,8 +25,9 @@ import {
 } from './Icons'
 import { isMod } from '../lib/platform'
 import { usePresence } from '../lib/motion'
+import { openNewDatabase } from '../lib/newDatabase'
 
-/** A menu that grows ("More") moves up as far as it must to stay on screen. */
+/** A menu that grows (a submenu in its place on a phone) moves up as far as it must to stay on screen. */
 function keepOnScreen(el: HTMLElement, move: Dispatch<SetStateAction<{ left: number; top: number } | null>>): () => void {
   const ro = new ResizeObserver(() =>
     move((p) => {
@@ -55,12 +44,15 @@ function keepOnScreen(el: HTMLElement, move: Dispatch<SetStateAction<{ left: num
 // or its own flags (useTreeRow) change (docs/adr/0708-*).
 export const PageTreeItem = memo(function PageTreeItem({
   node,
+  aiMark,
   depth,
   wsId,
   toggleExpanded,
   expand,
 }: {
   node: TreeNode
+  /** what AI connections may do here, where the line above does not say it already (docs/adr/2767-*) */
+  aiMark?: PageAiMark
   depth: number
   wsId: string
   toggleExpanded: (id: string) => void
@@ -73,6 +65,7 @@ export const PageTreeItem = memo(function PageTreeItem({
   const hasChildren = node.children.length > 0
   const { isOpen, isActive, isSelected, renaming, multi } = useTreeRow(nav.store, page.id)
   const kids = usePresence(isOpen && hasChildren)
+  const kidMarks = useMemo(() => aiMarksShown(node.children.map((c) => c.page)), [node.children])
   // While the list closes it shows the elements of its last open render: a collapse changes props every
   // row receives (expand state), and re-rendering hundreds of rows only to fade them out cost ~25 ms.
   const lastKids = useRef<ReactNode>(null)
@@ -83,6 +76,7 @@ export const PageTreeItem = memo(function PageTreeItem({
             <PageTreeItem
               key={child.page.id}
               node={child}
+              aiMark={kidMarks.get(child.page.id)}
               depth={depth + 1}
               wsId={wsId}
               toggleExpanded={toggleExpanded}
@@ -99,20 +93,10 @@ export const PageTreeItem = memo(function PageTreeItem({
   // Web-shared indicator — every row shares one list query (react-query cache).
   const isWebShared = useSharedList(wsId).data?.items.some((it) => it.id === page.id) ?? false
   const updatePage = useUpdatePage(wsId)
-  const duplicatePage = useDuplicatePage(wsId)
-  const expandCanvas = useExpandToCanvas(wsId)
-  const bookmarks = useBookmarks(wsId)
-  const toggleBookmark = useToggleBookmark(wsId)
-  const isBookmarked = (bookmarks.data ?? []).some((b) => b.pageId === page.id)
-  // Sidebar order (docs/adr/2590-*..2592-*): pin for everyone, title order of the subpages, agents' default place.
-  const ws = useWorkspaces().data?.find((w) => w.id === wsId)
-  const pinPage = usePinPage(wsId)
-  const childSort = useChildSort(wsId)
-  const setAgentDefault = useSetAgentDefaultParent(wsId)
-  const isAgentDefault = ws?.agentDefaultParentId === page.id
   const failed = (err: unknown) => toast({ message: err instanceof ApiError ? err.message : t('tree.orderFailed') })
   // Divider above this row (docs/adr/2598-*): a page attribute, so it follows the page wherever it goes.
   const setDivider = useSetDivider(wsId)
+  const removeDivider = useRemoveDivider(wsId)
   const [dividerEdit, setDividerEdit] = useState<null | 'add' | 'rename'>(null)
   const dividerEditRef = useRef<null | 'add' | 'rename'>(null)
   const [dividerDraft, setDividerDraft] = useState('')
@@ -140,14 +124,9 @@ export const PageTreeItem = memo(function PageTreeItem({
   }
 
   const [menuOpen, setMenuOpen] = useState(false)
-  const [moveOpen, setMoveOpen] = useState(false)
-  const [notionOpen, setNotionOpen] = useState(false)
-  const [shareOpen, setShareOpen] = useState(false)
-  const [lockOpen, setLockOpen] = useState(false)
-  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
   const [emojiOpen, setEmojiOpen] = useState(false)
   const [name, setName] = useState(page.title)
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null)
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; divider?: boolean } | null>(null)
   const [ctxPos, setCtxPos] = useState<{ left: number; top: number } | null>(null)
   // The ⋯ dropdown is also portaled to body with fixed positioning so the sidebar overflow does not clip it.
   const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null)
@@ -165,7 +144,8 @@ export const PageTreeItem = memo(function PageTreeItem({
   const iconBtnRef = useRef<HTMLButtonElement>(null)
 
   // dnd
-  const { dragIds, over } = useTreeDnd()
+  const { dragIds, over, activeId, divider: movingLine } = useTreeDnd()
+  const dragging = activeId !== null || movingLine !== null
   // data.page — AppDnd's cross-boundary drop handler gets the target page meta from it.
   // data.ids — a row in the multi-selection drags the whole selection along (otherwise just itself).
   const { setNodeRef: setDragRef, listeners } = useDraggable({
@@ -283,6 +263,18 @@ export const PageTreeItem = memo(function PageTreeItem({
   }
 
   const addChild = (kind: 'doc' | 'folder' | 'collection') => {
+    // nothing is made until the start screen's button is pressed (docs/adr/2671-*)
+    if (kind === 'collection') {
+      openNewDatabase({
+        wsId,
+        parentId: page.id,
+        onCreated: (created) => {
+          expand(page.id)
+          navigate(`/w/${wsId}/p/${created.id}`)
+        },
+      })
+      return
+    }
     createPage.mutate(
       { workspaceId: wsId, parentId: page.id, kind },
       {
@@ -300,61 +292,22 @@ export const PageTreeItem = memo(function PageTreeItem({
     else navigate(`/w/${wsId}/p/${page.id}`)
   }
 
-  // Actions shared by the ⋯ dropdown and the right-click context menu.
-  const menuActions = {
+  // The ⋯ dropdown and the right-click menu show the same list, and so does the ⋯ over the open page.
+  const menu = usePageMenu({
+    wsId,
     page,
-    isFolder,
-    isBookmarked,
-    onToggleBookmark: () => toggleBookmark.mutate(page),
+    place: 'row',
+    expand,
+    navigate,
     onRename: () => nav.setRenamingId(page.id),
     onAddChild: addChild,
-    onMove: () => setMoveOpen(true),
-    onDuplicate: () => {
-      if (duplicatePage.isPending) return
-      duplicatePage.mutate(page.id, {
-        onSuccess: (dup) => {
-          const root = dup[0]
-          if (!root) return
-          if (page.parentId) expand(page.parentId)
-          navigate(`/w/${wsId}/p/${root.id}`)
-          toast({ message: t('tree.duplicated', { title: page.title || t('common.untitled') }) })
-        },
-        onError: () => toast({ message: t('tree.duplicateFailed') }),
-      })
-    },
-    onSaveTemplate: () => setSaveTemplateOpen(true),
-    onExpandCanvas: () => {
-      if (expandCanvas.isPending) return
-      expandCanvas.mutate(page.id, {
-        onSuccess: (created) => {
-          if (page.parentId) expand(page.parentId)
-          navigate(`/w/${wsId}/p/${created.id}`)
-          toast({ message: t('tree.expandedToCanvas', { title: page.title || t('common.untitled') }) })
-        },
-        onError: () => toast({ message: t('tree.expandCanvasFailed') }),
-      })
-    },
-    onToggleFullWidth: () =>
-      updatePage.mutate({ id: page.id, input: { fullWidth: !page.fullWidth } }),
-    onExport: (format: 'md' | 'canvas' | 'zip') =>
-      // the Markdown download keeps charts, database views and query results (docs/adr/2122-*)
-      triggerDownload(`/api/pages/${page.id}/export?format=${format}${format === 'md' ? '&notation=file' : ''}`),
-    onNotion: () => setNotionOpen(true),
-    onShare: guest ? undefined : () => setShareOpen(true),
-    onLock: guest ? undefined : () => setLockOpen(true),
     onDelete: () => nav.deleteNode(node),
-    onTogglePin: guest ? undefined : () => pinPage.mutate({ id: page.id, pinned: !page.pinned }, { onError: failed }),
-    onToggleChildSort: guest
-      ? undefined
-      : () => childSort.mutate({ id: page.id, childSort: page.childSort === 'title' ? 'manual' : 'title' }, { onError: failed }),
-    onToggleAgentDefault:
-      guest || !ws?.can?.manage ? undefined : () => setAgentDefault.mutate(isAgentDefault ? null : page.id, { onError: failed }),
-    onDividerAdd: guest ? undefined : () => openDividerEdit('add'),
-    onDividerRename: guest ? undefined : () => openDividerEdit('rename'),
-    onDividerRemove: guest ? undefined : () => setDivider.mutate({ id: page.id, on: false }, { onError: failed }),
-    isAgentDefault,
-    guest,
-  }
+    onDivider: {
+      add: () => openDividerEdit('add'),
+      rename: () => openDividerEdit('rename'),
+      remove: () => removeDivider.mutate(page),
+    },
+  })
 
   const rowStateClass = overHere === 'child'
     ? 'bg-accent-soft ring-1 ring-inset ring-accent'
@@ -367,15 +320,17 @@ export const PageTreeItem = memo(function PageTreeItem({
   return (
     <div>
       {(page.dividerBefore || dividerEdit) && (
-        // A thin line in the border color with an optional small label above it, indented to the row's depth.
-        <div
-          role="separator"
-          aria-label={page.dividerLabel || t('tree.divider')}
-          className="pb-0.5 pr-1 pt-1.5"
-          style={{ paddingLeft: 8 + depth * 14 }}
-          onDoubleClick={guest || dividerEdit ? undefined : () => openDividerEdit('rename')}
+        <TreeDivider
+          page={page}
+          depth={depth}
+          fixed={guest || !!dividerEdit}
+          onRename={() => openDividerEdit('rename')}
+          onMenu={(at) => {
+            setMenuOpen(false)
+            setCtxMenu({ ...at, divider: true })
+          }}
         >
-          {dividerEdit ? (
+          {dividerEdit && (
             <input
               ref={dividerInputRef}
               value={dividerDraft}
@@ -396,15 +351,10 @@ export const PageTreeItem = memo(function PageTreeItem({
                   closeDividerEdit()
                 }
               }}
-              className="mb-0.5 block w-full min-w-0 rounded border border-accent bg-app px-1 text-[11px] leading-4 text-ink placeholder:text-sub/70 focus-visible:outline-none"
+              className="mb-0.5 block w-full min-w-0 rounded border border-accent bg-app px-1 text-xs leading-4 text-ink placeholder:text-sub focus-visible:outline-none"
             />
-          ) : page.dividerLabel ? (
-            <div className="truncate px-0.5 pb-0.5 text-[11px] leading-4 text-sub" data-full-title={page.dividerLabel}>
-              {page.dividerLabel}
-            </div>
-          ) : null}
-          <div className="h-px bg-line" />
-        </div>
+          )}
+        </TreeDivider>
       )}
       <div
         ref={setRowRef}
@@ -445,6 +395,9 @@ export const PageTreeItem = memo(function PageTreeItem({
         } ${isDragging ? 'opacity-40' : ''}`}
         style={{ paddingLeft: 4 + depth * 14 }}
       >
+        {!guest && !page.dividerBefore && !dividerEdit && !renaming && !dragging && (
+          <DividerGap depth={depth} onAdd={() => openDividerEdit('add')} onMiss={onTitleClick} />
+        )}
         {overHere === 'before' && (
           <div className="pointer-events-none absolute inset-x-0 top-0 h-0.5 rounded bg-accent transition-all duration-100" />
         )}
@@ -521,6 +474,7 @@ export const PageTreeItem = memo(function PageTreeItem({
                 className="ml-1 inline-block align-[-1px] text-sub"
               />
             )}
+            {aiMark && <AiSign mark={aiMark} />}
             {page.pinned && (
               <PinIcon
                 size={11}
@@ -574,9 +528,9 @@ export const PageTreeItem = memo(function PageTreeItem({
                       top: menuPos?.top ?? 0,
                       visibility: menuPos ? 'visible' : 'hidden',
                     }}
-                    className={`nd-pop nd-menu fixed z-50 max-h-[calc(100dvh-1rem)] w-60 max-w-[calc(100vw-1rem)] origin-top-right overflow-y-auto ${menuPresence.leaving ? 'nd-out' : ''}`}
+                    className={`nd-pop nd-menu fixed z-50 max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] origin-top-right ${MENU_BOX} ${menuPresence.leaving ? 'nd-out' : ''}`}
                   >
-                    <PageRowMenu {...menuActions} onClose={() => setMenuOpen(false)} />
+                    <MenuList groups={menu.groups()} label={t('tree.menu')} restoreFocus onClose={() => setMenuOpen(false)} />
                   </div>,
                   document.body,
                 )}
@@ -596,11 +550,11 @@ export const PageTreeItem = memo(function PageTreeItem({
               top: ctxPos?.top ?? lastCtx.current.y,
               visibility: ctxPos ? 'visible' : 'hidden',
             }}
-            className={`nd-pop nd-menu fixed z-50 max-h-[calc(100dvh-1rem)] w-60 max-w-[calc(100vw-1rem)] origin-top-left overflow-y-auto ${ctxPresence.leaving ? 'nd-out' : ''}`}
+            className={`nd-pop nd-menu fixed z-50 max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] origin-top-left ${MENU_BOX} ${ctxPresence.leaving ? 'nd-out' : ''}`}
           >
-            {inMulti && !guest ? (
+            {inMulti && !guest && !lastCtx.current.divider ? (
               <>
-                <div className="px-2 py-1 text-[11px] font-semibold text-sub">
+                <div className="px-2 py-1 text-xs font-semibold text-sub">
                   {t('tree.selected', { count: multi?.size ?? 0 })}
                 </div>
                 <button
@@ -616,46 +570,18 @@ export const PageTreeItem = memo(function PageTreeItem({
                 </button>
               </>
             ) : (
-              <PageRowMenu {...menuActions} onClose={() => setCtxMenu(null)} />
+              <MenuList
+                groups={lastCtx.current.divider ? [menu.dividerGroup()] : menu.groups()}
+                label={t(lastCtx.current.divider ? 'tree.dividerMenu' : 'tree.menu')}
+                restoreFocus
+                onClose={() => setCtxMenu(null)}
+              />
             )}
           </div>,
           document.body,
         )}
 
-      {moveOpen && (
-        <MoveModal
-          open={moveOpen}
-          onClose={() => setMoveOpen(false)}
-          wsId={wsId}
-          pageId={page.id}
-        />
-      )}
-
-      {notionOpen && (
-        <NotionPublishModal
-          open={notionOpen}
-          onClose={() => setNotionOpen(false)}
-          pageId={page.id}
-          pageTitle={page.title}
-        />
-      )}
-
-      {shareOpen && (
-        <ShareModal open={shareOpen} onClose={() => setShareOpen(false)} page={page} />
-      )}
-
-      {lockOpen && (
-        <PageLockModal open={lockOpen} onClose={() => setLockOpen(false)} wsId={wsId} page={page} />
-      )}
-
-      {saveTemplateOpen && (
-        <SaveAsTemplateModal
-          open={saveTemplateOpen}
-          onClose={() => setSaveTemplateOpen(false)}
-          wsId={wsId}
-          page={page}
-        />
-      )}
+      {menu.dialogs}
 
       {emojiOpen && (
         <EmojiPicker

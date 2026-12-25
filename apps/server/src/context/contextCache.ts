@@ -1,3 +1,4 @@
+import { aiCacheKey } from '../aiScope'
 import { createHash } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { agentAllowedSql, currentAgent } from '../agentAccess'
@@ -137,6 +138,7 @@ function scopeKey(userId: string): string {
   return [
     // a token request hides guest workspaces (docs/adr/1253-*); agent blocks are in the workspace list
     guest?.token || agent ? 'token' : 'browser',
+    aiCacheKey(userId), // which pages are hidden follows the access version in the workspace markers
     range ? `${range.kind}:${range.rootPageId ?? ''}:${[...range.workspaceIds].sort().join(',')}` : 'all',
     guest?.hasRows ? [...guest.workspaces.keys()].sort().join(',') : '',
   ].join('|')

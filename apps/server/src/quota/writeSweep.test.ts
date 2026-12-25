@@ -52,12 +52,15 @@ const ROUTES: Record<string, Entry> = {
   'POST /workspaces/:id/webhooks': 'check',
   // --- content: checked in the helper the handler goes through ---
   'POST /pages/:id/content': { via: 'pageContentWrite.ts' },
+  'POST /pages/:id/unlinked/:source/link': { via: 'docWriteGate.ts' }, // pageEditGate checks the room
   'POST /pages/:id/section': { via: 'context/sectionWrite.ts' }, // body writes; suggestions via suggestions.ts
   'POST /suggestions/:id/accept': { via: 'suggestions.ts' }, // createSuggestions, and the accept writes through the gate
   'POST /pages/:id/revert': { via: 'revert.ts' },
   'POST /changes/:seq/revert': { via: 'revert.ts' },
   'POST /workspaces/:id/revert': { via: 'revert.ts' },
   'POST /pages/:id/collection/rows': { via: 'rowTemplates.ts' }, // createRow
+  'POST /pages/:id/collection/fields/check': { open: READS },
+  'POST /pages/:id/collection/rows/many': { via: 'rowTemplates.ts' }, // createRows
   'POST /public/forms/:token': { via: 'rowTemplates.ts' }, // createRow (public-forms)
   'POST /pages/from-template': { via: 'templates/structure.ts' }, // instantiateTree
   'POST /me/onboarding/sample': { via: 'templates/structure.ts' }, // instantiateTree
@@ -82,11 +85,14 @@ const ROUTES: Record<string, Entry> = {
   'PUT /pages/:id/pin': { open: SETTING },
   'PUT /pages/:id/child-sort': { open: SETTING },
   // sidebar dividers (docs/adr/2598-*): a flag and a label of at most 40 characters in place
+  'PUT /pages/:id/ai-access': { open: SETTING + ' (hiding a page from AI must work in a full workspace)' },
+  'POST /ai-access-requests/:id/decide': { open: SETTING + ' (an answer to a request that is there)' },
   'PUT /pages/:id/divider': { open: SETTING + ' (a label of at most 40 characters)' },
   'PUT /workspaces/:id/settings/two-factor': { open: SETTING },
   'PUT /workspaces/:id/agent-policy': { open: SETTING + ' (level and auto-accept rules)' },
   'PUT /pages/:id/agent-rules': { open: SETTING },
   'PUT /pages/:id/agent-instructions': { open: SETTING + ' (designates an instruction page; description ≤ 300)' },
+  'PUT /pages/:id/votes/:fieldId': { open: 'one small record per member and row, not counted as storage; taking a vote back must stay possible (votes)' },
   'PUT /pages/:id/lock': { open: SETTING },
   'PUT /pages/:id/living': { open: SETTING },
   'PUT /pages/:id/owner': { open: SETTING },
@@ -141,8 +147,12 @@ const ROUTES: Record<string, Entry> = {
   'PUT /workspaces/:id/notification-level': { open: PERSON },
   'PUT /threads/:id/follow': { open: PERSON },
   'POST /threads/:id/read': { open: PERSON },
+  'POST /pages/:id/threads/read': { open: PERSON },
   'POST /inbox/ack': { open: PERSON },
   'POST /notifications/read': { open: PERSON },
+  'POST /pages/:id/notifications/read': { open: PERSON },
+  'POST /notifications/clear': { open: PERSON },
+  'POST /notifications/restore': { open: PERSON },
   'POST /later': { open: PERSON },
   'PATCH /later/:id': { open: PERSON },
   'PATCH /me/notification-settings': { open: PERSON },
@@ -174,6 +184,7 @@ const ROUTES: Record<string, Entry> = {
   'POST /auth/2fa/disable': { open: PERSON },
   'POST /auth/2fa/recovery-codes': { open: PERSON },
   'POST /auth/oidc/link': { open: PERSON },
+  'POST /auth/oidc/unlink': { open: PERSON },
   'POST /tokens': { open: PERSON },
   'PATCH /tokens/:id': { open: PERSON },
   'POST /agent-tokens': { open: PERSON },

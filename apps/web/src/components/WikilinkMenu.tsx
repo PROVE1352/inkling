@@ -9,6 +9,8 @@ import { useCreatePage, usePages } from '../api'
 import { useT } from '../i18n'
 import { fetchHeadings, type PageHeading } from '../lib/sectionLinks'
 import { noteOnboarding } from '../onboarding/api'
+import { PlusIcon } from './Icons'
+import { PageIconGlyph } from './PageIconGlyph'
 
 // [[ autocomplete: inserts a standard inline link (href = /w/<ws>/p/<page>).
 // [[Page# autocomplete: the page's section headings; inserts a section link (docs/adr/2100-*), text
@@ -126,6 +128,7 @@ export function WikilinkMenu({
     }
     const items: DefaultReactSuggestionItem[] = matchPages(query).map(({ page, alias }) => ({
       title: label(page, alias),
+      icon: <PageIconGlyph page={page} size={16} />,
       subtext: page.kind === 'folder' ? t('common.folder') : undefined,
       onItemClick: () => insertLink(page.id, page.title),
     }))
@@ -133,6 +136,7 @@ export function WikilinkMenu({
     if (title.length > 0) {
       items.push({
         title: t('wikilink.newPage', { title }),
+        icon: <PlusIcon size={16} />,
         onItemClick: () => {
           createPage
             .mutateAsync({ workspaceId: wsId, title })
@@ -147,6 +151,7 @@ export function WikilinkMenu({
   const getEmbedItems = async (query: string): Promise<DefaultReactSuggestionItem[]> => {
     const items: DefaultReactSuggestionItem[] = matchPages(query).map(({ page, alias }) => ({
       title: label(page, alias),
+      icon: <PageIconGlyph page={page} size={16} />,
       subtext: t('wikilink.embed'),
       onItemClick: () => insertEmbed(page.id),
     }))
@@ -154,6 +159,7 @@ export function WikilinkMenu({
     if (title.length > 0) {
       items.push({
         title: t('wikilink.newPageEmbed', { title }),
+        icon: <PlusIcon size={16} />,
         onItemClick: () => {
           createPage
             .mutateAsync({ workspaceId: wsId, title })

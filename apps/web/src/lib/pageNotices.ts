@@ -45,11 +45,11 @@ type Timers = { set: (fn: () => void, ms: number) => unknown; clear: (h: unknown
 const realTimers: Timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) }
 
 /**
- * Runs `refresh(name)` once, `delayMs` after the last notice of kind `kind` on that document
+ * Runs `refresh(name, payload of the last one)` once, `delayMs` after the last notice of kind `kind` on that document
  * (trailing), however many arrive and however many callers watch the same name: one shared watch
  * per name, reference counted. Returns the unwatch.
  */
-export function createNoticeRefresher(kind: string, refresh: (name: string) => void, delayMs: number, timers: Timers = realTimers) {
+export function createNoticeRefresher(kind: string, refresh: (name: string, payload: string) => void, delayMs: number, timers: Timers = realTimers) {
   const watches = new Map<string, { refs: number; off: () => void; timer: unknown }>()
   return function watch(name: string): () => void {
     let w = watches.get(name)
@@ -60,7 +60,7 @@ export function createNoticeRefresher(kind: string, refresh: (name: string) => v
         if (entry.timer !== null) timers.clear(entry.timer)
         entry.timer = timers.set(() => {
           entry.timer = null
-          refresh(name)
+          refresh(name, payload)
         }, delayMs)
       })
       watches.set(name, (w = entry))

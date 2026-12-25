@@ -1,5 +1,5 @@
 // Mails that name a date can be written at all: the formatter threw for every one of them, so no
-// password reset code, expiring invitation or backup alert could be sent (until 0.28.2).
+// password reset code, expiring invitation or backup alert could be sent (until 0.28.2, docs/adr/2841-*).
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { fmtMailDateTime } from './i18n'
@@ -13,6 +13,21 @@ it('a date in a mail has its day, its time and its time zone', () => {
   try {
     assert.match(fmtMailDateTime(at, 'en'), /Dec 25, 2026.*12:05 UTC/)
     assert.match(fmtMailDateTime(at, 'ko'), /2026년 12월 25일.*12:05 UTC/)
+  } finally {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  }
+})
+
+it('a TZ that is no zone name writes the time in UTC and says so', () => {
+  const zone = process.env.TZ
+  try {
+    for (const tz of ['KST-9', ':Asia/Seoul', 'nowhere/at-all', '']) {
+      process.env.TZ = tz
+      assert.match(fmtMailDateTime(at, 'en'), /Dec 25, 2026.*12:05 UTC/, tz)
+    }
+    process.env.TZ = 'Asia/Seoul'
+    assert.match(fmtMailDateTime(at, 'en'), /Dec 25, 2026.*21:05 GMT\+9/)
   } finally {
     if (zone === undefined) delete process.env.TZ
     else process.env.TZ = zone

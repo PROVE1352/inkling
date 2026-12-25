@@ -5,6 +5,7 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import { env } from '../env'
 import * as schema from './schema'
 import { endWithConnection } from './txEnd'
+import { installTxGuard } from './txGuard'
 import { limitTransactions, READ_ONLY } from './txSlots'
 
 /**
@@ -20,7 +21,7 @@ export const POOL_TIMEOUTS = {
   lock_timeout: 10_000,
 } as const
 
-/** Transactions at once (txSlots.ts): ten that write or ten that read, as many as the pool held before 0.28.3. */
+/** Transactions at once (txSlots.ts, docs/adr/2931-*): ten that write or ten that read, as many as the pool held before 0.28.3. */
 const PLACES = { all: 12, each: 10 }
 
 // Application connection pool. onnotice is silenced.
@@ -35,7 +36,11 @@ const client = postgres(env.databaseUrl, {
 endWithConnection(client)
 limitTransactions(client, PLACES)
 
-export const db = drizzle(client, { schema })
+const makeDb = () => drizzle(client, { schema })
+// Running from the sources (tests, pnpm dev) the pool is watched for transactions that ask it for a second
+// connection (docs/adr/2930-*); the built server uses the plain one.
+const fromSources = import.meta.url.endsWith('.ts') && process.env.NODE_ENV !== 'production'
+export const db = fromSources ? installTxGuard(client, makeDb) : makeDb()
 
 // The same connections; its transactions begin as READ ONLY.
 const reader = drizzle(

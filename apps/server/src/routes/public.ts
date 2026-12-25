@@ -1,15 +1,13 @@
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { createHash, createHmac } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
-import path from 'node:path'
 import { z } from 'zod'
 import { unlockShareSchema } from '@inkling/shared'
 import type { PublicChartDTO, PublicFolderDTO, PublicPageDTO, PublicTreeNodeDTO } from '@inkling/shared'
 import { db } from '../db/index'
 import { files, pageDocs, pages } from '../db/schema'
 import { hashShareToken } from '../secretsAtRest'
-import { env } from '../env'
+import { sendStoredFile } from '../fileSend'
 import { notFound } from '../errors'
 import { assertAccount, recordFailure } from '../guard'
 import {
@@ -27,7 +25,7 @@ import type { ShareGate } from '../shareAccess'
 import { BoundedLru } from '../lru'
 import { liveWorkspace } from '../workspaceLive'
 import { collectionTableMdShared } from '../md/exporter'
-import { approvalFingerprint, approvedSources, chartsEnabler, publicChartData, publicChartPlacer } from '../charts/publicCharts'
+import { approvalFingerprint, approvedSources, chartsEnabler, publicChartData, publicChartPlacer, stillVisible } from '../charts/publicCharts'
 import {
   blocksToFullHTML,
   collectAssetFileIds,
@@ -37,6 +35,7 @@ import {
   rewriteAssetUrlsForPublic,
   rewriteInternalLinksForPublic,
   stateToBlocks,
+  visitAssetBlocks,
 } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
 import { publicMarkdownFile } from '../md/publicMarkdown'
@@ -49,16 +48,6 @@ import { addressKey } from '../rateLimitKey'
 const PUBLIC_RATE_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute', keyGenerator: addressKey('public') } }
 // Password attempts: as strict as sign-in (docs/adr/1171-*), on top of the per-link backoff and IP ban.
 const UNLOCK_RATE_LIMIT = { rateLimit: { max: 10, timeWindow: '1 minute', keyGenerator: addressKey('unlock') } }
-
-// Safe rasters allowed to render inline (cannot run scripts). Everything else (pdf/video/svg...) is an attachment.
-// Intentionally identical to the same-named set in files.ts, to keep the public routes self-contained.
-const SAFE_INLINE_MIME = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-  'image/avif',
-])
 
 // Tokens are base64url (A–Z a–z 0–9 - _). Only the format is loosely checked; existence is decided by lookup (404 if missing).
 const tokenParamSchema = z.object({ token: z.string().min(1).max(128) })
@@ -185,6 +174,9 @@ export async function loadFolderShare(token: string): Promise<FolderShare | null
   return buildFolderShare(root, token)
 }
 
+/** Whose files a folder link serves: the folder's own and those of its current subtree. */
+const sharedPageIds = (share: FolderShare): string[] => [share.root.id, ...share.pages.map((p) => p.id)]
+
 /** Folder-share context for a root already looked up (and gated) by the caller. */
 export async function buildFolderShare(root: SharedRoot, token: string): Promise<FolderShare> {
   const list = await loadSharedSubtree(root.id, root.workspaceId)
@@ -228,35 +220,6 @@ function publicChildFileUrl(token: string, ref: string, fileId: string): string 
 function publicizeChildAssetUrl(url: string | null, token: string, ref: string): string | null {
   const fid = parseFileUrl(url)
   return fid ? publicChildFileUrl(token, ref, fid) : url
-}
-
-/**
- * Shared file streaming (after the gate). Only safe rasters are inline; everything else is an
- * attachment. Cache lifetime follows the link: never past its expiry, browser-only for password
- * links (docs/adr/1170-*, 1171-*).
- */
-function sendPublicFile(
-  reply: FastifyReply,
-  file: { id: string; mime: string; name: string },
-  gate: ShareGate,
-) {
-  const filePath = uploadPath(file.id)
-  if (!existsSync(filePath)) throw notFound()
-  const inline = SAFE_INLINE_MIME.has(file.mime)
-  reply.header('Content-Type', file.mime)
-  reply.header('X-Content-Type-Options', 'nosniff')
-  reply.header('Content-Security-Policy', "default-src 'none'; sandbox")
-  reply.header(
-    'Content-Disposition',
-    `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
-  )
-  reply.header('Cache-Control', publicFileCacheControl(gate))
-  reply.header('ETag', file.id)
-  return reply.send(createReadStream(filePath))
-}
-
-function uploadPath(id: string): string {
-  return path.join(env.dataDir, 'uploads', id)
 }
 
 /**
@@ -347,12 +310,15 @@ type ChartPlacer = (blocks: AnyBlock[]) => Promise<AnyBlock[]>
 interface PublicBody {
   blocks: AnyBlock[]
   charts: PublicChartDTO[]
+  /** the pages the charts' data came from, and as whom it was read (docs/adr/2791-*) */
+  chartPages?: { userId: string; workspaceId: string; ids: string[] }
 }
 
 /** The rendered page body: HTML and its charts, cached together so the anchors always match. */
 interface PublicRender {
   html: string
   charts: PublicChartDTO[]
+  chartPages?: PublicBody['chartPages']
 }
 
 // ---------------------------------------------------------------------------
@@ -362,7 +328,7 @@ interface PublicRender {
 // cached: their table depends on child rows whose edits do not bump the parent.
 // ---------------------------------------------------------------------------
 const RENDER_TTL_MS = 10 * 60_000
-const htmlCache = new BoundedLru<PublicRender>(200, RENDER_TTL_MS, 32 * 1024 * 1024, (r) => r.html.length * 2 + (r.charts.length ? JSON.stringify(r.charts).length * 2 : 0))
+const htmlCache = new BoundedLru<PublicRender>(200, RENDER_TTL_MS, 32 * 1024 * 1024, (r) => r.html.length * 2 + (r.charts.length ? JSON.stringify(r.charts).length * 2 : 0) + (r.chartPages?.ids.length ?? 0) * 90)
 const fileIdCache = new BoundedLru<Set<string>>(500, RENDER_TTL_MS, 8 * 1024 * 1024, (s) => 64 + s.size * 90)
 export const publicRenderStats = { htmlHits: 0, htmlMisses: 0, fileHits: 0, fileMisses: 0 }
 
@@ -370,19 +336,75 @@ function revKey(page: SharedPage): string | null {
   return page.kind === 'doc' ? `${page.id}|${page.updatedAt.getTime()}` : null
 }
 
-async function cachedRender(key: string | null, render: () => Promise<PublicBody>): Promise<PublicRender> {
+/** Renders under way: visitors who open the same page at the same moment share one. */
+const rendering = new Map<string, Promise<PublicRender>>()
+
+async function cachedRender(key: string | null, files: ShareFiles, render: () => Promise<PublicBody>): Promise<PublicRender> {
+  // one read for a page with charts of approved sources, none for any other
+  const shown = async ({ chartPages: from }: PublicRender) => !from || (await stillVisible(from.userId, from.workspaceId, from.ids))
   if (key) {
-    const hit = htmlCache.get(key)
-    if (hit !== undefined) {
+    const hit = htmlCache.get(key) ?? (await rendering.get(key)?.catch(() => undefined))
+    if (hit !== undefined && (await shown(hit))) {
       publicRenderStats.htmlHits++
       return hit
     }
   }
   publicRenderStats.htmlMisses++
-  const body = await render()
-  const out: PublicRender = { html: await blocksToFullHTML(body.blocks), charts: body.charts }
-  if (key) htmlCache.set(key, out)
-  return out
+  const work = (async () => {
+    const body = await render()
+    const html = await withoutDeadFileLinks(body.blocks, await blocksToFullHTML(body.blocks), files)
+    const out: PublicRender = { html, charts: body.charts, ...(body.chartPages ? { chartPages: body.chartPages } : {}) }
+    if (key) htmlCache.set(key, out)
+    return out
+  })()
+  if (!key) return work
+  rendering.set(key, work)
+  try {
+    return await work
+  } finally {
+    if (rendering.get(key) === work) rendering.delete(key)
+  }
+}
+
+/** Whose files a link serves: of this workspace, attached to one of these pages or to none (legacy). */
+interface ShareFiles {
+  workspaceId: string
+  pageIds: string[]
+}
+
+/** Ids in one query: a page may hold thousands of file blocks. */
+const FILE_LOOKUP = 1000
+const PUBLIC_FILE_ID = /^\/api\/public\/[^"]*\/f\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i
+
+/**
+ * The public page links the name of an attached file to its address (web lib/publicBody.ts, docs/adr/2804-*).
+ * A file block copied from a page outside the link keeps its name but loses the address: the file routes
+ * below answer 404 for it, and a link that never works is worse than none. The routes decide on their own
+ * for every request; this only keeps the HTML from promising more. One pass over the HTML, however many
+ * addresses go.
+ */
+async function withoutDeadFileLinks(blocks: AnyBlock[], html: string, share: ShareFiles): Promise<string> {
+  const wanted = new Set<string>()
+  visitAssetBlocks(blocks, (b) => {
+    const id = b.type === 'file' && typeof b.props?.url === 'string' ? PUBLIC_FILE_ID.exec(b.props.url)?.[1] : undefined
+    if (id) wanted.add(id.toLowerCase())
+  })
+  if (!wanted.size) return html
+  const ids = [...wanted]
+  const pageIds = new Set(share.pageIds)
+  const served = new Set<string>()
+  for (let i = 0; i < ids.length; i += FILE_LOOKUP) {
+    const rows = await db
+      .select({ id: files.id, pageId: files.pageId })
+      .from(files)
+      .where(and(inArray(files.id, ids.slice(i, i + FILE_LOOKUP)), eq(files.workspaceId, share.workspaceId)))
+    for (const f of rows) if (f.pageId === null || pageIds.has(f.pageId)) served.add(f.id)
+  }
+  if (served.size === wanted.size) return html
+  return html.replace(/ data-url="([^"]*)"/g, (attr, url: string) => {
+    const id = PUBLIC_FILE_ID.exec(url)?.[1].toLowerCase()
+    return id && wanted.has(id) && !served.has(id) ? '' : attr
+  })
 }
 
 /** The set of fileIds the page publicly references (body attachments + cover + icon). Basis of the file gate. */
@@ -443,7 +465,8 @@ async function singlePageBlocks(page: SharedRoot, token: string, enablerId: stri
   // this link (docs/adr/2440-*, 2444-*)
   const charts: PublicChartDTO[] = []
   const approved = approvedSources(page.chartSources)
-  const place = enablerId ? publicChartPlacer(publicChartData({ workspaceId: page.workspaceId, enablerId, approved }), charts) : undefined
+  const used = new Set<string>()
+  const place = enablerId ? publicChartPlacer(publicChartData({ workspaceId: page.workspaceId, enablerId, approved, used }), charts) : undefined
   let blocks = await loadPublicBlocks(page, place)
   // embeds, database views and query blocks: only this page is inside the link (docs/adr/2121-*)
   if (page.kind === 'doc') {
@@ -459,8 +482,11 @@ async function singlePageBlocks(page: SharedRoot, token: string, enablerId: stri
   neutralizeInternalLinksForPublic(blocks)
   // Rewrite image/attachment URLs (/files/<id>) to the token-scoped public path (avoids auth 404s + access gate).
   rewriteAssetUrlsForPublic(blocks, (fileId) => publicFileUrl(token, fileId))
-  return { blocks, charts }
+  return { blocks, charts, ...chartPagesOf(enablerId, page.workspaceId, used) }
 }
+
+const chartPagesOf = (userId: string | null, workspaceId: string, used: Set<string>): Pick<PublicBody, 'chartPages'> =>
+  userId && used.size ? { chartPages: { userId, workspaceId, ids: [...used] } } : {}
 
 /** The public blocks of a page of a folder link (HTML and Markdown, as singlePageBlocks). */
 async function childPageBlocks(share: FolderShare, page: SubtreePage, token: string, ref: string, enablerId: string | null): Promise<PublicBody> {
@@ -468,8 +494,9 @@ async function childPageBlocks(share: FolderShare, page: SubtreePage, token: str
   // "include charts" on, of any source the manager who turned it on can see (docs/adr/2440-*)
   const inShare = new Map(share.pages.map((p) => [p.id, p]))
   const list: PublicChartDTO[] = []
+  const used = new Set<string>()
   const charts = publicChartPlacer(
-    publicChartData({ workspaceId: share.root.workspaceId, enablerId, approved: approvedSources(share.root.chartSources), inside: (id) => inShare.get(id) }),
+    publicChartData({ workspaceId: share.root.workspaceId, enablerId, used, approved: approvedSources(share.root.chartSources), inside: (id) => inShare.get(id) }),
     list,
   )
   let blocks = await loadPublicBlocks(page, charts)
@@ -494,7 +521,7 @@ async function childPageBlocks(share: FolderShare, page: SubtreePage, token: str
     return r ? `/s/${token}/p/${r}` : null
   })
   rewriteAssetUrlsForPublic(blocks, (fileId) => publicChildFileUrl(token, ref, fileId))
-  return { blocks, charts: list }
+  return { blocks, charts: list, ...chartPagesOf(enablerId, share.root.workspaceId, used) }
 }
 
 /**
@@ -557,7 +584,7 @@ export async function registerPublicRoutes(app: FastifyInstance): Promise<void> 
     const enablerId = await chartsEnabler(page.workspaceId, page)
     // …and so does a new approval list (docs/adr/2444-*)
     const charted = enablerId ? `${enablerId}:${approvalFingerprint(approvedSources(page.chartSources))}` : ''
-    const out = await cachedRender(rk && `p|${rk}|${token}|${charted}`, () => singlePageBlocks(page, token, enablerId))
+    const out = await cachedRender(rk && `p|${rk}|${token}|${charted}`, { workspaceId: page.workspaceId, pageIds: [page.id] }, () => singlePageBlocks(page, token, enablerId))
 
     setPagePublicHeaders(reply)
     const dto: PublicPageDTO = {
@@ -620,7 +647,7 @@ export async function registerPublicRoutes(app: FastifyInstance): Promise<void> 
 
     // Only safe rasters inline, everything else as an attachment. Active types (svg etc.) are
     // already blocked at upload. The public cache stays short (content lingers little after unsharing).
-    return sendPublicFile(reply, file, page.gate)
+    return sendStoredFile(req, reply, file, publicFileCacheControl(page.gate))
   })
 
   // ── Folder-share subpages ──────────────────────────────────────────
@@ -642,7 +669,7 @@ export async function registerPublicRoutes(app: FastifyInstance): Promise<void> 
       : ''
     const enablerId = await chartsEnabler(share.root.workspaceId, share.root)
     const charted = enablerId ? `${enablerId}:${approvalFingerprint(approvedSources(share.root.chartSources))}` : ''
-    const out = await cachedRender(rk && `c|${rk}|${token}|${ref}|${members}|${charted}`, () =>
+    const out = await cachedRender(rk && `c|${rk}|${token}|${ref}|${members}|${charted}`, { workspaceId: share.root.workspaceId, pageIds: sharedPageIds(share) }, () =>
       childPageBlocks(share, page, token, ref, enablerId),
     )
 
@@ -693,9 +720,9 @@ export async function registerPublicRoutes(app: FastifyInstance): Promise<void> 
       const allowed = await publicAllowedFileIds(page)
       if (!allowed.has(fileId)) throw notFound()
       // Files of pages inside the shared folder only (the folder and its current subtree).
-      if (!(await fileOwnerPageIsPublic(file.pageId, [share.root.id, ...share.pages.map((p) => p.id)]))) throw notFound()
+      if (!(await fileOwnerPageIsPublic(file.pageId, sharedPageIds(share)))) throw notFound()
 
-      return sendPublicFile(reply, file, share.root.gate)
+      return sendStoredFile(req, reply, file, publicFileCacheControl(share.root.gate))
     },
   )
 
@@ -718,7 +745,7 @@ export async function registerPublicRoutes(app: FastifyInstance): Promise<void> 
     const expired = !!page && shareExpired(page.gate)
     // before a scheduled start: the unknown-link answer, not counted (docs/adr/1844-*)
     const notStarted = !!page && shareNotStarted(page.gate)
-    const ok = await checkSharePassword(page && !expired && !notStarted ? page.gate.passwordHash : null, password)
+    const ok = await checkSharePassword(page && !expired && !notStarted ? page.gate.passwordHash : null, password, req)
     let failure: Error | null = null
     if (!page) {
       await recordFailure(req, 'share-token')

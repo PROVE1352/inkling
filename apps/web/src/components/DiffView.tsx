@@ -45,7 +45,7 @@ export function DiffView({
     >
       {rows.map((r, i) =>
         r.t === 'skip' ? (
-          <div key={i} className="select-none border-y border-line/60 bg-hover/40 px-3 py-0.5 text-[11px] text-sub">
+          <div key={i} className="select-none border-y border-line/60 bg-hover/40 px-3 py-0.5 text-xs text-sub">
             … {r.count}
           </div>
         ) : (
@@ -79,7 +79,7 @@ function SideText({ label, text, tone }: { label: string; text: string | null; t
   const t = useT()
   return (
     <div className="min-w-0">
-      <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-sub">{label}</div>
+      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-sub">{label}</div>
       <pre
         className={`max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line px-3 py-2 text-xs leading-relaxed ${
           tone === 'del' ? 'bg-red-500/5' : 'bg-emerald-500/5'

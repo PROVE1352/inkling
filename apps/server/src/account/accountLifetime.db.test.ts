@@ -9,6 +9,7 @@ process.env.SIGNUP_REQUIRE_KEY = '0'
 for (const k of ['DELEGATED_AUTH_URL', 'SMTP_HOST', 'MAIL_FROM', 'REQUIRE_EMAIL_VERIFICATION', 'OIDC_ISSUER', 'TRUST_PROXY']) delete process.env[k]
 
 import assert from 'node:assert/strict'
+import { AsyncLocalStorage, createHook } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
 import { after, describe, it } from 'node:test'
 
@@ -34,6 +35,8 @@ describe('[db] sign-up limits and account lifetime', { skip: !BASE_URL }, async 
   const { env } = await import('../env')
   const { generateInviteCodeColumns } = await import('../helpers')
   const { expireAccounts, purgeAccountRecords, EXPIRY_BATCH } = await import('./housekeeping')
+  const { prepareSpentCheck } = await import('./loginId')
+  const { hashStats } = await import('../hashGate')
   const { runRegisteredHousekeepingTasks } = await import('../restrictedExtras')
 
   const build = async (opts: { trustProxy?: string[] | false } = {}) => {
@@ -68,6 +71,30 @@ describe('[db] sign-up limits and account lifetime', { skip: !BASE_URL }, async 
   })
 
   const tag = () => randomBytes(4).toString('hex')
+
+  /** What `run` waits for, in order: its queries, and every operation outside JavaScript that it begins. */
+  const workOf = async <T>(run: () => Promise<T>): Promise<{ result: T; work: string[] }> => {
+    const work: string[] = []
+    const mine = new AsyncLocalStorage<boolean>()
+    const JS_ONLY = new Set(['PROMISE', 'TickObject', 'Microtask', 'Immediate', 'AsyncLocalStorage'])
+    const hook = createHook({
+      init(_id, type, _trigger, resource) {
+        if (!mine.getStore() || JS_ONLY.has(type)) return
+        // the clock for the Date header, set again once a second by whichever answer comes first
+        if (type === 'Timeout' && new Error().stack?.includes('node:internal/http')) return
+        work.push(type === 'Timeout' ? `Timeout ${(resource as { _idleTimeout?: number })._idleTimeout} ms` : type)
+      },
+    }).enable()
+    const logger = (db as unknown as { session: { logger: { logQuery: (q: string, params: unknown[]) => void } } }).session.logger
+    const logQuery = logger.logQuery
+    logger.logQuery = (q) => void (mine.getStore() && work.push(q))
+    try {
+      return { result: await mine.run(true, async () => await run()), work }
+    } finally {
+      logger.logQuery = logQuery
+      hook.disable()
+    }
+  }
   let ipN = 0
   /** A fresh client address per call unless given (the per-IP cap is off in most cases anyway). */
   const register = (body: Record<string, unknown>, opts: { ip?: string; headers?: Record<string, string>; via?: typeof app } = {}) =>
@@ -251,20 +278,24 @@ describe('[db] sign-up limits and account lifetime', { skip: !BASE_URL }, async 
       assert.equal(wrong.statusCode, 401)
       assert.equal(unknown.statusCode, 401)
       assert.deepEqual(unknown.json(), wrong.json())
-      // timing: an unknown ID spends the same password check as a known one
-      const time = async (who: string) => {
-        const t0 = performance.now()
-        await login(who, 'wrong-password')
-        return performance.now() - t0
+      // timing: an unknown ID spends the same password check as a known one: one, of the same cost
+      const cost = (hash: string) => hash.split('$').slice(0, 4).join('$')
+      const [stored] = await db.select({ h: schema.users.passwordHash }).from(schema.users).where(eq(schema.users.email, id.toLowerCase()))
+      assert.match(cost(stored.h), /^\$argon2id\$v=\d+\$m=\d+,t=\d+,p=\d+$/)
+      assert.equal(cost(await prepareSpentCheck()), cost(stored.h))
+      // and does nothing else that takes time: the same queries, and the same timers, files, sockets and thread
+      // work. Not measured with a clock, because other work on the machine made that fail.
+      const login1 = async (who: string) => {
+        const before = hashStats.done
+        const { result, work } = await workOf(() => login(who, 'wrong-password'))
+        assert.equal(result.statusCode, 401, result.body)
+        assert.equal(hashStats.done - before, 1, `password checks for ${who}`)
+        return work
       }
-      const med = (xs: number[]) => xs.sort((x, y) => x - y)[Math.floor(xs.length / 2)]
-      const k: number[] = []
-      const u: number[] = []
-      for (let i = 0; i < 3; i++) {
-        k.push(await time(id))
-        u.push(await time(`nobody-${tag()}`))
-      }
-      assert.ok(med(u) > med(k) * 0.5, `unknown ${med(u).toFixed(1)} ms vs known ${med(k).toFixed(1)} ms`)
+      await login1(id) // what only a first call does
+      const known = await login1(id)
+      assert.ok(known.some((w) => w.startsWith('select ')) && known.length > 1, `the list has the query and the check: ${known.join(' | ')}`)
+      assert.deepEqual(await login1(`nobody-${tag()}`), known)
     } finally {
       restore()
     }

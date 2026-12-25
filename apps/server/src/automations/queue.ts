@@ -5,6 +5,7 @@ import { enqueue } from '../outbox'
 import type { Exec, OutboxRow } from '../outbox'
 import { setAutomationEventHook } from '../context/changeLog'
 import type { AutomationEventHook } from '../context/changeLog'
+import { liveWorkspace } from '../workspaceLive'
 import { nextMarker, triggerFires } from './pure'
 
 /**
@@ -31,6 +32,8 @@ export interface AutomationJob {
   depth: number
   /** Rules that already ran in this chain (loop marker, docs/adr/2242-*). */
   chain: string[]
+  /** The action (0-based) that was begun last. The runner writes it before each action (docs/adr/2933-*). */
+  started?: number
 }
 
 type Ev = Parameters<AutomationEventHook>[3][number]
@@ -82,7 +85,7 @@ export async function queueDateRuns(today: string, exec: Exec = db): Promise<num
     SELECT a.id, a.workspace_id AS "workspaceId", a.collection_id AS "collectionId", a.trigger
       FROM collection_automations a
       JOIN pages c ON c.id = a.collection_id AND c.deleted_at IS NULL
-     WHERE a.enabled AND a.trigger->>'type' = 'dateReached'
+     WHERE a.enabled AND a.trigger->>'type' = 'dateReached' AND ${liveWorkspace(sql`a.workspace_id`)}
   `)) as unknown as { id: string; workspaceId: string; collectionId: string; trigger: Extract<AutomationTrigger, { type: 'dateReached' }> }[]
   let n = 0
   for (const r of rules) {

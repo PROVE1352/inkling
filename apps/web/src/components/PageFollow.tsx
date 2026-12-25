@@ -117,7 +117,7 @@ export function PageFollowPanel({ pageId }: { pageId: string }) {
           )}
         </span>
       </label>
-      <p className="border-t border-line px-1.5 pt-2 text-[11px] leading-relaxed text-sub">
+      <p className="border-t border-line px-1.5 pt-2 text-xs leading-relaxed text-sub">
         {t('follow.effective', { level: levelLabel(data.effective.level) })} · {sourceLine(data.effective, t)}
         {data.implicit && data.effective.level !== 'nothing' && data.effective.level !== 'mute' && (
           <>

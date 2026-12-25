@@ -3,10 +3,12 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { usePages, useSearch } from '../api'
 import type { PageMetaDTO } from '@inkling/shared'
+import { nameMatches } from '../lib/shortcuts/search'
 import { highlight } from '../lib/highlight'
 import { PageIconGlyph } from './PageIconGlyph'
 import { recentPages } from '../lib/recentPages'
 import { relativeTime } from '../lib/time'
+import { availableCommands, useSettingsItems } from './commandList'
 import { SearchIcon } from './Icons'
 import { useDismiss } from '../lib/useDismiss'
 import { Spinner } from './Spinner'
@@ -82,11 +84,29 @@ export function SearchModal({
     [titleMode, recent, titleResults, debounced, search.data],
   )
 
+  const settings = useSettingsItems(wsId)
+  // ⌘K also finds what the app can do and the parts of the settings by name ("내보내기", "audit"), after the pages and only a few: the whole
+  // list is ⌘P. Not while the pages are still being asked for, or Enter would run a command instead of opening one.
+  const commands = useMemo(
+    () =>
+      open && !titleMode && !recent && !waiting
+        ? nameMatches([...availableCommands(t).filter((c) => !c.command?.startsWith('editor.')), ...settings], debounced).slice(0, 6)
+        : [],
+    [open, titleMode, recent, waiting, debounced, settings, t],
+  )
+  const count = results.length + commands.length
+
   useEffect(() => {
     setSelected(0)
   }, [results])
 
   const go = (index: number) => {
+    const command = commands[index - results.length]
+    if (command) {
+      onClose()
+      command.run()
+      return
+    }
     const page = results[index]
     if (!page) return
     onClose()
@@ -126,7 +146,7 @@ export function SearchModal({
                 onClose()
               } else if (e.key === 'ArrowDown') {
                 e.preventDefault()
-                setSelected((s) => Math.min(s + 1, results.length - 1))
+                setSelected((s) => Math.min(s + 1, count - 1))
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault()
                 setSelected((s) => Math.max(s - 1, 0))
@@ -145,7 +165,7 @@ export function SearchModal({
           {recent && results.length > 0 && (
             <p className="px-2 pb-1 pt-1.5 text-xs font-semibold text-sub">{t('home.recent')}</p>
           )}
-          {results.length === 0 ? (
+          {results.length === 0 && commands.length > 0 ? null : results.length === 0 ? (
             <p className="px-3 py-6 text-center text-xs text-sub">
               {recent ? t('search.typeToSearch') : waiting ? t('search.searching') : t('common.noResults')}
             </p>
@@ -180,6 +200,30 @@ export function SearchModal({
                 </span>
               </button>
             ))
+          )}
+          {commands.length > 0 && (
+            <>
+              <p className="px-2 pb-1 pt-2.5 text-xs font-semibold text-sub">{t('palette.commands')}</p>
+              {commands.map((c, j) => {
+                const i = results.length + j
+                return (
+                  <button
+                    key={c.key}
+                    type="button"
+                    data-command={c.id}
+                    onMouseEnter={() => setSelected(i)}
+                    onClick={() => go(i)}
+                    className={`nd-menu-row flex w-full items-center gap-2 py-2 text-left text-sm text-ink ${
+                      i === selected ? 'bg-active' : 'hover:bg-hover'
+                    }`}
+                  >
+                    <span className="flex w-[15px] shrink-0 justify-center text-sub">{c.icon}</span>
+                    <span className="min-w-0 flex-1 truncate">{highlight(c.label, debounced)}</span>
+                    {c.hint && <span className="shrink-0 text-xs text-sub pointer-coarse:hidden">{c.hint}</span>}
+                  </button>
+                )
+              })}
+            </>
           )}
         </div>
       </div>

@@ -1,6 +1,6 @@
 // Routes reached without signing in count their own rate limit by address, so a made-up
 // `Bearer ink_pat_…` per request no longer starts a fresh bucket (0.25.4 security fix, A-F1 / F-1).
-// The app is built as index.ts builds it (global limiter keyed by rateLimitKey), with every route module
+// The app is built as index.ts builds it (registerRequestLimit), with every route module
 // that registers such a route; each case sends max requests with a new random token each, then one more.
 // Run: cd apps/server && DATABASE_URL=postgres://… node ../../scripts/run-tests.mjs --db
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -25,7 +25,7 @@ describe('[db] unauthenticated routes: a made-up bearer per request does not res
   const Fastify = (await import('fastify')).default
   const { ZodError } = await import('zod')
   const { AppError } = await import('./errors')
-  const { rateLimitKey } = await import('./rateLimitKey')
+  const { registerRequestLimit } = await import('./requestLimit')
   const { closeDb } = await import('./db/index')
   const { API_TOKEN_PREFIX } = await import('@inkling/shared')
 
@@ -43,14 +43,7 @@ describe('[db] unauthenticated routes: a made-up bearer per request does not res
     })
     await app.register(import('@fastify/cookie'))
     // as index.ts
-    await app.register(import('@fastify/rate-limit'), {
-      global: true,
-      max: 300,
-      timeWindow: '1 minute',
-      allowList: (req) => req.method === 'GET' && !/^\/(api|mcp|oauth|files|collab|\.well-known)(\/|\?|$)/.test(req.url),
-      errorResponseBuilder: () => new AppError(429, 'RATE_LIMITED', 'Too many requests'),
-      keyGenerator: rateLimitKey,
-    })
+    await registerRequestLimit(app)
     app.setErrorHandler((err, _req, reply) => {
       if (err instanceof AppError) return reply.code(err.status).send({ error: { code: err.code, message: err.message } })
       if (err instanceof ZodError) return reply.code(400).send({ error: { code: 'VALIDATION', message: 'x' } })

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useLayout } from '../components/AppLayout'
 import { ShortcutSettings } from '../components/ShortcutSettings'
-import { NavButtons } from '../components/NavButtons'
+import { BackButton, NavButtons } from '../components/NavButtons'
 import { ThemeToggle } from '../components/ThemeToggle'
 import {
   BellIcon,
@@ -22,7 +22,8 @@ import {
   RestoreIcon,
   UserIcon,
 } from '../components/Icons'
-import { isMac, isStandalone } from '../lib/platform'
+import { isMac } from '../lib/platform'
+import { SETTINGS_SECTIONS, type SettingsSectionId } from '../lib/settingsPlaces'
 import { PLATFORM, shortcutLabel } from '../lib/shortcuts'
 import { formatKey } from '../lib/shortcuts/keys'
 import {
@@ -39,7 +40,7 @@ import {
   type NewPageLocation,
 } from '../lib/prefs'
 import { setTheme, useTheme, type Theme } from '../lib/theme'
-import { ApiError, useAuthMode, useChangePassword, useMe, useOidcLink, useResendVerification } from '../api'
+import { ApiError, useAuthMode, useChangePassword, useMe, useResendVerification } from '../api'
 import { IcalSettings } from '../components/IcalSettings'
 import { WebClipperSettings } from '../components/WebClipperSettings'
 import { TwoFactorSettings } from '../components/TwoFactorSettings'
@@ -52,11 +53,12 @@ import { LegalSettingsRows } from '../components/legal/LegalLinks'
 import { DeletedWorkspacesList } from '../components/WorkspaceDanger'
 import { LanguageSelect } from '../components/LanguageSelect'
 import { getLocale, useT, type TKey } from '../i18n'
-import { delegatedDisplayName, oidcErrorText } from './Login'
-import { Group, Row, Select, SettingsFlat, Toggle } from '../components/SettingsRows'
+import { delegatedDisplayName } from './Login'
+import { Group, Row, ROW_BUTTON, Select, SettingsFlat, Toggle } from '../components/SettingsRows'
 import { OfflineSettings } from '../lib/offline/OfflineSettings'
 import { StatusRow } from '../components/MemberStatus'
 import { DeleteAccount } from '../components/account/DeleteAccount'
+import { LinkedLogins } from '../components/account/LinkedLogins'
 import { OnboardingSettings } from '../onboarding/OnboardingSettings'
 
 // Settings (/w/:wsId/settings): Obsidian-style, a list of sections on the left and the chosen section on
@@ -67,34 +69,20 @@ import { OnboardingSettings } from '../onboarding/OnboardingSettings'
 
 const REPO_URL = 'https://github.com/PROVE1352/inkling'
 
-const SECTION_IDS = [
-  'account',
-  'security',
-  'notifications',
-  'editor',
-  'sidebar',
-  'files',
-  'appearance',
-  'connections',
-  'shortcuts',
-  'offline',
-  'about',
-] as const
-type SectionId = (typeof SECTION_IDS)[number]
-const isSectionId = (v: string): v is SectionId => (SECTION_IDS as readonly string[]).includes(v)
+const isSectionId = (v: string): v is SettingsSectionId => SETTINGS_SECTIONS.some((x) => x.id === v)
 
-const SECTIONS: Record<SectionId, { label: TKey; icon: (size: number) => ReactNode }> = {
-  account: { label: 'settings.account', icon: (s) => <UserIcon size={s} /> },
-  security: { label: 'settings.security', icon: (s) => <LockIcon size={s} /> },
-  notifications: { label: 'notifSettings.title', icon: (s) => <BellIcon size={s} /> },
-  editor: { label: 'settings.editor', icon: (s) => <EditIcon size={s} /> },
-  sidebar: { label: 'sidebarSettings.title', icon: (s) => <PanelLeftIcon size={s} /> },
-  files: { label: 'settings.filesLinks', icon: (s) => <FileTextIcon size={s} /> },
-  appearance: { label: 'settings.appearance', icon: (s) => <ContrastIcon size={s} /> },
-  connections: { label: 'settings.connections', icon: (s) => <PlugIcon size={s} /> },
-  shortcuts: { label: 'settings.shortcuts', icon: (s) => <KeyboardIcon size={s} /> },
-  offline: { label: 'settings.offline', icon: (s) => <DownloadIcon size={s} /> },
-  about: { label: 'settings.about', icon: (s) => <InfoIcon size={s} /> },
+const SECTION_ICONS: Record<SettingsSectionId, (size: number) => ReactNode> = {
+  account: (s) => <UserIcon size={s} />,
+  security: (s) => <LockIcon size={s} />,
+  notifications: (s) => <BellIcon size={s} />,
+  editor: (s) => <EditIcon size={s} />,
+  sidebar: (s) => <PanelLeftIcon size={s} />,
+  files: (s) => <FileTextIcon size={s} />,
+  appearance: (s) => <ContrastIcon size={s} />,
+  connections: (s) => <PlugIcon size={s} />,
+  shortcuts: (s) => <KeyboardIcon size={s} />,
+  offline: (s) => <DownloadIcon size={s} />,
+  about: (s) => <InfoIcon size={s} />,
 }
 
 /** Same breakpoint as Tailwind's `sm`: at and above it the list and the section sit side by side. */
@@ -111,8 +99,7 @@ function useWide(): boolean {
   )
 }
 
-const btn =
-  'rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-40'
+const btn = ROW_BUTTON
 const iconBtn =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-sub transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:invisible'
 const slider = 'min-w-0 flex-1 accent-[var(--color-accent)] disabled:opacity-40 sm:w-40 sm:flex-none'
@@ -247,71 +234,6 @@ function AccountGroup() {
       <LinkedLogins />
       <DeleteAccount />
     </Group>
-  )
-}
-
-/**
- * Settings › Account › Sign-in methods: OpenID Connect identities linked to this account, and
- * "Connect <name>" for a local account that has none yet (docs/adr/1161-*). There is no disconnect:
- * an account created by the provider would be left without any way to sign in.
- */
-function LinkedLogins() {
-  const t = useT()
-  const me = useMe()
-  const mode = useAuthMode()
-  const link = useOidcLink()
-  const location = useLocation()
-  const navigate = useNavigate()
-  const [error, setError] = useState<string | null>(null)
-  const oidcName = mode.data?.oidc?.name ?? null
-
-  // A failed connect comes back as ?oidc_error=CODE on this page: show it once, then drop it from the URL.
-  useEffect(() => {
-    const code = new URLSearchParams(location.search).get('oidc_error')
-    if (!code) return
-    setError(oidcErrorText(code, oidcName ?? 'SSO'))
-    const q = new URLSearchParams(location.search)
-    q.delete('oidc_error')
-    const rest = q.toString()
-    navigate({ pathname: location.pathname, search: rest ? `?${rest}` : '', hash: location.hash }, { replace: true })
-  }, [location.search, location.pathname, location.hash, navigate, oidcName])
-
-  const user = me.data
-  if (!user) return null
-  const logins = user.logins ?? []
-  const canConnect = !!oidcName && user.origin === 'local' && !logins.some((l) => l.name === oidcName)
-  if (logins.length === 0 && !canConnect) return null
-
-  const connect = () => {
-    setError(null)
-    link.mutate(`${location.pathname}${location.search}#account`, {
-      onSuccess: (r) => window.location.assign(r.url),
-      onError: (err) =>
-        setError(err instanceof ApiError ? oidcErrorText(err.code, oidcName ?? 'SSO') : t('oidc.error.unknown', { name: oidcName ?? 'SSO' })),
-    })
-  }
-
-  return (
-    <>
-      {logins.map((l) => (
-        <Row
-          key={`${l.name}:${l.linkedAt}`}
-          title={l.email ? `${l.name} · ${l.email}` : l.name}
-          desc={t('settings.loginLinked', { date: new Date(l.linkedAt).toLocaleDateString(getLocale()) })}
-        />
-      ))}
-      {canConnect && (
-        <Row
-          title={logins.length === 0 ? t('settings.logins') : t('settings.loginConnect', { name: oidcName })}
-          desc={error ?? (logins.length === 0 ? t('settings.loginConnectHint', { name: oidcName }) : undefined)}
-        >
-          <button type="button" className={btn} disabled={link.isPending} onClick={connect}>
-            {t('settings.loginConnect', { name: oidcName })}
-          </button>
-        </Row>
-      )}
-      {!canConnect && error && <Row title={t('settings.logins')} desc={error} />}
-    </>
   )
 }
 
@@ -566,7 +488,7 @@ function AboutSection() {
   const t = useT()
   const guide = `${REPO_URL}/blob/main/docs/${getLocale() === 'ko' ? 'GUIDE.ko.md' : 'GUIDE.md'}`
   const link = (href: string) => (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={`${btn} inline-flex items-center gap-1`}>
+    <a href={href} target="_blank" rel="noopener noreferrer" className={btn}>
       {t('common.open')}
       <ExternalLinkIcon size={12} />
     </a>
@@ -588,7 +510,7 @@ function AboutSection() {
 }
 
 /** What each section shows, and which group headings it leaves out (the section heading already says it). */
-function SectionBody({ id, label }: { id: SectionId; label: string }) {
+function SectionBody({ id, label }: { id: SettingsSectionId; label: string }) {
   switch (id) {
     case 'account':
       return (
@@ -669,12 +591,12 @@ export function Settings() {
   const navRef = useRef<HTMLUListElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const lastSection = useRef<SectionId | null>(null)
+  const lastSection = useRef<SettingsSectionId | null>(null)
 
   const hash = decodeURIComponent(location.hash.slice(1))
   const chosen = isSectionId(hash) ? hash : null
   // A wide screen always shows a section (the first one when the URL names none); a phone shows the list.
-  const active: SectionId | null = chosen ?? (wide ? 'account' : null)
+  const active: SettingsSectionId | null = chosen ?? (wide ? 'account' : null)
   const fromList = (location.state as { fromList?: boolean } | null)?.fromList === true
 
   // Came from inside the app: go to the previous screen; opened by URL: go to the workspace home (same as Admin).
@@ -716,13 +638,13 @@ export function Settings() {
     items[next]?.focus()
   }
 
-  const label = active ? t(SECTIONS[active].label) : ''
+  const label = active ? t(SETTINGS_SECTIONS.find((x) => x.id === active)!.label) : ''
   // Phone with a section open: the header's back button returns to the list.
   const inSection = !wide && active !== null
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -731,18 +653,10 @@ export function Settings() {
         >
           <MenuIcon size={18} />
         </button>
-        <NavButtons />
-        {/* One back button. On a phone inside a section it returns to the section list (also in the installed
-            app, where it is the only way back); otherwise it leaves Settings. */}
-        {(inSection || !isStandalone()) && (
-          <button
-            type="button"
-            onClick={inSection ? backToList : goBack}
-            className="rounded-md px-2 py-1 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-          >
-            ← {inSection ? t('settings.backToList') : t('common.back')}
-          </button>
-        )}
+        {/* One back button. On a phone inside a section it returns to the section list, in the installed app too,
+            whose own back arrow steps aside; otherwise it leaves Settings, or the app's arrow does. */}
+        {!inSection && <NavButtons />}
+        <BackButton onClick={inSection ? backToList : goBack} label={inSection ? t('settings.backToList') : undefined} />
         <div className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-medium text-ink">
           {inSection ? label : t('common.settings')}
         </div>
@@ -755,7 +669,7 @@ export function Settings() {
           className={`${active ? 'hidden' : 'flex'} min-h-0 w-full shrink-0 flex-col overflow-y-auto sm:flex sm:w-52 sm:border-r sm:border-line sm:bg-side/40`}
         >
           <ul ref={navRef} onKeyDown={onNavKey} className="flex flex-col p-2 sm:gap-0.5 sm:py-4">
-            {SECTION_IDS.map((id) => {
+            {SETTINGS_SECTIONS.map(({ id, label: name }) => {
               const current = id === active
               return (
                 <li key={id}>
@@ -765,14 +679,14 @@ export function Settings() {
                     state={wide ? undefined : { fromList: true }}
                     data-section={id}
                     // One tab stop for the whole list (the open section, or the first item): ↑/↓ move within it.
-                    tabIndex={id === (active ?? SECTION_IDS[0]) ? 0 : -1}
+                    tabIndex={id === (active ?? SETTINGS_SECTIONS[0].id) ? 0 : -1}
                     aria-current={current ? 'page' : undefined}
                     className={`flex items-center gap-3 rounded-md px-3 py-3 text-[15px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:gap-2.5 sm:px-2.5 sm:py-1.5 sm:text-sm ${
                       current ? 'bg-hover font-medium text-ink' : 'text-ink hover:bg-hover sm:text-sub sm:hover:text-ink'
                     }`}
                   >
-                    <span className="flex shrink-0 text-sub">{SECTIONS[id].icon(16)}</span>
-                    <span className="min-w-0 flex-1 truncate">{t(SECTIONS[id].label)}</span>
+                    <span className="flex shrink-0 text-sub">{SECTION_ICONS[id](16)}</span>
+                    <span className="min-w-0 flex-1 truncate">{t(name)}</span>
                     <ChevronRightIcon size={16} className="shrink-0 text-sub sm:hidden" />
                   </Link>
                 </li>
@@ -783,7 +697,7 @@ export function Settings() {
 
         <div
           ref={contentRef}
-          className={`${active ? 'block' : 'hidden'} min-h-0 min-w-0 flex-1 overflow-y-auto sm:block`}
+          className={`${active ? 'block' : 'hidden'} nd-under-bar min-h-0 min-w-0 flex-1 overflow-y-auto sm:block`}
         >
           {active && (
             <section

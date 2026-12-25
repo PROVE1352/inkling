@@ -1,6 +1,6 @@
-// Live typing attribution (CF-2, docs/adr/1625-*) against a real database: an index pass logs the
-// typing of its window as the one person who typed, or nobody's when several did; a server edit
-// (an agent's patch) first logs the typing not indexed yet, so the agent's change row holds only
+// Live typing attribution (docs/adr/2935-*) against a real database: an index pass logs the
+// typing it has as the one person who typed, or nobody's when several did and it is not known who wrote what; a server
+// edit (an agent's patch) keeps apart from typing that is not indexed yet, so the agent's change row holds only
 // the agent's change.
 // Run: cd apps/server && DATABASE_URL=postgres://… node ../../scripts/run-tests.mjs --db
 process.env.PUBLIC_URL ||= 'https://notes.example.com/'
@@ -20,7 +20,7 @@ describe('[db] typing attribution in the change log', { skip: !HAS_DB }, async (
   const collab = await import('../collab')
   const { reindexPageChunks } = await import('./chunkIndex')
   const { drainChangeLog } = await import('./changeLog')
-  const { hasPendingTyping, noteLiveEdit } = await import('./attribution')
+  const { editsTypedBy, hasPendingEdits } = await import('./attribution')
   const { scheduleDocIndex } = await import('../docIndexer')
   const { blocksToStateBuffer } = await import('../md/convert')
   const { applySectionPatch } = await import('./sectionPatch')
@@ -57,17 +57,14 @@ describe('[db] typing attribution in the change log', { skip: !HAS_DB }, async (
   it('one typist in the window → their row; two → nobody', async () => {
     const blocks = [heading('A'), para('a'), heading('B'), para('b')]
     const P = await newPage('Typing one', blocks)
-    noteLiveEdit(P, bob.id)
-    await scheduleDocIndex(P, blocksToStateBuffer([heading('A'), para('a typed'), heading('B'), para('b')] as never), true)
+    await scheduleDocIndex(P, blocksToStateBuffer([heading('A'), para('a typed'), heading('B'), para('b')] as never), true, null, { before: [], now: editsTypedBy(bob.id) })
     await drainChangeLog()
     let r = await rows(P)
     assert.equal(r.length, 1)
     assert.equal(r[0].actorId, bob.id)
     assert.equal(r[0].viaClient, null)
 
-    noteLiveEdit(P, bob.id)
-    noteLiveEdit(P, alice.id)
-    await scheduleDocIndex(P, blocksToStateBuffer([heading('A'), para('a typed'), heading('B'), para('b typed')] as never), true)
+    await scheduleDocIndex(P, blocksToStateBuffer([heading('A'), para('a typed'), heading('B'), para('b typed')] as never), true, null, { before: [], now: editsTypedBy(bob.id, alice.id) })
     await drainChangeLog()
     r = await rows(P)
     assert.equal(r.length, 2)
@@ -75,7 +72,7 @@ describe('[db] typing attribution in the change log', { skip: !HAS_DB }, async (
     assert.equal(r[1].actorId, null, 'two people typed: not attributed')
   })
 
-  it("an agent's write logs the pending typing first, as the typist's", async () => {
+  it("an agent's write and typing before it that is not indexed yet have a row each", async () => {
     const P = await newPage('Typing before agent', [heading('Mine'), para('person text'), heading('Agent'), para('agent text')])
     const agent = await h.connectMcp(app, alice, await h.mintToken(alice, 'notes', 'Claude'))
     // keep the document open and type into it without a store or an index pass
@@ -85,9 +82,8 @@ describe('[db] typing attribution in the change log', { skip: !HAS_DB }, async (
       const typed = await import('../md/convert').then((m) => m.markdownToBlocks('person typed more', () => null))
       doc.transact(() => {
         applySectionPatch(doc, 'mine', typed, 'append', undefined)
-      })
-      noteLiveEdit(P, bob.id)
-      assert.equal(hasPendingTyping(P), true)
+      }, { context: { userId: bob.id } })
+      assert.equal(hasPendingEdits(doc), true)
       const r = await agent.tool('patch_section', { pageId: P, section: 'agent', mode: 'append', markdown: 'agent added' })
       assert.equal(r.isError, false, r.text)
     } finally {

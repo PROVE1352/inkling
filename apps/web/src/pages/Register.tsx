@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { registerSchema } from '@inkling/shared'
 import { ApiError, useAuthMode, useMe, useRegister } from '../api'
+import { authGate } from '../lib/authGate'
 import { safeNext } from '../lib/nav'
 import { FullScreenSpinner, Spinner } from '../components/Spinner'
 import { LanguageSelect } from '../components/LanguageSelect'
@@ -50,7 +51,8 @@ export function Register() {
   // "Continue" while the one-line agreement shows under the button (docs/adr/2553-*)
   const submitKey = useSignupSubmitKey(setupMode ? 'setup.submit' : 'register.submit')
 
-  if (me.data) return <Navigate to={next} replace />
+  // (not when /auth/me just said 401: the last person's data is still there, and home would send back here)
+  if (authGate(me) === 'ok') return <Navigate to={next} replace />
 
   // Sign-up only creates Inkling's own accounts — unrelated to external accounts used for delegated sign-in.
   if (mode.isLoading) return <FullScreenSpinner />

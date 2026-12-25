@@ -1,3 +1,4 @@
+import type { FastifyRequest } from 'fastify'
 import { registerSchema, type RegisterInput } from '@inkling/shared'
 import { AppError } from '../errors'
 import { limits } from '../limits'
@@ -53,9 +54,22 @@ export function parseRegisterBody(raw: unknown): RegisterInput {
 
 let dummyHash: Promise<string> | null = null
 
-/** One argon2 check against a throwaway hash, so a sign-in with an unknown ID takes as long as a wrong password. */
-export async function spendPasswordCheck(password: string): Promise<void> {
-  const { hashPassword, verifyPassword } = await import('../auth')
-  dummyHash ??= hashPassword(`unused-${Math.random()}`)
-  await verifyPassword(await dummyHash, password)
+/**
+ * One argon2 check against a throwaway hash, so a sign-in with an unknown address or ID takes as long
+ * as a wrong password. The hash is made once; prepareSpentCheck makes it at boot, so the first unknown
+ * address does not take twice as long.
+ */
+export async function spendPasswordCheck(password: string, req: FastifyRequest): Promise<void> {
+  const { verifyPassword } = await import('../auth')
+  await verifyPassword(await prepareSpentCheck(), password, req)
+}
+
+export function prepareSpentCheck(): Promise<string> {
+  dummyHash ??= import('../auth')
+    .then(({ hashPassword }) => hashPassword(`unused-${Math.random()}`))
+    .catch((err: unknown) => {
+      dummyHash = null // not kept: the next sign-in tries again
+      throw err
+    })
+  return dummyHash
 }

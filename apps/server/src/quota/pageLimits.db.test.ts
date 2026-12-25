@@ -158,6 +158,7 @@ describe('[db] page limit on every creating path', { skip: !process.env.DATABASE
       for (const [name, args] of [
         ['create_page', { workspaceId: ws.id, title: 'x' }],
         ['create_row', { collectionId: collId, title: 'r' }],
+        ['create_rows', { collectionId: collId, rows: [{ Title: 'r' }] }],
         ['create_collection', { workspaceId: ws.id, title: 'db2', fields: [] }],
         ['create_from_template', { workspaceId: ws.id, template: 'meeting' }],
         ['import_folder', { workspaceId: ws.id, folderName: 'f', files: [{ path: 'a.md', markdown: '# a' }] }],

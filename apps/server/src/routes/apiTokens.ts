@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { createApiTokenSchema, updateApiTokenSchema, API_TOKEN_MAX_PER_USER } from '@inkling/shared'
 import type { CreatedApiTokenDTO } from '@inkling/shared'
-import { getUser, requireAdmin, requireUser } from '../auth'
+import { assertSessionLives, getUser, requireAdmin, requireUser } from '../auth'
 import { db } from '../db/index'
 import { apiTokens, users } from '../db/schema'
 import { AppError, forbidden, notFound } from '../errors'
@@ -18,6 +18,7 @@ import {
 import { rangeToColumns, validateRange } from '../tokenRange'
 import { handBackConnections } from '../teamAgents'
 import { suggestOnlyStates } from '../agentTaint'
+import { forgetOwners } from '../rateLimitKey'
 
 /**
  * Personal API tokens (docs/adr/1201-*). Browser sessions only: a token never makes, lists or
@@ -57,7 +58,10 @@ export async function registerApiTokenRoutes(app: FastifyInstance): Promise<void
         throw new AppError(409, 'TOO_MANY_TOKENS', `You can hold at most ${API_TOKEN_MAX_PER_USER} API tokens. Revoke one first`)
       }
       await validateRange(user.id, body.range)
-      const { id, secret } = await createApiToken(user.id, body)
+      const { id, secret } = await db.transaction(async (tx) => {
+        await assertSessionLives(tx, req)
+        return createApiToken(user.id, body, tx)
+      })
       const token = await getApiToken(user.id, id)
       const out: CreatedApiTokenDTO = { token: token!, secret }
       return reply.code(201).header('Cache-Control', 'no-store').send(out)
@@ -90,6 +94,7 @@ export async function registerApiTokenRoutes(app: FastifyInstance): Promise<void
       .returning({ id: apiTokens.id })
     if (deleted.length === 0) throw notFound()
     // what was handed to this token falls to its person (docs/adr/1863-*)
+    forgetOwners(deleted.map((d) => `token:${d.id}`))
     await handBackConnections(deleted.map((d) => `token:${d.id}`))
     return reply.code(204).send()
   })
@@ -111,6 +116,7 @@ export async function registerApiTokenRoutes(app: FastifyInstance): Promise<void
     const id = idParam(req.params)
     const deleted = await db.delete(apiTokens).where(eq(apiTokens.id, id)).returning({ id: apiTokens.id })
     if (deleted.length === 0) throw notFound()
+    forgetOwners(deleted.map((d) => `token:${d.id}`))
     await handBackConnections(deleted.map((d) => `token:${d.id}`))
     return reply.code(204).send()
   })

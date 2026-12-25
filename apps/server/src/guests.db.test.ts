@@ -470,6 +470,17 @@ describe('[db] guests and page access', { skip: !HAS_DB }, async () => {
       assert.equal(view.statusCode, 200)
       assert.ok(view.body.includes('member reply'))
       assertNoOutside(view.body, 'threads view')
+      // threads seen on a page (docs/adr/2653-*): the shared page yes, a page outside is not found
+      const outsideRead = await as(G, 'POST', `/api/pages/${id.outside}/threads/read`, { threads: [{ threadId: outsideThread.id, lastCommentId: outsideThread.id }] })
+      assert.equal(outsideRead.statusCode, 404)
+      assertNoOutside(outsideRead.body, 'threads read')
+      assert.equal((await as(G, 'GET', `/api/pages/${id.outside}/thread-follows`)).statusCode, 404)
+      const reply = view.json().threads.find((t: { threadId: string }) => t.threadId === own.id)
+      assert.equal(reply.newReplies, 1)
+      const last = ((await as(G, 'GET', `/api/pages/${id.root}/comments`)).json().comments as { id: string; threadId: string }[]).filter((c) => c.threadId === own.id).at(-1)!
+      assert.deepEqual((await as(G, 'GET', `/api/pages/${id.root}/thread-follows`)).json().unread, [own.id])
+      assert.equal((await as(G, 'POST', `/api/pages/${id.root}/threads/read`, { threads: [{ threadId: own.id, lastCommentId: last.id }] })).statusCode, 200)
+      assert.deepEqual((await as(G, 'GET', `/api/pages/${id.root}/thread-follows`)).json().unread, [])
       const list = await as(G, 'GET', '/api/later')
       assert.equal(list.statusCode, 200)
       assertNoOutside(list.body, 'later list')
@@ -495,6 +506,12 @@ describe('[db] guests and page access', { skip: !HAS_DB }, async () => {
       }
       const row = await as(G, 'POST', `/api/pages/${coll}/collection/rows`, { title: 'guest row', template: null })
       assert.equal(row.statusCode, 200, row.body)
+      // several rows in one request, by the same rules (docs/adr/2643-*); a collection outside the tree is not found
+      const many = await as(G, 'POST', `/api/pages/${coll}/collection/rows/many`, { rows: [{ title: 'guest a', props: { n: '1' } }, { title: 'guest b' }], template: null })
+      assert.equal(many.statusCode, 200, many.body)
+      assertNoOutside(many.body, 'POST /collection/rows/many')
+      const away = (await as(O, 'POST', '/api/pages', { workspaceId: ws1.id, kind: 'collection', title: `Away ${W}` })).json().page.id as string
+      assert.equal((await as(G, 'POST', `/api/pages/${away}/collection/rows/many`, { rows: [{ title: 'x' }] })).statusCode, 404)
       assert.equal((await as(G, 'PATCH', `/api/pages/${row.json().row.id}/props`, { props: { n: 'x' } })).statusCode, 200)
       const raw = await as(G, 'GET', `/api/pages/${row.json().row.id}/row?raw=1`)
       assert.equal(raw.statusCode, 200, raw.body)

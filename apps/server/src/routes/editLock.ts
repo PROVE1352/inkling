@@ -1,3 +1,4 @@
+import { CAP_APPEND } from '../aiRules'
 import { and, isNull, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
@@ -94,6 +95,8 @@ export interface AgentContextDTO {
     createdBy: string | null
     /** Last logged change: editor name and agent client (null name = live web typing). */
     lastEdit: { name: string | null; via: string | null } | null
+    /** When: the last logged change, else the page's own updated_at (the log is pruned; docs/adr/2871-*). */
+    editedAt?: string
     /** Sections whose indexed text matched injection heuristics (docs/adr/0977-*), by anchor. */
     suspicious: { anchor: string; rules: string[] }[]
     /** Stored state ≥ 1 MiB or indexed body ≥ 50k tokens (docs/adr/1043-*): tools add a read-by-section hint. */
@@ -122,6 +125,7 @@ export async function agentContextFor(
   const rows = (await db.execute(sql`
     SELECT pages.id, pages.workspace_id AS "workspaceId", pages.kind, m.role,
            cu.name AS "createdBy", lc.seq IS NOT NULL AS "hasChange",
+           coalesce(lc.changed_at, pages.updated_at) AS "editedAt",
            au.name AS "editorName",
            -- a page an agent created through an import (create_page with Markdown): its page_added row
            -- gets the client name from a queued relabel that the change-log consumer may apply a pass
@@ -136,7 +140,7 @@ export async function agentContextFor(
       LEFT JOIN workspace_acl_versions a ON a.workspace_id = pages.workspace_id
       LEFT JOIN users cu ON cu.id = pages.created_by
       LEFT JOIN LATERAL (
-        SELECT c.seq, c.actor_id, c.via_client, c.kind FROM page_changes c WHERE c.page_id = pages.id ORDER BY c.seq DESC LIMIT 1
+        SELECT c.seq, c.actor_id, c.via_client, c.kind, c.changed_at FROM page_changes c WHERE c.page_id = pages.id ORDER BY c.seq DESC LIMIT 1
       ) lc ON true
       LEFT JOIN users au ON au.id = lc.actor_id
      WHERE pages.id = ANY(${`{${ids.join(',')}}`}::uuid[])
@@ -150,6 +154,7 @@ export async function agentContextFor(
     role: 'owner' | 'admin' | 'member'
     createdBy: string | null
     hasChange: boolean
+    editedAt: string | Date
     editorName: string | null
     via: string | null
     stateBytes: number | string | null
@@ -194,11 +199,14 @@ export async function agentContextFor(
           if (r.kind === 'collection' && level !== 'direct') {
             return ['read', ...(c & CAP_COMMENT ? ['comment'] : []), ...(c & CAP_EDIT && !demoted.has(r.workspaceId) ? ['add'] : [])].join(',')
           }
+          // AI level 'append' (docs/adr/2762-*): 'add' = new sub-pages or rows, and text at the end of the page
+          if (c & CAP_APPEND && !(c & CAP_EDIT)) return ['read', ...(c & CAP_COMMENT ? ['comment'] : []), ...(demoted.has(r.workspaceId) ? [] : ['add'])].join(',')
           const edit = c & CAP_EDIT && level === 'direct' ? ['edit'] : c & (CAP_EDIT | CAP_SUGGEST) ? ['suggest', ...(level === 'auto' ? ['auto'] : [])] : []
           return ['read', ...(c & CAP_COMMENT ? ['comment'] : []), ...edit].join(',')
         })(),
         createdBy: r.createdBy,
         lastEdit: r.hasChange ? { name: r.editorName, via: r.via } : null,
+        editedAt: new Date(r.editedAt).toISOString(),
         suspicious: (flags.get(r.id) ?? []).map((f) => ({ anchor: f.anchor, rules: f.rules })),
         large: isLargePage(Number(r.stateBytes ?? 0), Number(r.tokens ?? 0)),
       }

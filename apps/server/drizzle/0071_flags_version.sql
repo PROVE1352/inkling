@@ -1,0 +1,1 @@
+ALTER TABLE "page_chunk_index" ADD COLUMN "flags_version" integer DEFAULT 0 NOT NULL;

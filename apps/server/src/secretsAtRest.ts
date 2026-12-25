@@ -9,7 +9,7 @@ import { openSecret, sealSecret, secretBoxAvailable } from './secretBox'
  * Lookup secrets (share tokens, invite codes, signup keys) are found by their SHA-256 only: the
  * lookup column keeps its name and holds 64 lowercase hex characters, like `sessions.token`
  * (docs/adr/1060-*). None of the raw forms can be 64 hex characters (share tokens are 22 base64url
- * characters, invite codes 10 and signup keys 19 characters of an upper-case alphabet), so the two
+ * characters, invite codes 10 or 16 and signup keys 19 characters of an upper-case alphabet), so the two
  * forms never collide and the boot pass below can tell what still needs converting.
  *
  * Values the app must show or use again (the "copy link" copy of a lookup secret, webhook and sheet

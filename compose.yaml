@@ -82,6 +82,8 @@ services:
     build: .
     logging: *default-logging
     restart: unless-stopped
+    # PID 1 is Docker's own small init: it passes SIGTERM on to the server and reaps finished children.
+    init: true
     mem_limit: ${APP_MEM_LIMIT:-768m}
     # On SIGTERM the server flushes pending collaborative docs to the DB (~25 s worst case)
     # before exiting; docker's default 10 s would SIGKILL it mid-flush.

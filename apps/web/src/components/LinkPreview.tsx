@@ -4,10 +4,11 @@ import { useNavigate } from 'react-router'
 import { usePages } from '../api'
 import { t, useT, type TKey } from '../i18n'
 import { kindLabel } from '../lib/pageIcon'
+import { mdToLines, previewPlace, type PreviewLine } from '../lib/previewLines'
 import { PageIconGlyph } from './PageIconGlyph'
 
 // Internal link preview (like Obsidian's "Page preview") — hovering a wikilink in the body (<a href="/w/…/p/…">)
-// or a page mention chip for ~500ms shows the title + the first 12 lines.
+// or a page mention chip for ~500ms shows the title and the page's text as plain lines; the card scrolls.
 // Events are delegated to the container (mouseover/mouseout), so there are only 2 listeners regardless of link count.
 // The body is fetched via the existing single-page md export (GET /api/pages/:id/export?format=md) and kept in a module cache
 // (that endpoint is limited to 20 requests/minute, so caching is required — hovering the same link again sends no request).
@@ -15,48 +16,14 @@ import { PageIconGlyph } from './PageIconGlyph'
 const HOVER_MS = 500
 const HIDE_MS = 200
 const CACHE_TTL = 60_000
-const MAX_LINES = 12
+const WIDTH = 380
+const MAX_HEIGHT = 420
 
 /** `error` holds a dictionary key, translated at render time. */
-type Entry = { lines: Line[] | null; error?: TKey; at: number }
-type Line = { text: string; heading?: boolean }
+type Entry = { lines: PreviewLine[] | null; more?: boolean; error?: TKey; at: number }
 
 const cache = new Map<string, Entry>()
 const inflight = new Map<string, Promise<Entry>>()
-
-// Lightly turn markdown into plain preview lines (no renderer).
-function mdToLines(md: string): Line[] {
-  const body = md.replace(/^---\n[\s\S]*?\n---\n?/, '')
-  const out: Line[] = []
-  let inCode = false
-  for (const raw of body.split('\n')) {
-    if (/^\s*```/.test(raw)) {
-      inCode = !inCode
-      continue
-    }
-    let line = raw.trimEnd()
-    if (!line.trim()) continue
-    let heading = false
-    if (!inCode) {
-      const h = line.match(/^#{1,6}\s+(.*)$/)
-      if (h) {
-        line = h[1]
-        heading = true
-      }
-      line = line
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, `[${t('linkPreview.image')}]`)
-        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-        .replace(/^(\s*)[-*+]\s+\[ \]\s+/, '$1☐ ')
-        .replace(/^(\s*)[-*+]\s+\[[xX]\]\s+/, '$1☑ ')
-        .replace(/^(\s*)[-*+]\s+/, '$1• ')
-        .replace(/^>\s?/, '│ ')
-        .replace(/(\*\*|__|~~|`)/g, '')
-    }
-    out.push({ text: line, heading })
-    if (out.length >= MAX_LINES) break
-  }
-  return out
-}
 
 function loadPreview(pageId: string): Promise<Entry> {
   const hit = cache.get(pageId)
@@ -67,7 +34,7 @@ function loadPreview(pageId: string): Promise<Entry> {
     .then(async (res): Promise<Entry> => {
       if (res.status === 429) return { lines: null, error: 'linkPreview.rateLimited', at: Date.now() }
       if (!res.ok) return { lines: null, error: 'linkPreview.unavailable', at: Date.now() }
-      return { lines: mdToLines(await res.text()), at: Date.now() }
+      return { ...mdToLines(await res.text(), t('linkPreview.image')), at: Date.now() }
     })
     .catch(() => ({ lines: null, error: 'linkPreview.unavailable', at: Date.now() }) as Entry)
     .then((entry) => {
@@ -93,6 +60,50 @@ function targetPageId(el: EventTarget | null): { id: string; anchor: HTMLElement
   if (!a) return null
   const m = (a.getAttribute('href') ?? '').match(/^\/w\/[^/]+\/p\/([^/?#]+)/)
   return m ? { id: m[1], anchor: a } : null
+}
+
+function PreviewRow({ line: l }: { line: PreviewLine }) {
+  if (l.table) {
+    const cell = 'border-b border-line py-1 pr-3 text-left align-top break-keep [overflow-wrap:anywhere] last:pr-0'
+    return (
+      <table className="my-1 w-full border-collapse text-xs leading-normal">
+        {l.table.head && (
+          <thead>
+            <tr>
+              {l.table.head.map((c, i) => (
+                <th key={i} scope="col" className={`${cell} font-semibold text-ink`}>
+                  {c}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {l.table.rows.map((row, i) => (
+            <tr key={i}>
+              {row.map((c, j) => (
+                <td key={j} className={cell}>
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )
+  }
+  const look = l.heading
+    ? 'mt-1 font-semibold text-ink first:mt-0'
+    : l.code
+      ? 'whitespace-pre-wrap font-mono text-xs'
+      : l.callout
+        ? 'my-1 whitespace-pre-line rounded-md bg-hover px-2.5 py-1.5 text-ink'
+        : ''
+  return (
+    <p style={l.indent ? { paddingLeft: l.indent * 12 } : undefined} className={`[overflow-wrap:anywhere] ${look}`}>
+      {l.text}
+    </p>
+  )
 }
 
 type Open = { id: string; rect: DOMRect }
@@ -181,13 +192,17 @@ export function LinkPreview({
 
   if (!open) return null
 
-  // Show below the link (above it if there's no room). Clamp horizontally to stay on screen.
-  const W = 340
-  const left = Math.max(8, Math.min(open.rect.left, window.innerWidth - W - 8))
-  const below = window.innerHeight - open.rect.bottom > 260
+  // Below the link, or above it when there is more room; never taller than the room. Clamped horizontally.
+  const width = Math.min(WIDTH, window.innerWidth - 16)
+  const left = Math.max(8, Math.min(open.rect.left, window.innerWidth - width - 8))
+  const { below, maxHeight } = previewPlace(open.rect, window.innerHeight, MAX_HEIGHT)
   const style = below
-    ? { left, top: open.rect.bottom + 6, width: W }
-    : { left, bottom: window.innerHeight - open.rect.top + 6, width: W }
+    ? { left, top: open.rect.bottom + 6, width, maxHeight }
+    : { left, bottom: window.innerHeight - open.rect.top + 6, width, maxHeight }
+  const openPage = () => {
+    setOpen(null)
+    navigate(`/w/${wsId}/p/${open.id}`)
+  }
 
   return createPortal(
     <div
@@ -200,15 +215,12 @@ export function LinkPreview({
         hoverRef.current = null
         hideTimer.current = window.setTimeout(() => setOpen(null), HIDE_MS)
       }}
-      className="nd-pop fixed z-50 max-h-72 overflow-hidden rounded-lg border border-line bg-app p-3 shadow-xl"
+      className="nd-pop fixed z-50 flex flex-col overflow-hidden rounded-lg border border-line bg-app py-3 shadow-xl"
     >
       <button
         type="button"
-        onClick={() => {
-          setOpen(null)
-          navigate(`/w/${wsId}/p/${open.id}`)
-        }}
-        className="mb-1.5 flex w-full items-center gap-1.5 text-left text-sm font-semibold text-ink hover:underline"
+        onClick={openPage}
+        className="mb-1.5 flex w-full shrink-0 px-3 items-center gap-1.5 text-left text-sm font-semibold text-ink hover:underline"
       >
         <span className="shrink-0 text-[15px] leading-none"><PageIconGlyph page={page ?? { icon: null, kind: 'doc' }} size={15} /></span>
         <span className="min-w-0 flex-1 truncate">
@@ -216,25 +228,26 @@ export function LinkPreview({
         </span>
       </button>
       {!page ? (
-        <p className="text-xs text-sub">{tr('linkPreview.notFoundBody')}</p>
+        <p className="px-3 text-xs text-sub">{tr('linkPreview.notFoundBody')}</p>
       ) : !isDoc ? (
-        <p className="text-xs text-sub">{kindLabel(page.kind)}</p>
+        <p className="px-3 text-xs text-sub">{kindLabel(page.kind)}</p>
       ) : !entry ? (
-        <p className="text-xs text-sub">{tr('common.loading')}</p>
+        <p className="px-3 text-xs text-sub">{tr('common.loading')}</p>
       ) : entry.error ? (
-        <p className="text-xs text-sub">{tr(entry.error)}</p>
+        <p className="px-3 text-xs text-sub">{tr(entry.error)}</p>
       ) : entry.lines && entry.lines.length === 0 ? (
-        <p className="text-xs text-sub">{tr('linkPreview.empty')}</p>
+        <p className="px-3 text-xs text-sub">{tr('linkPreview.empty')}</p>
       ) : (
-        <div className="flex flex-col gap-0.5 text-xs leading-relaxed text-sub">
+        // key: another page starts at its top
+        <div key={open.id} className="nd-scroll flex min-h-0 flex-col gap-1 px-3 text-[13px] leading-relaxed text-sub">
           {entry.lines!.map((l, i) => (
-            <p
-              key={i}
-              className={`truncate ${l.heading ? 'font-semibold text-ink' : ''}`}
-            >
-              {l.text}
-            </p>
+            <PreviewRow key={i} line={l} />
           ))}
+          {entry.more && (
+            <button type="button" onClick={openPage} className="self-start py-1 font-medium text-ink underline underline-offset-2">
+              {tr('linkPreview.more')}
+            </button>
+          )}
         </div>
       )}
     </div>,

@@ -7,6 +7,7 @@ import { db } from './db/index'
 import { pages, workspaceMembers, workspaces } from './db/schema'
 import { AppError } from './errors'
 import { currentGuest, guestCacheKey, guestPageSql, guestSubtreeSql } from './pageGrants'
+import { aiCacheKey, aiVisibleSql, currentAi } from './aiScope'
 
 /**
  * Connection range (docs/adr/1200-*, 1202-*).
@@ -127,25 +128,39 @@ function tokenRangePageSql(idCol: AnyPgColumn | SQL, wsCol: AnyPgColumn | SQL | 
 
 /**
  * SQL: the page in `idCol` / `wsCol` is in range (workspace, and subtree when the range is one),
- * and, for a guest (docs/adr/1252-*), under one of their pages in the workspaces where they are a
- * guest. For raw statements that alias pages (`p.id`, `p.workspace_id`). Plain `true` without either.
+ * for a guest (docs/adr/1252-*), under one of their pages in the workspaces where they are a
+ * guest, and, for an AI connection, not hidden from it (docs/adr/2760-*, aiScope.ts). For raw statements that alias pages (`p.id`, `p.workspace_id`). Plain `true` without any.
  */
 export function pageInRangeSql(idCol: AnyPgColumn | SQL, wsCol: AnyPgColumn | SQL | null, userId?: string): SQL {
-  const range = tokenRangePageSql(idCol, wsCol, userId)
-  const guest = guestPageSql(idCol, wsCol, userId)
-  if (range && guest) return sql`(${range} AND ${guest})`
-  return range ?? guest ?? sql`true`
+  return allOf(tokenRangePageSql(idCol, wsCol, userId), guestPageSql(idCol, wsCol, userId), aiVisibleSql(idCol, userId)) ?? sql`true`
 }
 
 /**
- * The range term of `visibleTo(userId)` (pageDto.ts): the connection range and the guest scope;
- * null when there is neither (no SQL added).
+ * The same, or null where every page of the workspaces that were already narrowed to is in range: for statistics that
+ * must not count what a connection cannot see (docs/adr/2761-*), without costing anyone else a condition.
+ */
+export function pageLimitedSql(idCol: AnyPgColumn | SQL, userId?: string): SQL | null {
+  const scope = currentRange(userId)
+  return allOf(scope?.kind === 'subtree' ? tokenRangePageSql(idCol, null, userId) : null, aiVisibleSql(idCol, userId))
+}
+
+/** The conditions that are there, joined; null when none is. */
+function allOf(...parts: (SQL | null)[]): SQL | null {
+  const there = parts.filter((p): p is SQL => p !== null)
+  if (there.length < 2) return there[0] ?? null
+  return sql`(${sql.join(there, sql` AND `)})`
+}
+
+/**
+ * The range term of `visibleTo(userId)` (pageDto.ts): the connection range, the guest scope and the
+ * pages hidden from AI connections; null when there is none (no SQL added).
  */
 export function visibleRangeSql(userId: string): SQL | null {
-  const range = tokenRangePageSql(pages.id, pages.workspaceId, userId)
-  const guest = guestPageSql(pages.id, pages.workspaceId, userId)
-  if (range && guest) return sql`(${range} AND ${guest})`
-  return range ?? guest
+  return allOf(
+    tokenRangePageSql(pages.id, pages.workspaceId, userId),
+    guestPageSql(pages.id, pages.workspaceId, userId),
+    aiVisibleSql(pages.id, userId),
+  )
 }
 
 /** 403 OUT_OF_RANGE when `workspaceId` is outside the current range (no-op without one). */
@@ -167,6 +182,18 @@ export function assertTopLevelInRange(workspaceId: string, userId?: string): voi
   if (!scope) return
   assertWorkspaceInRange(workspaceId, userId)
   if (scope.kind === 'subtree') throw outOfRange()
+}
+
+/**
+ * The place of a page among its siblings (its order, its pin). The root of a subtree range stands among pages
+ * outside the range: moving it there changes the order everyone sees of them, so it is refused with 403
+ * OUT_OF_RANGE (docs/adr/2911-*). Pages below the root have siblings in range.
+ */
+export function assertPlaceInRange(pageId: string, userId?: string): void {
+  const scope = currentRange(userId)
+  if (scope?.kind === 'subtree' && scope.rootPageId === pageId) {
+    throw new AppError(403, 'OUT_OF_RANGE', 'This connection is limited to this page and what is under it; its place among the pages next to it is outside that')
+  }
 }
 
 /**
@@ -231,7 +258,8 @@ async function assertPlacementForGuest(
  */
 export async function pageIdsInRange(exec: Pick<typeof db, 'execute'>, ids: string[], userId?: string): Promise<Set<string>> {
   const scope = currentRange(userId)
-  if ((!scope && !currentGuest(userId)) || !ids.length) return new Set(ids)
+  const ai = currentAi(userId)
+  if ((!scope && !currentGuest(userId) && (!ai || ai.hidden === false)) || !ids.length) return new Set(ids)
   const rows = (await exec.execute(sql`
     SELECT p.id FROM pages p
      WHERE p.id = ANY(${uuidArrayLiteral(ids)}::uuid[]) AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, userId)}
@@ -400,7 +428,7 @@ export async function rangeView(userId: string, c: StoredRange): Promise<AccessR
 /** A short string that differs per range, for result caches keyed by user (query.ts). '' = no range. */
 export function rangeCacheKey(userId: string): string {
   const s = currentRange(userId)
-  const g = guestCacheKey(userId)
+  const g = [guestCacheKey(userId), aiCacheKey(userId)].filter(Boolean).join('|')
   if (!s) return g
   return (s.kind === 'subtree' ? `t:${s.rootPageId}` : `w:${s.workspaceIds.join(',')}`) + (g ? `|${g}` : '')
 }

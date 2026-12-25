@@ -47,6 +47,15 @@ const PaletteIcon = () => (
   </svg>
 )
 
+/** A table with its first row (or column) filled. */
+const HeaderIcon = ({ column = false }: { column?: boolean }) => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    {column ? <path d="M9 4v16M3 12h18" /> : <path d="M3 10h18M12 10v10" />}
+    <path fill="currentColor" stroke="none" d={column ? 'M5 4h4v16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' : 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4H3z'} />
+  </svg>
+)
+
 function BlockMenu() {
   const editor = useBlockNoteEditor<any, any, any>()
   const { Generic } = useComponentsContext()!
@@ -103,8 +112,12 @@ function BlockMenu() {
       <BlockColorsItem>
         <Row icon={<PaletteIcon />}>{t('blockMenu.color')}</Row>
       </BlockColorsItem>
-      <TableRowHeaderItem>{dict.drag_handle.header_row_menuitem}</TableRowHeaderItem>
-      <TableColumnHeaderItem>{dict.drag_handle.header_column_menuitem}</TableColumnHeaderItem>
+      <TableRowHeaderItem>
+        <Row icon={<HeaderIcon />}>{dict.drag_handle.header_row_menuitem}</Row>
+      </TableRowHeaderItem>
+      <TableColumnHeaderItem>
+        <Row icon={<HeaderIcon column />}>{dict.drag_handle.header_column_menuitem}</Row>
+      </TableColumnHeaderItem>
       <ColumnMenuItems blockId={block.id} onDone={() => focusEditor(editor)} />
       <Generic.Menu.Divider className="bn-menu-divider" />
       <RemoveBlockItem>

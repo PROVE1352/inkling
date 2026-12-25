@@ -88,6 +88,8 @@ more_tools); 18 with false (create_page, import_folder, create_from_template, ad
 reply_comment, resolve_comment, ack, create_row, create_chart, create_view, restore_page, upload_file,
 import_zip, catch_up, withdraw_suggestion, claim_section, release_section, create_collection).
 
+Since 0.29: 13 with true (set_page is new, and create_view changes a view too, docs/adr/2910-*, 2911-*), 19 with false.
+
 Changed verdicts (explicit before, different now):
 - catch_up: `readOnlyHint` true → false (the marker, above).
 - update_row: `destructiveHint` false → true. It overwrites values: `null` clears a property and

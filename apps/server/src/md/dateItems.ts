@@ -55,8 +55,24 @@ function pathOf(index: PathIndex, parentId: string | null): string | undefined {
   return parts.length > 4 ? ['…', ...parts.slice(-3)].join(' / ') : parts.join(' / ')
 }
 
+/** Date fields in the order the due view reads them: due-named ones first. */
+export function dueFieldsFirst(fields: CollectionField[]): CollectionField[] {
+  return fields
+    .filter((f) => f.type === 'date')
+    .sort((a, b) => Number(DUE_NAME_RE.test(b.name)) - Number(DUE_NAME_RE.test(a.name)))
+}
+
+/** The one date a row is due on (its first value in that order), as the due view and the reminders see it. */
+export function rowDueDate(dueFields: CollectionField[], props: Record<string, unknown>): string | null {
+  for (const f of dueFields) {
+    const v = props[f.id]
+    if (typeof v === 'string' && DAILY_RE.test(v)) return v
+  }
+  return null
+}
+
 /** Whether a row is done: a checked checkbox field or a done-named select value. */
-function rowDone(fields: CollectionField[], props: Record<string, unknown>): boolean {
+export function rowDone(fields: CollectionField[], props: Record<string, unknown>): boolean {
   for (const f of fields) {
     const v = props[f.id]
     if (f.type === 'checkbox' && v === true) return true
@@ -110,12 +126,9 @@ export async function collectDateItems(
     >()
     for (const c of cols) {
       const fields = (c.fields ?? []) as CollectionField[]
-      const dateFields = fields.filter((f) => f.type === 'date')
-      if (dateFields.length === 0) continue
       // Due mode: due-named fields first (if the row has a value there, only that field is used).
-      if (opts.rowFields === 'due') {
-        dateFields.sort((a, b) => Number(DUE_NAME_RE.test(b.name)) - Number(DUE_NAME_RE.test(a.name)))
-      }
+      const dateFields = opts.rowFields === 'due' ? dueFieldsFirst(fields) : fields.filter((f) => f.type === 'date')
+      if (dateFields.length === 0) continue
       meta.set(c.pageId, { title: c.title, fields, dateFields, doneFieldId: doneCheckbox(fields) })
     }
 

@@ -21,7 +21,7 @@ import { stateToBlocks } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
 import { maskedHookUrl } from '../webhooks'
 import { collectionFields, listRules, listRuns, toAutomationDTO, validateRule } from '../automations/rules'
-import { setAutomationApp } from '../automations/runner'
+import { haltAutomations, setAutomationApp } from '../automations/runner'
 import { requireCollectionPage } from './collections'
 import { assertWorkspaceWritable } from '../quota/room'
 
@@ -67,6 +67,7 @@ function findBlock(blocks: AnyBlock[], id: string): AnyBlock | null {
 
 export async function registerAutomationRoutes(app: FastifyInstance): Promise<void> {
   setAutomationApp(app)
+  app.addHook('preClose', async () => haltAutomations(app))
 
   app.get('/collections/:id/automations', { preHandler: requireUser }, async (req) => {
     const user = getUser(req)

@@ -88,11 +88,11 @@ describe('tool annotations (docs/adr/2460-*)', () => {
     assert.deepEqual(SPEC_DEFAULTS, { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true })
   })
 
-  it('the table has one row per registered tool (49 tools and more_tools), no more', async () => {
+  it('the table has one row per registered tool (50 listed, the old names and more_tools), no more', async () => {
     const full = await listed('full')
     const core = await listed('core')
     const registered = new Set([...full.registered, ...core.registered])
-    assert.equal(full.tools.length, 49) // 0.26: create_workspace (docs/adr/2596-*)
+    assert.equal(full.tools.length, 50) // 0.29: set_page (docs/adr/2911-*)
     assert.ok(registered.has('more_tools'))
     assert.deepEqual([...registered].sort(), Object.keys(TOOL_ANNOTATIONS).sort())
   })
@@ -107,8 +107,8 @@ describe('tool annotations (docs/adr/2460-*)', () => {
     const count = (f: (a: (typeof TOOL_ANNOTATIONS)[string]) => boolean) => Object.values(TOOL_ANNOTATIONS).filter(f).length
     // the split the ADR records; a change here is a change of a verdict and belongs in the ADR
     assert.equal(count((a) => a.readOnlyHint), 20)
-    assert.equal(count((a) => !a.readOnlyHint && a.destructiveHint), 11)
-    assert.equal(count((a) => !a.readOnlyHint && !a.destructiveHint), 19) // 0.26: create_workspace adds
+    assert.equal(count((a) => !a.readOnlyHint && a.destructiveHint), 13) // 0.29: set_page, and create_view changes a view too (docs/adr/2910-*, 2911-*)
+    assert.equal(count((a) => !a.readOnlyHint && !a.destructiveHint), 19) // 0.26: create_workspace adds; 0.29: create_rows next to its old name
   })
 
   it('a tool without a row, or with its own annotations, stops the build', () => {
@@ -131,6 +131,6 @@ describe('tool annotations (docs/adr/2460-*)', () => {
   it('more_tools(tool) prints the hints that are true', () => {
     assert.match(renderToolSpec({ name: 'rename_page', annotations: emittedAnnotationsOf('rename_page') }), /^rename_page \(destructive, idempotent\): /)
     assert.match(renderToolSpec({ name: 'list_trash', annotations: emittedAnnotationsOf('list_trash') }), /^list_trash \(readOnly\): /)
-    assert.match(renderToolSpec({ name: 'create_view', annotations: emittedAnnotationsOf('create_view') }), /^create_view: /)
+    assert.match(renderToolSpec({ name: 'create_chart', annotations: emittedAnnotationsOf('create_chart') }), /^create_chart: /)
   })
 })

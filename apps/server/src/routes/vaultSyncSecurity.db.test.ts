@@ -157,8 +157,8 @@ describe('[db] vault sync routes keep the API guarantees (R13)', { skip: !HAS_DB
     assert.deepEqual(st, { put: 403, create: 403, folder: 403, del: 403 })
     await unchanged(id.plain, before, titles)
     assert.equal((await bearer(secret, 'GET', `/workspaces/${ws}/sync/changes`)).statusCode, 200)
-    // (POST /sync/read is a POST: refused too while suggest-only, like any route without bearerReadOnlyOk)
-    assert.equal((await bearer(secret, 'POST', `/workspaces/${ws}/sync/read`, { ids: [id.plain] })).statusCode, 403)
+    // (POST /sync/read only reads: open like the other read routes, also to a suggest-only token)
+    assert.equal((await bearer(secret, 'POST', `/workspaces/${ws}/sync/read`, { ids: [id.plain] })).statusCode, 200)
   })
 
   it('a token that read a page through /sync/read is not tainted by it (KNOWN-ISSUES TAINT-1, unchanged)', async () => {
@@ -169,12 +169,17 @@ describe('[db] vault sync routes keep the API guarantees (R13)', { skip: !HAS_DB
     assert.equal(put.statusCode, 200, 'still writes: sync reads do not record a taint (decision left open, see the report)')
   })
 
-  it('read-only API token: change feed only; reads (POST) and writes refused', async () => {
+  it('read-only API token: change feed and reads, within its range; writes refused', async () => {
     const secret = await makePat(O, { access: 'read' })
     const before = await current(id.plain)
     const titles = await liveTitles()
     assert.equal((await bearer(secret, 'GET', `/workspaces/${ws}/sync/changes`)).statusCode, 200)
-    assert.equal((await bearer(secret, 'POST', `/workspaces/${ws}/sync/read`, { ids: [id.plain] })).statusCode, 403)
+    assert.equal((await bearer(secret, 'POST', `/workspaces/${ws}/sync/read`, { ids: [id.plain] })).json().pages[0].markdown, before.markdown)
+    const narrow = await makePat(O, { access: 'read', range: { kind: 'subtree', pageId: id.root } })
+    assert.deepEqual((await bearer(narrow, 'POST', `/workspaces/${ws}/sync/read`, { ids: [id.plain, id.inside] })).json().missing, [id.plain])
+    const members = await makePat(M, { access: 'read' })
+    assert.deepEqual((await bearer(members, 'POST', `/workspaces/${ws}/sync/read`, { ids: [id.priv] })).json().missing, [id.priv])
+    assert.equal((await bearer(await makePat(X, { access: 'read' }), 'POST', `/workspaces/${ws}/sync/read`, { ids: [id.plain] })).statusCode, 403)
     assert.deepEqual(await writes((m, u, p) => bearer(secret, m, u, p), id.plain, null), { put: 403, create: 403, folder: 403, del: 403 })
     await unchanged(id.plain, before, titles)
   })

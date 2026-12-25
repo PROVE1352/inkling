@@ -44,7 +44,7 @@ function Initial({ name }: { name: string }) {
   )
 }
 
-export function SharePeople({ pageId, ws, open }: { pageId: string; ws: WorkspaceDTO; open: boolean }) {
+export function SharePeople({ pageId, ws, open, database = false }: { pageId: string; ws: WorkspaceDTO; open: boolean; database?: boolean }) {
   const t = useT()
   const q = usePageAccess(pageId, open)
   if (q.isLoading) {
@@ -57,10 +57,10 @@ export function SharePeople({ pageId, ws, open }: { pageId: string; ws: Workspac
   if (q.isError || !q.data) {
     return <p className="text-xs text-red-600">{errText(q.error, t('access.loadFailed'))}</p>
   }
-  return <PeopleBody access={q.data} ws={ws} />
+  return <PeopleBody access={q.data} ws={ws} database={database} />
 }
 
-function PeopleBody({ access, ws }: { access: PageAccessDTO; ws: WorkspaceDTO }) {
+function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: WorkspaceDTO; database: boolean }) {
   const t = useT()
   const idMode = useIdMode()
   const me = useMe()
@@ -396,6 +396,7 @@ function PeopleBody({ access, ws }: { access: PageAccessDTO; ws: WorkspaceDTO })
         )}
       </div>
       <p className="text-xs text-sub">{t('access.membersNote')}</p>
+      {database && access.guestPolicy !== 'off' && <p className="text-xs text-sub">{t('access.databaseGuestNote')}</p>}
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
   )

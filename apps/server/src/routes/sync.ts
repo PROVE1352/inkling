@@ -1,8 +1,15 @@
+import { SYNC_CLIENT_OUTDATED } from '@inkling/shared'
+import { hidesPagesHere, assertNothingHiddenBelow } from '../aiRules'
+import { settleCreated } from '../aiAccess'
+import { assertDividerMayMove, listsOf, settleList } from '../aiSections'
+import { assertAiAddition } from '../aiFormat'
 import { assertWorkspaceWritable } from '../quota/room'
 import { assertWorkspaceRoom } from '../quota/room'
 import { createHash } from 'node:crypto'
 import { assertPlacement, withTreeLock } from '../pageTree'
 import { assertPageEditable } from '../editLock'
+import { pageEditGate } from '../docWriteGate'
+import { gatedTransact } from '../md/docWrite'
 import { applyDocumentReplace, buildEchoIndex, readBlocks } from '../context/sectionPatch'
 import { and, eq, gt, inArray, isNull, isNotNull, max, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply } from 'fastify'
@@ -14,21 +21,20 @@ import { bumpDocGen } from '../docGen'
 import { db } from '../db/index'
 import { pageDocs, pageLinks, pages, pageSyncHashes } from '../db/schema'
 import { AppError, badRequest, notFound } from '../errors'
-import { idParam, requireMembership } from '../helpers'
+import { idParam, requireMembership, requireMembershipAcl } from '../helpers'
 import { memberOrGuestSql } from '../pageGrants'
-import { blocksToStateBuffer, blocksToXmlFragment, markdownToBlocks, stateToBlocks } from '../md/convert'
+import { blocksToStateBuffer, blocksToXmlFragment, extractInternalLinks, markdownToBlocks, stateToBlocks } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
 import { getServerEditor } from '../md/editor'
 import { buildTitleResolver } from '../md/importer'
+import { visibleLinkTitles } from '../md/linkTitles'
 import { forgetDocIndex } from '../docIndexer'
 import { reindexPageLinks } from '../md/linkIndex'
 import {
   contentHashOf,
-  fixAliasedLinkText,
   frontmatterToMeta,
   hoistInlineImages,
   isLegacyRevision,
-  linkTargets,
   metaHash,
   parseFrontmatter,
   renderSyncMarkdown,
@@ -36,6 +42,7 @@ import {
   revisionFromState,
   revisionSvPart,
   splitRevision,
+  unescapeLinkTargets,
   wikiTitleResolver,
 } from '../md/syncMd'
 import { reindexPageTags } from '../md/tagIndex'
@@ -66,9 +73,14 @@ import type { ParsedFrontmatter } from '../md/syncMd'
 const MAX_LIST = 20_000
 const MAX_READ_BATCH = 100
 const MAX_MD_CHARS = 1_500_000
+const TRASH_OVERLAP_MS = 10 * 60_000
 const EMPTY_BLOCKS: AnyBlock[] = [{ type: 'paragraph', content: [] }]
 
-const changesQuerySchema = z.object({ since: z.iso.datetime({ offset: true }).optional() })
+const changesQuerySchema = z.object({
+  since: z.iso.datetime({ offset: true }).optional(),
+  /** the client keeps the files of pages that are missing from an answer marked `complete: false` (docs/adr/2761-*) */
+  withheld: z.literal('1').optional(),
+})
 const readBodySchema = z.object({ ids: z.array(z.uuid()).min(1).max(MAX_READ_BATCH) })
 const writeBodySchema = z.object({
   markdown: z.string().max(MAX_MD_CHARS),
@@ -137,21 +149,25 @@ async function loadState(pageId: string): Promise<Uint8Array | null> {
   return row?.state ?? null
 }
 
-/** Current blocks + revision, read at the same instant (live doc preferred over page_docs). */
 /**
- * `targetId:title|…` of each page's live link targets (from the page_links index kept by the
- * store hook). One grouped query for any number of pages.
+ * `targetId:title|…` of each page's live link targets that the reader may see (from the page_links
+ * index kept by the store hook). One grouped query for any number of pages. The titles a reader may
+ * not see are not in their text either (`linkTitles`), so two readers have the same revision only
+ * when they have the same text, and nobody learns that a page hidden from them was renamed
+ * (docs/adr/2850-*).
  */
-async function linkSigs(ids: string[]): Promise<Map<string, string>> {
+async function linkSigs(ids: string[], userId: string): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   for (let i = 0; i < ids.length; i += 1000) {
-    const chunk = ids.slice(i, i + 1000)
-    const rows = (await db.execute(sql`
-      SELECT l.source_page_id AS id,
-             string_agg(l.target_page_id::text || ':' || t.title, '|' ORDER BY l.target_page_id) AS sig
-        FROM page_links l JOIN pages t ON t.id = l.target_page_id AND t.deleted_at IS NULL
-       WHERE l.source_page_id IN ${sql`(${sql.join(chunk.map((c) => sql`${c}::uuid`), sql`, `)})`}
-       GROUP BY l.source_page_id`)) as unknown as { id: string; sig: string }[]
+    const rows = await db
+      .select({
+        id: pageLinks.sourcePageId,
+        sig: sql<string>`string_agg(${pageLinks.targetPageId}::text || ':' || ${pages.title}, '|' ORDER BY ${pageLinks.targetPageId})`,
+      })
+      .from(pageLinks)
+      .innerJoin(pages, eq(pages.id, pageLinks.targetPageId))
+      .where(and(inArray(pageLinks.sourcePageId, ids.slice(i, i + 1000)), isNull(pages.deletedAt), visibleTo(userId)))
+      .groupBy(pageLinks.sourcePageId)
     for (const r of rows) out.set(r.id, r.sig)
   }
   return out
@@ -166,19 +182,20 @@ async function linkSigs(ids: string[]): Promise<Map<string, string>> {
 const SYNC_MD_FORMAT = 'md2'
 const metaOf = (properties: unknown, aliases: unknown, sig: string) => metaHash(properties, aliases, `${SYNC_MD_FORMAT}|${sig}`)
 
-async function pageMetaHash(page: MetaRow): Promise<string> {
-  const sig = (await linkSigs([page.id])).get(page.id) ?? ''
+async function pageMetaHash(page: MetaRow, userId: string): Promise<string> {
+  const sig = (await linkSigs([page.id], userId)).get(page.id) ?? ''
   return metaOf(page.properties, page.aliases, sig)
 }
 
 /** The metadata half as servers before 0.17 wrote it (DELETE accepts it, docs/adr/2169-*). */
-async function pageMetaHashBefore017(page: MetaRow): Promise<string> {
-  const sig = (await linkSigs([page.id])).get(page.id) ?? ''
+async function pageMetaHashBefore017(page: MetaRow, userId: string): Promise<string> {
+  const sig = (await linkSigs([page.id], userId)).get(page.id) ?? ''
   return metaHash(page.properties, page.aliases, sig)
 }
 
-async function snapshotPage(page: MetaRow): Promise<{ blocks: AnyBlock[]; revision: string }> {
-  const meta = await pageMetaHash(page)
+/** Current blocks + revision, read at the same instant (live doc preferred over page_docs). */
+async function snapshotPage(page: MetaRow, userId: string): Promise<{ blocks: AnyBlock[]; revision: string }> {
+  const meta = await pageMetaHash(page, userId)
   const live = liveDoc(page.id)
   if (live) {
     // Copy read: yDocToBlocks on the live doc deletes nodes the server schema does not know.
@@ -202,17 +219,28 @@ async function cacheHash(pageId: string, revision: string, contentHash: string):
     })
 }
 
-/** Current titles of link targets the reader may see (others export as their shown text). */
-async function linkTitles(blocks: AnyBlock[], workspaceId: string, userId: string): Promise<Map<string, string>> {
-  const ids = linkTargets(blocks)
-  const map = new Map<string, string>()
-  if (!ids.length) return map
-  const rows = await db
-    .select({ id: pages.id, title: pages.title })
+/**
+ * True when page_links names every page of this workspace the blocks link to. The index is rebuilt a
+ * few seconds after an edit; until then the revision does not name the titles in the text, so two
+ * readers could have one revision and two texts, and the hash must not be stored under it
+ * (docs/adr/2850-*).
+ */
+async function linksIndexed(page: MetaRow, blocks: AnyBlock[]): Promise<boolean> {
+  const ids = extractInternalLinks(blocks).filter((id) => id !== page.id)
+  if (!ids.length) return true
+  const [late] = await db
+    .select({ id: pages.id })
     .from(pages)
-    .where(and(inArray(pages.id, ids), eq(pages.workspaceId, workspaceId), isNull(pages.deletedAt), visibleTo(userId)))
-  for (const r of rows) map.set(r.id.toLowerCase(), r.title)
-  return map
+    .where(
+      and(
+        inArray(pages.id, ids),
+        eq(pages.workspaceId, page.workspaceId),
+        isNull(pages.deletedAt),
+        sql`NOT EXISTS (SELECT 1 FROM page_links l WHERE l.source_page_id = ${page.id} AND l.target_page_id = ${pages.id})`,
+      ),
+    )
+    .limit(1)
+  return !late
 }
 
 async function importBlocks(
@@ -222,19 +250,26 @@ async function importBlocks(
 ): Promise<AnyBlock[]> {
   const resolve = wikiTitleResolver(await buildTitleResolver(workspaceId, new Map(), userId))
   const blocks = await markdownToBlocks(hoistInlineImages(markdownBody), resolve)
-  fixAliasedLinkText(blocks)
+  unescapeLinkTargets(blocks)
   return blocks.length ? blocks : EMPTY_BLOCKS
 }
 
 async function renderPage(page: MetaRow, userId: string) {
-  const { blocks, revision } = await snapshotPage(page)
-  const markdown = await renderSyncMarkdown(page, blocks, await linkTitles(blocks, page.workspaceId, userId))
+  const { blocks, revision } = await snapshotPage(page, userId)
+  const markdown = await renderSyncMarkdown(page, blocks, await visibleLinkTitles(blocks, page.workspaceId, userId))
   const contentHash = contentHashOf(markdown)
-  await cacheHash(page.id, revision, contentHash)
+  if (await linksIndexed(page, blocks)) await cacheHash(page.id, revision, contentHash)
   return { revision, contentHash, markdown }
 }
 
-async function loadMetaRow(pageId: string, userId: string): Promise<MetaRow | null> {
+/**
+ * Fingerprint of a page's stored properties and aliases. PUT writes them only while it is still the
+ * one it read (docs/adr/2851-*); text of the jsonb, so a value JavaScript cannot hold exactly
+ * compares equal to itself.
+ */
+const metaSum = sql<string>`md5(concat(${pages.properties}::text, chr(10), ${pages.aliases}::text))`
+
+async function loadMetaRow(pageId: string, userId: string): Promise<(MetaRow & { metaSum: string }) | null> {
   const row = (
     await db
       .select({
@@ -243,6 +278,7 @@ async function loadMetaRow(pageId: string, userId: string): Promise<MetaRow | nu
         kind: pages.kind,
         properties: pages.properties,
         aliases: pages.aliases,
+        metaSum,
       })
       .from(pages)
       // outside the workspace: "not found", like a missing id (docs/adr/1301-*)
@@ -282,7 +318,14 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
       const user = getUser(req)
       const workspaceId = idParam(req.params)
       await requireMembership(workspaceId, user.id)
-      const { since } = changesQuerySchema.parse(req.query)
+      const { since, withheld } = changesQuerySchema.parse(req.query)
+      // Pages this token does not see are left out like pages that do not exist. A client from before 0.29 takes
+      // a page it once synced and no longer finds for deleted: it would move the note away, or upload an edited
+      // one as a new page that every token sees. Such a client gets nothing instead (docs/adr/2761-*).
+      const partial = await hidesPagesHere(db, workspaceId)
+      if (partial && !withheld) {
+        throw new AppError(409, SYNC_CLIENT_OUTDATED, 'This version of inklingctl is too old for this workspace: it would take notes this token cannot see for deleted ones. Nothing was changed. Update inklingctl and run sync again')
+      }
       const sinceDate = since ? new Date(since) : null
       // cursor overlaps by a few seconds so commits racing this read are seen next time
       const cursor = new Date(Date.now() - 5000).toISOString()
@@ -315,7 +358,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
           await db
             .select({ id: pages.id })
             .from(pages)
-            .where(and(eq(pages.workspaceId, workspaceId), isNotNull(pages.deletedAt), gt(pages.deletedAt, sinceDate)))
+            .where(and(eq(pages.workspaceId, workspaceId), isNotNull(pages.deletedAt), gt(pages.deletedAt, sinceDate), visibleTo(user.id)))
             .limit(MAX_LIST)
         ).map((x) => x.id)
         const targets = [...touched, ...trashedIds]
@@ -330,7 +373,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
       const changed = rows.filter(
         (r) => r.kind === 'doc' && (!sinceDate || r.updatedAt > sinceDate || referrers.has(r.id)),
       )
-      const sigs = await linkSigs(changed.map((r) => r.id))
+      const sigs = await linkSigs(changed.map((r) => r.id), user.id)
       const revisions = new Map<string, string>()
       const needState: typeof changed = []
       for (const r of changed) {
@@ -373,7 +416,9 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
             and(
               eq(pages.workspaceId, workspaceId),
               isNotNull(pages.deletedAt),
-              gt(pages.deletedAt, sinceDate),
+              // deleted_at is the start of its transaction, which may have waited for the tree lock
+              // past the cursor's overlap; a page missed here would keep its note in the vault
+              gt(pages.deletedAt, new Date(sinceDate.getTime() - TRASH_OVERLAP_MS)),
               visibleTo(user.id),
             ),
           )
@@ -383,6 +428,8 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
 
       return {
         cursor,
+        // false: some pages are not shown to this token; a page missing here was not necessarily deleted
+        complete: !partial,
         pages: rows.map((r) => {
           const revision = revisions.get(r.id) ?? null
           const cached = hashes.get(r.id)
@@ -406,7 +453,8 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
   // ---------------------------------------------------------------------------
   app.post(
     '/workspaces/:id/sync/read',
-    { preHandler: requireUser, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    // a POST that only reads: open to read-only tokens, which can read the same pages elsewhere
+    { preHandler: requireUser, config: { rateLimit: { max: 120, timeWindow: '1 minute' }, bearerReadOnlyOk: true } },
     async (req) => {
       const user = getUser(req)
       const workspaceId = idParam(req.params)
@@ -453,8 +501,8 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
       const body = writeBodySchema.parse(req.body)
       const page = await loadMetaRow(id, user.id)
       if (!page) throw notFound()
-      await requireMembership(page.workspaceId, user.id)
-      await assertPageEditable(id, user.id)
+      const checked = await requireMembershipAcl(page.workspaceId, user.id)
+      await assertPageEditable(id, user.id, checked)
       if (page.kind !== 'doc') throw badRequest('Only document pages hold markdown')
 
       // A token from before 0.15.1 (no deletion half, docs/adr/1920-*) never matches below: the
@@ -471,21 +519,24 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
       // exactly this note: a retried write whose first answer was lost (docs/adr/2166-*). Nothing is
       // written then, so nothing can be lost.
       const stale = async () => {
-        const cur = await renderPage(page, user.id)
-        const titles = await linkTitles(incoming, page.workspaceId, user.id)
+        const now = await loadMetaRow(id, user.id) // as it is by now, properties included
+        if (!now) throw notFound()
+        const cur = await renderPage(now, user.id)
+        const titles = await visibleLinkTitles(incoming, page.workspaceId, user.id)
         const asSent = await renderSyncMarkdown({ id: page.id, properties: meta.properties, aliases: meta.aliases }, incoming, titles)
         if (contentHashOf(asSent) === cur.contentHash) return { ...cur, droppedFrontmatterKeys: droppedKeys(fm, meta.properties) }
         return preconditionFailed(reply, cur)
       }
 
       // (2) metadata half of the token — properties/aliases
-      if (expected.meta !== (await pageMetaHash(page))) return stale()
+      if (expected.meta !== (await pageMetaHash(page, user.id))) return stale()
 
       // a full workspace takes no body write (LIMIT_STORAGE, docs/adr/2506-*)
       await assertWorkspaceWritable(db, page.workspaceId, id)
       // (3) compare-and-write on the live document in ONE synchronous Yjs section
       let mismatch = false
       let rewrote = false
+      let updated: MetaRow | undefined
       const conn = await hocuspocus.openDirectConnection(id)
       try {
         // Echo of the current blocks (async, before the synchronous section): lets the minimal
@@ -493,7 +544,11 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
         const echo = conn.document
           ? await buildEchoIndex(readBlocks(conn.document), wikiTitleResolver(await buildTitleResolver(page.workspaceId, new Map(), user.id)), {}, incoming).catch(() => null)
           : null
-        await conn.transact((doc) => {
+        // Properties changed while the note was parsed and compared: refused before anything is written.
+        mismatch = (await loadMetaRow(id, user.id))?.metaSum !== page.metaSum
+        if (mismatch) return await stale()
+        // under the write gate: a page hidden or locked since the check above is not written (docs/adr/1150-*)
+        await gatedTransact(conn, (doc) => {
           const current = splitRevision(revisionFromDoc(doc, expected.meta)).doc
           if (current !== expected.doc) {
             mismatch = true
@@ -517,7 +572,23 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
             frag.delete(0, frag.length)
             blocksToXmlFragment(incoming, frag)
           })
-        })
+        }, pageEditGate(id, page.workspaceId, user.id, checked))
+        // (4) metadata (frontmatter), only over the properties the note was compared with. Someone who
+        // changed them since the check above keeps their change: the body is in, the answer is 412 with
+        // the current version, and the client merges its frontmatter with it (docs/adr/2851-*).
+        if (!mismatch) {
+          ;[updated] = await db
+            .update(pages)
+            .set({ properties: meta.properties, aliases: meta.aliases, updatedAt: new Date() })
+            .where(and(eq(pages.id, id), sql`${metaSum} = ${page.metaSum}`))
+            .returning({
+              id: pages.id,
+              workspaceId: pages.workspaceId,
+              kind: pages.kind,
+              properties: pages.properties,
+              aliases: pages.aliases,
+            })
+        }
       } finally {
         await conn.disconnect()
       }
@@ -525,18 +596,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
       // a full rewrite takes the body away wholesale: device copies must not merge blindly (docs/adr/2201-*)
       if (rewrote) await bumpDocGen(id)
 
-      // (4) metadata (frontmatter) — re-read what Postgres stored to hash its canonical jsonb
-      const [updated] = await db
-        .update(pages)
-        .set({ properties: meta.properties, aliases: meta.aliases, updatedAt: new Date() })
-        .where(eq(pages.id, id))
-        .returning({
-          id: pages.id,
-          workspaceId: pages.workspaceId,
-          kind: pages.kind,
-          properties: pages.properties,
-          aliases: pages.aliases,
-        })
+      if (!updated) return stale()
       const result = await renderPage(updated, user.id)
       return { ...result, droppedFrontmatterKeys: droppedKeys(fm, meta.properties) }
     },
@@ -603,7 +663,8 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
       const created = await withTreeLock(workspaceId, async (tx) => {
         let scope: PageScope = 'shared'
         if (parentId) {
-          const chain = await assertPlacement(tx, { workspaceId, parentId, role, userId: user.id })
+          const chain = await assertPlacement(tx, { workspaceId, parentId, role, userId: user.id, append: true })
+          await assertAiAddition(tx, parentId, { title: body.title, blocks })
           scope = chain[0].scope
         }
         const parentCond = parentId ? eq(pages.parentId, parentId) : isNull(pages.parentId)
@@ -637,6 +698,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
             aliases: pages.aliases,
           })
         if (state) await tx.insert(pageDocs).values({ pageId: row.id, state })
+        await settleCreated(tx, row.id) // docs/adr/2762-*
         return row
       })
       if (body.kind !== 'doc') {
@@ -683,7 +745,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
 
       if (page.kind === 'doc') {
         if (!expectedRevision) throw badRequest('expectedRevision is required for documents')
-        const { revision } = await snapshotPage(page)
+        const { revision } = await snapshotPage(page, user.id)
         // A token from before 0.15.1 has no deletion half (docs/adr/1920-*). Trashing is still safe
         // when nothing was inserted or reformatted since (same state vector, same metadata): only
         // deletions can have happened, and the whole page goes to the trash anyway.
@@ -691,7 +753,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
         // the same page state, so trashing is as safe as with a current token.
         const exp = splitRevision(expectedRevision)
         const cur = splitRevision(revision)
-        const metaOk = exp.meta === cur.meta || exp.meta === (await pageMetaHashBefore017(page))
+        const metaOk = exp.meta === cur.meta || exp.meta === (await pageMetaHashBefore017(page, user.id))
         const legacyOk =
           metaOk &&
           (exp.doc === cur.doc || (isLegacyRevision(expectedRevision) && revisionSvPart(expectedRevision) === revisionSvPart(revision)))
@@ -701,6 +763,8 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
       // concurrently is either seen here (409) or refused by its own placement check.
       let trashed = 0
       await withTreeLock(page.workspaceId, async (tx) => {
+        // before the answer below, which asks for sub-pages this connection may not see (docs/adr/2761-*)
+        await assertNothingHiddenBelow(tx, id)
         const child = await tx
           .select({ id: pages.id })
           .from(pages)
@@ -709,11 +773,14 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
         if (child.length) {
           throw new AppError(409, 'HAS_CHILDREN', 'The page has sub-pages; delete them first')
         }
+        await assertDividerMayMove(tx, id, 'leaves')
+        const [wasIn] = await listsOf(tx, [id])
         const rows = await tx
           .update(pages)
           .set({ deletedAt: sql`now()` })
           .where(and(eq(pages.id, id), isNull(pages.deletedAt)))
           .returning({ id: pages.id })
+        if (wasIn?.dividerBefore) await settleList(tx, wasIn)
         // the change feed sees a vault delete like a trash from the web app (docs/adr/1150-*)
         await recordPageEvents(rows.map((r) => ({ pageId: r.id, kind: 'page_trashed' as const })), actorOf(user), tx)
         trashed = rows.length

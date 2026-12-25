@@ -63,7 +63,7 @@ export function Breadcrumb({
         const vis = isLast ? 'flex min-w-0 flex-1' : 'hidden md:inline-flex max-w-[10rem]'
         return (
           <Fragment key={c.key}>
-            {i > 0 && <span className="hidden shrink-0 px-0.5 text-sub/50 md:inline">›</span>}
+            {i > 0 && <span aria-hidden className="hidden shrink-0 px-0.5 text-sub/50 md:inline">›</span>}
             {c.onClick ? (
               <button
                 type="button"

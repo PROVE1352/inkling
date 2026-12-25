@@ -38,6 +38,7 @@ export const BACKUP_STRINGS = {
   get nextRun() { return t('backup.nextRun') },
   get verification() { return t('backup.verification') },
   get restoreTest() { return t('backup.restoreTest') },
+  get restoreTestSkipped() { return t('backup.restoreTestSkipped') },
   get remote() { return t('backup.remote') },
   get retention() { return t('backup.retention') },
   get encryption() { return t('backup.encryption') },

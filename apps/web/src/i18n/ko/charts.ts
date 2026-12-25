@@ -55,6 +55,8 @@ export default {
   'chart.empty': '차트로 그릴 행이 없습니다.',
   'chart.noAccess': '이 차트의 데이터를 볼 수 없습니다',
   'chart.noAccessHint': '데이터베이스가 비공개이거나 삭제·이동되었거나, 접근 권한을 받지 않았습니다.',
+  'chart.guest': '게스트에게는 차트가 보이지 않습니다',
+  'chart.guestHint': '차트는 이 워크스페이스의 멤버만 볼 수 있습니다.',
   'chart.failed': '차트를 그리지 못했습니다',
   'chart.notSetUp': '아직 설정하지 않은 차트입니다.',
   'chart.noValue': '값 없음',

@@ -11,8 +11,9 @@ import { pageInk } from '../db/schema'
 import { AppError, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { findVisiblePage } from '../pageDto'
-import { currentAgent } from '../agentAccess'
+import { isAiRequest } from '../aiScope'
 import { agentInkAllowed, agentInkOff } from '../agentInk'
+import { broadcastToPage } from '../collab'
 
 // Ink layer (pen annotations): one stroke array per page, read and written as a whole,
 // separately from the body. Visibility is decided exactly like the page's (ink on a private page
@@ -46,8 +47,8 @@ export async function registerInkRoutes(app: FastifyInstance): Promise<void> {
     const page = await findVisiblePage(id, user.id)
     if (!page) throw notFound()
     await requireMembership(page.workspaceId, user.id)
-    // MCP connections read ink only where the workspace allows it (docs/adr/1510-*).
-    if (currentAgent() && !(await agentInkAllowed(page.workspaceId))) throw agentInkOff()
+    // Connections, API tokens included, read ink only where the workspace allows it (docs/adr/1510-*, 2766-*).
+    if (isAiRequest() && !(await agentInkAllowed(page.workspaceId))) throw agentInkOff()
 
     const row = (
       await db
@@ -70,6 +71,8 @@ export async function registerInkRoutes(app: FastifyInstance): Promise<void> {
       const page = await findVisiblePage(id, user.id)
       if (!page) throw notFound()
       await requireMembership(page.workspaceId, user.id)
+      // a refused save answers with the strokes that are there, so saving needs the same permission as reading
+      if (isAiRequest() && !(await agentInkAllowed(page.workspaceId))) throw agentInkOff()
       await assertPageEditable(id, user.id)
 
       const body = saveInkSchema.parse(req.body)
@@ -118,6 +121,10 @@ export async function registerInkRoutes(app: FastifyInstance): Promise<void> {
         }
         return toDto(id, { strokes: body.strokes, updatedAt: now })
       })
+      // Tell the open tabs that the page has a newer version of its ink (docs/adr/2813-*): after the commit,
+      // the version's time and nothing else. They ask GET above, which decides what they see. Guests cannot
+      // read ink, so they are not told that there is any.
+      broadcastToPage(id, { t: 'ink', v: dto.updatedAt }, { membersOnly: true })
       return { ink: dto }
     },
   )

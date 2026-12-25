@@ -2879,6 +2879,72 @@ table.tools td:nth-child(2) {
   background: var(--app);
 }
 
+/* A dialog or a part of a screen, cut out: its own shape, no window bar */
+.shot.crop::before {
+  content: none !important;
+}
+.shot.crop img {
+  aspect-ratio: auto;
+}
+.review-shot {
+  max-width: 824px;
+  margin: 0 auto 32px;
+}
+
+/* AI access: what to know, the page list and the dialog side by side */
+.access {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px 400px;
+  gap: 28px;
+  align-items: start;
+  margin-bottom: 40px;
+}
+.access .callout {
+  margin: 16px 0 0;
+}
+:lang(ko) .callout li,
+:lang(ko) .callout p,
+:lang(ko) .quick-label,
+:lang(ko) figcaption {
+  word-break: keep-all;
+}
+.wraps code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.callout .after {
+  margin: 12px 0 0;
+}
+@media (max-width: 1060px) {
+  .access {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .access > div:first-child {
+    grid-column: 1 / -1;
+  }
+  .access .points {
+    max-width: none;
+  }
+}
+@media (max-width: 600px) {
+  /* a whole screen would be too small to read here: show the part the caption is about */
+  .shot:not(.crop) img {
+    aspect-ratio: 4 / 5;
+    object-position: var(--x, 0%) 0;
+  }
+  .access {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .access .fig {
+    max-width: 400px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .access .fig:first-of-type {
+    max-width: 280px;
+  }
+}
+
 /* Bulleted points as rows with a marker */
 .landing .points {
   gap: 10px;

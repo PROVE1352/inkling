@@ -7,7 +7,7 @@ import { fromLocalInput, toLocalInput } from '../lib/laterPresets'
 import { liveStatus, statusLabel, useMyStatus, useSetMyStatus } from '../memberStatusApi'
 import { fmtDate, useT } from '../i18n'
 import { Modal } from './Modal'
-import { Row, SELECT_CLASS } from './SettingsRows'
+import { Row, ROW_BUTTON, SELECT_CLASS } from './SettingsRows'
 
 // Member status (docs/adr/1845-*, 1846-*): a short message with an emoji and an automatic clear
 // time. Clear times are picked in the device's time zone and sent as instants; the server drops a
@@ -40,7 +40,7 @@ export function StatusChip({ status, className = '' }: { status: MemberStatusDTO
     <span
       data-testid="member-status"
       title={until ? `${statusLabel(s)} · ${until}` : statusLabel(s)}
-      className={`inline-flex min-w-0 max-w-full items-center gap-1 truncate rounded-full bg-hover px-1.5 py-px text-[11px] leading-4 text-sub ${className}`}
+      className={`inline-flex min-w-0 max-w-full items-center gap-1 truncate rounded-full bg-hover px-1.5 py-px text-xs leading-4 text-sub ${className}`}
     >
       <span className="truncate">{statusLabel(s)}</span>
     </span>
@@ -112,7 +112,7 @@ export function StatusModal({ open, onClose }: { open: boolean; onClose: () => v
             onChange={(e) => setText(e.target.value)}
             aria-label={t('status.text')}
             placeholder={t('status.placeholder')}
-            className="min-w-0 flex-1 rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-ink placeholder:text-sub/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="min-w-0 flex-1 rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
         </div>
         <label className="flex flex-wrap items-center gap-2 text-sm text-ink">
@@ -180,7 +180,7 @@ export function StatusRow() {
           type="button"
           onClick={() => setOpen(true)}
           data-testid="status-open"
-          className="rounded-md border border-line px-3 py-1.5 text-sm text-ink transition-colors duration-150 hover:bg-hover"
+          className={ROW_BUTTON}
         >
           {current ? t('status.edit') : t('status.set')}
         </button>

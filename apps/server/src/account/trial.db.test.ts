@@ -55,15 +55,9 @@ describe('[db] trial accounts', { skip: !HAS_DB }, async () => {
     await app.register(import('@fastify/cookie'))
     await app.register(import('@fastify/multipart'), { limits: { fileSize: 25 * 1024 * 1024, files: 300 } })
     if (opts.rateLimit) {
-      // as index.ts: the global limit keyed by rateLimitKey, routes overriding max and key
-      const { rateLimitKey } = await import('../rateLimitKey')
-      await app.register(import('@fastify/rate-limit'), {
-        global: true,
-        max: 300,
-        timeWindow: '1 minute',
-        errorResponseBuilder: () => new AppError(429, 'RATE_LIMITED', 'Too many requests'),
-        keyGenerator: rateLimitKey,
-      })
+      // as index.ts: the request limits
+      const { registerRequestLimit } = await import('../requestLimit')
+      await registerRequestLimit(app)
     }
     app.setErrorHandler((err, _req, reply) => {
       if (err instanceof AppError) return reply.code(err.status).send({ error: { ...(err.details ?? {}), code: err.code, message: err.message } })

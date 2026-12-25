@@ -476,6 +476,18 @@ describe('[db] Slack app', { skip: !HAS_DB }, async () => {
     // the admin sees both links; unlink from Slack removes one
     const links = (await req(owner, 'GET', `/workspaces/${ws.id}/slack/links`)).json().links as { userId: string; method: string }[]
     assert.deepEqual(links.map((l) => l.method).sort(), ['email', 'link'])
+    // Settings › Account: mine only, whoever else is linked; a workspace I left is not named
+    type Mine = { workspaceId: string; workspaceName: string; method: string }[]
+    const mine = async (u: typeof member) => (await req(u, 'GET', '/me/slack-links')).json().links as Mine
+    assert.deepEqual((await mine(member)).map((l) => [l.workspaceId, l.method]), [[ws.id, 'email']])
+    assert.deepEqual((await mine(other)).map((l) => l.method), ['link'])
+    assert.deepEqual(await mine(outsider), [])
+    assert.equal((await req(outsider, 'DELETE', `/me/slack-links/${ws.id}`)).statusCode, 200)
+    assert.equal((await mine(other)).length, 1, "nobody else's is removed")
+    assert.equal((await req(other, 'DELETE', `/me/slack-links/${ws.id}`)).statusCode, 200)
+    assert.deepEqual(await mine(other), [])
+    assert.ok(!((await app.inject(command(ws.id, 'U0OTHERSLACK', 'zebrafish'))).json().text as string).includes('Deploy checklist'))
+    await db.insert(schema.slackUserLinks).values({ workspaceId: ws.id, teamId: link.teamId, slackUserId: 'U0OTHERSLACK', userId: other.id, method: 'link' })
     const r5 = await app.inject(command(ws.id, 'U0OTHERSLACK', 'unlink'))
     assert.match(r5.json().text, /no longer linked/)
     // a linked person who left the workspace gets no results
@@ -483,6 +495,7 @@ describe('[db] Slack app', { skip: !HAS_DB }, async () => {
     const r6 = await app.inject(command(ws.id, 'U0MEMBER', 'zebrafish'))
     assert.ok(!(r6.json().text as string).includes('Deploy checklist'))
     assert.match(r6.json().text, /not a member/)
+    assert.deepEqual(await mine(member), [])
   })
 
   it('events: url_verification, link unfurls for shared pages only, event retries handled once', async () => {

@@ -6,8 +6,9 @@ import type { WorkspaceAccessRole } from './pageAccess'
 import { chartSettingsSchema } from './charts'
 import { formSettingsSchema } from './forms'
 import { mentionConnectionsSchema } from './teamAgents'
-import { filterOpSchema, uniqueIdConfigSchema, viewFilterSchema } from './collectionFields'
+import { filterOpSchema, uniqueIdConfigSchema, viewFilterSchema, votesConfigSchema } from './collectionFields'
 import type { WorkspaceListingDTO } from './workspaceListing'
+import type { PageAiMark } from './aiAccess'
 import type { RootSortDTO } from './sidebar'
 import type { AuthModeLegalDTO, AuthModeLimitsDTO } from './limits'
 
@@ -183,6 +184,19 @@ export interface LinkedLoginDTO {
   email: string | null
   linkedAt: string
   lastUsedAt: string | null
+  /** For POST /auth/oidc/unlink (0.29) */
+  id?: string
+  /** false: the only way into an account without a password here */
+  removable?: boolean
+}
+
+/** A Slack account linked to mine in one workspace (GET /me/slack-links). */
+export interface MySlackLinkDTO {
+  workspaceId: string
+  workspaceName: string
+  linkedAt: string
+  /** 'email': Slack has the same confirmed address; deleting it would not last, the next command matches it again */
+  method: 'email' | 'link'
 }
 
 export interface AdminUserDTO {
@@ -196,7 +210,7 @@ export interface AdminUserDTO {
    * (the server keeps only its SHA-256, docs/adr/1110-*).
    */
   signupKey: string | null
-  /** Whether this user's signup key is single-use (maxUses=1) and can therefore double as a password reset code */
+  /** Whether this user's single-use signup key would reset their password now (docs/adr/2840-*) */
   signupKeyRecovery: boolean
   emailVerifiedAt: string | null
   createdAt: string
@@ -357,20 +371,8 @@ export type PageKind = z.infer<typeof pageKindSchema>
 export const pageScopeSchema = z.enum(['shared', 'private'])
 export type PageScope = z.infer<typeof pageScopeSchema>
 
-export const createPageSchema = z.object({
-  workspaceId: z.uuid(),
-  parentId: z.uuid().nullish(),
-  kind: pageKindSchema.optional(),
-  title: z.string().max(300).optional(),
-  /** Only meaningful without parentId: the section to create the root page in. Children always inherit the parent's scope */
-  scope: pageScopeSchema.optional(),
-  /** Create with a date property (id 'date', localized name 'Date'): the global calendar's "New page on this date" */
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-})
-export type CreatePageInput = z.infer<typeof createPageSchema>
+// createPageSchema: below the collection schemas, whose fields and views it takes
+
 
 export const updatePageSchema = z.object({
   title: z.string().max(300).optional(),
@@ -399,8 +401,29 @@ export const updatePageSchema = z.object({
     .optional(),
   /** Done mark (checked in the due view), stored as the 'done' checkbox property; false removes it */
   done: z.boolean().optional(),
+  /**
+   * With parentId or sortOrder, browser only (docs/adr/2762-*): the page takes the AI access of its new place.
+   * Without it a move never opens anything to AI: the page keeps what it had.
+   */
+  aiAccess: z.literal('follow').optional(),
 })
 export type UpdatePageInput = z.infer<typeof updatePageSchema>
+
+/**
+ * POST /pages/:id/duplicate (docs/adr/2913-*). No body: the page and everything under it, next to the
+ * original, as "Copy of …".
+ */
+export const duplicatePageSchema = z.object({
+  title: z.string().trim().min(1).max(300).optional(),
+  /** false: the page alone (a database: its properties, views and row templates, no rows) */
+  subpages: z.boolean().optional(),
+  /** Where the copy goes: a page of the same workspace, null for the top level. Omitted: next to the original. */
+  parentId: z.uuid().nullable().optional(),
+  /** Section of a copy at the top level (parentId null). Omitted: the original's. */
+  scope: pageScopeSchema.optional(),
+  /** Checked when given: a page is copied inside its own workspace. */
+  workspaceId: z.uuid().optional(),
+})
 
 // ---------------------------------------------------------------------------
 // Response DTOs
@@ -467,6 +490,11 @@ export interface DeletedWorkspaceDTO {
   deletedAt: string
   /** When housekeeping deletes it for good (deletedAt + 30 days). */
   purgeAt: string
+  /**
+   * With other members, the first moment an owner may delete it for good by hand (docs/adr/2810-*);
+   * null = now.
+   */
+  permanentFrom: string | null
 }
 
 /** What a workspace deletion affects — for the confirmation dialog (owner only). */
@@ -476,6 +504,8 @@ export interface WorkspaceDeletePreviewDTO {
   publicLinks: number
   members: number
   restoreDays: number
+  /** Days before it can be deleted for good by hand; 0 without other members (docs/adr/2810-*). */
+  graceDays: number
 }
 
 export interface MemberDTO {
@@ -521,6 +551,10 @@ export interface PageMetaDTO {
   dividerBefore?: true
   /** The divider's label, present only with dividerBefore and only when it has one (docs/adr/2598-*). */
   dividerLabel?: string
+  /** What AI connections may do here, when set on this page (docs/adr/2760-*). Only in the workspace's page list. */
+  ai?: PageAiMark
+  /** The same for the section this page's divider starts. */
+  aiSection?: PageAiMark
 }
 
 export interface FileDTO {
@@ -561,6 +595,12 @@ export type PageProperty = z.infer<typeof pagePropertySchema>
 export const updatePropertiesSchema = z.object({
   properties: z.array(pagePropertySchema).max(50),
 })
+
+/**
+ * POST /pages/:id/bookmark (docs/adr/2911-*): what the favorite should be. Omitted: the other of what it is now
+ * (the web app's star).
+ */
+export const setBookmarkSchema = z.object({ bookmarked: z.boolean().optional() })
 
 export interface BookmarkDTO {
   pageId: string
@@ -640,6 +680,8 @@ export const fieldTypeSchema = z.enum([
   'editedBy',
   /** prefix + a number per collection (TASK-12), handed out once (docs/adr/2140-*) */
   'uniqueId',
+  /** who chose the row (docs/adr/2900-*): served as a count, written only by the vote route */
+  'votes',
 ])
 export type FieldType = z.infer<typeof fieldTypeSchema>
 
@@ -666,6 +708,8 @@ export const relationConfigSchema = z.object({
   subItems: z.boolean().optional(),
 })
 export type RelationConfig = z.infer<typeof relationConfigSchema>
+/** What a page guest is given as the target of a relation to a database they cannot open (docs/adr/2146-*). */
+export const HIDDEN_RELATION_TARGET = '00000000-0000-0000-0000-000000000000'
 
 export const rollupFnSchema = z.enum([
   'count',
@@ -709,6 +753,8 @@ export const collectionFieldSchema = z.object({
   formula: formulaConfigSchema.optional(),
   /** uniqueId: the prefix shown before the number (docs/adr/2140-*) */
   uniqueId: uniqueIdConfigSchema.optional(),
+  /** votes: choices per person, hidden names, closed (docs/adr/2903-*) */
+  votes: votesConfigSchema.optional(),
 })
 export type CollectionField = z.infer<typeof collectionFieldSchema>
 
@@ -785,11 +831,85 @@ export const createViewSchema = z.object({
   config: viewConfigSchema.optional(),
 })
 
-export const updateViewSchema = z.object({
-  name: z.string().trim().min(1).max(60).optional(),
-  config: viewConfigSchema.optional(),
-  sortOrder: z.number().finite().optional(),
+/**
+ * Only the view settings that change (docs/adr/2722-*): each key replaces that setting, null removes it, and
+ * a key that is absent stays as it is stored. Column widths go one by one, by property id.
+ */
+export const viewConfigPatchSchema = z.object({
+  ...(Object.fromEntries(Object.entries(viewConfigSchema.shape).map(([key, s]) => [key, s.nullable()])) as {
+    [K in keyof typeof viewConfigSchema.shape]: z.ZodNullable<(typeof viewConfigSchema.shape)[K]>
+  }),
+  columnWidths: z
+    .record(z.string().min(1).max(40), z.number().int().min(COLUMN_WIDTH.fieldMin).max(COLUMN_WIDTH.max).nullable())
+    .nullable()
+    .optional(),
 })
+export type ViewConfigPatch = z.infer<typeof viewConfigPatchSchema>
+
+/** `config` with a patch applied: what the server stores and the web app shows meanwhile. */
+export function patchViewConfig(config: ViewConfig, patch: ViewConfigPatch): ViewConfig {
+  const out: Record<string, unknown> = { ...config }
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) continue
+    let next: unknown = value
+    if (key === 'columnWidths' && value !== null) {
+      const widths = Object.entries({ ...config.columnWidths, ...patch.columnWidths }).filter(([, w]) => w !== null)
+      next = widths.length ? Object.fromEntries(widths) : null
+    }
+    if (next === null) delete out[key]
+    else out[key] = next
+  }
+  return out as ViewConfig
+}
+
+/** The patch that turns `before` into `after`: the settings that differ. */
+export function viewConfigChanges(before: ViewConfig, after: ViewConfig): ViewConfigPatch {
+  const changed = (a: object, b: object) => {
+    const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>]
+    return Object.fromEntries(
+      [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k])).map((k) => [k, y[k] ?? null]),
+    )
+  }
+  const patch = changed(before, after)
+  if ('columnWidths' in patch) patch.columnWidths = changed(before.columnWidths ?? {}, after.columnWidths ?? {})
+  return patch as ViewConfigPatch
+}
+
+export const updateViewSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60).optional(),
+    /** Replaces all settings. */
+    config: viewConfigSchema.optional(),
+    configPatch: viewConfigPatchSchema.optional(),
+    sortOrder: z.number().finite().optional(),
+  })
+  .refine((b) => !b.config || !b.configPatch, { message: 'Send config or configPatch, not both' })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'Send name, config, configPatch or sortOrder; the type of a view cannot be changed' })
+
+/** Views of one POST /pages. */
+export const CREATE_VIEWS_MAX = 20
+
+export const createPageSchema = z.object({
+  workspaceId: z.uuid(),
+  parentId: z.uuid().nullish(),
+  kind: pageKindSchema.optional(),
+  title: z.string().max(300).optional(),
+  /** Only meaningful without parentId: the section to create the root page in. Children always inherit the parent's scope */
+  scope: pageScopeSchema.optional(),
+  /** Create with a date property (id 'date', localized name 'Date'): the global calendar's "New page on this date" */
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  /**
+   * kind 'collection' only (docs/adr/2670-*): the properties to start with, by the rules of
+   * PUT …/collection/fields. Omitted: Status, Assignee and Due date.
+   */
+  fields: updateFieldsSchema.shape.fields.optional(),
+  /** kind 'collection' only: the views to start with, in this order. Omitted: one table view. */
+  views: z.array(createViewSchema).min(1).max(CREATE_VIEWS_MAX).optional(),
+})
+export type CreatePageInput = z.infer<typeof createPageSchema>
 
 /** Merge row properties: a null value deletes that key */
 export const updatePropsSchema = z.object({
@@ -910,6 +1030,14 @@ export interface NotificationDTO {
    * Present (true) only while that is so. Additive.
    */
   agentsPending?: boolean
+  /** Who caused it (the bell shows that person). Additive (docs/adr/2700-*). */
+  actorId?: string | null
+  /** One of my own agent connections (`via`) asks for my approval; there is no actor. Additive (docs/adr/2703-*). */
+  ownAgent?: boolean
+  /** The comment thread it is about: the bell opens the page at that thread. Additive (docs/adr/2700-*). */
+  threadId?: string | null
+  /** The block or section heading it is about, when the page still has it. Additive (docs/adr/2700-*). */
+  blockId?: string | null
 }
 
 /**
@@ -1135,9 +1263,12 @@ export * from './collectionExt'
 export * from './templates'
 export * from './rowTemplates'
 export * from './csv'
+// reading a written value as a number, date or yes/no, and a property's type change (docs/adr/2672-*, 2730-*)
+export * from './cellValues'
 
 // Dataview-style query language (Query block + POST /workspaces/:id/query)
 export * from './query'
+export * from './tags'
 
 // Embeds, link previews, workspace webhooks
 export * from './embeds'
@@ -1163,6 +1294,7 @@ export * from './sidebar'
 
 // Disjoint sets (union by size + path compression): link islands, import de-duplication (docs/adr/1120-*)
 export * from './unionFind'
+export * from './communities'
 
 // Connection range (OAuth grants, API tokens) and personal API tokens (docs/adr/1200-*, 1201-*)
 export * from './accessTokens'
@@ -1176,6 +1308,7 @@ export * from './charts'
 export * from './formula'
 // 0.17 field types, view filter tree, sub-items (docs/adr/2140-*, 2142-*, 2144-*)
 export * from './collectionFields'
+export * from './zoneDay'
 export * from './forms'
 // Page verification with an expiry (docs/adr/1840-*)
 export * from './verification'
@@ -1187,6 +1320,8 @@ export * from './slack'
 export * from './teamAgents'
 // Suggest-only connections after flagged content (docs/adr/2040-*)
 export * from './taint'
+// What AI connections may do on a page (docs/adr/2760-*)
+export * from './aiAccess'
 // Agent connection tokens: hand-made agent connections for /mcp (docs/adr/2060-*)
 export * from './agentTokens'
 // Web clipper: POST /api/clip and the /clip screen (docs/adr/2260-*)

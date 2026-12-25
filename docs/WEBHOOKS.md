@@ -12,7 +12,7 @@ through the transactional outbox ([ADR 1081](adr/1081-notifications-and-webhooks
 
 ## Setting one up
 
-Workspace settings → **Webhooks** → type **Generic (JSON)**, enter the URL, pick the events, **Add
+Workspace settings → **Integrations** → **Webhooks** → type **Generic (JSON)**, enter the URL, pick the events, **Add
 webhook**. The signing secret (`whsec_…`) is shown **once**, right after it is created. Store it with
 the receiver; Inkling never shows it again (you can create a new one, see [Rotating the
 secret](#rotating-the-secret)).

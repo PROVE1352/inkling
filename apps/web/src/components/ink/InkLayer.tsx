@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import { INK_CANVAS_WIDTH } from '@inkling/shared'
 import type { InkDTO, InkStroke } from '@inkling/shared'
-import { ApiError, usePageInk, useSaveInk } from '../../api'
+import { ApiError, qk, usePageInk, useSaveInk } from '../../api'
+import { isDarkInk, pictureRects, strokeBox, touches } from '../../lib/inkColor'
+import type { Rect } from '../../lib/inkColor'
 import { strokeHit, strokePath } from '../../lib/inkStroke'
-import { canSaveInk, mergeConflict, mergeLoaded } from '../../lib/inkSync'
+import { canSaveInk, inkSaveDelay, mergeConflict, mergeLoaded, mergeNewer } from '../../lib/inkSync'
 import type { InkBase } from '../../lib/inkSync'
 import { toast } from '../../lib/toast'
 import { InkToolbar } from './InkToolbar'
@@ -24,8 +27,10 @@ import { t } from '../../i18n'
 // With browser scrolling off, finger scrolling is driven manually below (with inertia).
 // The S Pen's back-end eraser (button 5 / buttons 32) erases regardless of the selected tool.
 
-const SAVE_DEBOUNCE_MS = 1200
 const ERASER_RADIUS = 10
+/** How long the pen writes before the page's ink has loaded; after that it waits (docs/adr/2781-*). */
+const LOAD_GRACE_MS = 5000
+const LOAD_RETRY_MS = 10_000
 /** Finger-scroll inertia — per-frame decay and stop threshold (px/frame) */
 const INERTIA_FRICTION = 0.94
 const INERTIA_STOP = 0.3
@@ -33,6 +38,14 @@ const INERTIA_STOP = 0.3
 type Action =
   | { type: 'add'; stroke: InkStroke }
   | { type: 'erase'; strokes: { index: number; stroke: InkStroke }[] }
+
+// The outline of a stored stroke never changes, and the layer renders on every frame while the pen writes.
+const outlines = new WeakMap<number[], string>()
+function storedPath(s: InkStroke): string {
+  let d = outlines.get(s.points)
+  if (d === undefined) outlines.set(s.points, (d = strokePath(s.points, s.size)))
+  return d
+}
 
 function newId(): string {
   return crypto.randomUUID()
@@ -90,12 +103,49 @@ export function InkLayer({
     baseRef.current = { updatedAt: ink.data.updatedAt, ids: new Set(ink.data.strokes.map((s) => s.id)) }
     if (dirtyRef.current) flushRef.current()
   }, [ink.data])
-  // The ink could not be loaded: say so. Nothing is saved until a load succeeds (a save without the
-  // base version would overwrite the page's strokes); the next stroke retries the load.
-  const loadFailed = ink.isError && !loadedRef.current
+  // Nothing is saved until a load succeeds (a save without the base version would overwrite the page's
+  // strokes), so a pen that kept writing would only collect strokes that are lost when the layer closes.
+  // A short gap is bridged: strokes of the first seconds are merged when the ink arrives.
+  const [graceOver, setGraceOver] = useState(false)
+
+  // Newer ink from another device or member while the layer is open (docs/adr/2813-*). It waits for the pen
+  // to be lifted and for our own save, whose answer it may be; then strokes of theirs are added, what
+  // they erased goes, and changes here that are not saved yet stay and are saved on top of their version.
+  const newerRef = useRef<InkDTO | null>(null)
+  const applyNewer = useCallback(() => {
+    const server = newerRef.current
+    if (!server || drawingRef.current || erasingRef.current || inFlightRef.current || !baseRef.current) return
+    newerRef.current = null
+    const merged = mergeNewer(server, strokesRef.current, baseRef.current)
+    if (!merged) return
+    baseRef.current = merged.base
+    strokesRef.current = merged.strokes
+    setStrokes(merged.strokes)
+  }, [])
   useEffect(() => {
-    if (loadFailed) toast({ message: t('ink.loadFailed') })
-  }, [loadFailed])
+    if (!loadedRef.current || !ink.data) return
+    newerRef.current = ink.data
+    applyNewer()
+  }, [ink.data, applyNewer])
+  useEffect(() => {
+    const id = window.setTimeout(() => setGraceOver(true), LOAD_GRACE_MS)
+    return () => window.clearTimeout(id)
+  }, [])
+  const blocked = graceOver && !ink.data
+  const loadError = ink.error instanceof ApiError && ink.error.status < 500 // asking again will not help
+  const refetchInk = ink.refetch
+  useEffect(() => {
+    if (!blocked || loadError) return
+    // A request that is still running is left alone (a slow line would never finish otherwise).
+    const id = window.setInterval(() => void refetchInk(), LOAD_RETRY_MS)
+    return () => window.clearInterval(id)
+  }, [blocked, loadError, refetchInk])
+  const queryClient = useQueryClient()
+  const retryLoad = async () => {
+    // asked for by hand: drop a request that hangs and send a new one
+    await queryClient.cancelQueries({ queryKey: qk.ink(pageId) })
+    void refetchInk()
+  }
 
   // Portal target (scroll container) — the ref is empty on the first render, so it is lifted into state.
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null)
@@ -104,6 +154,9 @@ export function InkLayer({
   // ---- Layer position/size measurement -----------------------------------
   // Measures the column in the container's content coordinates (scroll included) and overlays it.
   const [box, setBox] = useState({ left: 0, top: 0, width: 0, height: 0 })
+  // Pictures under the ink: over them black ink stays black on a dark page too (docs/adr/2922-*).
+  const [pictures, setPictures] = useState<Rect[]>([])
+  const clipId = useId()
 
   const measure = useCallback(() => {
     const column = columnRef.current
@@ -119,6 +172,7 @@ export function InkLayer({
       // Extend down to the bottom of the screen even for a short body — like jotting in a page margin.
       height: Math.max(r.height, container.clientHeight - top),
     })
+    setPictures(r.width > 0 ? pictureRects(column, r.width / INK_CANVAS_WIDTH) : [])
   }, [columnRef, containerRef])
 
   useLayoutEffect(() => {
@@ -186,15 +240,15 @@ export function InkLayer({
       })
       .finally(() => {
         inFlightRef.current = false
+        applyNewer()
         if (!failed && dirtyRef.current) flushRef.current()
       })
-  }, [saveInk])
+  }, [saveInk, applyNewer])
 
-  const refetchInk = ink.refetch
   const markDirty = useCallback(() => {
     dirtyRef.current = true
     window.clearTimeout(saveTimerRef.current)
-    saveTimerRef.current = window.setTimeout(flush, SAVE_DEBOUNCE_MS)
+    saveTimerRef.current = window.setTimeout(flush, inkSaveDelay(strokesRef.current.length))
     // Load failed earlier: try again, the load effect then sends what is pending.
     if (!loadedRef.current && ink.isError) void refetchInk()
   }, [flush, ink.isError, refetchInk])
@@ -312,6 +366,7 @@ export function InkLayer({
     }
     if (!isDrawingPointer(e)) return
     e.preventDefault()
+    if (blocked) return
     e.currentTarget.setPointerCapture(e.pointerId)
 
     const { x, y } = toLocal(e.clientX, e.clientY)
@@ -379,6 +434,7 @@ export function InkLayer({
       erasingRef.current = false
       if (erasedRef.current) markDirty()
       erasedRef.current = false
+      applyNewer()
       return
     }
     if (!drawingRef.current) return
@@ -392,7 +448,10 @@ export function InkLayer({
     const points = draftRef.current
     draftRef.current = []
     setDraft(null)
-    if (points.length < 3) return
+    if (points.length < 3) {
+      applyNewer()
+      return
+    }
 
     const stroke: InkStroke = {
       id: newId(),
@@ -402,8 +461,11 @@ export function InkLayer({
       points: points.map((n) => Math.round(n * 10) / 10),
     }
     historyRef.current.push({ type: 'add', stroke })
-    setStrokes((prev) => [...prev, stroke])
+    // The ref moves with the state: newer ink applied before the next render must see this stroke.
+    strokesRef.current = [...strokesRef.current, stroke]
+    setStrokes(strokesRef.current)
     markDirty()
+    applyNewer()
   }
 
   // When the gesture is cancelled (browser took it over, system popup, …) drop the stroke in progress.
@@ -424,24 +486,27 @@ export function InkLayer({
     }
     draftRef.current = []
     setDraft(null)
+    applyNewer()
   }
 
   // ---- Undo / clear all ---------------------------------------------------
   const undo = useCallback(() => {
     const action = historyRef.current.pop()
     if (!action) return
+    let next: InkStroke[]
     if (action.type === 'add') {
-      setStrokes((prev) => prev.filter((s) => s.id !== action.stroke.id))
+      next = strokesRef.current.filter((s) => s.id !== action.stroke.id)
     } else {
-      setStrokes((prev) => {
-        const next = [...prev]
-        // To undo the erase order, re-insert starting from the smallest index.
-        for (const { index, stroke } of [...action.strokes].sort((a, b) => a.index - b.index)) {
-          next.splice(Math.min(index, next.length), 0, stroke)
-        }
-        return next
-      })
+      next = [...strokesRef.current]
+      // a stroke that came back from another device meanwhile is not added twice (docs/adr/2813-*)
+      const here = new Set(next.map((s) => s.id))
+      // To undo the erase order, re-insert starting from the smallest index.
+      for (const { index, stroke } of [...action.strokes].sort((x, y) => x.index - y.index)) {
+        if (!here.has(stroke.id)) next.splice(Math.min(index, next.length), 0, stroke)
+      }
     }
+    strokesRef.current = next
+    setStrokes(next)
     markDirty()
   }, [markDirty])
 
@@ -451,6 +516,7 @@ export function InkLayer({
       type: 'erase',
       strokes: strokesRef.current.map((stroke, index) => ({ index, stroke })),
     })
+    strokesRef.current = []
     setStrokes([])
     markDirty()
   }, [markDirty])
@@ -481,6 +547,18 @@ export function InkLayer({
         }
       : null
 
+  // One stroke. Black ink carries a class that index.css gives a light colour on a dark screen; the stored
+  // colour stays in `fill`, for the light theme and for print. Where the stroke crosses a picture, a second
+  // copy in the stored colour is drawn over it, shown on a dark screen only.
+  const drawn = (key: string, d: string, color: string, highlighter: boolean, onPicture: () => boolean) => {
+    const look = { d, fill: color, opacity: highlighter ? 0.32 : 1, style: { pointerEvents: 'none' as const } }
+    if (!isDarkInk(color)) return <path key={key} {...look} />
+    return [
+      <path key={key} {...look} className="nd-ink-black" />,
+      pictures.length > 0 && onPicture() && <path key={`${key}:p`} {...look} className="nd-ink-on-picture" clipPath={`url(#${clipId})`} />,
+    ]
+  }
+
   const layer = (
     <svg
       aria-label={t('ink.layer')}
@@ -498,7 +576,7 @@ export function InkLayer({
         userSelect: 'none',
         WebkitUserSelect: 'none',
         WebkitTouchCallout: 'none',
-        cursor: settings.tool === 'eraser' ? 'cell' : 'crosshair',
+        cursor: blocked ? 'not-allowed' : settings.tool === 'eraser' ? 'cell' : 'crosshair',
       }}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={onPointerDown}
@@ -510,23 +588,20 @@ export function InkLayer({
       {/* pointerEvents:none — touch-action is not inherited, so putting the pen on a stroke made
           that <path> (touch-action:auto) the hit target and the browser took the gesture.
           Hit testing is done by coordinates anyway (strokeHit), so DOM hits are not needed. */}
-      {strokes.map((s) => (
-        <path
-          key={s.id}
-          d={strokePath(s.points, s.size)}
-          fill={s.color}
-          opacity={s.tool === 'highlighter' ? 0.32 : 1}
-          style={{ pointerEvents: 'none' }}
-        />
-      ))}
-      {draftStroke && (
-        <path
-          d={draftStroke.path}
-          fill={settings.color}
-          opacity={draftStroke.highlighter ? 0.32 : 1}
-          style={{ pointerEvents: 'none' }}
-        />
+      {pictures.length > 0 && (
+        <clipPath id={clipId}>
+          {pictures.map((r, i) => (
+            <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} />
+          ))}
+        </clipPath>
       )}
+      {strokes.map((s) =>
+        drawn(s.id, storedPath(s), s.color, s.tool === 'highlighter', () => {
+          const b = strokeBox(s)
+          return pictures.some((r) => touches(r, b))
+        }),
+      )}
+      {draftStroke && drawn('draft', draftStroke.path, settings.color, draftStroke.highlighter, () => true)}
     </svg>
   )
 
@@ -544,6 +619,23 @@ export function InkLayer({
         onClose={onClose}
         saving={saveInk.isPending}
         strokeCount={strokes.length}
+        notice={
+          blocked ? (
+            <>
+              <span>
+                {t('ink.loadFailed')}
+                {strokes.length > 0 && ` ${t('ink.loadFailedPending')}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => void retryLoad()}
+                className="shrink-0 rounded-md border border-line px-3 py-1.5 text-sm text-ink transition-colors duration-150 hover:bg-hover pointer-coarse:min-h-11"
+              >
+                {t('common.retry')}
+              </button>
+            </>
+          ) : undefined
+        }
       />
     </>
   )

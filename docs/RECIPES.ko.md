@@ -89,15 +89,15 @@ Inkling 쪽 도구:
 
 1. 템플릿 › 에이전트 작업 보드로 만들거나, 에이전트에게 `create_from_template(template="agentBoard", workspaceId=…)`를 부르게 합니다.
 2. 큰 작업을 맡은 에이전트가 그 작업을 읽고(`query_rows(collectionId=…, filter='ID = TASK-1')`) 나눌 일을 하위 작업으로 만듭니다. 담당은 비워 둡니다.
-   `create_row(collectionId=…, title="X API 작성", parent="TASK-1", properties={"상태": "할 일"})`
+   `create_rows(collectionId=…, rows=[{"Title": "X API 작성", "상위 작업": "TASK-1", "상태": "할 일"}, …])`
 3. 다른 에이전트가 아직 아무도 안 맡은 일을 찾아 가져갑니다. 행의 버전을 읽고 한 번에 담당을 적기 때문에, 그사이 누가 먼저 가져갔으면 버전 확인에서 걸리고 다른 일을 고르면 됩니다.
    `query_rows(collectionId=…, filter='담당 is empty AND 상태 = "할 일"', under="TASK-1")` 다음에
    `update_row(rowId=…, baseVersion=…, properties={"담당": "this connection", "상태": "진행 중"})`
 4. 일을 끝낸 에이전트는 어떻게 확인할 수 있는지 적고 상태를 닫습니다.
    `update_row(rowId=…, baseVersion=…, properties={"완료 근거": "PR #123, 테스트 통과", "상태": "완료"})`
-5. 큰 작업을 맡은 에이전트는 `query_rows(collectionId=…, under="TASK-1", depth=2, fields=["상태", "담당", "완료 근거"])`로 진행 상황을 보고, 하위 작업이 다 완료되면 상위 작업도 닫습니다. 사람은 '작업 트리' 보기에서 같은 트리를 보고, 어느 에이전트가 행을 고쳤는지는 최종 편집자 칸에 '이름 (via 앱)'으로 나옵니다.
+5. 큰 작업을 맡은 에이전트는 `query_rows(collectionId=…, under="TASK-1", depth=2, fields=["상태", "담당", "완료 근거"])`로 진행 상황을 보고, 하위 작업이 다 완료되면 상위 작업도 닫습니다. 몇 개 남았는지만 알고 싶으면 행을 읽지 말고 `query_rows(collectionId=…, groupBy="상태")`로 세면 됩니다(0.29). 사람은 '작업 트리' 보기에서 같은 트리를 보고, 어느 에이전트가 행을 고쳤는지는 최종 편집자 칸에 '이름 (via 앱)'으로 나옵니다.
 
-작업마다 상위 작업은 하나뿐이고, 자기 자신 아래로 들어가게 만들 수는 없습니다. 막힌 작업은 상태를 '막힘'으로 바꾸고 이유를 행 본문이나 댓글에 적어 두세요. 작업끼리의 선후 관계(의존성)는 0.17에서는 다루지 않습니다.
+작업마다 상위 작업은 하나뿐이고, 자기 자신 아래로 들어가게 만들 수는 없습니다. 막힌 작업은 상태를 '막힘'으로 바꾸고 이유를 행 본문이나 댓글에 적어 두세요. 일을 끝내지 못하고 멈추는 에이전트에게는 `create_from_template(template="handoff", workspaceId=…)`로 넘겨주기 글을 남기게 하세요. 다음 에이전트가 안 됐던 일을 되풀이하지 않습니다. 작업끼리의 선후 관계(의존성)는 0.17에서는 다루지 않습니다.
 
 ## 팀 기억 운영법
 

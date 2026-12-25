@@ -7,30 +7,37 @@
  * POST /api/pages/:id/collection/rows (row templates, docs/adr/1181-*). Property names are mapped to field ids and values are
  * validated here (collectionQuery/values.ts) so a bad value is an error, never a silent drop.
  */
+import { asc, eq } from 'drizzle-orm'
+import { db } from '../db/index'
+import { users, workspaceMembers } from '../db/schema'
 import { z } from 'zod'
 import type { CollectionField, CreateRowResultDTO, RowTemplateListDTO } from '@inkling/shared'
+import type { RowGroups } from '../charts/aggregate'
 import type { CollectionRowDTO, QueryRowsDTO } from '../routes/collectionQuery'
 import { sanitizeBatchProps } from '../routes/collectionsExt'
 import { opsHelp } from '../collectionQuery/filter'
-import { describeField, mapWrite, needsMembers, ValueError } from '../collectionQuery/values'
+import { cleanCell, describeField, formatNumber, mapWrite, needsMembers, ValueError } from '../collectionQuery/values'
 import type { MappedWrite, Member } from '../collectionQuery/values'
 import { AfterWrite, call, text, ToolError, wrap, wrapWrite, idArg } from './core'
 import { connectionKey } from '../leases'
 import type { McpServer, ToolCtx } from './core'
 import { contextAfterWrite, loadAgentContext, pageFacts, withApplies } from './agentContext'
 import { cleanText, wrapUntrusted } from './trust'
+import { loadCollection, viewLines } from './chartTools'
 import { agentPropKey, parseUniqueId, subItemsField } from '@inkling/shared'
 import type { AutomationDTO } from '@inkling/shared'
 import { peopleStatusLine } from '../memberStatus'
+import { serverToday } from '../serverDay'
 import { versionArg } from '../versionArg'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const today = () => new Date().toISOString().slice(0, 10)
+/** `today` in a value an agent writes: the server's day, as in its filters (docs/adr/2740-*). */
+export const today = () => serverToday()
 
 const FILTER_HELP =
   'Filter by property NAME: `Status = Done AND Due < 2026-12-01 AND Tags has urgent`, `Title ~ "deploy"`, ' +
   '`Owner = me`, `Due is empty`, `NOT (A = 1 OR B is not empty)`. Operators: = != < <= > >= ~ (contains) !~ has !has ' +
-  '"is empty" "is not empty". Dates: YYYY-MM-DD or today / today+7 (UTC). Quote values containing AND/OR/operators.'
+  '"is empty" "is not empty". Dates: YYYY-MM-DD or today / today+7 (server time zone). Quote values containing AND/OR/operators.'
 
 const OPS_SUMMARY = [
   `title/text/url: ${opsHelp('text')}`,
@@ -39,8 +46,34 @@ const OPS_SUMMARY = [
   `select/person: ${opsHelp('select')} (person: me, member name, email or user id)`,
   `multiSelect/relation: ${opsHelp('multiSelect')} (relation: row title or row id)`,
   'rollup: read-only, not filterable',
-  'email/phone: as text; created/edited time: as date (UTC day); created/edited by: as person; uniqueId: as number (TASK-12 or 12). These five are read-only',
+  'email/phone: as text; created/edited time: as date (day in the server time zone; cells show UTC); created/edited by: as person; uniqueId: as number (TASK-12 or 12); votes: as number (how many voted). These six are read-only',
 ].join('\n')
+
+/**
+ * query_rows with groupBy / measure (docs/adr/2870-*): one line per group inside the data block (option,
+ * member, row and property names are member-written), then the total over all counted rows, without any
+ * of those names. "you can see": rows
+ * hidden from the caller are in no number, and an agent must not report the number as everyone's.
+ */
+function groupLines(head: string, id: string, g: RowGroups): string[] {
+  const measured = g.measure.name !== undefined ? `${g.measure.fn} ${cleanText(cleanCell(g.measure.name))}` : null
+  const num = (v: number | null | undefined) => (v === null || v === undefined ? 'none' : formatNumber(v))
+  const data = [head]
+  if (g.group) {
+    const seen = new Map<string, number>()
+    for (const x of g.groups) seen.set(x.label, (seen.get(x.label) ?? 0) + 1)
+    // two people or rows with one name: their short ids tell them apart
+    const label = (x: RowGroups['groups'][number]) => ((seen.get(x.label) ?? 0) > 1 && x.key && UUID_RE.test(x.key) ? `${cleanCell(x.label)} (${x.key.slice(0, 8)})` : cleanCell(x.label))
+    data.push([`${cleanText(cleanCell(g.group.name))}${g.group.bucket ? `:${g.group.bucket}` : ''}`, 'rows', ...(measured ? [measured] : [])].join(' | '))
+    for (const x of g.groups) data.push([label(x), x.rows, ...(measured ? [num(x.value)] : [])].join(' | '))
+  }
+  return [
+    wrapUntrusted(data.join('\n'), { source: 'rows', id }),
+    `total ${g.rowCount} row(s) you can see${measured ? `; ${g.measure.fn} ${num(g.value)}` : ''}` +
+      (g.overlap ? '; a row with several values is in each of its groups' : '') +
+      (g.omittedGroups ? `; ${g.omittedGroups} more groups not shown (limit, or a filter)` : ''),
+  ]
+}
 
 function rowLines(columns: string[], cells: string[]): string {
   const lines: string[] = []
@@ -48,6 +81,23 @@ function rowLines(columns: string[], cells: string[]): string {
     if (cells[i]) lines.push(`${c}: ${cells[i]}`)
   })
   return lines.join('\n') || '(all properties empty)'
+}
+
+/** Automatic values an agent never asked for and can query: who and when. */
+const QUIET = new Set(['createdTime', 'editedTime', 'createdBy', 'editedBy', 'formula', 'rollup'])
+
+/**
+ * `Name: value` of the cells the server filled (a template's title and defaults, the ID), not those
+ * the caller sent (`sent`: field ids) nor an unchecked box. `columns` starts with Title.
+ */
+export function filledCells(fields: CollectionField[], columns: string[], cells: string[], sent: Set<string>, titleSent: boolean): string[] {
+  const out: string[] = []
+  if (!titleSent && cells[0]) out.push(`Title: ${cells[0]}`)
+  fields.forEach((f, i) => {
+    const v = cells[i + 1]
+    if (v && !QUIET.has(f.type) && !sent.has(f.id) && !(f.type === 'checkbox' && v === 'false')) out.push(`${columns[i + 1]}: ${v}`)
+  })
+  return out
 }
 
 async function getRow(ctx: ToolCtx, rowId: string): Promise<CollectionRowDTO> {
@@ -74,16 +124,76 @@ async function conflictError(ctx: ToolCtx, rowId: string, base: string, cur: Col
   )
 }
 
-async function loadMembers(ctx: ToolCtx, workspaceId: string): Promise<Member[]> {
+export async function loadMembers(ctx: ToolCtx, workspaceId: string): Promise<Member[]> {
   const res = await call(ctx, 'GET', `/api/workspaces/${workspaceId}/members`)
-  return (res.json() as { members: Member[] }).members
+  // The route gives a connection no email, and one limited to a page tree not everyone (docs/adr/2766-*).
+  // A person cell may still be set by the name or address the caller already has: matched here, never printed.
+  const listed = new Set((res.json() as { members: Member[] }).members.map((m) => m.id))
+  const all = await db
+    .select({ id: users.id, name: users.name, email: users.email })
+    .from(workspaceMembers)
+    .innerJoin(users, eq(users.id, workspaceMembers.userId))
+    .where(eq(workspaceMembers.workspaceId, workspaceId))
+    .orderBy(asc(workspaceMembers.createdAt))
+  return all.map((m) => (listed.has(m.id) ? m : { ...m, unlisted: true }))
+}
+
+/** `<target> <title, lower case>` → the rows with that title. */
+export type RelationTitles = Map<string, { id: string; title: string }[]>
+const titleKey = (target: string, title: string) => `${target} ${title.trim().toLowerCase()}`
+
+async function rowsTitled(ctx: ToolCtx, target: string, titles: string[]): Promise<{ id: string; title: string }[]> {
+  const res = await call(ctx, 'GET', `/api/pages/${target}/collection/row-options`, { query: { title: titles } })
+  return (res.json() as { rows: { id: string; title: string }[] }).rows
+}
+
+/** Every title the links of several rows name, looked up once per target database (200 titles a request). */
+export async function relationTitles(ctx: ToolCtx, rows: MappedWrite[], fields: CollectionField[]): Promise<RelationTitles> {
+  const wanted = new Map<string, Set<string>>()
+  for (const { relations } of rows) {
+    for (const { field, refs } of relations) {
+      const target = field.relation?.targetPageId
+      if (target) for (const r of refs) if (!UUID_RE.test(r)) wanted.set(target, (wanted.get(target) ?? new Set()).add(r))
+    }
+  }
+  const out: RelationTitles = new Map()
+  for (const [target, set] of wanted) {
+    const titles = [...set]
+    for (const t of titles) out.set(titleKey(target, t), [])
+    for (let i = 0; i < titles.length; i += 200) {
+      for (const r of await rowsTitled(ctx, target, titles.slice(i, i + 200))) out.get(titleKey(target, r.title))?.push(r)
+    }
+  }
+  // a Parent item named by the parent's ID (TASK-3): the ID wins over a title, as for one row
+  const uid = fields.find((f) => f.type === 'uniqueId')
+  const parent = fields.find((f) => f.type === 'relation' && f.relation?.subItems)?.relation?.targetPageId
+  if (uid && parent) {
+    const refs = [...(wanted.get(parent) ?? [])].filter((r) => parseUniqueId(uid, r) !== null)
+    for (let i = 0; i < refs.length; i += 40) {
+      const some = refs.slice(i, i + 40)
+      const filter = some.map((r) => `#${uid.id} = ${parseUniqueId(uid, r)}`).join(' OR ')
+      const res = await call(ctx, 'GET', `/api/pages/${parent}/collection/query`, { query: { filter, limit: '200', fields: JSON.stringify([`#${uid.id}`]) } })
+      const found = new Map((res.json() as QueryRowsDTO).rows.map((r) => [parseUniqueId(uid, r.cells[1] ?? ''), r]))
+      for (const r of some) {
+        const hit = found.get(parseUniqueId(uid, r))
+        if (hit) out.set(titleKey(parent, r), [{ id: hit.id, title: r }])
+      }
+    }
+  }
+  return out
 }
 
 /**
  * Relation refs (row ids or exact titles, case-insensitive) → row ids of the target collection.
  * Titles are looked up with the relation picker route (visible rows only); one call per distinct title.
  */
-async function resolveRelationRefs(ctx: ToolCtx, mapped: MappedWrite, fields: CollectionField[] = []): Promise<Record<string, string[]>> {
+export async function resolveRelationRefs(
+  ctx: ToolCtx,
+  mapped: MappedWrite,
+  fields: CollectionField[] = [],
+  /** Rows by target and title already looked up (relationTitles), for several rows in one call. */
+  known: RelationTitles = new Map(),
+): Promise<Record<string, string[]>> {
   const out: Record<string, string[]> = {}
   const errors: string[] = []
   // a Parent item (sub-items, docs/adr/2144-*) also takes the parent's ID (TASK-3)
@@ -104,7 +214,7 @@ async function resolveRelationRefs(ctx: ToolCtx, mapped: MappedWrite, fields: Co
         ids.push(ref.toLowerCase())
         continue
       }
-      if (field.relation?.subItems && uid && parseUniqueId(uid, ref) !== null) {
+      if (field.relation?.subItems && uid && parseUniqueId(uid, ref) !== null && !known.has(titleKey(target, ref))) {
         const res = await call(ctx, 'GET', `/api/pages/${target}/collection/query`, { query: { filter: `#${uid.id} = ${parseUniqueId(uid, ref)}`, limit: '1', fields: '[]' } })
         const hit = (res.json() as QueryRowsDTO).rows[0]
         if (hit) {
@@ -112,9 +222,7 @@ async function resolveRelationRefs(ctx: ToolCtx, mapped: MappedWrite, fields: Co
           continue
         }
       }
-      const res = await call(ctx, 'GET', `/api/pages/${target}/collection/row-options`, { query: { q: ref, limit: '200' } })
-      const rows = (res.json() as { rows: { id: string; title: string }[] }).rows
-      const hits = rows.filter((r) => r.title.trim().toLowerCase() === ref.toLowerCase())
+      const hits = known.get(titleKey(target, ref)) ?? (await rowsTitled(ctx, target, [ref])).filter((r) => titleKey(target, r.title) === titleKey(target, ref))
       if (hits.length === 1) ids.push(hits[0].id)
       else if (hits.length > 1) errors.push(`"${cleanText(ref)}" matches ${hits.length} rows in "${cleanText(field.name)}"; pass a row id: ${hits.map((h) => h.id).join(', ')}`)
       else errors.push(`No row titled "${cleanText(ref)}" in the target of "${cleanText(field.name)}"; use query_rows on that collection to find the row id`)
@@ -126,7 +234,7 @@ async function resolveRelationRefs(ctx: ToolCtx, mapped: MappedWrite, fields: Co
 }
 
 /** Defensive: the values we send must survive the server's own sanitizer unchanged. */
-function assertSanitized(fields: CollectionField[], props: Record<string, unknown>): void {
+export function assertSanitized(fields: CollectionField[], props: Record<string, unknown>): void {
   const byId = new Map(fields.map((f) => [f.id, f]))
   const { set, del } = sanitizeBatchProps(byId, props)
   for (const [k, v] of Object.entries(props)) {
@@ -156,7 +264,7 @@ function droppedLinks(fields: CollectionField[], sent: Record<string, string[]>,
  * each written person field (also when a person's agent connection was assigned: the cell holds its
  * person). The caller's own person is left out. null (no tokens, no statement) when nobody has one.
  */
-async function assignedStatusLine(
+export async function assignedStatusLine(
   workspaceId: string,
   fields: CollectionField[],
   written: Record<string, unknown>,
@@ -172,7 +280,7 @@ async function assignedStatusLine(
   return ids.size ? peopleStatusLine(workspaceId, [...ids]) : null
 }
 
-async function loadRowTemplates(ctx: ToolCtx, collectionId: string): Promise<RowTemplateListDTO> {
+export async function loadRowTemplates(ctx: ToolCtx, collectionId: string): Promise<RowTemplateListDTO> {
   return (await call(ctx, 'GET', `/api/pages/${collectionId}/collection/row-templates`)).json() as RowTemplateListDTO
 }
 
@@ -189,7 +297,7 @@ async function loadAutomationLines(ctx: ToolCtx, collectionId: string): Promise<
 }
 
 /** `template` argument → template id (null = empty row, undefined = the collection's default). */
-function pickRowTemplate(list: RowTemplateListDTO, ref: string | undefined): string | null | undefined {
+export function pickRowTemplate(list: RowTemplateListDTO, ref: string | undefined): string | null | undefined {
   if (ref === undefined) return undefined
   const r = ref.trim()
   if (r.toLowerCase() === 'none' || r === '') return null
@@ -204,9 +312,9 @@ function pickRowTemplate(list: RowTemplateListDTO, ref: string | undefined): str
 
 /** One line per template for query_rows describe (ids outside, names are member-written). */
 function templateLines(list: RowTemplateListDTO): string[] {
-  if (list.templates.length === 0) return ['Row templates: (none; create_row makes empty rows)']
+  if (list.templates.length === 0) return ['Row templates: (none; create_rows makes empty rows)']
   return [
-    'Row templates (create_row template=name or id; default applies when omitted, "none" = empty row):',
+    'Row templates (create_rows template=name or id; default applies when omitted, "none" = empty row):',
     ...list.templates.map(
       (t) =>
         `- ${cleanText(t.name)}${t.isDefault ? ' [default]' : ''} (${t.id})` +
@@ -222,7 +330,8 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       title: 'Query collection rows',
       description:
         'Rows of a collection (database) filtered, sorted and paged on the server — much cheaper than read_page on large tables. ' +
-        'Output: one line per row `rowId | version | Title | …` with only the requested fields, then `next cursor` if more rows match. ' +
+        'Output: one line per row `rowId | version | Title | …` with only the requested fields, how many match in all, then `next cursor` if more do. ' +
+        'To count or add up, use groupBy / measure instead of reading rows. ' +
         'Pass the version to update_row. ' +
         FILTER_HELP +
         ' Use describe=true for the field list (types, options) and the operators per type.',
@@ -238,12 +347,16 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
         limit: z.number().int().min(1).max(200).optional().describe('Rows per page (default 25, max 200)'),
         cursor: z.string().max(8000).optional().describe('`next cursor` from the previous call (same filter and sort)'),
         describe: z.boolean().optional().describe('Only return the schema (fields, options, operators), no rows'),
+        groupBy: z.string().max(200).optional().describe('Counts per value of a property instead of rows: Status, Owner, "Due:month" (day, week, month)'),
+        measure: z.string().max(200).optional().describe('"sum Points" (sum, avg, min, max): over all matches, and per group with groupBy'),
         under: z.string().max(300).optional().describe('Sub-items: only rows under this row (id, ID like TASK-3, or title)'),
         depth: z.number().int().min(1).max(8).optional().describe('Levels under `under` (default 1)'),
       },
     },
-    wrap(async ({ collectionId, filter, sort, fields, limit, cursor, describe, under, depth }) => {
+    wrap(async ({ collectionId, filter, sort, fields, limit, cursor, describe, groupBy, measure, under, depth }) => {
       const query: Record<string, string> = {}
+      if (groupBy !== undefined) query.groupBy = groupBy
+      if (measure !== undefined) query.measure = measure
       if (under !== undefined) query.under = under
       if (depth !== undefined) query.depth = String(depth)
       if (describe) query.describe = '1'
@@ -258,6 +371,7 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       if (describe) {
         const tpls = await loadRowTemplates(ctx, r.collection.id)
         const autos = await loadAutomationLines(ctx, r.collection.id)
+        const views = viewLines(await loadCollection(ctx, r.collection.id)) // docs/adr/2910-*
         // Title, field names, option labels and template names are member-written: one data block
         // like the rows (docs/adr/0976-*, 1656-*); the fixed operator help stays outside it.
         return text(
@@ -269,6 +383,7 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
                 '- Title (title)',
                 ...r.fields.map((f) => `- ${describeField(f)}`),
                 'Duplicate or reserved names: use #fieldId (ids: ' + r.fields.map((f) => `${f.name}=#${f.id}`).join(', ') + ')',
+                ...views,
                 ...templateLines(tpls),
                 ...autos,
               ].join('\n'),
@@ -285,6 +400,9 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       // Member-written values (title, schema names, cells) sit inside one <untrusted_content> block
       // (docs/adr/0976-*); ids, counts and the cursor stay outside.
       const ac = await loadAgentContext(ctx, [r.collection.id], { read: true })
+      const can = pageFacts(ac, r.collection.id).can
+      const about = `collection ${r.collection.id}; can: ${can}${/\badd\b/.test(can) ? ' (rows, properties and views; changing cells or removing properties needs a person)' : ''}`
+      if (r.groups) return text(withApplies(ac, [about, ...groupLines(head, r.collection.id, r.groups)].join('\n')))
       const data = [head]
       if (!cursor) data.push(`Fields: ${r.fields.map((f) => describeField(f, 10)).join('; ') || '(none)'}`)
       data.push(['id', 'version', ...r.columns].join(' | '))
@@ -292,11 +410,11 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       // statuses of the people in the shown person cells, once, last (docs/adr/1846-*); none = no line
       const others = (r.people ?? []).filter((id) => id !== ctx.user.id)
       const status = others.length ? await peopleStatusLine(r.workspaceId, others) : null
-      const can = pageFacts(ac, r.collection.id).can
       const lines = [
-        `collection ${r.collection.id}; can: ${can}${/\badd\b/.test(can) ? ' (rows, properties and views; changing cells or removing properties needs a person)' : ''}`,
+        about,
         wrapUntrusted(data.join('\n'), { source: 'rows', id: r.collection.id }),
-        `${r.rows.length} row(s)${r.nextCursor ? ', more available' : ''}`,
+        // the total is added after the wording clients read (docs/adr/2870-*)
+        `${r.rows.length} row(s)${r.nextCursor ? ', more available' : ''}${r.total !== undefined ? `; total ${Math.max(r.total, r.rows.length)}` : ''}`,
         r.nextCursor ? `next cursor: ${r.nextCursor}` : '(end of results)',
         ...(status ? [status] : []),
       ]
@@ -345,15 +463,14 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
         throw err
       }
       const out = res.json() as { row: { props: Record<string, unknown> }; version: string }
-      const changed = Object.entries(properties).map(([k, v]) => `${k} = ${JSON.stringify(v)}`)
       const done = new AfterWrite()
       const status = await done.read('statuses of the people assigned', () => assignedStatusLine(cur.workspaceId, cur.fields, mapped.props, out.row.props, ctx.user.id), null)
       const ac = await contextAfterWrite(ctx, [rowId], done)
       const missing = done.note()
       return text(
         withApplies(ac, [
-          `Updated row ${rowId} in "${cleanText(cur.collection.title || 'Untitled')}". New version: ${out.version}`,
-          `Set: ${changed.join('; ')}`,
+          // the values sent are not repeated (docs/adr/2643-*)
+          `Updated row ${missing ? rowId : rowId.slice(0, 8)}. New version: ${out.version}`,
           ...droppedLinks(cur.fields, rel, out.row.props),
           ...(status ? [status] : []),
           ...(missing ? [missing] : []),
@@ -372,7 +489,7 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
         'collection\'s default template, "none" = an empty row. inputs answer the template\'s {{input:…}} prompts. ' +
         'Returns the new row id and version.',
       inputSchema: {
-        collectionId: idArg('page').describe('Collection page id'),
+        collectionId: idArg('page'),
         title: z.string().max(300).optional().describe('Row title (default: the template\'s title pattern)'),
         properties: z.record(z.string().max(100), z.unknown()).optional().describe('{ "Property name": value }'),
         template: z.string().max(100).optional().describe('Row template name or id; "none" = empty row; omitted = default template'),
@@ -428,11 +545,14 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       const ac = await contextAfterWrite(ctx, [rowId], done)
       const missing = done.note()
       const used = tpls.templates.find((t) => t.id === created.templateId)
+      // only what the server put in: the values sent are the agent's own (docs/adr/2643-*)
+      const filled = row ? filledCells(fields, row.columns, row.row.cells, new Set([...Object.keys(props), ...Object.keys(relLinks)]), !!(title ?? mapped.title)) : []
       return text(
         withApplies(ac, [
           `Created row ${rowId} in "${cleanText(def.collection.title || 'Untitled')}".${row ? ` Version: ${row.row.version}` : ''}`,
-          used ? `Template: ${cleanText(used.name)} (${used.id})` : 'Template: none (empty row)',
-          ...(row ? [wrapUntrusted(rowLines(row.columns, row.row.cells), { source: 'rows', id: rowId })] : []),
+          'create_row is now create_rows (many rows in one call, in new sessions); the old name works until 0.30.',
+          ...(used ? [`Template: ${cleanText(used.name)} (${used.id})`] : []),
+          ...(filled.length ? [wrapUntrusted(`filled in: ${filled.join('; ')}`, { source: 'rows', id: rowId.slice(0, 8) })] : []),
           ...notes,
           ...(status ? [status] : []),
           ...(missing ? [missing] : []),

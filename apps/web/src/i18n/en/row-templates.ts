@@ -29,7 +29,7 @@ export default {
   'rowTpl.noDefault': 'Set on each row',
   'rowTpl.saving': 'Saving…',
   'rowTpl.saved': 'Saved',
-  'rowTpl.saveFailed': 'Not saved — check your connection',
+  'rowTpl.saveFailed': 'Not saved. Check your connection',
   'rowTpl.bodyPlaceholder': 'What every new row starts with. Type “/” for blocks',
   'rowTpl.readOnly': 'This database is locked for you: templates can be used but not changed.',
   'rowTpl.inputsTitle': 'New row from “{name}”',

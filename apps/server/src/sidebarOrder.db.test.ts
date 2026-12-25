@@ -84,7 +84,7 @@ describe('[db] sidebar order: pinned pages and title order', { skip: !HAS_DB }, 
     assert.equal(childrenTitles((await tree(owner)).pages, null, 'shared')[0], 'Experiments')
   })
 
-  it('pin and title order are refused for tokens, guests, outsiders and people who may not edit the page', async () => {
+  it('pin and title order are refused for guests, outsiders and people who may not edit the page, by hand or by token', async () => {
     const p = await create(owner, 'Locked notes')
     // lock it: only the page owner and the workspace owners/admins edit (docs/adr/0970-*)
     const lock = await asCookie(owner, 'PUT', `/api/pages/${p.id}/lock`, { locked: true })
@@ -93,9 +93,11 @@ describe('[db] sidebar order: pinned pages and title order', { skip: !HAS_DB }, 
       const body = url.endsWith('pin') ? { pinned: true } : { childSort: 'title' }
       assert.equal((await asCookie(member, 'PUT', url, body)).statusCode, 403, `member on a locked page: ${url}`)
       assert.equal((await asCookie(outsider, 'PUT', url, body)).statusCode, 404, `outsider: ${url}`)
-      // an API token of the owner (all access, write): browser only
-      const api = (await createApiToken(owner.id, { name: 'script', expiresInDays: null, access: 'write', range: { kind: 'all' } })).secret
-      assert.equal((await asToken(api, 'PUT', url, body)).statusCode, 403, `API token: ${url}`)
+      // a token may what its person may (docs/adr/2911-*), a read token nothing
+      const api = async (u: U, access: 'read' | 'write') => (await createApiToken(u.id, { name: 'script', expiresInDays: null, access, range: { kind: 'all' } })).secret
+      assert.equal((await asToken(await api(member, 'write'), 'PUT', url, body)).statusCode, 403, `member's API token: ${url}`)
+      assert.equal((await asToken(await api(owner, 'read'), 'PUT', url, body)).statusCode, 403, `read token: ${url}`)
+      assert.equal((await asToken(await api(owner, 'write'), 'PUT', url, body)).statusCode, 200, `owner's API token: ${url}`)
       // an MCP access token cannot reach REST from outside at all
       const oauth = await h.mintToken(owner)
       assert.equal((await asToken(oauth, 'PUT', url, body)).statusCode, 401, `MCP token outside /mcp: ${url}`)
@@ -193,6 +195,51 @@ describe('[db] sidebar order: pinned pages and title order', { skip: !HAS_DB }, 
     assert.equal((await asCookie(member, 'PATCH', `/api/pages/${mine.id}`, { sortOrder: -1 })).statusCode, 200)
   })
 
+  it('arranging pages is not an edit: their time stays, and every member still gets the new tree', async () => {
+    const w = await h.makeWorkspace(owner, [member])
+    const mk = async (title: string, extra: Record<string, unknown> = {}) => {
+      const r = await asCookie(owner, 'POST', '/api/pages', { workspaceId: w.id, title, ...extra })
+      assert.equal(r.statusCode, 200, r.body)
+      return (r.json() as { page: PageMetaDTO }).page
+    }
+    const folder = await mk('Folder', { kind: 'folder' })
+    const old = await mk('Old page')
+    await mk('Another')
+    let tag = ''
+    /** the member's next poll, with the tag of the last answer: it must bring the change */
+    const poll = async (what: string) => {
+      const get = () => app.inject({ method: 'GET', url: `/api/workspaces/${w.id}/pages`, headers: { cookie: member.cookie, ...(tag ? { 'if-none-match': tag } : {}) } })
+      const r = await get()
+      assert.equal(r.statusCode, 200, `${what}: the poll must not say "not modified"`)
+      tag = r.headers.etag as string
+      assert.equal((await get()).statusCode, 304, `${what}: nothing new after that`)
+      return (r.json() as { pages: PageMetaDTO[] }).pages.find((p) => p.id === old.id)!
+    }
+    const at = (await poll('start')).updatedAt
+    const steps: [string, string, string, unknown, (p: PageMetaDTO) => boolean][] = [
+      ['drag', 'PATCH', '', { sortOrder: -5 }, (p) => p.sortOrder === -5],
+      ['drag into a folder', 'PATCH', '', { parentId: folder.id, sortOrder: 7 }, (p) => p.parentId === folder.id],
+      ['pin', 'PUT', '/pin', { pinned: true }, (p) => p.pinned === true],
+      ['title order', 'PUT', '/child-sort', { childSort: 'title' }, (p) => p.childSort === 'title'],
+      ['divider', 'PUT', '/divider', { on: true, label: 'Later' }, (p) => p.dividerLabel === 'Later'],
+    ]
+    for (const [what, method, path, body, seen] of steps) {
+      const r = await asCookie(owner, method, `/api/pages/${old.id}${path}`, body)
+      assert.equal(r.statusCode, 200, r.body)
+      const page = await poll(what)
+      assert.ok(seen(page), `${what}: the member sees it`)
+      assert.equal(page.updatedAt, at, `${what}: the time stays`)
+    }
+    // an edit moves it, also together with a move
+    assert.equal((await asCookie(owner, 'PATCH', `/api/pages/${old.id}`, { title: 'New name', parentId: null })).statusCode, 200)
+    const renamed = await poll('rename')
+    assert.ok(renamed.updatedAt > at)
+    // so does a change of section: what a person may see is cached by that time
+    assert.equal((await asCookie(owner, 'PATCH', `/api/pages/${old.id}`, { scope: 'private' })).statusCode, 200)
+    const mine = (await asCookie(owner, 'GET', `/api/workspaces/${w.id}/pages`)).json() as { pages: PageMetaDTO[] }
+    assert.ok(mine.pages.find((p) => p.id === old.id)!.updatedAt > renamed.updatedAt)
+  })
+
   it('list_pages prints the order the sidebar shows', async () => {
     const w3 = await h.makeWorkspace(owner, [])
     const mk = async (title: string, extra: Record<string, unknown> = {}) => {
@@ -214,8 +261,5 @@ describe('[db] sidebar order: pinned pages and title order', { skip: !HAS_DB }, 
     assert.deepEqual(json.pages.map((p) => p.title), ['9 Sep', '10 Oct', '11 Nov'])
     const compact = await mcp.tool('list_pages', { workspaceId: w3.id })
     assert.ok(compact.text.indexOf('Pinned') < compact.text.indexOf('Reports'), compact.text)
-    // agents cannot pin or sort: no tool does it and the REST routes are browser only
-    const { tools } = await mcp.client.listTools()
-    assert.ok(!tools.some((t) => /pin|sort/.test(t.name)))
   })
 })

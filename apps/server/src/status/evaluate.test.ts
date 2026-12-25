@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
-import { dbPasswordWeakness, evaluateStatus, scheduleIntervalMs, type StatusFacts } from './evaluate'
+import { databaseBootWarning, dbPasswordWeakness, evaluateStatus, scheduleIntervalMs, type StatusFacts } from './evaluate'
 import {
   _resetRuntimeStats,
   addBoot,
@@ -149,6 +149,18 @@ describe('admin status: evaluator', () => {
     assert.equal(item(g, 'backup.restoreTest').level, 'warn')
   })
 
+  it('restore test skipped for lack of disk space: amber with that reason; a failed test stays red', () => {
+    const f = healthy()
+    f.backup.status!.restoreTestSkipped = { at: ago(H), message: 'not enough free disk space' }
+    assert.equal(item(f, 'backup.restoreTest').level, 'warn')
+    assert.deepEqual(item(f, 'backup.restoreTest').data, { at: ago(H), everyDays: 7, reason: 'skipped' })
+    f.backup.status!.lastRestoreTest = { at: ago(D), ok: false }
+    assert.equal(item(f, 'backup.restoreTest').level, 'error')
+    const g = healthy()
+    g.backup.status!.restoreTestSkipped = null
+    assert.equal(item(g, 'backup.restoreTest').level, 'ok')
+  })
+
   it('encryption: off locally is a choice, unencrypted off-site copies warn', () => {
     const f = healthy()
     f.backup.status!.config!.encrypted = false
@@ -244,6 +256,16 @@ describe('admin status: evaluator', () => {
     f.security.dbPasswordWeak = 'short'
     const json = JSON.stringify(evaluateStatus(f))
     for (const bad of ['b2:x/y', '/backups', '/data', 'postgres://']) assert.ok(!json.includes(bad), bad)
+  })
+
+  it('boot line for development database settings in production, without the value', () => {
+    assert.match(databaseBootWarning(undefined, true)!, /DATABASE_URL is not set/)
+    assert.match(databaseBootWarning('postgres://inkling:inkling@db:5432/inkling', true)!, /same as the user name/)
+    const common = databaseBootWarning('postgres://app:changeme@db/x', true)!
+    assert.match(common, /common default/)
+    assert.ok(!common.includes('changeme'))
+    assert.equal(databaseBootWarning('postgres://app:9f8e7d6c5b4a39281706f5e4@db/x', true), null)
+    assert.equal(databaseBootWarning(undefined, false), null)
   })
 
   it('database password judged without returning it', () => {

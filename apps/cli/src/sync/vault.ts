@@ -36,6 +36,30 @@ export function isConflictFile(rel: string): boolean {
   return CONFLICT_RE.test(rel)
 }
 
+/**
+ * Paths that count as one file: macOS and Windows open `Todo.md` and `todo.md` (and the two Unicode
+ * spellings of `한글.md`) as the same file, so writing one would replace the other.
+ */
+export function pathKey(rel: string): string {
+  return rel.normalize('NFC').toLowerCase()
+}
+
+/** Paths in use, compared by `pathKey`. */
+export class PathSet {
+  private count = new Map<string, number>()
+  has(rel: string): boolean {
+    return this.count.has(pathKey(rel))
+  }
+  add(rel: string): void {
+    this.count.set(pathKey(rel), (this.count.get(pathKey(rel)) ?? 0) + 1)
+  }
+  delete(rel: string): void {
+    const n = this.count.get(pathKey(rel)) ?? 0
+    if (n > 1) this.count.set(pathKey(rel), n - 1)
+    else this.count.delete(pathKey(rel))
+  }
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Reads `inkling-id:` from a leading frontmatter block (line scan, no YAML parser). */
@@ -57,6 +81,7 @@ export function frontmatterId(text: string): string | null {
 /**
  * Recursively lists markdown notes, skipping dot-directories, the root assets/ dir and conflict copies.
  * Obsidian canvases (`.canvas`) are listed separately: they are never synced, only reported.
+ * A directory that cannot be read stops the run: its notes would look deleted (docs/adr/2853-*).
  */
 export async function scanVault(root: string): Promise<{ notes: LocalFile[]; dirs: Set<string>; canvases: string[] }> {
   const notes: LocalFile[] = []
@@ -66,8 +91,9 @@ export async function scanVault(root: string): Promise<{ notes: LocalFile[]; dir
     let entries
     try {
       entries = await readdir(absDir, { withFileTypes: true })
-    } catch {
-      return
+    } catch (err) {
+      if (rel && (err as NodeJS.ErrnoException).code === 'ENOENT') return // gone since the listing above it
+      throw new Error(`Cannot read ${rel || 'the vault folder'} (${(err as Error).message}); nothing was synced`)
     }
     for (const e of entries) {
       if (e.name.startsWith('.')) continue

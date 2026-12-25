@@ -75,7 +75,7 @@ describe('[db] sidebar dividers', { skip: !HAS_DB }, async () => {
     assert.equal(page.dividerBefore, true)
     assert.equal(page.dividerLabel, 'Results')
     assert.deepEqual(await row(b.id).then((x) => [x.on, x.label]), [true, 'Results'])
-    assert.ok((await row(b.id)).updatedAt > before.updatedAt, 'updated_at moves like a pin, so the tree ETag changes')
+    assert.deepEqual((await row(b.id)).updatedAt, before.updatedAt, 'a divider is not an edit of the page (docs/adr/2782-*)')
     // every member's page list carries it; pages without one carry nothing
     for (const u of [owner, member, viewer]) {
       const pages = await tree(u)
@@ -143,14 +143,16 @@ describe('[db] sidebar dividers', { skip: !HAS_DB }, async () => {
     await db.insert(schema.pageGrants).values({ pageId: shared.id, userId: guest.id, level: 'edit', createdBy: owner.id })
     assert.equal((await divider(guest, shared.id, { on: true })).statusCode, 403)
     assert.equal((await divider(outsider, p.id, { on: true })).statusCode, 404)
-    // tokens: browser only
+    // an API token draws dividers since 0.29 (docs/adr/2764-*), with its person's rights; an MCP token is not for REST
     const api = (await createApiToken(owner.id, { name: 'script', expiresInDays: null, access: 'write', range: { kind: 'all' } })).secret
-    assert.equal((await asToken(api, 'PUT', `/api/pages/${p.id}/divider`, { on: true })).statusCode, 403)
+    const viewerApi = (await createApiToken(viewer.id, { name: 'script', expiresInDays: null, access: 'write', range: { kind: 'all' } })).secret
+    assert.equal((await asToken(viewerApi, 'PUT', `/api/pages/${p.id}/divider`, { on: true })).statusCode, 403)
     const oauth = await h.mintToken(owner)
     assert.equal((await asToken(oauth, 'PUT', `/api/pages/${p.id}/divider`, { on: true })).statusCode, 401)
     // nothing was written by any of them
     for (const id of [p.id, locked.id, shared.id]) assert.deepEqual(await row(id).then((x) => [x.on, x.label]), [false, null])
-    // the owner may
+    // the owner may, and so may the owner's token
+    assert.equal((await asToken(api, 'PUT', `/api/pages/${p.id}/divider`, { on: true })).statusCode, 200)
     assert.equal((await divider(owner, p.id, { on: true })).statusCode, 200)
   })
 

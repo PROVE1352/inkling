@@ -9,7 +9,7 @@ import type {
 } from '@inkling/shared'
 import { COLUMN_WIDTH, isPersonLikeType, isReadOnlyFieldType } from '@inkling/shared'
 import { useT } from '../../i18n'
-import { applyView, formatValue, orderedFields } from '../../lib/collection'
+import { applyView, formatValue, isShownOnlyToGuests, orderedFields } from '../../lib/collection'
 import { viewTree } from '../../lib/collectionTree'
 import {
   FIELD_MIN,
@@ -22,9 +22,12 @@ import {
 import { parseClipboardGrid, toHtmlTable, toTsv, viewGrid } from '../../lib/spreadsheet'
 import { matchCommand } from '../../lib/shortcuts'
 import { toast } from '../../lib/toast'
+import { useIsGuest } from '../../lib/useGuest'
 import { scrollParent, useWindowedRows } from '../../lib/useWindowedRows'
 import { ConfirmPopover } from '../ConfirmPopover'
 import {
+  ArrowDownIcon,
+  ArrowUpIcon,
   MoreHorizontalIcon,
   PlusIcon,
   TrashIcon,
@@ -33,7 +36,7 @@ import { Popover, popoverAnchor } from '../Popover'
 import { ResizeHandle } from '../ResizeHandle'
 import { FieldCell } from './cells/FieldCell'
 import { InGridContext } from './gridContext'
-import { useCollectionReadOnly } from './readOnlyContext'
+import { useCollectionReadOnly, useCollectionSetupLocked } from './readOnlyContext'
 import { TreeToggle, useCollapsedRows } from './subItems'
 
 /** A row's place in the sub-items tree (nested table, docs/adr/2144-*). */
@@ -50,9 +53,11 @@ type Handlers = {
   wsId: string
   members?: MemberDTO[]
   onCommitProps: (rowId: string, patch: Record<string, unknown>) => void
-  onAddOption: (fieldId: string, name: string) => string
+  /** omitted: may not add options (a page guest) */
+  onAddOption?: (fieldId: string, name: string) => string
   onUpdateTitle: (rowId: string, title: string) => void
-  onDeleteRow: (rowId: string) => void
+  /** omitted: may not delete rows (a page guest) */
+  onDeleteRow?: (rowId: string) => void
   /** paste a copied spreadsheet range at (display row, table column); col 0 = title */
   onPasteGrid?: (grid: string[][], rows: RowDTO[], cols: CollectionField[], anchorRow: number, anchorCol: number) => void
   refs?: Record<string, import('@inkling/shared').RowRefDTO> | null
@@ -68,7 +73,7 @@ function TitleCell({
   row: RowDTO
   wsId: string
   onUpdateTitle: (rowId: string, title: string) => void
-  onDeleteRow: (rowId: string) => void
+  onDeleteRow?: (rowId: string) => void
   tree?: RowTree
 }) {
   const t = useT()
@@ -103,7 +108,7 @@ function TitleCell({
             onCancel={() => setConfirmOpen(false)}
             onConfirm={() => {
               setConfirmOpen(false)
-              onDeleteRow(row.id)
+              onDeleteRow?.(row.id)
             }}
             message={t('table.deleteRowConfirm')}
             align="start"
@@ -143,16 +148,18 @@ function TitleCell({
                   <PlusIcon size={14} /> {t('subItems.add')}
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false)
-                  setConfirmOpen(true)
-                }}
-                className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-red-600 hover:bg-hover"
-              >
-                <TrashIcon size={14} /> {t('common.delete')}
-              </button>
+              {onDeleteRow && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    setConfirmOpen(true)
+                  }}
+                  className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-red-600 hover:bg-hover"
+                >
+                  <TrashIcon size={14} /> {t('common.delete')}
+                </button>
+              )}
             </Popover>
           )}
         </div>
@@ -191,7 +198,7 @@ function TitleCell({
           className="min-w-0 flex-1 truncate py-1 text-left text-sm font-medium text-ink"
           title={row.title || t('common.untitled')}
         >
-          {row.title || <span className="text-sub/50">{t('common.untitled')}</span>}
+          {row.title || <span className="text-sub">{t('common.untitled')}</span>}
         </button>
       )}
 
@@ -199,7 +206,7 @@ function TitleCell({
         type="button"
         tabIndex={-1}
         onClick={open}
-        className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-sub opacity-0 hover:bg-hover hover:text-ink group-hover/title:opacity-100"
+        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-sub opacity-0 hover:bg-hover hover:text-ink group-hover/title:opacity-100"
         title={t('table.openRowPage')}
       >
         {t('common.open')}
@@ -262,7 +269,7 @@ function TableRow({
       role="row"
       aria-rowindex={rowIndex + 2}
       className={`grid border-b border-line/60 hover:bg-hover/40 ${
-        fixed ? '[&_.flex-wrap]:flex-nowrap [&_.flex-wrap]:overflow-hidden' : ''
+        fixed ? '[&_.flex-wrap]:flex-nowrap [&_.flex-wrap]:overflow-hidden [&_.nd-vote]:min-h-0!' : ''
       }`}
       style={fixed ? { ...gridStyle, height: ROW_H } : gridStyle}
     >
@@ -283,7 +290,7 @@ function TableRow({
           // Windowed rows are one line high: wrapped values (multi-select chips, long text) are
           // clipped, so expose the full value as a tooltip (docs/adr/0709-*).
           title={
-            fixed
+            fixed && f.type !== 'votes'
               ? formatValue(
                   f,
                   row.props[f.id],
@@ -298,12 +305,13 @@ function TableRow({
             value={row.props[f.id]}
             members={handlers.members}
             onCommit={(v) => handlers.onCommitProps(row.id, { [f.id]: v })}
-            rowProps={isPersonLikeType(f.type) ? row.props : undefined}
+            rowProps={isPersonLikeType(f.type) || f.type === 'votes' ? row.props : undefined}
             rowId={row.id}
+            rowTitle={row.title}
             onCommitPatch={f.type === 'person' ? (patch) => handlers.onCommitProps(row.id, patch) : undefined}
             onAddOption={
-              f.type === 'select' || f.type === 'multiSelect'
-                ? (name) => handlers.onAddOption(f.id, name)
+              handlers.onAddOption && (f.type === 'select' || f.type === 'multiSelect')
+                ? (name) => handlers.onAddOption!(f.id, name)
                 : undefined
             }
           />
@@ -358,6 +366,8 @@ export function TableView({
   const t = useT()
   const navigate = useNavigate()
   const readOnly = useCollectionReadOnly()
+  const setupLocked = useCollectionSetupLocked()
+  const guest = useIsGuest(handlers.wsId)
   const cols = useMemo(() => orderedFields(fields, view.config), [fields, view.config])
   const filtered = useMemo(
     () => applyView(rows, fields, view.config),
@@ -393,9 +403,11 @@ export function TableView({
 
   const toggleSort = (fieldId: string) => {
     const cur = sortFor(fieldId)
+    // most votes first; everything else starts at the low end
+    const first = fields.find((f) => f.id === fieldId)?.type === 'votes' ? 'desc' : 'asc'
     let next: ViewConfig['sorts']
-    if (!cur) next = [{ fieldId, dir: 'asc' }]
-    else if (cur.dir === 'asc') next = [{ fieldId, dir: 'desc' }]
+    if (!cur) next = [{ fieldId, dir: first }]
+    else if (cur.dir === first) next = [{ fieldId, dir: first === 'asc' ? 'desc' : 'asc' }]
     else next = []
     onUpdateConfig({ ...view.config, sorts: next })
   }
@@ -405,7 +417,7 @@ export function TableView({
   // the fr tracks were all sized to the widest cell's one-line text, so one long text value made
   // every column that wide (1,331 px each for a 210-character value). Cells clip (truncate) instead.
   // A column dragged to a width keeps that width (a fixed track), saved on the view (docs/adr/1351-*).
-  // Someone who cannot edit the view (read-only) resizes for this screen only: the widths stay local.
+  // Someone who cannot edit the view resizes for this screen only: the widths stay local.
   const serverWidths = useMemo(
     () => ({ columnWidths: view.config.columnWidths, titleWidth: view.config.titleWidth }),
     [view.config.columnWidths, view.config.titleWidth],
@@ -423,7 +435,7 @@ export function TableView({
   const commitWidth = (fieldId: string | null, width: number | null) => {
     const next = withColumnWidth({ ...view.config, ...widths }, fieldId, width)
     setLocalWidths({ columnWidths: next.columnWidths, titleWidth: next.titleWidth })
-    if (!readOnly) onUpdateConfig(next)
+    if (!setupLocked) onUpdateConfig(next)
   }
   // drag preview: one CSS variable for the track and one for the grid's minimum width, on the root
   // that holds both the header strip and the rows (no re-render per pointer move)
@@ -591,8 +603,8 @@ export function TableView({
           continue
         }
         const f = cols[col - 1]
-        // computed and automatic values are never written
-        if (!f || isReadOnlyFieldType(f.type)) continue
+        // computed and automatic values are never written, nor what a guest only sees
+        if (!f || isReadOnlyFieldType(f.type) || (guest && isShownOnlyToGuests(f))) continue
         const empty = f.type === 'checkbox' ? false : null
         if ((row.props[f.id] ?? null) !== empty && row.props[f.id] !== undefined) patch[f.id] = empty
       }
@@ -704,7 +716,8 @@ export function TableView({
       e.preventDefault()
       const f = c > 0 ? cols[c - 1] : undefined
       const row = display[r]
-      if (!readOnly && row && f?.type === 'checkbox') handlers.onCommitProps(row.id, { [f.id]: !row.props[f.id] })
+      if (f?.type === 'votes') startEdit(el)
+      else if (!readOnly && row && f?.type === 'checkbox') handlers.onCommitProps(row.id, { [f.id]: !row.props[f.id] })
       return
     }
     if (m('table.clear')) {
@@ -832,9 +845,9 @@ export function TableView({
             </div>
             {cols.map((f, ci) => {
               const s = sortFor(f.id)
-              // Read-only: sorts are saved on the view (a write the lock denies), so the header is static.
+              // Sorts are saved on the view: the header is static for whoever may not change it.
               // The resize handle sits next to the sort button (a handle inside a button would be a
-              // control inside a control); read-only widths stay on this screen.
+              // control inside a control); their widths stay on this screen.
               return (
                 <div
                   key={f.id}
@@ -844,10 +857,10 @@ export function TableView({
                   aria-sort={s ? (s.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                   className="relative flex min-w-0 border-r border-line/60"
                 >
-                  {readOnly ? (
+                  {setupLocked ? (
                     <div className="flex min-w-0 flex-1 items-center gap-1 px-2.5 py-1.5">
                       <span className="truncate">{f.name}</span>
-                      {s && <span className="text-accent">{s.dir === 'asc' ? '↑' : '↓'}</span>}
+                      {s && (s.dir === 'asc' ? <ArrowUpIcon size={12} className="shrink-0 text-accent" /> : <ArrowDownIcon size={12} className="shrink-0 text-accent" />)}
                     </div>
                   ) : (
                     <button
@@ -857,14 +870,14 @@ export function TableView({
                       title={t('table.clickToSort')}
                     >
                       <span className="truncate">{f.name}</span>
-                      {s && <span className="text-accent">{s.dir === 'asc' ? '↑' : '↓'}</span>}
+                      {s && (s.dir === 'asc' ? <ArrowUpIcon size={12} className="shrink-0 text-accent" /> : <ArrowDownIcon size={12} className="shrink-0 text-accent" />)}
                     </button>
                   )}
                   {resizeHandle(ci + 1, f.name)}
                 </div>
               )
             })}
-            {readOnly ? (
+            {setupLocked ? (
               <div role="presentation" />
             ) : (
               <div role="columnheader" className="flex">

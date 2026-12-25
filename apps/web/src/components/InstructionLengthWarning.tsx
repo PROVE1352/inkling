@@ -11,7 +11,7 @@ export function InstructionLengthWarning({ length, compact = false }: { length: 
   const tokens = roundTokens(length.tokens).toLocaleString()
   if (compact) {
     return (
-      <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-400" data-testid="instruction-long-badge">
+      <span className="shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-400" data-testid="instruction-long-badge">
         {t('instructionLength.badge', { tokens })}
       </span>
     )

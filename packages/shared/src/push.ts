@@ -20,7 +20,13 @@ export type PushKindGroup = z.infer<typeof pushKindGroupSchema>
 /** Without a saved choice: everything except page edits. */
 export const DEFAULT_PUSH_KINDS: readonly PushKindGroup[] = ['mention', 'assigned', 'reply', 'comment', 'approval', 'reminder']
 
-/** Notification type → its push group (types without one never push). */
+/**
+ * Types that push whatever kinds the person chose, as long as push itself is on (docs/adr/2792-*): a failed
+ * backup reaches administrators only, and like its mail it is not something to pick from a list.
+ */
+export const PUSH_ALWAYS_TYPES: ReadonlySet<string> = new Set(['backup_failed'])
+
+/** Notification type → its push group (types without one, and not in PUSH_ALWAYS_TYPES, never push). */
 export const PUSH_GROUP_OF_TYPE: Readonly<Record<string, PushKindGroup>> = {
   doc_mention: 'mention',
   comment_mention: 'mention',

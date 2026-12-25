@@ -24,6 +24,7 @@ import { exportFor } from '../charts/render'
 import { peekLinkPreview } from '../linkPreview'
 import { findVisiblePage } from '../pageDto'
 import { runWorkspaceQuery } from '../routes/query'
+import { queryDay } from '../serverDay'
 import { markdownToBlocks } from './convert'
 import type { AnyBlock, Inline } from './convert'
 import { loadEmbedView, mdCell, queryBlockSource, queryResultMarkdown, viewTableMarkdown } from './customTables'
@@ -54,7 +55,7 @@ export async function fileExportBlocks(blocks: AnyBlock[], pageId: string, userI
   if (!p) return blocks
   const workspaceId = p.workspaceId
   const chartData = exportFor(userId, workspaceId)
-  const today = new Date().toISOString().slice(0, 10)
+  const { today, tz } = queryDay()
 
   const walk = async (list: AnyBlock[]): Promise<AnyBlock[]> => {
     const out: AnyBlock[] = []
@@ -97,7 +98,7 @@ export async function fileExportBlocks(blocks: AnyBlock[], pageId: string, userI
       const source = queryBlockSource(b)
       if (source) {
         out.push(b)
-        const result = await runWorkspaceQuery(userId, workspaceId, source, today, 0).catch(() => null)
+        const result = await runWorkspaceQuery(userId, workspaceId, source, today, tz).catch(() => null)
         if (result) {
           const md = queryResultMarkdown(result, {
             // an internal link: written as `[[Title]]` like every other link to a page

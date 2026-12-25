@@ -11,7 +11,7 @@ export function KindIcon({ kind, size = 16, className }: { kind: PageKind; size?
 /**
  * A page's icon for lists (sidebar tree, bookmarks, folder view, search…): the user's emoji when
  * one is set, otherwise a muted line icon in the style of Icons.tsx instead of a colour emoji
- * (📄📁 stood out next to the text). The string form `pageIcon()` stays for text-only places.
+ * (📄📁 stood out next to the text; docs/adr/2920-*).
  */
 export function PageIconGlyph({
   page,

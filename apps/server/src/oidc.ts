@@ -116,6 +116,16 @@ export function assertOidcConfig(cfg: OidcEnv = env.oidc): string[] {
   return warnings
 }
 
+/** What people call a sign-in service: OIDC_NAME for the configured one, the host of an older one. */
+export function loginName(issuer: string): string {
+  if (issuer === env.oidc.issuer) return env.oidc.name
+  try {
+    return new URL(issuer).host
+  } catch {
+    return issuer
+  }
+}
+
 /** The callback URL registered at the provider: PUBLIC_URL (else APP_URL) + /api/auth/oidc/callback. */
 export function redirectUri(): string {
   const origin = env.publicUrl ?? env.appUrl

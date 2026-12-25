@@ -146,7 +146,7 @@ describe('[db] form views and public forms', { skip: !HAS_DB }, async () => {
     const body = res.body
     for (const leak of ['Existing VIP customer', 'launch code', 'vip@corp.test', 'Secret', 'Owner', 'Twice', ws.id, coll, view.id, alice.id, alice.name, 'Signups'])
       assert.ok(!body.includes(leak), `public form leaks ${leak}`)
-    assert.deepEqual(Object.keys(dto).sort(), ['description', 'fields', 'honeypot', 'submitLabel', 'successMessage', 'title'])
+    assert.deepEqual(Object.keys(dto).sort(), ['closesAt', 'description', 'fields', 'honeypot', 'submitLabel', 'successMessage', 'title'])
   })
 
   it('a valid answer becomes one row through createRow; the answer is { ok: true } and nothing else', async () => {
@@ -266,6 +266,56 @@ describe('[db] form views and public forms', { skip: !HAS_DB }, async () => {
     token = fresh
   })
 
+  it('a closing date stops public answers by itself; members still answer; opening it longer is for those who publish', async () => {
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString()
+    const setDate = (u: U, closesAt: string | undefined, id = view.id) =>
+      as(u, 'PATCH', `/collection-views/${id}`, { config: { form: { ...formConfig.form, ...(closesAt ? { closesAt } : {}) } } })
+    const code = (r: { json: () => { error?: { code: string } } }) => r.json().error?.code
+    // any editor may set a date on an open form, and move it earlier
+    const later = at(3_600_000)
+    assert.equal((await setDate(bob, later)).statusCode, 200)
+    const dto = (await visitor('GET', token)).json() as PublicFormDTO
+    assert.equal(dto.closesAt, later)
+    const soon = at(1_500)
+    assert.equal((await setDate(bob, soon)).statusCode, 200)
+    // an editor who cannot publish does not open it longer: not later, not without a date, not without settings
+    for (const r of [await setDate(bob, later), await setDate(bob, undefined), await as(bob, 'PATCH', `/collection-views/${view.id}`, { config: {} }),
+      // nor by sending only what changes (docs/adr/2722-*)
+      await as(bob, 'PATCH', `/collection-views/${view.id}`, { configPatch: { form: { ...formConfig.form, closesAt: later } } }), await as(bob, 'PATCH', `/collection-views/${view.id}`, { configPatch: { form: null } })]) {
+      assert.equal(r.statusCode, 403, r.body)
+      assert.equal(code(r), 'FORM_DEADLINE')
+    }
+    await new Promise((r) => setTimeout(r, Math.max(0, Date.parse(soon) - Date.now()) + 50))
+    const before = (await liveRows()).length
+    for (const r of [await visitor('GET', token), await visitor('POST', token, good), await visitor('POST', token, { ...good, website: 'bot' })]) {
+      assert.equal(r.statusCode, 410, r.body)
+      assert.deepEqual(r.json().error, { closedAt: soon, code: 'FORM_CLOSED', message: 'This form no longer takes answers' })
+    }
+    assert.equal((await liveRows()).length, before)
+    // every other closed state stays the 404 of an unknown link, date or no date
+    await db.update(schema.workspaces).set({ deletedAt: new Date() }).where(eq(schema.workspaces.id, ws.id))
+    assert.equal((await visitor('GET', token)).statusCode, 404)
+    await db.update(schema.workspaces).set({ deletedAt: null }).where(eq(schema.workspaces.id, ws.id))
+    // a member's own row is not a public answer
+    assert.equal((await as(bob, 'POST', `/pages/${coll}/collection/rows`, { template: null, title: 'From a member', props: {} })).statusCode, 200)
+    // the owner's connection may not open it longer either, the owner in the browser may
+    const { createApiToken } = await import('./apiTokens')
+    const { secret } = await createApiToken(alice.id, { name: 't', expiresInDays: 30, access: 'write', range: { kind: 'all' } })
+    const viaToken = await app.inject({ method: 'PATCH', url: `/api/collection-views/${view.id}`, headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' }, payload: JSON.stringify({ config: formConfig }) })
+    assert.equal(viaToken.statusCode, 403, viaToken.body)
+    assert.equal(code(viaToken), 'FORM_DEADLINE')
+    assert.equal((await setDate(alice, undefined)).statusCode, 200)
+    assert.equal((await visitor('GET', token)).statusCode, 200)
+    assert.equal(((await visitor('GET', token)).json() as PublicFormDTO).closesAt, null)
+    // not a date: refused, nothing changed
+    assert.equal((await setDate(alice, 'tomorrow')).statusCode, 400)
+    // MCP create_view takes one
+    const made = await A.tool('create_view', { collectionId: coll, type: 'form', name: 'Dated', form: { fields: [{ property: 'title' }], closesAt: later } })
+    assert.equal(made.isError, false, made.text)
+    const [row] = await db.select({ config: schema.collectionViews.config }).from(schema.collectionViews).where(and(eq(schema.collectionViews.pageId, coll), eq(schema.collectionViews.name, 'Dated')))
+    assert.equal((row.config as { form?: { closesAt?: string } }).form?.closesAt, later)
+  })
+
   it('closes with the same 404 when sharing is off in the workspace, the publisher leaves, the collection goes private or to the trash, or the view is deleted', async () => {
     const open = async () => (await visitor('GET', token)).statusCode
     assert.equal(await open(), 200)
@@ -323,16 +373,10 @@ describe('[db] form views and public forms', { skip: !HAS_DB }, async () => {
     // the shared test app has no rate limiter: build one with the production plugin options
     const Fastify = (await import('fastify')).default
     const { AppError } = await import('./errors')
-    const { rateLimitKey } = await import('./rateLimitKey')
+    const { registerRequestLimit } = await import('./requestLimit')
     const rl = Fastify()
     await rl.register(import('@fastify/cookie'))
-    await rl.register(import('@fastify/rate-limit'), {
-      global: true,
-      max: 300,
-      timeWindow: '1 minute',
-      errorResponseBuilder: () => new AppError(429, 'RATE_LIMITED', 'Too many requests'),
-      keyGenerator: rateLimitKey,
-    })
+    await registerRequestLimit(rl)
     rl.setErrorHandler((err, _req, reply) => {
       if (err instanceof AppError) return reply.code(err.status).send({ error: { code: err.code, message: err.message } })
       const status = (err as { statusCode?: number }).statusCode ?? 500

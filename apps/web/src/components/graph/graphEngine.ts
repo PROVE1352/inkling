@@ -39,7 +39,7 @@ type SimNode = ModelNode & {
   lower: string
 }
 
-type SimLink = { source: SimNode; target: SimNode }
+type SimLink = { source: SimNode; target: SimNode; guess: boolean }
 
 type Callbacks = {
   onOpen: (id: string) => void
@@ -50,6 +50,7 @@ type Cam = { k: number; x: number; y: number }
 const MIN_K = 0.05
 const MAX_K = 6
 const LABEL_MAX = 24 // truncate with … beyond this many characters
+const GUESS_PULL = 0.12 // link strength of a title mention (docs/adr/2631-*)
 const DIM = 0.12 // opacity of the other nodes while highlighting
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v)
@@ -68,6 +69,7 @@ export class GraphEngine {
   private sim: any
   private nodes: SimNode[] = []
   private links: SimLink[] = []
+  private hasGuesses = false
   private byId = new Map<string, SimNode>()
   private neighbors = new Map<string, Set<string>>()
   /** Label priority (by degree, descending) */
@@ -179,7 +181,7 @@ export class GraphEngine {
       const s = next.get(l.source)
       const t = next.get(l.target)
       if (!s || !t) continue
-      sl.push({ source: s, target: t })
+      sl.push({ source: s, target: t, guess: !!l.guess })
       nb.get(s.id)!.add(t.id)
       nb.get(t.id)!.add(s.id)
     }
@@ -209,6 +211,7 @@ export class GraphEngine {
     for (const id of [...this.selected]) if (!next.has(id)) this.selected.delete(id)
     this.nodes = out
     this.links = sl
+    this.hasGuesses = sl.some((l) => l.guess)
     this.byId = next
     this.neighbors = nb
     this.labelOrder = [...out].sort((a, b) => b.degree - a.degree)
@@ -345,12 +348,14 @@ export class GraphEngine {
     const mult = clamp(s.linkForce, 0, 1) * 2
     const count = new Map<string, number>()
     for (const l of this.links) {
+      if (l.guess) continue
       count.set(l.source.id, (count.get(l.source.id) ?? 0) + 1)
       count.set(l.target.id, (count.get(l.target.id) ?? 0) + 1)
     }
     link.strength(
       (l: SimLink) =>
-        (mult / Math.min(count.get(l.source.id) ?? 1, count.get(l.target.id) ?? 1)) || 0,
+        // a title mention pulls a little, so that its line is short; the links decide the shape
+        l.guess ? mult * GUESS_PULL : (mult / Math.min(count.get(l.source.id) ?? 1, count.get(l.target.id) ?? 1)) || 0,
     )
     this.sim.force('collide').radius((d: SimNode) => d.r + 2)
   }
@@ -537,25 +542,43 @@ export class GraphEngine {
     ctx.lineWidth = lw
     ctx.strokeStyle = c.sub
     ctx.globalAlpha = (search ? 0.14 : 0.42) * (hl ? 1 - 0.8 * f : 1)
-    ctx.beginPath()
-    for (const l of this.links) {
-      const a = l.source
-      const b = l.target
-      if (hl && f > 0 && (a.id === hl || b.id === hl)) continue
-      if ((a.x < vx0 && b.x < vx0) || (a.x > vx1 && b.x > vx1) || (a.y < vy0 && b.y < vy0) || (a.y > vy1 && b.y > vy1)) continue
-      seg(a, b, gap)
+    const plain = (guess: boolean) => {
+      ctx.beginPath()
+      for (const l of this.links) {
+        if (l.guess !== guess) continue
+        const a = l.source
+        const b = l.target
+        if (hl && f > 0 && (a.id === hl || b.id === hl)) continue
+        if ((a.x < vx0 && b.x < vx0) || (a.x > vx1 && b.x > vx1) || (a.y < vy0 && b.y < vy0) || (a.y > vy1 && b.y > vy1)) continue
+        seg(a, b, gap)
+      }
+      ctx.stroke()
     }
-    ctx.stroke()
+    plain(false)
+    // Title mentions: thinner and dotted (dash sizes in screen pixels, whatever the zoom)
+    const dots = [2 / k, 4 / k]
+    if (this.hasGuesses) {
+      ctx.setLineDash(dots)
+      ctx.lineCap = 'butt'
+      ctx.lineWidth = lw * 0.9
+      plain(true)
+      ctx.setLineDash([])
+      ctx.lineCap = 'round'
+    }
     if (hl && f > 0) {
       ctx.globalAlpha = 0.4 + 0.5 * f
       ctx.strokeStyle = c.accent
       ctx.lineWidth = Math.max(lw * 1.5, 1.4 / k)
-      ctx.beginPath()
-      for (const l of this.links) {
-        if (l.source.id !== hl && l.target.id !== hl) continue
-        seg(l.source, l.target, gap)
+      for (const guess of this.hasGuesses ? [false, true] : [false]) {
+        ctx.setLineDash(guess ? dots : [])
+        ctx.beginPath()
+        for (const l of this.links) {
+          if (l.guess !== guess || (l.source.id !== hl && l.target.id !== hl)) continue
+          seg(l.source, l.target, gap)
+        }
+        ctx.stroke()
       }
-      ctx.stroke()
+      ctx.setLineDash([])
     }
     ctx.lineCap = 'butt'
 
@@ -566,6 +589,7 @@ export class GraphEngine {
       ctx.fillStyle = c.sub
       ctx.beginPath()
       for (const l of this.links) {
+        if (l.guess) continue
         const a = l.source
         const b = l.target
         if (b.x < vx0 || b.x > vx1 || b.y < vy0 || b.y > vy1) continue

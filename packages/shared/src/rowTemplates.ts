@@ -120,6 +120,35 @@ export interface CreateRowResultDTO {
   row: RowDTO
   /** Template applied, or null for an empty row. */
   templateId: string | null
+  /** The template was made from a row hidden from AI: what was made here is hidden too. */
+  aiHidden?: true
   /** Where {{cursor}} was in the body. */
   cursor?: TemplateCursorDTO
+}
+
+/** Rows of one POST /pages/:id/collection/rows/many. */
+export const CREATE_ROWS_MAX = 200
+
+/**
+ * Several new rows, all or none (docs/adr/2643-*): each like createRowSchema's, with one `template`,
+ * `inputs` and `tz` for all. `key`: the same key and rows again answer with the rows made the first
+ * time instead of adding them twice.
+ */
+export const createRowsSchema = z.object({
+  rows: z.array(createRowSchema.pick({ title: true, props: true })).min(1).max(CREATE_ROWS_MAX),
+  template: createRowSchema.shape.template,
+  inputs: createRowSchema.shape.inputs,
+  tz: createRowSchema.shape.tz,
+  key: z.string().trim().min(1).max(100).optional(),
+})
+export type CreateRowsInput = z.infer<typeof createRowsSchema>
+
+export interface CreateRowsResultDTO {
+  /** The rows in the order sent, with the version PATCH /pages/:id/props takes as baseVersion. */
+  rows: (RowDTO & { version: string })[]
+  templateId: string | null
+  /** The template was made from a row hidden from AI: what was made here is hidden too. */
+  aiHidden?: true
+  /** Set when `key` had already added these rows: nothing was written now. */
+  repeated?: { at: string; /** Rows of the first call that are in the trash or moved since. */ gone: number }
 }

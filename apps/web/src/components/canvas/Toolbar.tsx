@@ -3,7 +3,7 @@ import { usePages } from '../../api'
 import { useT } from '../../i18n'
 import { PageIconGlyph } from '../PageIconGlyph'
 import { CANVAS_PRESETS } from './canvasColors'
-import { LinkIcon, PlusIcon, TrashIcon } from '../Icons'
+import { FileTextIcon, LinkIcon, PaletteIcon, PlusIcon, TrashIcon, XIcon } from '../Icons'
 
 // Canvas top toolbar: add text/page/link, pick a color, delete.
 export function Toolbar({
@@ -59,38 +59,50 @@ export function Toolbar({
     setOpen(null)
   }
 
+  // on a phone: icons only (five words side by side used to break into columns of single letters)
   const btn =
-    'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink'
+    'flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink max-sm:h-10 max-sm:w-11 max-sm:px-0'
+  const word = 'max-sm:sr-only'
+  const pop = 'nd-pop nd-menu absolute top-full mt-2 origin-top max-sm:-inset-x-8 max-sm:w-auto'
 
   return (
     <div
       ref={wrapRef}
-      className="pointer-events-auto absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-line bg-app/95 px-1.5 py-1 shadow-md backdrop-blur"
+      role="toolbar"
+      aria-label={t('canvas.a11yToolbar')}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return
+        e.stopPropagation()
+        setOpen(null)
+        wrapRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus()
+      }}
+      className="pointer-events-auto absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-line bg-app p-1 shadow-md"
     >
       <button type="button" onClick={onAddText} className={btn} title={t('canvas.addTextTitle')}>
-        <PlusIcon size={15} /> {t('canvas.text')}
+        <PlusIcon size={16} /> <span className={word}>{t('canvas.text')}</span>
       </button>
 
       {/* Add page card (search popup) */}
-      <div className="relative">
+      <div className="relative max-sm:static">
         <button
           type="button"
           onClick={() => setOpen((v) => (v === 'page' ? null : 'page'))}
+          aria-expanded={open === 'page'}
           className={btn}
           title={t('canvas.addPageTitle')}
         >
-          <span className="text-[13px] leading-none">📄</span> {t('common.page')}
+          <FileTextIcon size={16} /> <span className={word}>{t('common.page')}</span>
         </button>
         {open === 'page' && (
-          <div className="nd-pop nd-menu absolute left-0 top-full mt-1 w-64 origin-top-left overflow-hidden">
+          <div className={`${pop} left-0 w-64 overflow-hidden`}>
             <input
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('canvas.searchPages')}
-              className="mb-1 w-full border-b border-line bg-transparent px-2 py-1.5 text-sm text-ink placeholder:text-sub/60 focus-visible:outline-none"
+              className="mb-1 w-full border-b border-line bg-transparent px-2 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none"
             />
-            <div className="max-h-64 overflow-y-auto">
+            <div className="nd-scroll max-h-64">
               {matched.length === 0 ? (
                 <p className="px-2 py-2 text-xs text-sub">{t('common.noResults')}</p>
               ) : (
@@ -116,17 +128,18 @@ export function Toolbar({
       </div>
 
       {/* Add link card */}
-      <div className="relative">
+      <div className="relative max-sm:static">
         <button
           type="button"
           onClick={() => setOpen((v) => (v === 'link' ? null : 'link'))}
+          aria-expanded={open === 'link'}
           className={btn}
           title={t('canvas.addLinkTitle')}
         >
-          <LinkIcon size={14} /> {t('canvas.link')}
+          <LinkIcon size={16} /> <span className={word}>{t('canvas.link')}</span>
         </button>
         {open === 'link' && (
-          <div className="nd-pop nd-menu absolute left-0 top-full mt-1 w-64 origin-top-left p-2">
+          <div className={`${pop} left-0 w-64 p-2`}>
             <input
               autoFocus
               value={linkUrl}
@@ -138,12 +151,12 @@ export function Toolbar({
                 }
               }}
               placeholder="https://example.com"
-              className="w-full rounded border border-line bg-transparent px-2 py-1 text-sm text-ink placeholder:text-sub/60 focus-visible:outline-none"
+              className="w-full rounded border border-line bg-transparent px-2 py-1 text-sm text-ink placeholder:text-sub focus-visible:outline-none"
             />
             <button
               type="button"
               onClick={submitLink}
-              className="mt-1.5 w-full rounded bg-accent px-2 py-1 text-sm text-white hover:opacity-90"
+              className="mt-1.5 w-full rounded-md bg-accent-fill px-2 py-1.5 text-sm text-white hover:opacity-90"
             >
               {t('common.add')}
             </button>
@@ -154,19 +167,19 @@ export function Toolbar({
       <div className="mx-0.5 h-5 w-px bg-line" />
 
       {/* Color picker (applies to the selected nodes/edges) */}
-      <div className="relative">
+      <div className="relative max-sm:static">
         <button
           type="button"
           onClick={() => setOpen((v) => (v === 'color' ? null : 'color'))}
+          aria-expanded={open === 'color'}
           disabled={selectionCount === 0}
           className={`${btn} disabled:opacity-40`}
           title={t('canvas.pickColor')}
         >
-          <span className="h-3.5 w-3.5 rounded-full border border-line bg-gradient-to-br from-red-400 via-yellow-300 to-purple-400" />
-          {t('canvas.color')}
+          <PaletteIcon size={16} /> <span className={word}>{t('canvas.color')}</span>
         </button>
         {open === 'color' && (
-          <div className="nd-pop nd-menu absolute left-0 top-full mt-1 flex origin-top-left w-max gap-1">
+          <div className={`${pop} left-1/2 flex w-max -translate-x-1/2 gap-1.5 p-2 max-sm:translate-x-0 max-sm:justify-between max-sm:gap-0`}>
             <button
               type="button"
               onClick={() => {
@@ -174,9 +187,10 @@ export function Toolbar({
                 setOpen(null)
               }}
               title={t('canvas.noColor')}
-              className="flex h-6 w-6 items-center justify-center rounded-full border border-line text-xs text-sub hover:bg-hover"
+              aria-label={t('canvas.noColor')}
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-line text-sub hover:bg-hover max-sm:h-10 max-sm:w-10"
             >
-              ✕
+              <XIcon size={13} />
             </button>
             {CANVAS_PRESETS.map((c) => (
               <button
@@ -187,7 +201,8 @@ export function Toolbar({
                   setOpen(null)
                 }}
                 title={c.label}
-                className="h-6 w-6 rounded-full border border-line transition-transform hover:scale-110"
+                aria-label={c.label}
+                className="h-6 w-6 rounded-full border border-line transition-transform hover:scale-110 max-sm:h-10 max-sm:w-10"
                 style={{ background: c.hex }}
               />
             ))}
@@ -199,10 +214,10 @@ export function Toolbar({
         type="button"
         onClick={onDelete}
         disabled={selectionCount === 0}
-        className={`${btn} hover:!text-red-600 disabled:opacity-40`}
+        className={`${btn} hover:!text-red-600 dark:hover:!text-red-400 disabled:opacity-40`}
         title={t('canvas.deleteSelectionTitle')}
       >
-        <TrashIcon size={14} /> {t('common.delete')}
+        <TrashIcon size={16} /> <span className={word}>{t('common.delete')}</span>
       </button>
     </div>
   )

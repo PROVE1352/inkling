@@ -117,8 +117,9 @@ describe('[db] database automations and button webhooks', { skip: !HAS_DB }, asy
       if (a === 0 && b === 0) await new Promise((r) => setTimeout(r, 50))
     }
   }
+  // this file's workspace only: other test files queue rows in the same outbox at the same time
   const automationRows = async () =>
-    Number(((await db.execute(sql`SELECT count(*)::int AS n FROM outbox WHERE topic = 'automation'`)) as unknown as { n: number }[])[0].n)
+    Number(((await db.execute(sql`SELECT count(*)::int AS n FROM outbox WHERE topic = 'automation' AND workspace_id = ${ws.id}`)) as unknown as { n: number }[])[0].n)
 
   const STATUS: CollectionField = {
     id: 'st',
@@ -229,6 +230,27 @@ describe('[db] database automations and button webhooks', { skip: !HAS_DB }, asy
       await ok(O, 'DELETE', `/api/collections/${tasks}/automations/${rule.id}`)
     })
 
+    it('a deleted workspace: no date runs, a queued run does nothing, and no rule is turned off (docs/adr/2810-*)', async () => {
+      const rule = await addRule(O, tasks, { name: 'Due today', trigger: { type: 'dateReached', fieldId: 'due', daysBefore: 0 }, actions: [{ type: 'setFields', props: { note: 'ran while deleted' } }] })
+      await newRow(O, tasks, 'due one', { due: '2031-05-05' })
+      await newRow(O, tasks, 'due two', { due: '2031-05-06' })
+      await settle()
+      const mark = (at: Date | null) => db.execute(sql`UPDATE workspaces SET deleted_at = ${at ? at.toISOString() : null} WHERE id = ${ws.id}`)
+      assert.equal(await queue.queueDateRuns('2031-05-05'), 1) // queued just before the deletion
+      await mark(new Date())
+      try {
+        assert.equal(await queue.queueDateRuns('2031-05-06'), 0)
+        await settle()
+      } finally {
+        await mark(null)
+      }
+      assert.deepEqual(await runsOf(tasks, rule.id), [])
+      assert.ok(!(await rowsOf(O, tasks)).some((r) => r.props.note === 'ran while deleted'))
+      const [row] = (await db.execute(sql`SELECT enabled, failure_count AS n FROM collection_automations WHERE id = ${rule.id}`)) as unknown as { enabled: boolean; n: number }[]
+      assert.deepEqual([row.enabled, Number(row.n)], [true, 0])
+      await ok(O, 'DELETE', `/api/collections/${tasks}/automations/${rule.id}`)
+    })
+
     it('a trashed row is skipped and recorded', async () => {
       const rule = await addRule(O, tasks, { name: 'Late', trigger: { type: 'rowAdded' }, actions: [{ type: 'setFields', props: { note: 'x' } }] })
       const row = await newRow(O, tasks, 'gone soon')
@@ -310,6 +332,13 @@ describe('[db] database automations and button webhooks', { skip: !HAS_DB }, asy
       let runs = await runsOf(src, rule.id)
       assert.equal(runs[0].status, 'skipped')
       assert.match(String(runs[0].error), /agent connection/)
+      // several rows in one call start the rule once each, like rows added one by one (docs/adr/2643-*)
+      const several = await mcp.tool('create_rows', { collectionId: src, rows: [{ Title: 'agent batch 1' }, { Title: 'agent batch 2' }, { Title: 'agent batch 3' }] })
+      assert.equal(several.isError, false, several.text)
+      const had = runs.length
+      await settle()
+      runs = await runsOf(src, rule.id)
+      assert.equal(runs.length, had + 3)
       await mcp.close()
       // read-only token: the write itself is refused, so nothing is queued
       const before = (await runsOf(src, rule.id)).length
@@ -324,6 +353,8 @@ describe('[db] database automations and button webhooks', { skip: !HAS_DB }, asy
       await db.insert(schema.connectionTaints).values({ connection: `grant:${g.id}`, source: `page:${src}`, pageId: src, workspaceId: ws.id, rules: ['test'], fingerprint: 'f' })
       const tMcp = await h.connectMcp(app, M, tok, { user: { ...M, via: 'Tainted', grantId: g.id } })
       const tRes = await tMcp.tool('create_row', { collectionId: src, title: 'tainted request' })
+      const tMany = await tMcp.tool('create_rows', { collectionId: src, rows: [{ Title: 'tainted batch' }] })
+      assert.equal(tMany.isError, true, tMany.text)
       await tMcp.close()
       assert.equal(tRes.isError, true, tRes.text)
       await settle()
@@ -462,10 +493,10 @@ describe('[db] database automations and button webhooks', { skip: !HAS_DB }, asy
       const page = await h.makeDocPage(ws.id, O.id, `Buttons ${W}`, [
         { id: blockId, type: 'button', props: { label: 'Ping ops', color: 'blue', actions: JSON.stringify([{ type: 'webhook', webhookId: hookId, message: 'hi' }]) }, children: [] },
       ] as never)
-      const before = Number(((await db.execute(sql`SELECT count(*)::int AS n FROM outbox WHERE topic = 'webhook'`)) as unknown as { n: number }[])[0].n)
+      const before = Number(((await db.execute(sql`SELECT count(*)::int AS n FROM outbox WHERE topic = 'webhook' AND workspace_id = ${ws.id}`)) as unknown as { n: number }[])[0].n)
       const res = await as(M, 'POST', `/api/pages/${page.id}/button-webhook`, { blockId, webhookId: hookId })
       assert.equal(res.statusCode, 200, res.body)
-      const after = Number(((await db.execute(sql`SELECT count(*)::int AS n FROM outbox WHERE topic = 'webhook'`)) as unknown as { n: number }[])[0].n)
+      const after = Number(((await db.execute(sql`SELECT count(*)::int AS n FROM outbox WHERE topic = 'webhook' AND workspace_id = ${ws.id}`)) as unknown as { n: number }[])[0].n)
       assert.equal(after, before + 1)
       const other = randomUUID()
       const wrong = await as(M, 'POST', `/api/pages/${page.id}/button-webhook`, { blockId, webhookId: other })

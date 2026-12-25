@@ -1,37 +1,97 @@
-import { createHash } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
-import { API_TOKEN_PREFIX } from '@inkling/shared'
+import { automationRunUser } from './automations/context'
+import type { Credential } from './credentials'
 import { ipPrefixKey } from './ipPrefix'
 
 /**
- * Key for the global request rate limit (index.ts). A personal API token gets its own bucket
- * (docs/adr/1201-*): scripts on one machine or behind one NAT do not share a budget with the browser,
- * and a busy token cannot exhaust its owner's IP for others. The key is a hash prefix, so the raw
- * token never sits in limiter memory. The limiter runs on onRequest, before the token is looked up:
- * an invalid token also gets a bucket, but answers 401 and counts as a failure for the IP ban
- * (auth.ts), which then refuses every token-shaped request from that IP. Everything else: the IP,
- * an IPv6 address as its /64 (0.22 security fix F6, docs/adr/2537-*: one subscriber holds at least a
- * /64, so a full-address key gave each of its addresses a budget) and an IPv4-mapped one as IPv4.
+ * Whose a credential is, as far as counting goes (docs/adr/2660-*). The request limit runs on onRequest,
+ * before a credential is looked up, so this module remembers which credentials were found valid a short
+ * while ago and whose they are.
+ *
+ * It is a hint, nothing more. It lets the limit refuse an owner who has used up a limit without a query,
+ * and it keeps people at work going when someone else uses up their address. Nobody is charged because of
+ * it (that takes this request's own lookup, requestLimit.ts credentialChecked), and every request still
+ * looks its credential up (auth.ts, mcp.ts).
  */
-export function rateLimitKey(req: FastifyRequest): string {
-  const h = req.headers.authorization
-  if (typeof h === 'string') {
-    const m = /^Bearer\s+(\S+)\s*$/i.exec(h.trim())
-    if (m && m[1].startsWith(API_TOKEN_PREFIX)) {
-      return 'pat:' + createHash('sha256').update(m[1]).digest('base64url').slice(0, 22)
-    }
-  }
-  return ipPrefixKey(req.ip, 64)
+
+/** Who a checked credential belongs to. */
+export interface Owner {
+  kind: 'user' | 'token' | 'grant' | 'automation'
+  /** `user:` a person in the browser, `token:` an API token, `grant:` an AI connection, `automation:` a person's database automations. */
+  key: string
+  userId: string
+}
+
+/** How long a checked credential is remembered; every further check renews it. */
+export const REMEMBER_MS = 15 * 60_000
+const MAX_REMEMBERED = 20_000
+
+const remembered = new Map<string, { owner: Owner; until: number }>()
+
+/** Keyed hash with a key made at boot: neither the credential nor a hash that could be looked up elsewhere stays in memory. */
+const hashKey = randomBytes(32)
+const fingerprint = (c: Credential) => createHmac('sha256', hashKey).update(`${c.kind}:${c.value}`).digest('base64url').slice(0, 22)
+
+export function remember(c: Credential, owner: Owner, now = Date.now()): void {
+  if (c.kind === 'automation') return // one token per action, known from the run itself
+  const key = fingerprint(c)
+  remembered.delete(key)
+  remembered.set(key, { owner, until: now + REMEMBER_MS })
+  // oldest check first; only valid credentials get in, so made-up ones cannot push anyone out
+  if (remembered.size > MAX_REMEMBERED) for (const k of remembered.keys()) { remembered.delete(k); break }
 }
 
 /**
- * Key for a route's own limit when the route is reached without signing in (sign-in, sign-up, OAuth
- * registration and token, OIDC, public links and forms, iCal feeds, share previews): the address only,
- * IPv6 as its /64. Such a route never looks at a bearer, so with the global key above a made-up
- * `Bearer ink_pat_…` per request would be a fresh bucket each time and the limit would never run out
- * (0.25.4 security fix A-F1). `scope` keeps the keys of different routes apart in logs; each route has
- * its own counter anyway. rateLimitByAddress.test.ts fails for a new unauthenticated route without it.
+ * The credential was looked up among the credentials of `kind` and is not there. An entry of another kind
+ * stays: an API token sent to /mcp is no AI connection, but it is still a valid API token.
+ */
+export function forget(c: Credential, kind: Owner['kind']): void {
+  const key = fingerprint(c)
+  if (remembered.get(key)?.owner.kind === kind) remembered.delete(key)
+}
+
+/** Sessions, connections or tokens were deleted: owner keys (`grant:<id>`, `token:<id>`, `user:<id>`). */
+export function forgetOwners(keys: string[]): void {
+  if (!keys.length) return
+  const gone = new Set(keys)
+  for (const [k, r] of remembered) if (gone.has(r.owner.key)) remembered.delete(k)
+}
+
+/** Everything of one account: password change, sign-out everywhere, account deletion. */
+export function forgetAccount(userId: string): void {
+  for (const [k, r] of remembered) if (r.owner.userId === userId) remembered.delete(k)
+}
+
+/** Whose credential this was at its last check, or null when that is too long ago (or there is none). */
+export function recall(c: Credential | null, now = Date.now()): Owner | null {
+  if (!c) return null
+  if (c.kind === 'automation') {
+    const user = automationRunUser(c.value)
+    return user ? { kind: 'automation', key: `automation:${user.id}`, userId: user.id } : null
+  }
+  const key = fingerprint(c)
+  const r = remembered.get(key)
+  if (!r) return null
+  if (r.until <= now) {
+    remembered.delete(key)
+    return null
+  }
+  return r.owner
+}
+
+/** The address a request counts by: IPv4 as is (a mapped one too), IPv6 as its /64 (docs/adr/2537-*). */
+export const addressOf = (req: FastifyRequest): string => ipPrefixKey(req.ip, 64)
+
+/**
+ * Key for a route's own limit when it has to hold for the address whatever credential comes along: routes
+ * reached without signing in (sign-in, sign-up, OAuth registration and token, OIDC, public links and
+ * forms, iCal feeds, share previews), and codes that can be guessed by anyone with an account (invite
+ * codes). Without it a route's limit is per person or connection (requestLimit.ts), so many accounts or
+ * tokens would bring many budgets (0.25.4 security fix A-F1). `scope` keeps the keys of different routes
+ * apart in logs; each route has its own counter anyway. rateLimitByAddress.test.ts fails for a new
+ * unauthenticated route without it.
  */
 export function addressKey(scope: string): (req: FastifyRequest) => string {
-  return (req) => `${scope}-${ipPrefixKey(req.ip, 64)}`
+  return (req) => `${scope}-${addressOf(req)}`
 }

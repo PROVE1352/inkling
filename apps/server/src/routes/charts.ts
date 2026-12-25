@@ -20,9 +20,8 @@ import { db } from '../db/index'
 import { collectionViews } from '../db/schema'
 import { notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
+import { queryDay } from '../serverDay'
 import { requireCollectionPage } from './collections'
-
-const utcToday = () => new Date().toISOString().slice(0, 10)
 
 export async function registerChartRoutes(app: FastifyInstance): Promise<void> {
   app.post(
@@ -36,9 +35,10 @@ export async function registerChartRoutes(app: FastifyInstance): Promise<void> {
       const workspaceId = idParam(req.params)
       await requireMembership(workspaceId, user.id)
       const body = chartAggregateSchema.parse(req.body)
-      const { source, today, tzOffsetMinutes, ...input } = body
+      const { source, today, tzOffsetMinutes, tz, ...input } = body
       if (source.type === 'query') {
-        return aggregateQuery(user.id, workspaceId, source.query, input, today ?? utcToday(), tzOffsetMinutes ?? 0)
+        const day = queryDay({ today, tzOffsetMinutes })
+        return aggregateQuery(user.id, workspaceId, source.query, input, day.today, day.tz)
       }
       let page
       try {
@@ -62,7 +62,8 @@ export async function registerChartRoutes(app: FastifyInstance): Promise<void> {
       return aggregateCollection(
         { collectionId: page.id, workspaceId, title: page.title, ...(view ? { view } : {}) },
         input,
-        { kind: 'user', userId: user.id },
+        { kind: 'user', userId: user.id, ownVotes: true },
+        tz,
       )
     },
   )

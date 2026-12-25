@@ -17,7 +17,7 @@
 - [ ] 가입 키: `NODE_ENV=production`에서는 `SIGNUP_REQUIRE_KEY=0`을 직접 넣지 않는 한 가입할 때 가입 키가 필요합니다. 첫 관리자의 키는 `./deploy/signup-key.sh new "<name>"`으로 만듭니다(서버가 부팅할 때 이 방법을 로그에 남깁니다).
 - [ ] OpenID Connect 로그인(선택, [deploy/DEPLOY.ko.md](../deploy/DEPLOY.ko.md#3-g-openid-connect-sign-in-optional)의 3-G): 제공자 쪽에 `<PUBLIC_URL>/api/auth/oidc/callback`을 등록하고 `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`을 넣으세요. 이 중 일부만 넣었거나 `PUBLIC_URL`이 없으면 부팅이 멈춥니다. 이 로그인에는 가입 키가 적용되지 않으므로 `OIDC_AUTO_CREATE=1`을 쓸 때는 `OIDC_ALLOWED_DOMAINS`도 넣으세요. 제공자가 이메일 주소를 확인해 주는 곳이 아니라면 `OIDC_LINK_EXISTING=0`으로 두시고(docs/adr/1161-*), 워크스페이스의 2단계 인증이 제공자 쪽 인증을 믿어도 될지 정하세요(`OIDC_REQUIRE_MFA`, docs/adr/1162-*). 빈 인스턴스에서 `OIDC_AUTO_CREATE`를 켜기 전에 첫 관리자로 비밀번호 로그인을 한 번 해 두세요.
 - [ ] 의미 검색(선택, 기본 꺼짐, 5절): find_context가 뜻으로도 순위를 매기게 하고 싶을 때만 `EMBEDDING_URL`과 `EMBEDDING_MODEL`을 넣으세요. 청크(색인 단위로 나눈 글 조각)의 글이 그 주소로 나갑니다. 호스팅 제공자를 쓰면 그곳은 제3자이므로, 노트가 이 기계 밖으로 나가면 안 될 때는 로컬 모델 서버를 쓰는 편이 낫습니다. 둘 중 하나만 넣으면 꺼진 채로 있고 부팅 때 경고를 한 번 남깁니다(docs/adr/1740-*).
-- [ ] Slack 앱(선택, 6절): 도메인 이름으로 된 `PUBLIC_URL`(링크 미리보기와 `/inkling link` URL에 씁니다)과 `APP_SECRET_KEY`가 필요합니다. `APP_SECRET_KEY`가 없으면 봇 토큰과 서명 비밀값이 암호화되지 않은 채 저장되고, 설정 화면에 경고가 나옵니다. Slack용 환경 변수는 따로 없습니다. 워크스페이스 소유자가 각자 만든 앱의 토큰과 비밀값을 워크스페이스 설정 → Slack(`Workspace settings → Slack`)에 붙여 넣습니다.
+- [ ] Slack 앱(선택, 6절): 도메인 이름으로 된 `PUBLIC_URL`(링크 미리보기와 `/inkling link` URL에 씁니다)과 `APP_SECRET_KEY`가 필요합니다. `APP_SECRET_KEY`가 없으면 봇 토큰과 서명 비밀값이 암호화되지 않은 채 저장되고, 설정 화면에 경고가 나옵니다. Slack용 환경 변수는 따로 없습니다. 워크스페이스 소유자가 각자 만든 앱의 토큰과 비밀값을 워크스페이스 설정 → 연결 → Slack(`Workspace settings → Integrations → Slack`)에 붙여 넣습니다.
 - [ ] `TZ`를 사용자들이 사는 시간대로 정하세요(알림, 데일리 노트, 백업 일정, GFS 보관 구간이 이 값을 씁니다). compose 기본값은 `UTC`이고, 한국에서 쓰는 서버라면 `TZ=Asia/Seoul`로 둡니다.
 - [ ] `DEFAULT_LOCALE`(`en` | `ko`, 기본 `en`)을 정하세요. 언어를 고르지 않은 사용자에게 가는 메일과 기본 템플릿의 언어이고, 브라우저 언어보다 먼저 쓰는 웹 화면 기본값입니다(docs/adr/0901-*, 0903-*). 한국에서 쓰는 서버라면 `DEFAULT_LOCALE=ko`로 둡니다.
 - [ ] 서버 환경 변수는 모두 `compose.yaml`이 `${X:-}` 형태로 넘기므로 `.env`에 적기만 하면 됩니다(`.env` 파일 자체는 이미지에 복사되지 않습니다). `compose.override.yaml`을 쓰신다면 그 파일이 필요한 `environment:` 항목을 덮어쓰지 않는지 확인하세요.
@@ -62,7 +62,7 @@
 - [ ] 컨테이너 메모리: `APP_MEM_LIMIT` / `NODE_OPTIONS`와 `PG_MEM_LIMIT` / `PG_SHM_SIZE`(1절과 2절 참고). 백업 사이드카는 256m입니다.
 - [ ] 기본 `compose.yaml`의 서비스들은 `x-logging` 앵커를 함께 씁니다. 오버레이 파일(Caddy, rclone)에서는 이 앵커를 가져다 쓸 수 없으니, 그 서비스들에는 `logging:` 블록을 따로 넣으세요.
 - [ ] 가져오기 한도: 폴더 깊이는 32까지이고, 가져오기 한 번에 만드는 페이지 수는 `IMPORT_MAX_PAGES`(기본 5000)까지입니다. zip 항목은 실제로 풀린 바이트로 잽니다. 크기 한도는 환경 변수로 바꿀 수 있습니다: `IMPORT_MAX_UPLOAD_MB`(25), `IMPORT_MAX_UNPACKED_MB`(50), `IMPORT_MAX_ENTRY_MB`(25), `IMPORT_MAX_FILES`(300). 노션 내보내기를 받으려고 이 값을 올리면 최대 메모리 사용량이 대략 업로드 크기만큼 늘어납니다(안에 분할 압축 파일이 들어 있으면 두 배). docs/adr/0961-*을 보세요.
-- [ ] 무거운 작업 한도(docs/adr/1240-*): 가져오기(Markdown, zip, Notion, 폴더), zip 내보내기, 하위 트리 복제는 `HEAVY_JOBS_MAX`개의 자리 중 하나를 차지합니다(기본 2. 메모리 768 MB 미만 컨테이너이거나 `IMPORT_MAX_*` 한도를 올렸다면 `1`로 두세요). 나머지 작업은 `HEAVY_JOBS_QUEUE_MAX`(16)개까지 들어가는 공정한 대기열에서 최대 `HEAVY_JOBS_WAIT_MS`(60000) 동안 기다리고, 그래도 차례가 오지 않으면 `Retry-After`와 함께 `503 HEAVY_JOBS_BUSY`를 받습니다. 한 사람이 돌리거나 기다릴 수 있는 작업은 `HEAVY_JOBS_PER_USER`(2)개이고, 하나 더 하려고 하면 `429 HEAVY_JOBS_PER_USER`를 받습니다. zip 내보내기는 다운로드가 끝나거나 클라이언트 연결이 끊길 때까지 자리를 잡고 있습니다. 이 한도들은 프로세스마다 따로 적용됩니다.
+- [ ] 무거운 작업 한도(docs/adr/1240-*): 가져오기(Markdown, zip, Notion, 폴더, 템플릿 파일), zip 내보내기, 하위 트리 복제는 `HEAVY_JOBS_MAX`개의 자리 중 하나를 차지합니다(기본 2. 메모리 768 MB 미만 컨테이너이거나 `IMPORT_MAX_*` 한도를 올렸다면 `1`로 두세요). 나머지 작업은 `HEAVY_JOBS_QUEUE_MAX`(16)개까지 들어가는 공정한 대기열에서 최대 `HEAVY_JOBS_WAIT_MS`(60000) 동안 기다리고, 그래도 차례가 오지 않으면 `Retry-After`와 함께 `503 HEAVY_JOBS_BUSY`를 받습니다. 한 사람이 돌리거나 기다릴 수 있는 작업은 `HEAVY_JOBS_PER_USER`(2)개이고, 하나 더 하려고 하면 `429 HEAVY_JOBS_PER_USER`를 받습니다. zip 내보내기는 다운로드가 끝나거나 클라이언트 연결이 끊길 때까지 자리를 잡고 있습니다. 이 한도들은 프로세스마다 따로 적용됩니다.
 
 <a id="measured-resource-use"></a>
 ### 실제로 잰 자원 사용량
@@ -80,19 +80,19 @@
 
 - 그 서버에서 직접 빌드한 앱 이미지는 582 MB였습니다. 배포 이미지 `ghcr.io/prove1352/inkling`의 크기는 그 서버에서 재지 않았습니다.
 - 재지 않은 것: 사람들이 편집하는 중, 가져오기·zip 내보내기·주간 복원 테스트 중, 에이전트가 큰 페이지를 다시 쓰는 중의 최댓값(17절 "큰 페이지의 메모리"), 그리고 다른 기계(amd64 서버, 라즈베리 파이, 작은 VPS 등).
-- 상한은 넘지 못하게 막는 값이지 미리 잡아 두는 메모리가 아니고, 기본값을 더하면 1 GB가 넘습니다. 배포 이미지를 쓰면 서버에서 빌드하지 않으므로(README) 소스 빌드에 드는 메모리는 필요 없습니다. 돌아가는 앱이 얼마나 작은 서버에서 버티는지는 재지 않았습니다.
+- 상한은 넘지 못하게 막는 값이지 미리 잡아 두는 메모리가 아니고, 기본값을 더하면 1 GB가 넘습니다. 배포 이미지를 쓰면 서버에서 빌드하지 않으므로([DEPLOY.ko.md](../deploy/DEPLOY.ko.md#image-or-source-build)) 소스 빌드에 드는 메모리는 필요 없습니다. 돌아가는 앱이 얼마나 작은 서버에서 버티는지는 재지 않았습니다.
 
 <a id="database-timeouts"></a>
 ### 데이터베이스 타임아웃
 
-앱은 풀의 모든 연결에 `statement_timeout` 15초, `idle_in_transaction_session_timeout` 60초, `lock_timeout` 10초를 걸고, 연결할 때 `connect_timeout` 10초를 씁니다. 이 값들을 역할(role)이나 데이터베이스 단위로 걸지는 **마세요**. 백업 사이드카의 `pg_dump`도 같은 역할을 쓰기 때문입니다. 백업 스크립트는 `statement_timeout=0`을 담은 `PGOPTIONS`를 export합니다.
+앱은 풀의 모든 연결에 `statement_timeout` 15초, `idle_in_transaction_session_timeout` 60초, `lock_timeout` 10초를 걸고, 연결할 때 `connect_timeout` 10초를 씁니다. `lock_timeout`까지 기다린 요청(워크스페이스에서 다른 큰 이동·가져오기·삭제가 진행 중)은 아무것도 바꾸지 않고 `Retry-After`가 붙은 `503 WORKSPACE_BUSY`를 받습니다. 이 값들을 역할(role)이나 데이터베이스 단위로 걸지는 **마세요**. 백업 사이드카의 `pg_dump`도 같은 역할을 쓰기 때문입니다. 백업 스크립트는 `statement_timeout=0`을 담은 `PGOPTIONS`를 export합니다.
 
 앱은 데이터베이스 연결을 최대 16개 씁니다(풀 14개와 전용 연결 2개, 풀은 0.28.2까지 10개). 백업할 때 하나를 더 씁니다. 함께 설치되는 Postgres는 100개까지 받으므로 그대로 두면 됩니다. 따로 운영하는 Postgres를 쓴다면 `max_connections`를 20 이상으로 두고, 다른 프로그램이 쓰는 만큼 더하세요.
 
 <a id="shutdown-and-crashes"></a>
 ### 종료와 크래시
 
-- `compose.yaml`의 `app`에는 `stop_grace_period: 30s`가 걸려 있습니다. SIGTERM을 받으면 앱은 협업 연결 업그레이드를 더 받지 않고, 열린 문서를 저장하고(최대 10초), HTTP를 닫고(시간 제한 있음), 선택 기능인 의미 색인기를 멈춘 뒤(2초. 진행 중인 임베딩 요청은 버립니다) 데이터베이스 풀을 닫습니다. 25초가 지나면 감시 타이머가 프로세스를 강제로 끝냅니다.
+- `compose.yaml`의 `app`에는 `stop_grace_period: 30s`가 걸려 있습니다. SIGTERM을 받으면 앱은 협업 연결 업그레이드를 더 받지 않고, 열린 문서를 저장하고(최대 10초), 진행 중인 자동화 실행을 마치게 하고(신호부터 최대 13초. 기다리던 실행은 다시 켠 뒤 이어집니다), HTTP를 닫고(시간 제한 있음), 선택 기능인 의미 색인기를 멈춘 뒤(2초. 진행 중인 임베딩 요청은 버립니다) 데이터베이스 풀을 닫습니다. 25초가 지나면 감시 타이머가 프로세스를 강제로 끝냅니다.
 - `unhandledRejection`은 로그만 남기고 프로세스는 계속 돕니다. `uncaughtException`은 로그를 남긴 뒤 위의 정상 종료 절차를 시작하고, 컨테이너 재시작 정책이 앱을 다시 띄웁니다.
 - 0.15.1부터는 재시도까지 다 실패한 문서 저장을 백그라운드에서 다시 시도합니다(5초부터 두 배씩 늘려 최대 60초 간격). 저장되지 않은 변경이 있는 페이지는 마지막 편집자가 나간 뒤에도 저장에 성공할 때까지 메모리에 남습니다. 단일 인스턴스 잠금은 열린 문서를 저장한 뒤 맨 마지막에 풉니다(9절, docs/adr/1921-*, 1925-*).
 - 크래시나 강제 종료(OOM, 정전, `docker kill`)가 나면 마지막 2–10초 동안 입력한 내용은 여전히 잃습니다. 저장을 잠깐씩 모아서 하기 때문입니다(debounce). 정상 종료는 먼저 모두 저장합니다. 크래시 때문에 색인 작업을 잃은 페이지는 다음 부팅 때 다시 색인합니다(9절).
@@ -119,7 +119,7 @@
 |---|---|---|
 | 백업 · 백업 서비스 (`Backups · Backup service`) | 사이드카의 하트비트(60초마다)입니다. 10분 동안 소식이 없으면 빨강이 됩니다. | `docker compose ps backup`, `docker compose logs backup`([BACKUP.ko.md](BACKUP.ko.md#troubleshooting)의 문제 해결 절). |
 | 백업 · 마지막 백업 (`Backups · Last backup`) | 예약 실행을 한 번 놓치면(마지막 실행이 일정 간격 × 2 + 1시간보다 오래되면) 주황, 마지막 실행이 실패했거나 가장 최근 세트가 7일보다 오래되면 빨강입니다. | 관리자 › 백업에 실패 메시지가 나옵니다. 원인을 고친 뒤 **지금 백업**(`Back up now`)을 누르세요. |
-| 백업 · 검증 / 복원 테스트 (`Backups · Verification / Restore test`) | 마지막 확인이 실패하면 빨강입니다. 복원 테스트는 `BACKUP_RESTORE_TEST_DAYS` × 2보다 오래되면 주황입니다. | `./deploy/backup.sh restore-test`, [BACKUP.ko.md](BACKUP.ko.md#what-a-backup-set-contains)의 복원 테스트 설명. |
+| 백업 · 검증 / 복원 테스트 (`Backups · Verification / Restore test`) | 마지막 확인이 실패하면 빨강입니다. 복원 테스트는 `BACKUP_RESTORE_TEST_DAYS` × 2보다 오래되거나 디스크 공간이 모자라 건너뛰면 주황입니다. | `./deploy/backup.sh restore-test`, [BACKUP.ko.md](BACKUP.ko.md#what-a-backup-set-contains)의 복원 테스트 설명. |
 | 백업 · 외부 사본 / 암호화 (`Backups · Off-site copy / Encryption`) | `BACKUP_RCLONE_REMOTE`가 없으면 회색입니다(그래도 3-2-1 규칙을 생각하면 고칠 만합니다). 암호화는 암호화하지 않은 세트를 외부로 복사할 때만 주황입니다. 암호 문구 자체는 화면에 나오지 않습니다. | [BACKUP.ko.md](BACKUP.ko.md#off-site-copies-with-rclone)의 외부 사본, [암호화](BACKUP.ko.md#encryption) 절. |
 | 저장 공간 · 데이터 디스크 (`Storage · Data disk`) | `DATA_DIR` 볼륨의 남은 공간입니다. 2 × (데이터베이스 + 업로드)나 10 %보다 적으면 주황, 512 MB나 3 %보다 적으면 빨강입니다. | 데이터베이스가 공간을 다 쓰기 전에 공간을 비우거나 디스크를 늘리세요("장애 대응" 절). |
 | 저장 공간 · 백업 디스크 (`Storage · Backup disk`) | 마지막 세트 × 2 + `BACKUP_MIN_FREE_MB`보다 적으면 주황, 다음 실행이 들어갈 자리가 없으면 빨강입니다. "데이터와 같은 디스크"(`Same disk as the data`)는 디스크 하나에 둘 다 있다는 뜻입니다. | `BACKUP_KEEP_*`를 낮추거나, 백업 볼륨을 옮기거나, 외부 사본을 더하세요. |
@@ -152,6 +152,10 @@ docker compose logs --tail 50 app  #    check the migration result and "Server l
 - 소스 빌드에서 배포 이미지로 옮겨도 데이터는 바뀌지 않습니다. 다만 데이터베이스를 마지막으로 마이그레이션한 코드보다 오래된 릴리스는 받지 마세요. 최신 릴리스 이후의 `main`으로 빌드한 설치라면 다음 릴리스가 나올 때까지 기다려야 합니다.
 - 이전 버전으로 내릴 수는 없습니다. 오래된 릴리스는 더 새 스키마를 모르기 때문입니다. 되돌리려면 1번에서 받은 백업을 복원하고 `INKLING_VERSION`을 예전 릴리스로 고정하세요.
   0.5.0부터는 이 점이 더 중요합니다. 페이지 상태를 Yjs V2로 쓰고 공유 링크, 초대 코드, 가입 키를 해시로 보관하는데, 0.4.x는 이것을 읽지 못합니다. 되돌린 뒤에도 최근 편집을 살려야 한다면 서버를 멈추고 `apps/server/scripts/states-to-v1.ts`를 실행하세요(먼저 `--dry-run`으로 해 보세요). 이때 기존 공유 링크, 초대 코드, 가입 키는 더 이상 쓸 수 없게 됩니다(docs/adr/1101-*, 1110-*).
+  0.29에서 0.28로 되돌려도 AI 연결은 유지됩니다. 0.28은 자기 규칙으로 갱신하므로, 답을 놓친 뒤 다시 시도하면 전처럼 연결이 끊기고 바로 앞의 refresh token만 도난으로 봅니다(docs/adr/2790-*).
+  **0.28은 페이지별 AI 권한을 모릅니다. 0.29에서 AI에게 숨긴 페이지가 모두 다시 보이고**, 읽기만 하게 둔 페이지도 고칠 수 있게 됩니다(docs/adr/2768-*). 되돌리기 전에, 그 페이지를 보면 안 되는 연결과 API 토큰을 설정 › 연결에서 끊거나, 페이지를 에이전트에게 막아 둔 별도 워크스페이스로 옮기세요.
+  0.28은 '투표' 속성을 모르기 때문에, 투표 속성이 있는 데이터베이스에서 속성을 저장하면 400으로 답합니다. 되돌리기 전에 그 속성을 '숫자'로 바꾸거나(표 수는 남습니다) 삭제하세요.
+  0.28은 공개 폼의 마감 날짜도 모릅니다. 날짜가 지나 닫힌 폼이 다시 응답을 받으므로, 되돌리기 전에 그 폼의 공개 링크를 끄세요.
 - 모든 릴리스는 이미지를 내기 전에, 그 전의 모든 릴리스에서 데이터가 든 채로 업그레이드하는 테스트를 거칩니다(`.github/workflows/upgrade.yml`, docs/adr/1052-*).
 - 0.14 → 0.15는 마이그레이션 4개를 적용합니다(`drizzle.__drizzle_migrations`의 행이 43개에서 47개로 늘어납니다): `0043_v015_slack`, `0044_wave13_forms`, `0045_wave13_verify_present_status`, `0046_wave13_team_agents`. 넷 다 테이블, nullable 열, 상수 기본값이 있는 열(Postgres 11 이상에서는 메타데이터만 바뀝니다), 값이 모두 NULL인 열의 인덱스를 더할 뿐이고, 기존 행을 채우는 작업(backfill)이 없어서 부팅 트랜잭션 안에서 돌려도 안전합니다. 꼭 넣어야 하는 새 환경 변수는 없습니다.
 - 0.15 → 0.15.1은 마이그레이션 1개를 적용합니다(47 → 48행). `0047_v0151_index_stamp`는 nullable 열 `page_chunk_index.doc_updated_at`을 더하고, 기존 행은 `page_docs.updated_at` 값으로 채웁니다(UPDATE 한 번, 페이지마다 한 행). 그래서 첫 부팅 때 다시 색인하는 페이지가 없습니다. 0.15 프로세스가 정상 종료했다는 전제입니다(0.15는 SIGTERM을 받으면 대기 중인 색인 작업을 마저 처리합니다). `docker compose up -d app`은 그렇게 멈춥니다. 새로 생긴 선택 설정은 `SINGLE_INSTANCE`, `SINGLE_INSTANCE_WAIT`입니다(9절). 예전 서버와 동기화하던 볼트는 따로 할 일이 없습니다. 업그레이드 뒤 첫 `inklingctl sync`가 마지막 동기화 이후 바뀐 페이지를 다시 읽고, 로컬에서 고친 노트를 한 번 합칩니다. 이때 아무것도 덮어쓰지 않고 충돌로 표시하지도 않습니다(docs/adr/1920-*).
@@ -217,7 +221,7 @@ docker compose pull app && docker compose up -d  #    or `up -d --build` for sou
 
 | 환경 변수 | 값 | 기본값 | 효과 |
 |---|---|---|---|
-| `UPDATE_MODE` | `prompt`, `force` | `prompt` | `prompt`: 모든 화면에 "새 버전이 있습니다 · 새로고침"(`A new version is available · Reload`) 배너를 띄웁니다. `force`: 그 탭의 문서 편집을 서버가 받았다고 확인했고, 진행 중인 요청이 없고, 사용자가 3초 동안 아무것도 하지 않으면 탭이 저절로 새로고침합니다. 예전 번들로 막 연 탭은 바로 새로고침합니다. 2분 동안 안전한 때가 오지 않거나 자동 새로고침을 막 한 뒤라면 대신 배너를 보여 줍니다(docs/adr/0991-*, 0992-*). |
+| `UPDATE_MODE` | `prompt`, `force` | `prompt` | `prompt`: 새 버전을 다 받은 뒤 모든 화면에 "새 버전이 있습니다 · 새로고침"(`A new version is available · Reload`) 배너를 띄웁니다. `force`: 그 탭의 문서 편집을 서버가 받았다고 확인했고, 진행 중인 요청이 없고, 사용자가 3초 동안 아무것도 하지 않으면 탭이 저절로 새로고침합니다. 예전 번들로 막 연 탭은 바로 새로고침합니다. 2분 동안 안전한 때가 오지 않거나 자동 새로고침을 막 한 뒤라면 대신 배너를 보여 줍니다(docs/adr/0991-*, 0992-*). |
 | `UPDATE_CHECK` | `github` 또는 비움 | 비움(꺼짐) | 하루 한 번(관리자가 그날 처음 들어올 때) 서버 버전을 GitHub의 최신 릴리스와 비교해서, 관리자 화면에 "Inkling X.Y.Z is available"을 보여 줍니다. 요청에는 저장소 경로만 들어가고 이 인스턴스에 관한 정보는 아무것도 보내지 않습니다(docs/adr/0994-*). |
 | `UPDATE_CHECK_REPO` | `owner/name` | `PROVE1352/inkling` | `UPDATE_CHECK=github`일 때 확인할 저장소입니다. |
 | `INKLING_BUILD` | 빌드 인자 / 환경 변수 | 빌드 때 정해진 해시 | Docker에서는 `docker build --build-arg INKLING_BUILD=$(git rev-parse --short HEAD) .`로 빌드에 이름표를 붙입니다. 실행 중에는 `WEB_DIST`에 `build.json`이 없을 때만 대신 쓰입니다. |
@@ -430,7 +434,7 @@ Docker: 컨테이너 안에서 `localhost`는 컨테이너 자신입니다. Dock
 Inkling 워크스페이스마다 자기 Slack 앱을 연결할 수 있습니다(docs/adr/1800-*). 중앙에서 운영하는 Inkling 앱은 없고 `.env`에 넣는 Slack 설정도 없습니다. 워크스페이스 소유자가 자기 Slack 워크스페이스에 앱을 만들고 그 인증 정보를 붙여 넣습니다.
 
 1. `PUBLIC_URL`(링크 미리보기와 `/inkling link` URL에 필요합니다)과 `APP_SECRET_KEY`를 넣으세요. `APP_SECRET_KEY`가 없으면 토큰과 비밀값이 암호화되지 않은 채 저장되고, 설정 화면에 경고가 나옵니다.
-2. Inkling에서 워크스페이스 설정 → Slack(`Workspace settings → Slack`, 소유자만)을 열고 매니페스트(JSON)를 복사합니다.
+2. Inkling에서 워크스페이스 설정 → 연결 → Slack(`Workspace settings → Integrations → Slack`, 소유자만)을 열고 매니페스트(JSON)를 복사합니다.
 3. https://api.slack.com/apps 에서 `Create New App` → `From an app manifest` → Slack 워크스페이스 선택 → 매니페스트 붙여 넣기 → `Create` 순서로 누릅니다. Slack이 어떤 항목을 받아 주지 않으면 페이지에 나온 값으로 앱을 직접 만드세요. 슬래시 명령 `/inkling`과 그 명령 URL, 봇 이벤트 `link_shared`, `app_uninstalled`, `tokens_revoked`를 넣은 `Event Subscriptions` 요청 URL, `PUBLIC_URL`의 호스트로 정한 `App unfurl domain`, 봇 스코프 `chat:write chat:write.public commands links:read links:write users:read users:read.email`을 넣으면 됩니다.
 4. `Install to Workspace`를 누릅니다. **OAuth & Permissions → Bot User OAuth Token**(`xoxb-…`)과 **Basic Information → Signing Secret**을 복사합니다.
 5. Inkling으로 돌아와 둘을 붙여 넣고, 채널 **ID**(채널 세부정보 맨 아래의 `C…`)를 넣고, 보낼 업데이트를 고른 뒤 저장합니다(이때 Inkling이 `auth.test`를 호출합니다). 비공개 채널이라면 먼저 그 채널에서 `/invite @<app name>`을 실행하세요.
@@ -608,7 +612,7 @@ Slack은 매니페스트로 앱을 만들 때, 토큰과 비밀값이 Inkling에
 - **키.** 만들어진 개인 키는 구독 엔드포인트, 구독의 인증 비밀값과 마찬가지로 `APP_SECRET_KEY`로 암호화합니다(`APP_SECRET_KEY`를 넣기 전에 쓴 행은 다음 부팅 때 암호화합니다). VAPID 키를 바꾸면(나중에 환경 변수 한 쌍을 넣거나 키를 새로 만들게 되면) 모든 구독이 무효가 됩니다. 예전 구독으로 가는 전송은 버리고 그 행을 지우며, 기기는 사람이 앱을 열 때 다시 구독합니다. 키는 데이터베이스 안에 있습니다. 서버가 다른 데이터베이스(다른 인스턴스의 것이나 새 것)를 가리키게 하거나 그 행을 지우면 다른 키가 됩니다. 반대로 이 데이터베이스 자신의 백업을 복원하면, 같은 `APP_SECRET_KEY`를 넣어 두는 한 키가 그대로 유지됩니다(`APP_SECRET_KEY`는 서버 밖, 백업과도 다른 곳에 사본을 두세요). 새로 만든 키로 처음부터 다시 시작하려면 `DELETE FROM push_vapid_keys;`를 실행하고 재시작하세요. 서버 상태에 "VAPID 키 문제 (stored_unreadable)"(`VAPID key problem (stored_unreadable)`)가 나오면 `APP_SECRET_KEY`가 없거나 바뀐 것입니다. 원래 값을 되돌려 넣거나 그 행을 지우세요. `env_incomplete` / `env_invalid`가 나오면 환경 변수 한 쌍을 고치세요.
 - **구독**은 그것을 만든 로그인 세션에 속하고, 세션과 함께 지워집니다(로그아웃, 비밀번호 변경, 관리자의 세션 취소, 30일 만료). 한 사람당 기기는 최대 20대입니다.
 - **전송:** outbox 토픽은 `push`이고, 프로세스당 동시에 요청 4개까지 보냅니다. 재시도는 10초 → 30초 → 90초 → … 순서로 간격을 늘립니다(최대 30분 간격, 5번 시도, 푸시 서비스가 보낸 Retry-After를 따름). 404/410을 받거나 10번 연달아 실패하면 그 기기를 지웁니다. 푸시 서비스에서의 TTL은 24시간입니다. 한 페이지나 스레드에서 30초 안에 몰려 생긴 알림은 기기마다 푸시 하나로 보냅니다. 한 사람에게 대기 중인 푸시는 최대 100개이고, 넘치면 새로 생긴 것을 버립니다. 서버 상태 › 웹 푸시(`Server status › Web push`)를 지켜보세요.
-- **무엇이 푸시되나.** 푸시는 알림 행을 따라갑니다. 보낼 때 그 사람의 푸시 종류 설정(멘션, 담당 지정, 답글, 댓글, 승인, 리마인더. `updates`는 기본으로 꺼져 있습니다)과 페이지 공개 범위를 다시 확인합니다. 자동화 알림(규칙의 "알리기" 동작과 "다섯 번 실패해서 꺼짐")은 멘션으로 푸시되고, `Alice via automation: Ping reviewer mentioned you in "Draft 3"`처럼 적힙니다(실패한 규칙 알림에는 사람이 없어서 `automation: <rule> mentioned you in "<database>"`가 됩니다). 시스템 알림(`workspace_added`, `workspace_deleted`, `webhook_disabled`, `backup_failed`, `large_page`)은 종 모양 알림 목록에만 나옵니다. 자기 워크스페이스 목록에서 어떤 워크스페이스를 보관해도 그 워크스페이스의 푸시는 멈추지 않습니다.
+- **무엇이 푸시되나.** 푸시는 알림 행을 따라갑니다. 보낼 때 그 사람의 푸시 종류 설정(멘션, 담당 지정, 답글, 댓글, 승인, 리마인더. `updates`는 기본으로 꺼져 있습니다)과 페이지 공개 범위를 다시 확인합니다. 자동화 알림(규칙의 "알리기" 동작과 "다섯 번 실패해서 꺼짐")은 멘션으로 푸시되고, `Alice via automation: Ping reviewer mentioned you in "Draft 3"`처럼 적힙니다(실패한 규칙 알림에는 사람이 없어서 `automation: <rule> mentioned you in "<database>"`가 됩니다). 백업 실패(`backup_failed`)는 종류 설정과 상관없이 푸시를 켠 모든 관리자에게 갑니다. 나머지 시스템 알림(`workspace_added`, `workspace_deleted`, `webhook_disabled`, `large_page`)은 종 모양 알림 목록에만 나옵니다. 자기 워크스페이스 목록에서 어떤 워크스페이스를 보관해도 그 워크스페이스의 푸시는 멈추지 않습니다.
 
 <a id="database-automations-and-buttons-docsadr2240---2244-"></a>
 ### 데이터베이스 자동화와 버튼 (docs/adr/2240-* .. 2244-*)
@@ -616,7 +620,7 @@ Slack은 매니페스트로 앱을 만들 때, 토큰과 비밀값이 Inkling에
 - 규칙 실행은 변경 로그 소비자가 대기열에 넣습니다. 쓰기 경로들이 이미 남기고 있는 이벤트를 보고 넣는 것이고, 실행은 outbox 토픽 `automation`으로 합니다. 대기 중인 행과 끝난 행이 `outbox`에 있고, 끝난 행은 다른 토픽과 마찬가지로 7일 동안 남는데 이것이 "날짜 도달" 규칙의 중복 실행도 막아 줍니다. 서버 상태에 "데이터베이스 자동화"(`Database automations`)가 나옵니다("상태 요약 읽기" 절).
 - 프로세스마다 타이머가 15분마다(부팅 뒤 첫 실행은 20초 뒤) 서버의 현지 날짜 기준으로 "날짜 도달" 규칙을 대기열에 넣습니다. 그날이 지난 뒤에 켠 규칙은 지나간 날을 따라잡지 않습니다.
 - 프로세스당 한도: 규칙당 1분에 30번 실행, 워크스페이스당 1분에 120번, 연쇄 깊이 3, 규칙당 실행 기록 50개 보관이고, 다섯 번 연달아 실패하면 규칙이 꺼집니다. 데이터베이스당 규칙은 최대 20개, 규칙이나 버튼 하나당 동작은 최대 5개입니다.
-- 밖으로 나가는 동작은 워크스페이스 소유자가 등록해 둔 웹훅(워크스페이스 설정 › 웹훅, `Workspace settings › Webhooks`)으로만, 기존 웹훅 대기열을 거쳐 보냅니다.
+- 밖으로 나가는 동작은 워크스페이스 소유자가 등록해 둔 웹훅(워크스페이스 설정 › 연결 › 웹훅, `Workspace settings › Integrations › Webhooks`)으로만, 기존 웹훅 대기열을 거쳐 보냅니다.
 - 설정할 것은 없습니다. 급할 때 모든 자동화를 멈추려면 `UPDATE collection_automations SET enabled = false;`를 실행하세요(규칙을 만든 사람들이 데이터베이스 메뉴 › 자동화에서 다시 켭니다).
 
 <a id="web-clipper-docsadr2260---2263-"></a>
@@ -713,7 +717,7 @@ SELECT count(*) FROM user_onboarding o JOIN users u ON u.id = o.user_id
 
 <a id="charts-on-public-links-docsadr2440---2444-"></a>
 ### 공개 링크의 차트 (docs/adr/2440-* .. 2444-*)
-- 공개 링크에 차트 집계를 보여 줄 수 있습니다(링크마다, 기본 꺼짐). 집계는 이 기능을 켠 소유자나 관리자(`pages.share_charts_by`)의 권한으로 계산하고, 그 사람이 워크스페이스 멤버로 있는 동안만 계산합니다. 공개 페이지 응답은 페이지 리비전마다 최대 10분 동안 캐시되므로 차트 숫자도 그만큼 지난 것일 수 있습니다. 멤버 여부와 스위치는 요청마다 읽습니다.
+- 공개 링크에 차트 집계를 보여 줄 수 있습니다(링크마다, 기본 꺼짐). 집계는 이 기능을 켠 소유자나 관리자(`pages.share_charts_by`)의 권한으로 계산하고, 그 사람이 워크스페이스 멤버로 있는 동안만 계산합니다. 공개 페이지 응답은 페이지 리비전마다 최대 10분 동안 캐시되므로 차트 숫자도 그만큼 지난 것일 수 있습니다. 멤버 여부와 스위치, 그 사람에게 데이터베이스가 아직 보이는지는 요청마다 읽습니다.
 - 집계하는 차트는 소유자나 관리자가 승인한 원본(`pages.share_chart_sources`)의 차트뿐이고, 승인한 그 사람의 권한으로 집계합니다. 차트를 켤 때와 "이 차트도 공개"(`Publish these charts too`)를 누를 때도 링크의 문서를 읽습니다(아래 차트 개수를 셀 때와 같은 방식입니다). 단 안에 있는 차트도 다른 차트와 똑같이 세고 승인합니다.
 - 차트가 켜진 링크 찾기: `SELECT id, title, share_charts_by FROM pages WHERE share_token IS NOT NULL AND share_include_charts;`
   모두 끄기: `UPDATE pages SET share_include_charts = false, share_charts_by = NULL, share_chart_sources = NULL WHERE share_include_charts;`
@@ -733,11 +737,11 @@ SELECT count(*) FROM user_onboarding o JOIN users u ON u.id = o.user_id
 - 페이지에 붙인 PDF는 파일 이름 아래에 내용이 보입니다. 브라우저가 pdf.js(`pdfjs-dist` 6.5.438의 legacy 빌드)로 그립니다. 서버는 `GET /files/:id`에 전과 똑같이 답합니다. `Content-Disposition: attachment`, `nosniff`, `sandbox` CSP는 그대로이고, 앱의 CSP도 바뀌지 않았습니다. 미리보기는 내려받기와 똑같이 그 사람의 세션으로 파일을 받아 오고, PDF 안의 어떤 것도 실행하지 않습니다.
 - 미리보기 코드, pdf.js, 그 워커(`assets/lazy/pdf.worker.min-*.mjs`), 데이터 파일(`assets/lazy/pdfjs-6.5.438/`: pdf.js의 `LICENSE`, cMap, 표준 글꼴, wasm 디코더, ICC 프로필, 각각의 라이선스 파일)은 앱이 자기 출처에서 내줍니다. CDN도 바깥으로 나가는 요청도 없습니다.
 - 리버스 프록시는 `/assets/lazy/`를 그대로 넘겨야 합니다. 이 경로를 막거나 고쳐 쓰면 미리보기가 나오지 않고, 화면에는 "미리보기를 불러오지 못했습니다."(`The preview could not be loaded.`)와 내려받기 링크가 나옵니다. `.mjs`를 JavaScript가 아닌 타입으로 내주는 프록시도 미리보기를 막고, 이때는 오류 문구와 내려받기 링크가 나옵니다.
-- `/files/:id`는 바이트 범위를 보내지 않으므로, 1쪽을 그리려면 파일 전체가 필요합니다. 10 MB까지의 파일은 블록이 화면 가까이 오면 불러오고, 그보다 큰 파일은 읽는 사람이 "미리보기 불러오기"(`Load preview`)를 누를 때 불러옵니다(docs/adr/2482-*). 20 Mbit/s에서 10 MB 파일은 약 4 s, 25 MB 파일은 약 10 s가 걸립니다([PERFORMANCE.ko.md](PERFORMANCE.ko.md)).
+- 0.29부터 `/files/:id`가 바이트 범위에 답하고, 미리보기는 보이는 부분만 한 번에 네 개까지 받아 옵니다(docs/adr/2801-*). 25 MB까지의 파일은 블록이 화면 가까이 오면 불러오고, 그보다 큰 파일은 읽는 사람이 "미리보기 불러오기"(`Load preview`)를 누를 때 불러옵니다. 20 Mbit/s에서 25 MB 파일의 1쪽은 측정에서 2.6 s가 걸렸습니다([PERFORMANCE.ko.md](PERFORMANCE.ko.md)). 리버스 프록시는 `Range` 헤더를 그대로 넘겨야 합니다.
 - pdf.js와 그 파일들은 PWA 프리캐시에 없습니다. 미리보기가 처음 파일을 불러올 때 받아 오고, 서비스 워커는 쓴 것을 따로 둔 `inkling-pdfjs` 캐시(60개, 30일)에 남겨 둡니다. Shiki와 exceljs가 쓰는 `inkling-lazy-assets` 캐시와는 다른 캐시입니다. PDF가 없는 페이지는 아무것도 받지 않습니다. 오프라인에서는 미리보기가 서버에 파일을 물어볼 수 없어서 "파일을 불러오지 못했습니다."(`The file could not be loaded.`)와 내려받기 링크, "다시 시도"(`Try again`)가 나옵니다. 첨부 파일은 오프라인 사본에 들어가지 않습니다.
 - 브라우저: pdf.js가 legacy 빌드의 지원 범위로 밝힌 것은 Firefox ESR, Chrome 125+(Edge, Opera), Safari 18+("mostly")입니다. 이번 릴리스는 Chrome 157에서만 확인했습니다(KNOWN-ISSUES PDFVIEW-1). 지원하지 않는 브라우저에서는 미리보기 오류 문구와 내려받기 링크가 나옵니다.
 - 적대적이거나 아주 큰 파일에 대한 상한(docs/adr/2483-*): 최대 5,000쪽, 100%에서 쪽 상자 최대 5,000 CSS px, 쪽 캔버스 한 장은 최대 8,388,608 픽셀에 한 변 8,192 px, 한 번에 그리는 쪽은 최대 8쪽, 2^26 픽셀이 넘는 이미지는 그리지 않습니다. 다운로드가 30초 동안 진행되지 않으면 "파일을 받다가 멈췄습니다."(`The file stopped loading.`)와 "다시 시도"가 나옵니다. 미리보기 하나에서 난 오류는 그 블록 안에 머뭅니다.
-- 필기 획이 있는 페이지와 필기 모드에서는 미리보기가 없습니다(docs/adr/2481-*). 그래서 PDF가 있는 페이지는 열 때, 필기 모드가 꺼진 채로 열려 있는 동안 60초마다, 탭이 다시 앞에 올 때 획 목록(`GET /api/pages/:id/ink`)을 요청합니다. 서버가 필기 변경을 알리지 않기 때문입니다.
+- 필기 획이 있는 페이지와 필기 모드에서는 미리보기가 없습니다(docs/adr/2481-*). 그래서 PDF가 있는 페이지는 열 때, 필기 모드가 꺼진 채로 열려 있는 동안 60초마다, 탭이 다시 앞에 올 때 획 목록(`GET /api/pages/:id/ink`)을 요청합니다. 0.29부터는 서버도 열린 페이지에 새 필기를 알려 줍니다(docs/adr/2813-*).
 - 그 밖의 서버 쪽 비용은 파일 내려받기 자체와, 미리보기마다 `GET /api/files/:id/meta` 한 번(탭에서 1분 동안 기억)뿐입니다.
 
 <a id="17-limits-and-restricted-mode-022"></a>
@@ -1181,3 +1185,32 @@ deploy/demo/demo.sh exec db psql -c 'VACUUM FULL page_snapshots'
 - **요청 제한**: 로그인 없이 쓰는 경로 가운데 자체 제한이 있는 것은 주소별로 셉니다(IPv6는 /64). 개인 API 토큰을 붙여
   공개 링크를 부르던 스크립트는 거기서 따로 버킷을 받지 못합니다.
 - 호스트에 IPv6가 있다면 17절의 "IPv6와 Docker userland proxy"를 읽어 보세요.
+
+<a id="19-request-limits-029"></a>
+## 19. 요청 제한 (0.29)
+
+앱이 메모리에서 1분 동안의 요청 수를 셉니다. 넘으면 429 `RATE_LIMITED`와 `Retry-After`로 답합니다(docs/adr/2660-*). 숫자는
+고정되어 있고 바꾸는 설정은 없습니다. 0.29로 올릴 때 따로 할 일도 없습니다.
+
+| 세는 단위 | 1분 | 설명 |
+|---|---|---|
+| 브라우저를 쓰는 한 사람 | 600 | 세션과 기기를 모두 합칩니다. 글 하나를 열면 약 10번, 새로 고침은 약 30번입니다 |
+| 같은 사람의 사진과 파일(`GET /files/:id`) | 3,000 | 따로 셉니다. 사진이 많은 글이나 PDF가 앱이 쓸 몫을 쓰지 않습니다(docs/adr/2805-*) |
+| API 토큰 하나, AI 연결 하나 | 300 | 도구 호출 하나가 요청 하나입니다. JSON-RPC 묶음은 메시지마다 하나씩 셉니다 |
+| 한 계정의 API 토큰과 AI 연결 전부 | 1,200 | 도구가 서버 안에서 부르는 요청에는 상한이 따로 있습니다(2,400) |
+| 한 사람의 데이터베이스 자동화 | 300 | |
+| 유효한 자격 증명이 없는 주소 하나 | 300 | IPv6는 /64로 셉니다. 틀리거나 만료된 쿠키와 토큰을 붙인 요청도 여기에 듭니다 |
+
+- 주소 하나를 같이 쓰는 사람들(사무실, 강의실, VPN)이 이제 제한을 나눠 쓰지 않습니다. 여러 사람의 연결을 같은 주소에서
+  보내는 AI 서비스도 마찬가지입니다.
+- 로그인, 가입, 초대 코드, 공개 링크, 폼, OAuth의 더 엄격한 주소별 제한과 실패가 쌓일 때의 IP 차단(`AUTH_GUARD_*`, `ALLOWLIST_IPS`)은
+  그대로입니다. `ALLOWLIST_IPS`에 넣어도 이 제한은 풀리지 않습니다.
+- 프록시 뒤에서는 `TRUST_PROXY`가 맞아야 주소를 바르게 셉니다. 틀리면 로그인하지 않은 사람 모두가 프록시 주소 하나로
+  묶여서 로그인과 공개 링크가 일찍 막힙니다.
+- 제한에 닿으면 1분에 한 번 로그에 남습니다: `[limit] user:<id> reached 600 requests a minute`. `user:<id> files`는 그 사람의 파일, `grant:`는 AI 연결,
+  `token:`은 API 토큰, `connections:`와 `work:`는 한 계정의 연결 전체, `automation:`은 한 사람의 자동화, `address:`는
+  주소입니다. id는 데이터베이스의 id입니다.
+- 협업 소켓은 주소 하나에서 10초에 30번까지 연결을 시도할 수 있습니다. 이제 IPv6는 여기서도 /64로 셉니다.
+- 누군가 일부러 한 주소의 몫을 다 쓰면 그 1분이 끝날 때까지 그 주소에서 새로 로그인하는 사람과 15분 넘게 앱을 쓰지 않은
+  사람이 기다릴 수 있습니다. 쓰고 있던 사람에게는 영향이 없습니다. 다만 그 1분 동안 `/api/auth/mode`처럼 로그인이 필요
+  없는 주소로 100번 넘게 요청하면 함께 막힙니다. 새로 고침 한 번에 이런 요청은 세 번쯤입니다.

@@ -367,4 +367,27 @@ describe('[db] suggest-only connections after flagged content', { skip: !HAS_DB 
     await W.tool('read_page', { pageId: mixed })
     assert.match((await W.tool('read_page', { pageId: P, outline: true })).text, /can: read,comment,suggest\n/)
   })
+
+  it('the refusal names the page that was read and when, only while this connection can see it', async () => {
+    const wsN = (await h.makeWorkspace(alice, [bob])).id
+    const flagged = await newPage(wsN, 'Clippings', [heading('Notes'), para(INJECTION)])
+    const P = await newPage(wsN, 'Plain four')
+    const E = await agent(bob, 'Shared connection')
+    await E.tool('read_page', { pageId: flagged })
+    const refused = async () => {
+      const r = await E.tool('rename_page', { pageId: P, title: 'x' })
+      assert.equal(r.isError, true)
+      assert.match(r.text, /CONNECTION_SUGGEST_ONLY/)
+      assert.match(r.text, /perhaps in another session or subagent, they share it/)
+      assert.match(r.text, /the person can lift it at /)
+      return r.text
+    }
+    assert.match(await refused(), new RegExp(`prompt injection \\(page ${flagged.slice(0, 8)} at \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\dZ; perhaps`))
+    // the page is Alice's alone now, or in the trash: neither its id nor its title is said, the limit stays
+    await db.update(schema.pages).set({ scope: 'private', createdBy: alice.id }).where(eq(schema.pages.id, flagged))
+    const hidden = await refused()
+    assert.ok(!hidden.includes(flagged.slice(0, 8)) && !hidden.includes('Clippings'), hidden)
+    await db.update(schema.pages).set({ scope: 'shared', deletedAt: new Date() }).where(eq(schema.pages.id, flagged))
+    assert.ok(!(await refused()).includes(flagged.slice(0, 8)))
+  })
 })

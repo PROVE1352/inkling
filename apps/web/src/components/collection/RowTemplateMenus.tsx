@@ -91,7 +91,7 @@ export function NewRowButton({
               <span className="w-4 shrink-0 text-center">{tpl.icon || <TemplateIcon size={14} />}</span>
               <span className="min-w-0 flex-1 truncate">{tpl.name}</span>
               {tpl.isDefault && (
-                <span className="shrink-0 rounded bg-accent/15 px-1.5 text-[11px] text-accent">{t('rowTpl.default')}</span>
+                <span className="shrink-0 rounded bg-accent/15 px-1.5 text-xs text-accent">{t('rowTpl.default')}</span>
               )}
             </button>
           ))}
@@ -101,7 +101,7 @@ export function NewRowButton({
             </span>
             <span className="flex-1">{t('rowTpl.emptyRow')}</span>
           </button>
-          {(onNewTemplate || onManage) && <div className="my-1 border-t border-line" />}
+          {(onNewTemplate || onManage) && <div role="separator" className="nd-menu-sep" />}
           {onNewTemplate && (
             <button
               type="button"
@@ -172,7 +172,7 @@ export function RowTemplatesModal({
                 {tpl.name}
               </button>
               {tpl.isDefault && (
-                <span className="shrink-0 rounded bg-accent/15 px-1.5 text-[11px] text-accent">{t('rowTpl.default')}</span>
+                <span className="shrink-0 rounded bg-accent/15 px-1.5 text-xs text-accent">{t('rowTpl.default')}</span>
               )}
               {!readOnly && (
                 <button

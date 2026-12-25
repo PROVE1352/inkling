@@ -184,8 +184,10 @@ describe('[db] agent edit policy and auto-accept rules', { skip: !HAS_DB }, asyn
     const r = await B.tool('patch_section', { pageId: P, section: 'log', mode: 'append', markdown: 'x' })
     assert.match(r.text, /^Not written: kept as suggestion .*\nneeds review: this workspace sends every agent edit to a person/)
     assert.match((await B.tool('read_page', { pageId: P, outline: true })).text, /can: read,comment,suggest\n/)
-    // renames are not suggestions: the default does not refuse them (a lock would)
-    assert.equal((await B.tool('rename_page', { pageId: P, title: 'Review renamed' })).isError, false)
+    // a rename cannot be left as a suggestion, so a person does it (docs/adr/2765-*)
+    const ren = await B.tool('rename_page', { pageId: P, title: 'Review renamed' })
+    assert.equal(ren.isError, true, ren.text)
+    assert.match(ren.text, /changes only with a person/)
 
     // a folder-like lock node with "auto" and its own rules
     const lock = await req(alice, 'PUT', `/pages/${P}/lock`, { locked: true, people: 'everyone', agents: 'auto' })

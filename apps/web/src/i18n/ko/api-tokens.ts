@@ -25,7 +25,7 @@ export default {
 
   'tokens.title': 'API 토큰',
   'tokens.intro':
-    '스크립트와 inklingctl 용입니다. 토큰은 고른 권한과 범위 안에서 나로서 REST API 를 부릅니다. “Authorization: Bearer <토큰>” 헤더로 보내면 됩니다.',
+    '스크립트와 inklingctl에서 쓰는 토큰입니다. 고른 권한과 범위 안에서 내 이름으로 REST API를 부릅니다. “Authorization: Bearer <토큰>” 헤더로 보내세요.',
   'tokens.new': '새 토큰',
   'tokens.name': '이름',
   'tokens.namePlaceholder': '예: 맥 백업 스크립트',
@@ -41,7 +41,7 @@ export default {
   'tokens.empty': 'API 토큰이 없습니다.',
   'tokens.loadFailed': '토큰 목록을 불러오지 못했습니다.',
   'tokens.meta': '만든 때 {created} · 만료 {expires} · 마지막 사용 {lastUsed}',
-  'tokens.lastIp': '{ip} 에서',
+  'tokens.lastIp': '{ip}에서',
   'tokens.never': '없음',
   'tokens.revoke': '폐기',
   'tokens.revokeConfirm': '“{name}” 토큰을 폐기할까요? 이 토큰을 쓰는 스크립트는 바로 멈춥니다.',

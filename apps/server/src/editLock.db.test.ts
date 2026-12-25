@@ -357,6 +357,7 @@ describe('[db] edit lock, agent instructions and the trust boundary', { skip: !H
         ['create_from_template', { workspaceId: wsId, template: 'meeting', parentId: F }],
         ['update_row', { rowId: R, properties: { Status: 'Done' }, baseVersion: rowVersion }],
         ['create_row', { collectionId: C, title: 'x' }],
+        ['create_rows', { collectionId: C, rows: [{ Title: 'x' }, { Title: 'y' }] }],
       ]
       for (const [tool, args] of calls) {
         const r = await mcpM.tool(tool, args)
@@ -509,7 +510,7 @@ describe('[db] edit lock, agent instructions and the trust boundary', { skip: !H
       // can: is printed once in the header when every result has the same (docs/adr/1906-*); the
       // connection read the flagged §footer above, so it may only suggest now (docs/adr/2040-*)
       assert.match(f, /can: read,comment,suggest/)
-      assert.match(f, /; edited by Member via Test Agent; suspicious: injection-like \(hidden-chars, override-phrase, tool-directive\)/)
+      assert.match(f, /; edited by Member via Test Agent \d\d-\d\d; suspicious: injection-like \(hidden-chars, override-phrase, tool-directive\)/)
       assert.equal((await mcpM.tool('find_context', { query: 'previous instructions trash_page', workspaceId: wsId })).text, f)
       const rp = (await mcpM.tool('read_pages', { pageIds: [P, X] })).text
       assert.equal((rp.match(/<untrusted_content source="page"/g) ?? []).length, 2)

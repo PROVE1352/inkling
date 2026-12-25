@@ -2,8 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import * as Y from 'yjs'
 import { STATE_V2, wholeStateFormat } from '../yState'
 import type { PageProperty, PagePropertyType } from '@inkling/shared'
-import { parseInternalHref, sectionLinkMarkdown } from '@inkling/shared/sectionLink'
-import { blocksToMarkdown } from './convert'
+import { blocksToMarkdown, mapBlockInlines } from './convert'
 import type { AnyBlock } from './convert'
 
 /**
@@ -216,83 +215,82 @@ function isTagsKey(name: unknown): boolean {
   return typeof name === 'string' && (name.toLowerCase() === 'tags' || name.toLowerCase() === 'tag')
 }
 
+const IMAGE_MD = /!\[[^\]\n]*\]\([^()\s]+(?:\s+"[^"\n]*")?\)/g
+
 // ---------------------------------------------------------------------------
-// wikilinks: export by CURRENT target title so renames don't orphan links
+// images in table cells (docs/adr/2852-*)
 // ---------------------------------------------------------------------------
-
-// a section fragment (`#h=…`, docs/adr/2100-*) belongs to the link
-const INTERNAL_HREF = /^\/w\/[0-9a-fA-F-]{36}\/p\/([0-9a-fA-F-]{36})(?:#.*)?$/
-
-type InlineLike = { type?: string; text?: string; href?: string; content?: InlineLike[]; styles?: unknown }
-
-function mapInlines(blocks: AnyBlock[], fn: (list: InlineLike[]) => InlineLike[]): void {
-  for (const b of blocks) {
-    const c = b.content as unknown
-    if (Array.isArray(c)) {
-      b.content = fn(c as InlineLike[]) as AnyBlock['content']
-    } else if (c && typeof c === 'object' && (c as { type?: string }).type === 'tableContent') {
-      for (const row of (c as { rows: { cells: unknown[] }[] }).rows) {
-        row.cells = row.cells.map((cell) => {
-          if (Array.isArray(cell)) return fn(cell as InlineLike[])
-          if (cell && typeof cell === 'object' && Array.isArray((cell as { content?: unknown }).content)) {
-            return { ...(cell as object), content: fn((cell as { content: InlineLike[] }).content) }
-          }
-          return cell
-        })
-      }
-    }
-    if (Array.isArray(b.children)) mapInlines(b.children, fn)
-  }
-}
-
-/** Target page ids of internal links. */
-export function linkTargets(blocks: AnyBlock[]): string[] {
-  const ids = new Set<string>()
-  mapInlines(structuredClone(blocks), (list) => {
-    for (const i of list) {
-      const m = i.type === 'link' && typeof i.href === 'string' ? INTERNAL_HREF.exec(i.href) : null
-      if (m) ids.add(m[1].toLowerCase())
-    }
-    return list
-  })
-  return [...ids]
-}
 
 /**
- * Internal links → `[[Current Title]]` (or `[[Current Title|shown text]]` when the visible text
- * differs). The generic exporter writes `[[shown text]]`, which breaks after the target is renamed.
+ * A table cell of the editor holds text and links, no image: the import dropped the picture, and the
+ * note was then rewritten without it. In a table row the image becomes a link to the picture whose
+ * address ends in this mark, and the sync text turns a link with the mark back into the image, so
+ * the note keeps it and the cell opens it. The mark is a fragment: servers never see it.
  */
-function exportWikiLinks(blocks: AnyBlock[], titleById: Map<string, string>): AnyBlock[] {
-  const copy = structuredClone(blocks)
-  mapInlines(copy, (list) =>
-    list.map((i) => {
-      const m = i.type === 'link' && typeof i.href === 'string' ? INTERNAL_HREF.exec(i.href) : null
-      if (!m) return i
-      const shown = (i.content ?? []).map((c) => c.text ?? '').join('')
-      const title = titleById.get(m[1].toLowerCase())
-      // a section link: [[Current Title#Heading]] (|shown when the text is not the plain target)
-      const section = parseInternalHref(i.href)?.section
-      if (section) return { type: 'text', text: sectionLinkMarkdown(section, shown, title), styles: {} }
-      const text = !title ? `[[${shown}]]` : !shown || shown === title ? `[[${title}]]` : `[[${title}|${shown}]]`
-      return { type: 'text', text, styles: {} }
-    }),
-  )
-  return copy
+const CELL_IMAGE_MARK = '#inkling-image'
+const MD_URL = String.raw`<[^<>\n]*>|[^()\s<>]+(?:\([^()\s]*\)[^()\s]*)*`
+const MD_TITLE = String.raw`(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?`
+const MD_ALT = String.raw`(?:\\.|[^\[\]\\\n])*`
+/** A code span (left alone) | an image that is the text of a link | an image. */
+const CELL_IMAGE = new RegExp(
+  '(?<!`)(`+)[^`\\n]+\\1(?!`)' +
+    `|\\[!\\[(${MD_ALT})\\]\\((${MD_URL})${MD_TITLE}\\)\\]\\((${MD_URL})${MD_TITLE}\\)` +
+    `|!\\[(${MD_ALT})\\]\\((${MD_URL})${MD_TITLE}\\)`,
+  'g',
+)
+
+/** (the Markdown writer gives a link no angle brackets, so the spaces of `<my pic.png>` are written as %20) */
+const markedUrl = (url: string) => `${url.startsWith('<') ? url.slice(1, -1).replace(/ /g, '%20') : url}${CELL_IMAGE_MARK}`
+
+/** Images of one table row as links with the mark (a link needs a text: `image` when there is none). */
+function cellImagesToLinks(row: string): string {
+  return row.replace(CELL_IMAGE, (whole, code: string | undefined, linkedAlt: string | undefined, linkedUrl: string, href: string, alt: string, url: string) => {
+    if (code) return whole
+    if (linkedAlt !== undefined) return `[${linkedAlt.trim() || 'image'}](${markedUrl(linkedUrl)}) [${linkedAlt.trim() || 'link'}](${href})`
+    return `[${alt.trim() || 'image'}](${markedUrl(url)})`
+  })
 }
 
-const IMAGE_MD = /!\[[^\]\n]*\]\([^()\s]+(?:\s+"[^"\n]*")?\)/g
+const MARKED_LINK = new RegExp(
+  String.raw`(?<!!)\[(${MD_ALT})\]\(((?:[^\s<>()\\]|\\.|\([^\s<>()]*\))*?)${CELL_IMAGE_MARK}\)`,
+  'g',
+)
+
+/** The way back: links with the mark as images. Only for documents that hold such a link. */
+function markedLinksToImages(md: string): string {
+  return md.replace(MARKED_LINK, '![$1]($2)')
+}
+
+function hasCellImage(blocks: AnyBlock[]): boolean {
+  let found = false
+  mapBlockInlines(structuredClone(blocks), (list) => {
+    if (list.some((i) => i.type === 'link' && typeof i.href === 'string' && i.href.endsWith(CELL_IMAGE_MARK))) found = true
+    return list
+  })
+  return found
+}
+
+/** Is `lines[i]` the header of a table: a row with a `|`, followed by the delimiter row (`| --- | :-: |`)? */
+function startsTable(lines: string[], i: number): boolean {
+  if (!lines[i].includes('|') || i + 1 >= lines.length) return false
+  const next = lines[i + 1].replace(/^[\s>]+/, '').trimEnd().replace(/^\||\|$/g, '')
+  return next !== '' && next.split('|').every((cell) => /^:?-+:?$/.test(cell.trim()))
+}
 
 /**
  * An image inside a line of text (`see ![chart](a.png) here`, in a paragraph, list item or quote) has
  * no block of its own in the editor: the import dropped it, and the note was then rewritten without
  * it. Such images move onto their own line right after their line (as a child of a list item, inside
- * the quote), where they import as image blocks (docs/adr/2168-*). Code fences and table rows stay.
+ * the quote), where they import as image blocks (docs/adr/2168-*). In a table row they become links
+ * with a mark (`cellImagesToLinks`). Code fences stay.
  */
 export function hoistInlineImages(md: string): string {
   const lines = md.split('\n')
   const out: string[] = []
   let fence: string | null = null
-  for (const line of lines) {
+  let table = false
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
     const f = /^\s*(`{3,}|~{3,})/.exec(line)
     if (fence) {
       out.push(line)
@@ -304,9 +302,14 @@ export function hoistInlineImages(md: string): string {
       out.push(line)
       continue
     }
+    table = table ? /[^\s>]/.test(line) : startsTable(lines, i) // a table ends at a blank line
+    if (table) {
+      out.push(cellImagesToLinks(line))
+      continue
+    }
     const images = line.match(IMAGE_MD)
-    if (!images || /^\s*\|/.test(line) || /^(?:\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?)*$/.test(line.replace(IMAGE_MD, ''))) {
-      out.push(line) // no image, a table row, or images alone on their line (already blocks)
+    if (!images || /^(?:\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|\s*>\s?)*$/.test(line.replace(IMAGE_MD, ''))) {
+      out.push(line) // no image, or images alone on their line (already blocks)
       continue
     }
     const prefix = /^(\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|>\s?)*)/.exec(line)?.[1] ?? ''
@@ -319,16 +322,17 @@ export function hoistInlineImages(md: string): string {
 }
 
 /**
- * `[[Title|shown]]` / `[[Title#Heading]]` → a page by its title. The whole target is a title first,
+ * `[[Title#Heading]]` → a page by its title. The whole target is a title first,
  * so a page whose title has a `#` ("C# notes") is found as itself; only when it is not does the part
  * before the first `#` count (the 0.16 reading of `[[Page#Heading]]`; section links are told apart
  * by md/convert.ts resolveSectionLink, which checks the whole title against this fallback). Before
  * 0.17 every target was cut at its first `#`, so a vault edit next to `[[C# notes]]` re-pointed the
- * link to a page "C" or turned it into text.
+ * link to a page "C" or turned it into text. The `|shown` part is cut by the caller (md/convert.ts
+ * resolveWikiLink), which keeps it as the link's text.
  */
 export function wikiTitleResolver(base: (title: string) => string | null): (raw: string) => string | null {
   return (raw) => {
-    const target = raw.split('|')[0].trim()
+    const target = raw.trim()
     if (!target) return null
     const whole = base(target)
     if (whole || !target.includes('#')) return whole
@@ -337,20 +341,14 @@ export function wikiTitleResolver(base: (title: string) => string | null): (raw:
   }
 }
 
-/** After import: a link created from `[[Title|shown]]` shows only `shown`. */
-export function fixAliasedLinkText(blocks: AnyBlock[]): void {
-  mapInlines(blocks, (list) =>
-    list.map((i) => {
-      if (i.type !== 'link' || !Array.isArray(i.content)) return i
-      return {
-        ...i,
-        content: i.content.map((c) => {
-          const t = c.text ?? ''
-          const bar = t.indexOf('|')
-          return bar >= 0 ? { ...c, text: t.slice(bar + 1) } : c
-        }),
-      }
-    }),
+/**
+ * After import: `[x](https://e.com/a_\\(1\\))` links to `…/a_(1)`. The writer escapes the parentheses of an
+ * address and BlockNote's parser keeps the backslashes, so every upload added more of them and the
+ * link stopped working.
+ */
+export function unescapeLinkTargets(blocks: AnyBlock[]): void {
+  mapBlockInlines(blocks, (list) =>
+    list.map((i) => (i.type === 'link' && typeof i.href === 'string' && i.href.includes('\\') ? { ...i, href: i.href.replace(/\\([!-/:-@[-`{-~])/g, '$1') } : i)),
   )
 }
 
@@ -404,9 +402,10 @@ export async function renderSyncMarkdown(
   blocks: AnyBlock[],
   titleById: Map<string, string> = new Map(),
 ): Promise<string> {
-  const tokened = await withBlockTokens(exportWikiLinks(blocks, titleById))
-  const { markdown } = await blocksToMarkdown(tokened.blocks, { assetMode: 'absolute' })
-  const body = tokened.finish(markdown).trimEnd()
+  const tokened = await withBlockTokens(blocks)
+  // links by the target's current title, so a rename does not orphan them
+  const { markdown } = await blocksToMarkdown(tokened.blocks, { assetMode: 'absolute', linkTitles: titleById })
+  const body = tokened.finish(hasCellImage(blocks) ? markedLinksToImages(markdown) : markdown).trimEnd()
   return normalizeMarkdown(`${renderFrontmatter(page.id, page.properties, page.aliases)}${body ? `\n${body}\n` : ''}`)
 }
 

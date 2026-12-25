@@ -5,11 +5,11 @@
 
 /**
  * Files up to this size load as soon as the preview comes near the screen; larger ones wait for a press
- * on "Load preview (25.1 MB)". 10 MB (docs/adr/2482-*): the /files route answers no byte ranges, so page 1
- * waits for the whole file; measured at 20 Mbit/s that is about 4 s for 10 MB and 6.5 s for 15 MB, and a
- * page opened only to read its text should not spend more than that on mobile data without being asked.
+ * on "Load preview (60.1 MB)". 25 MB is the largest upload from a browser (docs/adr/2801-*): only the start
+ * of the file and the pages near the view are fetched, so the size of the file no longer decides what a
+ * page opened for its text costs. A damaged file can still take all of it, hence a limit at all.
  */
-export const AUTO_LOAD_MAX_BYTES = 10 * 1024 * 1024
+export const AUTO_LOAD_MAX_BYTES = 25 * 1024 * 1024
 
 export function isPdfMime(mime: string | undefined | null): boolean {
   return (mime ?? '').split(';')[0].trim().toLowerCase() === 'application/pdf'

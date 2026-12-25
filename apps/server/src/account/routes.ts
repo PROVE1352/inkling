@@ -10,10 +10,10 @@ import { hashSessionToken } from '../sessionTokens'
 import { SESSION_ONLY_MESSAGE } from '../tokenPolicy'
 import { twoFactorEnabled, verifySecondFactor } from '../twoFactor'
 import { deleteAccount, planAccountDeletion } from './deletion'
+import { REAUTH_WINDOW_MS } from './reauth'
 import { afterLastMemberLeft, purgeDeletedWorkspace } from './workspacePurge'
 
 /** A delegated or OIDC account proves itself with a session this recent (docs/adr/2514-*). */
-export const REAUTH_WINDOW_MS = 10 * 60 * 1000
 
 const strictRateLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
 
@@ -57,7 +57,7 @@ export async function registerAccountRoutes(api: FastifyInstance): Promise<void>
     const me = getUser(req)
     const [u] = await db.select({ origin: users.origin, isAdmin: users.isAdmin, trial: users.trial }).from(users).where(eq(users.id, me.id)).limit(1)
     if (!u) throw notFound()
-    const plan = await planAccountDeletion(db, me.id)
+    const plan = await planAccountDeletion(db, me.id, 'self')
     const local = u.origin === 'local'
     return {
       deleted: plan.purge,
@@ -107,7 +107,7 @@ export async function registerAccountRoutes(api: FastifyInstance): Promise<void>
       // the sign-in guard: IP ban, account backoff, and a failure counts as a sign-in failure
       assertNotBanned(req)
       assertAccount(acct)
-      if (!body.password || !(await verifyPassword(u.passwordHash, body.password))) {
+      if (!body.password || !(await verifyPassword(u.passwordHash, body.password, req))) {
         await recordFailure(req, 'delete-account', acct)
         throw new AppError(400, 'INVALID_PASSWORD', 'Current password is incorrect')
       }

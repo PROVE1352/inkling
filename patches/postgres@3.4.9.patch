@@ -1,0 +1,223 @@
+diff --git a/src/connection.js b/src/connection.js
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..ab310a0cf68054db5059368f596cd3ec88bfabd2 100644
+--- a/src/connection.js
++++ b/src/connection.js
+@@ -103,6 +103,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     , stream = null
+     , chunk = null
+     , ended = null
++    , broken = null // inkling: the error of the socket, until it has closed
+     , nonce = null
+     , query = null
+     , final = null
+@@ -136,7 +137,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       error(e)
+       return
+     }
+-    x.on('error', error)
++    x.on('error', socketError)
+     x.on('close', closed)
+     x.on('drain', drain)
+     return x
+@@ -163,19 +164,34 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     if (q.cancelled)
+       return
+ 
++    // inkling: nothing is sent, or kept for the next connection, once this one has failed
++    if (broken || !socket)
++      return queryError(q, broken || Errors.connection('CONNECTION_CLOSED', options))
++
++    const alone = !query
+     try {
+       q.state = backend
+-      query
+-        ? sent.push(q)
+-        : (query = q, query.active = true)
++      alone
++        ? (query = q, query.active = true)
++        : sent.push(q)
+ 
+       build(q)
+-      return write(toBuffer(q))
++      const more = write(toBuffer(q))
+         && !q.describeFirst
+         && !q.cursorFn
+         && sent.length < max_pipeline
+-        && (!q.options.onexecute || q.options.onexecute(connection))
++      // inkling: a BEGIN that was sent has this connection, also when no more may be sent after it
++      return q.options.onexecute
++        ? q.options.onexecute(connection)
++        : more
+     } catch (error) {
++      // inkling: nothing of it was sent, and the queries before it go on
++      if (!alone) {
++        sent.remove(q)
++        queryError(q, error)
++        return true
++      }
++
+       sent.length === 0 && write(Sync)
+       errored(error)
+       return true
+@@ -252,6 +268,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function nextWrite(fn) {
++    if (!socket) // inkling
++      return chunk = nextWriteTimer = null
++
+     const x = socket.write(chunk, fn)
+     nextWriteTimer !== null && clearImmediate(nextWriteTimer)
+     chunk = nextWriteTimer = null
+@@ -288,7 +307,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     socket.removeAllListeners()
+     socket = tls.connect(options)
+     socket.on('secureConnect', connected)
+-    socket.on('error', error)
++    socket.on('error', socketError)
+     socket.on('close', closed)
+     socket.on('drain', drain)
+   }
+@@ -378,6 +397,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     }
+   }
+ 
++  function socketError(err) {
++    broken = err
++    error(err)
++  }
++
+   function error(err) {
+     if (connection.queue === queues.connecting && options.host[retries + 1])
+       return
+@@ -438,6 +462,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     remaining = 0
+     incomings = null
+     clearImmediate(nextWriteTimer)
++    chunk = nextWriteTimer = null
+     socket.removeListener('data', data)
+     socket.removeListener('connect', connected)
+     idleTimer.cancel()
+@@ -447,14 +472,24 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     socket.removeAllListeners()
+     socket = null
+ 
++    // inkling: whatever this connection still holds ends with it. Left to the next one, a query waited for ever or got
++    // the answer of another, and a BEGIN that was never sent succeeded.
++    const next = initial
++    initial = null
++    ;(query || sent.length) && error(broken || Errors.connection('CONNECTION_CLOSED', options, socket))
++    query = results = errorResponse = broken = null
++    result = new Result()
++    rows = 0
++    initial = next
++
+     if (initial)
+       return reconnect()
+ 
+-    !hadError && (query || sent.length) && error(Errors.connection('CONNECTION_CLOSED', options, socket))
+     closedTime = performance.now()
+     hadError && options.shared.retries++
+     delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
+     onclose(connection, Errors.connection('CONNECTION_CLOSED', options, socket))
++    ending && !initial && terminate() // inkling: end() waits for this connection
+   }
+ 
+   /* Handlers */
+@@ -561,7 +596,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+       if (needsTypes) {
+         initial.reserve && (initial = null)
+-        return fetchArrayTypes()
++        return fetchArrayTypes().catch(noop) // inkling: `initial` has the error
+       }
+ 
+       initial && !initial.reserve && execute(initial)
+@@ -837,15 +872,18 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   async function PortalSuspended() {
++    const q = query
+     try {
+-      const x = await Promise.resolve(query.cursorFn(result))
++      const x = await Promise.resolve(q.cursorFn(result))
++      if (q !== query) // inkling: the connection closed meanwhile
++        return
+       rows = 0
+       x === CLOSE
+         ? write(Close(query.portal))
+         : (result = new Result(), write(Execute('', query.cursorRows)))
+     } catch (err) {
+-      write(Sync)
+-      query.reject(err)
++      q === query && write(Sync)
++      q.reject(err)
+     }
+   }
+ 
+diff --git a/src/index.js b/src/index.js
+index c7fba3dace20173f4cb13f3f138bb6d213b43683..365956738662019aba8be95d1d2848d810d6abff 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -216,15 +216,28 @@ function Postgres(a, b) {
+       : move(c, reserved)
+     c.reserved.release = true
+ 
++    // inkling: a reservation ends with its connection, which belongs to the pool again
++    let over = null
++    c.onclose = e => {
++      over = e
++      while (queue.length)
++        queue.shift().reject(e)
++    }
++
+     const sql = Sql(handler)
+     sql.release = () => {
+-      c.reserved = null
++      if (over)
++        return
++      c.onclose = c.reserved = null
+       onopen(c)
+     }
+ 
+     return sql
+ 
+     function handler(q) {
++      if (over)
++        return q.reject(over)
++
+       c.queue === full
+         ? queue.push(q)
+         : c.execute(q) || move(c, full)
+@@ -236,13 +249,20 @@ function Postgres(a, b) {
+     const queries = Queue()
+     let savepoints = 0
+       , connection
++      , over = null
+       , prepare = null
+ 
+     try {
+       await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute }).execute()
+       return await Promise.race([
+         scope(connection, fn),
+-        new Promise((_, reject) => connection.onclose = reject)
++        // inkling: a transaction ends with its connection, which belongs to the pool again
++        new Promise((_, reject) => connection.onclose = e => {
++          over = e
++          while (queries.length)
++            queries.shift().reject(e)
++          reject(e)
++        })
+       ])
+     } catch (error) {
+       throw error
+@@ -290,6 +310,9 @@ function Postgres(a, b) {
+ 
+       function handler(q) {
+         q.catch(e => uncaughtError || (uncaughtError = e))
++        if (over)
++          return q.reject(over)
++
+         c.queue === full
+           ? queries.push(q)
+           : c.execute(q) || move(c, full)

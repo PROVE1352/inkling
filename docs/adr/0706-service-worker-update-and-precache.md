@@ -1,6 +1,6 @@
 # 0706. Service worker: prompt-to-update, trimmed precache, full server-route denylist
 
-- Status: Accepted
+- Status: Accepted (hand-off replaced by [2681](2681-the-new-worker-takes-over-before-the-click.md))
 - Date: 2026-11-07
 
 ## Context

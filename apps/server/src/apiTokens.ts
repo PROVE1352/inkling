@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm'
 import { hasGrantsSql } from './pageGrants'
+import { aiHiddenAnywhereSql } from './aiScope'
 import { API_TOKEN_PREFIX } from '@inkling/shared'
 import type { AccessRange, AdminApiTokenDTO, ApiTokenDTO } from '@inkling/shared'
 import { db } from './db/index'
@@ -8,6 +9,7 @@ import { apiTokens, users } from './db/schema'
 import type { AuthUser } from './auth'
 import { sha256, STORED_SCOPE_FULL, STORED_SCOPE_READ_ONLY, canWriteFromScopes } from './oauth'
 import { agentMembershipsSql, columnsToRange, rangeToColumns, rangeView, rootWorkspaceSql, scopeFromColumns } from './tokenRange'
+import { forgetOwners } from './rateLimitKey'
 
 /**
  * Personal API tokens (docs/adr/1201-*).
@@ -40,10 +42,11 @@ export function tokenDisplayPrefix(token: string): string {
 export async function createApiToken(
   userId: string,
   input: { name: string; expiresInDays: number | null; access: 'read' | 'write'; range: AccessRange },
+  exec: Pick<typeof db, 'insert'> = db,
 ): Promise<{ id: string; secret: string }> {
   const secret = newApiToken()
   const expiresAt = input.expiresInDays === null ? null : new Date(Date.now() + input.expiresInDays * 86_400_000)
-  const [row] = await db
+  const [row] = await exec
     .insert(apiTokens)
     .values({
       userId,
@@ -83,6 +86,7 @@ export async function getApiTokenUser(token: string, ip: string | null): Promise
       name_: users.name,
       isAdmin: users.isAdmin,
       hasGrants: hasGrantsSql(users.id),
+      aiHidden: aiHiddenAnywhereSql(users.id),
     })
     .from(apiTokens)
     .innerJoin(users, eq(users.id, apiTokens.userId))
@@ -114,6 +118,7 @@ export async function getApiTokenUser(token: string, ip: string | null): Promise
     range: scopeFromColumns(row.id, row, row.rootWorkspaceId, row.agentMemberships),
     // page rows (docs/adr/1253-*): guest workspaces are hidden from tokens
     ...(row.hasGrants ? { hasGrants: true } : {}),
+    aiHidden: row.aiHidden,
   }
 }
 
@@ -185,11 +190,13 @@ export async function adminListApiTokens(userId: string): Promise<AdminApiTokenD
 /** Revokes every token of `userId` (password reset, admin action). Returns how many. */
 export async function revokeAllApiTokens(userId: string, exec: Pick<typeof db, 'delete'> = db): Promise<number> {
   const rows = await exec.delete(apiTokens).where(eq(apiTokens.userId, userId)).returning({ id: apiTokens.id })
+  forgetOwners(rows.map((r) => `token:${r.id}`))
   return rows.length
 }
 
 /** Expired tokens are removed by the hourly housekeeping (a token without expiry stays). */
 export async function purgeExpiredApiTokens(now: Date): Promise<number> {
   const rows = await db.delete(apiTokens).where(lt(apiTokens.expiresAt, now)).returning({ id: apiTokens.id })
+  forgetOwners(rows.map((r) => `token:${r.id}`))
   return rows.length
 }

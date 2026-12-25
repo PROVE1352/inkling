@@ -2,7 +2,7 @@
 // (docs/adr/1190-*, 1191-*, 1192-*). The older Slack / Discord keys stay in auth-admin.ts.
 export default {
   'webhooks.introAll':
-    'Send a short summary and link to Slack or Discord, or signed JSON events to any https endpoint (n8n, Zapier, your own server). Pages in the private (🔒) section are never sent.',
+    'Send a short summary and link to Slack or Discord, or signed JSON events to an https endpoint (n8n, Zapier, your own server). Private pages are not sent.',
   'webhooks.kindLabel': 'Type',
   'webhooks.kindChat': 'Slack / Discord',
   'webhooks.kindGeneric': 'Generic (JSON)',

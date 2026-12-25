@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { UserDTO } from '@inkling/shared'
-import { api, ApiError, qk, useAuthMode } from '../../api'
+import { api, ApiError, qk, signedIn, useAuthMode } from '../../api'
 import { useT, tMaybe } from '../../i18n'
 import { trialDelayMs, trialErrorKey, trialFormMs, trialLandingPath } from '../../lib/trial'
 import { useSignupShownAt } from '../account/SignupExtras'
@@ -46,9 +46,8 @@ export function TrialButton({ placement }: { placement: 'login' | 'register' }) 
         method: 'POST',
         body: JSON.stringify({ formMs: trialFormMs(shownAt, Date.now()), website: '', ...(legalVersion ? { legalVersion } : {}) }),
       })
-      qc.setQueryData(qk.me, r.user)
-      await qc.invalidateQueries({ queryKey: qk.me })
-      void qc.invalidateQueries({ queryKey: qk.workspaces })
+      signedIn(qc, r.user)
+      await qc.refetchQueries({ queryKey: qk.me }, { cancelRefetch: false })
       navigate(trialLandingPath(r), { replace: true })
     } catch (err) {
       if (err instanceof ApiError) {
@@ -82,7 +81,7 @@ export function TrialButton({ placement }: { placement: 'login' | 'register' }) 
         </p>
       )}
       <SignupAgreementLine />
-      <p className="break-keep text-center text-[11px] leading-relaxed text-sub">{t('trial.hint', { hours: trial.hours })}</p>
+      <p className="break-keep text-center text-xs leading-relaxed text-sub">{t('trial.hint', { hours: trial.hours })}</p>
     </div>
   )
 }

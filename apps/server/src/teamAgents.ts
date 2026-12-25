@@ -1,3 +1,4 @@
+import { aiVisibleOr } from './aiScope'
 import { sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import {
@@ -251,12 +252,14 @@ const iso = (d: Date | string) => new Date(d).toISOString()
 /**
  * The workspace's agents right now: live claims, open suggestions and what each person's agents did
  * since `sinceMs` (at most 7 days back), grouped by person. Titles and anchors of pages the viewer
- * cannot see are left out (`hidden`); the counts still include them.
+ * cannot see are left out (`hidden`); the counts still include them. Pages hidden from AI are not in an AI
+ * connection's answer at all, counts included (docs/adr/2761-*).
  */
 export async function readTeamAgents(workspaceId: string, viewerId: string, sinceMs: number, nowMs = Date.now()): Promise<TeamAgentsDTO> {
   const since = new Date(Math.max(sinceMs, nowMs - TEAM_WINDOW_MAX_MS))
   const sinceSql = sql`${since.toISOString()}::timestamptz`
   const vis = visibleNowSql(viewerId)
+  const notHidden = (col: SQL) => aiVisibleOr(col, viewerId)
 
   const claims = (await db.execute(sql`
     SELECT l.page_id AS "pageId", l.anchor, l.user_id AS "userId", l.connection, coalesce(l.via, t.name, '') AS client,
@@ -265,7 +268,7 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
       FROM section_leases l
       LEFT JOIN pages p ON p.id = l.page_id
       LEFT JOIN api_tokens t ON l.connection = 'token:' || t.id::text
-     WHERE l.workspace_id = ${workspaceId} AND l.expires_at > now()
+     WHERE l.workspace_id = ${workspaceId} AND l.expires_at > now() AND ${notHidden(sql`l.page_id`)}
      ORDER BY l.expires_at, l.page_id, l.anchor
   `)) as unknown as { pageId: string; anchor: string; userId: string; connection: string; client: string; expiresAt: Date | string; ttl: number; title: string | null; visible: boolean }[]
 
@@ -275,12 +278,12 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
       FROM section_suggestions s
       LEFT JOIN pages p ON p.id = s.page_id
       LEFT JOIN api_tokens t ON s.connection = 'token:' || t.id::text
-     WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION}
+     WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${notHidden(sql`s.page_id`)}
      ORDER BY s.created_at DESC, s.id
      LIMIT ${MAX_SUGGESTIONS}
   `)) as unknown as { id: string; pageId: string; anchor: string; userId: string; mode: string; client: string; createdAt: Date | string; title: string | null; visible: boolean }[]
   const [{ n: openTotal }] = (await db.execute(sql`
-    SELECT count(*)::int AS n FROM section_suggestions WHERE workspace_id = ${workspaceId} AND status = 'open' AND connection <> ${EXAMPLE_CONNECTION}
+    SELECT count(*)::int AS n FROM section_suggestions WHERE workspace_id = ${workspaceId} AND status = 'open' AND connection <> ${EXAMPLE_CONNECTION} AND ${notHidden(sql`page_id`)}
   `)) as unknown as { n: number }[]
 
   const activity = (await db.execute(sql`
@@ -289,7 +292,7 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
            count(*) FILTER (WHERE kind = 'page_added')::int AS created,
            max(changed_at) AS "lastAt"
       FROM page_changes
-     WHERE workspace_id = ${workspaceId} AND changed_at >= ${sinceSql} AND ${agentViaSql(sql`via_client`)} AND actor_id IS NOT NULL
+     WHERE workspace_id = ${workspaceId} AND changed_at >= ${sinceSql} AND ${agentViaSql(sql`via_client`)} AND actor_id IS NOT NULL AND ${notHidden(sql`page_id`)}
      GROUP BY actor_id, via_client
   `)) as unknown as { userId: string; client: string; edits: number; created: number; lastAt: Date | string }[]
 
@@ -300,7 +303,7 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
           FROM (
             SELECT actor_id AS "userId", via_client AS client, page_id AS "pageId", max(changed_at) AS at
               FROM page_changes
-             WHERE workspace_id = ${workspaceId} AND changed_at >= ${sinceSql} AND ${agentViaSql(sql`via_client`)} AND actor_id IS NOT NULL
+             WHERE workspace_id = ${workspaceId} AND changed_at >= ${sinceSql} AND ${agentViaSql(sql`via_client`)} AND actor_id IS NOT NULL AND ${notHidden(sql`page_id`)}
              GROUP BY actor_id, via_client, page_id
           ) x
       ) r
@@ -313,7 +316,7 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
     SELECT s.author_id AS "userId", coalesce(s.via, t.name, '') AS client, count(*)::int AS n, max(s.created_at) AS "lastAt"
       FROM section_suggestions s
       LEFT JOIN api_tokens t ON s.connection = 'token:' || t.id::text
-     WHERE s.workspace_id = ${workspaceId} AND s.created_at >= ${sinceSql} AND s.connection <> '' AND s.connection <> ${EXAMPLE_CONNECTION}
+     WHERE s.workspace_id = ${workspaceId} AND s.created_at >= ${sinceSql} AND s.connection <> '' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${notHidden(sql`s.page_id`)}
      GROUP BY 1, 2
   `)) as unknown as { userId: string; client: string; n: number; lastAt: Date | string }[]
 
@@ -324,7 +327,7 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
       CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(e.before->'seqs', '[]'::jsonb)) s(seq)
       JOIN page_changes pc ON pc.seq = s.seq::bigint
      WHERE e.workspace_id = ${workspaceId} AND e.action = 'page.changes_reverted' AND e.created_at >= ${sinceSql}
-       AND ${agentViaSql(sql`pc.via_client`)} AND pc.actor_id IS NOT NULL
+       AND ${agentViaSql(sql`pc.via_client`)} AND pc.actor_id IS NOT NULL AND ${notHidden(sql`pc.page_id`)}
      GROUP BY 1, 2
   `)) as unknown as { userId: string; client: string; n: number }[]
 

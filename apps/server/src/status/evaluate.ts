@@ -211,6 +211,20 @@ export function dbPasswordWeakness(databaseUrl: string): DbPasswordReason | null
   return null
 }
 
+/**
+ * The boot line for a production server on development database settings (KNOWN-ISSUES B-L4): the same
+ * judgement as Admin › Status, but in the log of whoever starts the server. Only the reason is named,
+ * never the password. null = nothing to say.
+ */
+export function databaseBootWarning(url: string | undefined, isProd: boolean): string | null {
+  if (!isProd) return null
+  if (!url?.trim()) return 'DATABASE_URL is not set: the development default on localhost is used. Set it to your database.'
+  const why = dbPasswordWeakness(url)
+  if (!why) return null
+  const text: Record<DbPasswordReason, string> = { empty: 'empty', sameAsUser: 'the same as the user name', common: 'a common default', short: `shorter than ${MIN_DB_PASSWORD} characters` }
+  return `The database password is ${text[why]}: anyone who reaches the database port can read every page. Set a strong one (docs/OPERATIONS.md, "Before first deploy").`
+}
+
 // ---------------------------------------------------------------------------
 // Groups
 // ---------------------------------------------------------------------------
@@ -291,7 +305,10 @@ function backupItems(f: StatusFacts): StatusItem[] {
   } else {
     const limit = THRESHOLDS.restoreTestFactor * days * DAY
     const rtAt = ts(rt?.at)
-    if (rtAt && f.now - rtAt > limit) {
+    if (st.restoreTestSkipped) {
+      rtLevel = 'warn'
+      rtReason = 'skipped'
+    } else if (rtAt && f.now - rtAt > limit) {
       rtLevel = 'warn'
       rtReason = 'old'
     } else if (!rtAt && lastAt && f.now - ts(st.startedAt) > limit) {
@@ -299,7 +316,7 @@ function backupItems(f: StatusFacts): StatusItem[] {
       rtReason = 'never'
     }
   }
-  out.push(item('backup.restoreTest', rtLevel, { at: rt?.at ?? null, everyDays: days, reason: rtReason }))
+  out.push(item('backup.restoreTest', rtLevel, { at: (rtReason === 'skipped' ? st.restoreTestSkipped?.at : rt?.at) ?? null, everyDays: days, reason: rtReason }))
 
   out.push(item('backup.next', st.nextRunAt ? 'ok' : 'off', { at: st.nextRunAt ?? null, schedule: cfg.schedule ?? null }))
 

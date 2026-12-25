@@ -1,9 +1,7 @@
-import { NodeResizer, type NodeProps } from '@xyflow/react'
+import type { NodeProps } from '@xyflow/react'
 import type { RFNodeData } from '../types'
-import { borderColor, tintBackground } from '../canvasColors'
 import { LinkIcon } from '../../Icons'
-import { useCanvasContext } from '../canvasContext'
-import { NodeHandles } from './NodeHandles'
+import { NodeFrame } from './NodeFrame'
 
 function hostOf(url: string): string {
   try {
@@ -26,7 +24,6 @@ function isSafeUrl(url: string): boolean {
 // URL card (simple form: shows the domain). Click → new tab.
 export function LinkNode({ data, selected }: NodeProps) {
   const d = data as RFNodeData
-  const { readOnly } = useCanvasContext()
   const url = d.url ?? ''
 
   const open = () => {
@@ -34,29 +31,23 @@ export function LinkNode({ data, selected }: NodeProps) {
   }
 
   return (
-    <div
-      className="group flex h-full w-full items-center gap-2 overflow-hidden rounded-lg border px-3 text-sm text-ink shadow-sm"
-      style={{ borderColor: borderColor(d.color), background: tintBackground(d.color) }}
+    <NodeFrame
+      data={d}
+      selected={selected}
+      minWidth={140}
+      minHeight={44}
+      className="flex items-center justify-center gap-2 px-3"
       onDoubleClick={open}
     >
-      <NodeResizer
-        isVisible={selected && !readOnly}
-        minWidth={140}
-        minHeight={44}
-        color="var(--color-accent)"
-      />
-      <NodeHandles />
-      <span className="shrink-0 text-sub">
-        <LinkIcon size={15} />
-      </span>
+      <LinkIcon size={15} className="shrink-0 text-sub" />
       <button
         type="button"
         onClick={open}
-        className="nodrag min-w-0 flex-1 truncate text-left text-accent hover:underline"
+        className="nodrag min-w-0 truncate text-left text-accent hover:underline"
         title={url}
       >
         {hostOf(url)}
       </button>
-    </div>
+    </NodeFrame>
   )
 }

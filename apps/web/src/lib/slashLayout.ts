@@ -28,7 +28,7 @@ export const SLASH_LAYOUT = [
     ],
   },
   { group: 'slashMenu.media', keys: ['image', 'file', 'link_embed'] },
-  { group: 'slashMenu.data', keys: ['db_view', 'chart', 'query', 'button'] },
+  { group: 'slashMenu.data', keys: ['db_new', 'db_view', 'chart', 'query', 'button'] },
   { group: 'slashMenu.math', keys: ['math', 'inline_math', 'emoji'] },
   {
     group: 'slashMenu.more',

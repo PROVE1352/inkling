@@ -2,7 +2,7 @@
 // Command palette search: Korean initial consonants, both languages, ranking, recent commands (docs/adr/1402-*).
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { choseong, pushRecent, scoreText, searchCommands } from './search'
+import { choseong, nameMatches, pushRecent, scoreText, searchCommands } from './search'
 
 const items = [
   { id: 'app.toggleSidebar', texts: ['사이드바 접기/펴기', 'Toggle sidebar', '⌘\\'] },
@@ -13,6 +13,24 @@ const items = [
   { id: 'app.settings', texts: ['설정', 'Settings'] },
 ]
 const ids = (r) => r.map((x) => x.id)
+
+describe('nameMatches (commands at the end of the search)', () => {
+  const list = [
+    { id: 'export', texts: ['전체 내보내기 (.zip)', 'Export all (.zip)'] },
+    { id: 'folder', texts: ['폴더 가져오기', 'Import folder'] },
+    { id: 'files', texts: ['마크다운 가져오기 (.md/.zip)', 'Import Markdown (.md/.zip)'] },
+  ]
+  it('finds a command by a word of its name in either language', () => {
+    assert.deepEqual(ids(nameMatches(list, '내보내기')), ['export'])
+    assert.deepEqual(ids(nameMatches(list, 'import')).sort(), ['files', 'folder'])
+    assert.deepEqual(ids(nameMatches(list, '폴더 가져')), ['folder'])
+  })
+  it('needs two characters, and scattered letters are no match', () => {
+    assert.deepEqual(nameMatches(list, '가'), [])
+    assert.deepEqual(nameMatches(list, 'ipl'), [])
+    assert.deepEqual(nameMatches(list, ''), [])
+  })
+})
 
 describe('choseong', () => {
   it('maps syllables to their initial consonant and leaves the rest', () => {

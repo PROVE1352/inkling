@@ -200,7 +200,7 @@ export function EmojiPicker<T extends HTMLElement>({
         ) : (
           CATEGORIES.map((cat) => (
             <div key={cat.key} className="mb-2 last:mb-0">
-              <div className="mb-1 px-0.5 text-[11px] font-semibold uppercase tracking-wide text-sub">
+              <div className="mb-1 px-0.5 text-xs font-semibold uppercase tracking-wide text-sub">
                 {tr(cat.label)}
               </div>
               <div className="grid grid-cols-8 gap-0.5">

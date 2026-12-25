@@ -183,7 +183,7 @@ export function LaterPanel({ target, onDone }: { target: LaterTarget; onDone?: (
             {t('later.set')}
           </button>
         </form>
-        {zone && <p className="mt-1.5 px-2 text-[11px] text-sub">{t('later.timeZone', { zone })}</p>}
+        {zone && <p className="mt-1.5 px-2 text-xs text-sub">{t('later.timeZone', { zone })}</p>}
       </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
@@ -215,7 +215,7 @@ export function LaterButton({ target, className = '' }: { target: LaterTarget; c
         aria-label={saved ? t('later.saved') : t('later.save')}
         title={saved ? t('later.saved') : t('later.save')}
         data-testid="later-button"
-        className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] hover:bg-hover ${saved ? 'text-accent' : 'text-sub hover:text-ink'} ${className}`}
+        className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-xs hover:bg-hover ${saved ? 'text-accent' : 'text-sub hover:text-ink'} ${className}`}
       >
         <ClockIcon size={12} /> {saved ? t('later.saved') : t('later.save')}
       </button>

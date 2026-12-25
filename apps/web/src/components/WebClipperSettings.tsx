@@ -3,14 +3,13 @@ import { usePages, useWorkspaces } from '../api'
 import { useT } from '../i18n'
 import { readDefaultClipLocation, writeDefaultClipLocation, type ClipLocation } from '../lib/clipPrefs'
 import { buildBookmarklet } from '../lib/clipQuery'
-import { Group, Row } from './SettingsRows'
+import { Group, Row, ROW_BUTTON } from './SettingsRows'
 
 // Settings › Connections › Web clipper (docs/adr/2263-*): the bookmarklet to drag to the bookmarks bar
 // (or copy), what to do where a site's security policy blocks it, the phone share menu, and the
 // default location the /clip screen starts at.
 
-const btn =
-  'rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-40'
+const btn = ROW_BUTTON
 
 function DefaultLocationName({ loc }: { loc: ClipLocation }) {
   const workspaces = useWorkspaces()

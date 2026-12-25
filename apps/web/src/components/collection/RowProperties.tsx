@@ -7,9 +7,12 @@ import { membersWithPeople } from '../../lib/collection'
 import { OPTION_COLORS } from '../../lib/optionColors'
 import { rowPropertyFields, splitRowProperties } from '../../lib/rowProperties'
 import { toast } from '../../lib/toast'
+import { useIsGuest } from '../../lib/useGuest'
+import { useVoting } from '../../lib/votesApi'
 import { EmptyLabelContext } from './cells/EmptyMark'
 import { FieldCell } from './cells/FieldCell'
 import { CollectionRefsContext } from './refsContext'
+import { VotingContext } from './votingContext'
 
 const EXPANDED_KEY = 'inkling:rowProps:expanded'
 
@@ -26,16 +29,19 @@ export function RowProperties({
   wsId,
   page,
   readOnly = false,
+  mayVote = true,
 }: {
   wsId: string
   page: PageMetaDTO
   /** the page's edit lock (docs/adr/0970-*): values only */
   readOnly?: boolean
+  /** may comment here, and so vote (docs/adr/2901-*) */
+  mayVote?: boolean
 }) {
   const pages = usePages(wsId)
   const parent = page.parentId ? pages.data?.find((p) => p.id === page.parentId) : undefined
   if (parent?.kind !== 'collection') return null
-  return <RowPropertyList wsId={wsId} rowId={page.id} collectionId={parent.id} readOnly={readOnly} />
+  return <RowPropertyList wsId={wsId} rowId={page.id} title={page.title} collectionId={parent.id} readOnly={readOnly} mayVote={mayVote} />
 }
 
 /**
@@ -45,19 +51,26 @@ export function RowProperties({
 function RowPropertyList({
   wsId,
   rowId,
+  title,
   collectionId,
   readOnly,
+  mayVote,
 }: {
   wsId: string
   rowId: string
+  title: string
   collectionId: string
   readOnly: boolean
+  mayVote: boolean
 }) {
   const t = useT()
   const detail = useRowDetail(rowId, collectionId)
   const members = useMembers(wsId)
   const updateProps = useUpdateProps(collectionId)
   const updateFields = useUpdateFields(collectionId)
+  // a page guest edits cells, never the property list, and does not vote (docs/adr/2146-*, 2901-*)
+  const guest = useIsGuest(wsId)
+  const voting = useVoting(collectionId, mayVote && !guest)
   const [expanded, setExpanded] = useState(loadExpanded)
 
   const data = detail.data
@@ -85,7 +98,7 @@ function RowPropertyList({
           }
         : f,
     )
-    updateFields.mutate(next)
+    updateFields.mutate({ fields: next, baseFields: allFields }, { onError: (e) => toast({ message: (e as Error).message }) })
     return id
   }
 
@@ -100,6 +113,7 @@ function RowPropertyList({
   }
 
   return (
+    <VotingContext.Provider value={voting}>
     <CollectionRefsContext.Provider value={data.refs ?? null}>
       <EmptyLabelContext.Provider value={t('rowProps.empty')}>
         <section aria-label={t('collection.properties')} className="mb-4 border-b border-line pb-3">
@@ -117,10 +131,12 @@ function RowPropertyList({
                     readOnly={readOnly}
                     onCommit={(v) => commit({ [f.id]: v })}
                     rowId={rowId}
-                    rowProps={isPersonLikeType(f.type) ? row.props : undefined}
+                    rowProps={isPersonLikeType(f.type) || f.type === 'votes' ? row.props : undefined}
+                    rowTitle={title}
+                    onRowPage
                     onCommitPatch={f.type === 'person' ? commit : undefined}
                     onAddOption={
-                      f.type === 'select' || f.type === 'multiSelect' ? (name) => addOption(f.id, name) : undefined
+                      !guest && (f.type === 'select' || f.type === 'multiSelect') ? (name) => addOption(f.id, name) : undefined
                     }
                   />
                 </dd>
@@ -141,5 +157,6 @@ function RowPropertyList({
         </section>
       </EmptyLabelContext.Provider>
     </CollectionRefsContext.Provider>
+    </VotingContext.Provider>
   )
 }

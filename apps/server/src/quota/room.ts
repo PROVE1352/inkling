@@ -327,15 +327,22 @@ export async function workspacesTotalReached(exec: QuotaExec): Promise<boolean> 
 }
 
 /**
- * Stored body bytes (state + state vector) of pages about to be copied, for `bytes` of
- * assertWorkspaceRoom. 0 without reading when no storage limit is set.
+ * Stored bytes of pages about to be copied, for `bytes` of assertWorkspaceRoom, measured as the count of a
+ * workspace measures them (quota/storage.ts): bodies, cells, and of databases the properties, the settings of
+ * the views and the row templates. 0 without reading when no storage limit is set.
  */
-export async function pageBodyBytes(exec: QuotaExec, pageIds: string[]): Promise<number> {
+export async function copiedPageBytes(exec: QuotaExec, pageIds: string[]): Promise<number> {
   if (storageLimitBytes() == null || pageIds.length === 0) return 0
+  const ids = sql`(${sql.join(pageIds.map((id) => sql`${id}::uuid`), sql`, `)})`
   const [r] = await rows<{ n: string | number }>(
     exec,
-    sql`SELECT coalesce(sum(octet_length(state) + coalesce(octet_length(state_vector), 0)), 0)::bigint AS n
-          FROM page_docs WHERE page_id IN (${sql.join(pageIds.map((id) => sql`${id}::uuid`), sql`, `)})`,
+    sql`SELECT (
+          (SELECT coalesce(sum(octet_length(state) + coalesce(octet_length(state_vector), 0)), 0) FROM page_docs WHERE page_id IN ${ids})
+        + (SELECT coalesce(sum(octet_length(title) + pg_column_size(props)), 0) FROM pages WHERE id IN ${ids})
+        + (SELECT coalesce(sum(pg_column_size(fields)), 0) FROM collections WHERE page_id IN ${ids})
+        + (SELECT coalesce(sum(pg_column_size(config) + octet_length(name)), 0) FROM collection_views WHERE page_id IN ${ids})
+        + (SELECT coalesce(sum(pg_column_size(t.*)), 0) FROM collection_row_templates t WHERE collection_id IN ${ids})
+        )::bigint AS n`,
   )
   return Number(r?.n ?? 0)
 }

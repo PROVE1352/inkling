@@ -24,6 +24,7 @@ export default {
   'slashMenu.sub.image': '사진이나 그림',
   'slashMenu.sub.file': 'PDF 같은 첨부 파일',
   'slashMenu.sub.link_embed': '유튜브·피그마 화면이나 링크 카드',
+  'slashMenu.sub.db_new': '새로 만들어 여기에 보여 주는 표',
   'slashMenu.sub.db_view': '데이터베이스의 보기 하나',
   'slashMenu.sub.chart': '막대·선·원 그래프',
   'slashMenu.sub.query': '조건에 맞는 페이지 목록',
@@ -44,6 +45,8 @@ export default {
   'blockMenu.duplicate': '복제',
   'blockMenu.comment': '댓글',
   'blockMenu.color': '색',
+  'blockMenu.headerRow': '머리글 행',
+  'blockMenu.headerColumn': '머리글 열',
   'blockMenu.delete': '삭제',
   // 글자 서식 막대
   'formatBar.comment': '댓글',

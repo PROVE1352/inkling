@@ -163,7 +163,7 @@ export async function expireTrialAccounts(log: (msg: string) => void = (m) => co
  */
 export async function createTrialAccount(
   ctx: SignupContext,
-  hash: (password: string) => Promise<string> = hashPassword,
+  hash: (password: string, req: FastifyRequest) => Promise<string> = hashPassword,
 ): Promise<{ user: UserDTO; workspaceId: string; samplePageId: string | null }> {
   const trial = limits.trial
   if (!trial) throw trialOff()
@@ -180,7 +180,7 @@ export async function createTrialAccount(
   // count under the lock below stays the one that decides
   if ((await trialCounts()).total >= trial.maxAccounts) throw trialFull()
   // a password nobody knows: the random bytes are dropped here
-  const passwordHash = await hash(randomBytes(32).toString('base64url'))
+  const passwordHash = await hash(randomBytes(32).toString('base64url'), ctx.req)
   const { email, name } = ctx.body
   const created = await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${TRIAL_CAP_LOCK})`)

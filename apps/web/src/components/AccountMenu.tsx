@@ -72,7 +72,7 @@ export function AccountMenu({ wsId, guest, onOpenHelp, compact = false }: { wsId
     </button>
   )
   const resetCount = resets > 0 && (
-    <span className="shrink-0 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white" title={t('sidebar.pendingResets')}>
+    <span className="shrink-0 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-medium leading-none text-white" title={t('sidebar.pendingResets')}>
       {resets}
     </span>
   )
@@ -108,11 +108,12 @@ export function AccountMenu({ wsId, guest, onOpenHelp, compact = false }: { wsId
       {open && (
         <Popover anchorRef={btnRef} align={compact ? 'end' : 'start'} onClose={() => setOpen(false)} autoFocus className="w-60">
           <div role="menu" aria-label={t('sidebar.account')} onKeyDown={onKeyDown}>
-            <div className="border-b border-line px-2 pb-2 pt-1">
+            <div className="px-2 pt-1">
               <div className="truncate text-sm font-medium text-ink">{name}</div>
               {me.data?.email && <div className="truncate text-xs text-sub">{me.data.email}</div>}
             </div>
-            <div className="pt-1">
+            <div role="separator" className="nd-menu-sep mt-2" />
+            <div>
               {me.data?.isAdmin && item(<KeyIcon size={16} />, t('sidebar.admin'), () => navigate(`/w/${wsId}/admin`), { end: resetCount })}
               {!guest &&
                 item(
@@ -125,7 +126,8 @@ export function AccountMenu({ wsId, guest, onOpenHelp, compact = false }: { wsId
                 )}
               {item(<KeyboardIcon size={16} />, t('sidebar.shortcuts'), onOpenHelp, { shortcut: 'app.help' })}
             </div>
-            <div className="mt-1 border-t border-line pt-1">{item(<LogOutIcon size={16} />, t('sidebar.logout'), () => void doLogout())}</div>
+            <div role="separator" className="nd-menu-sep" />
+            <div>{item(<LogOutIcon size={16} />, t('sidebar.logout'), () => void doLogout())}</div>
             {/* the taller footer shows them itself */}
             {compact && (
               <div className="px-2">

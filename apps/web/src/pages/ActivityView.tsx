@@ -77,7 +77,7 @@ export function ActivityView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -92,7 +92,7 @@ export function ActivityView() {
           <span className="font-medium">{t('activity.title')}</span>
           {rootId && (
             <>
-              <span className="px-0.5 text-sub/50">›</span>
+              <span aria-hidden className="px-0.5 text-sub/50">›</span>
               <span className="truncate text-accent">{rootTitle || t('common.untitled')}</span>
             </>
           )}
@@ -108,7 +108,7 @@ export function ActivityView() {
         <ThemeToggle />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
         <div className="nd-enter mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
           {/* Filters */}
           <div className="mb-6 flex flex-wrap items-center gap-2" data-testid="activity-filters">
@@ -207,7 +207,7 @@ export function ActivityView() {
             <div className="flex flex-col gap-6" data-testid="activity-list">
               {groups.map((g) => (
                 <section key={g.day}>
-                  <h2 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
+                  <h2 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-sub">
                     {dayLabel(g.day)}
                   </h2>
                   <ul className="rounded-lg border border-line p-1.5">
@@ -248,7 +248,7 @@ export function ActivityView() {
 function ViaBadge({ via }: { via: string }) {
   const t = useT()
   return (
-    <span className="shrink-0 rounded-full bg-accent-soft px-1.5 py-px text-[10px] font-medium text-accent">
+    <span className="shrink-0 rounded-full bg-accent-soft px-1.5 py-px text-xs font-medium text-accent">
       {t('activity.via', { client: via })}
     </span>
   )
@@ -271,7 +271,7 @@ function ActivityRow({ wsId, item, onOpen, onRevert }: { wsId: string; item: Act
           <span className="font-medium text-ink">{item.actor?.name ?? t('activity.someone')}</span>
           {item.via && <ViaBadge via={item.via} />}
           {item.revert?.isRevert && (
-            <span className="shrink-0 rounded bg-hover px-1.5 py-px text-[10px] font-medium text-sub">{t('revert.badgeRevert')}</span>
+            <span className="shrink-0 rounded bg-hover px-1.5 py-px text-xs font-medium text-sub">{t('revert.badgeRevert')}</span>
           )}
           <span className="text-sub">{kindLabel(item.kind)}</span>
           {item.pageTitle !== null ? (
@@ -284,7 +284,7 @@ function ActivityRow({ wsId, item, onOpen, onRevert }: { wsId: string; item: Act
           {item.pageCreatedVia && (
             <span
               title={t('provenance.writtenByAi', { client: item.pageCreatedVia })}
-              className="shrink-0 rounded border border-line px-1 text-[10px] text-sub"
+              className="shrink-0 rounded border border-line px-1 text-xs text-sub"
             >
               {t('activity.aiPage')}
             </span>
@@ -292,24 +292,24 @@ function ActivityRow({ wsId, item, onOpen, onRevert }: { wsId: string; item: Act
         </div>
         {item.headingPath && <div className="truncate text-xs text-sub">{item.headingPath}</div>}
         {item.revert?.revertedBy && (
-          <div className="text-[11px] text-sub" data-testid="activity-reverted">
+          <div className="text-xs text-sub" data-testid="activity-reverted">
             {t('revert.revertedBy', { name: item.revert.revertedBy.name })} · {relativeTime(item.revert.revertedBy.at)}
           </div>
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-0.5">
-        <time dateTime={item.changedAt} title={formatDateTime(item.changedAt)} className="text-[11px] text-sub">
+        <time dateTime={item.changedAt} title={formatDateTime(item.changedAt)} className="text-xs text-sub">
           {relativeTime(item.changedAt)}
         </time>
         {item.hasDiff ? (
-          <button type="button" onClick={onOpen} className="text-[11px] text-accent hover:underline">
+          <button type="button" onClick={onOpen} className="text-xs text-accent hover:underline">
             {t('activity.showChanges')}
           </button>
         ) : item.large ? (
-          <span className="text-[11px] text-sub">{t('activity.large')}</span>
+          <span className="text-xs text-sub">{t('activity.large')}</span>
         ) : null}
         {offersRevert(item) && !item.revert?.revertedBy && item.pageTitle !== null && (
-          <button type="button" onClick={onRevert} className="text-[11px] text-accent hover:underline" data-testid="activity-revert">
+          <button type="button" onClick={onRevert} className="text-xs text-accent hover:underline" data-testid="activity-revert">
             {item.revert?.isRevert ? t('revert.undoShort') : t('revert.short')}
           </button>
         )}

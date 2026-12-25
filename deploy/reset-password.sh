@@ -59,8 +59,11 @@ BEGIN;
 UPDATE users SET password_hash = :'h' WHERE id = :'uid';
 DELETE FROM sessions WHERE user_id = :'uid';
 DELETE FROM oauth_grants WHERE user_id = :'uid';
+DELETE FROM oauth_codes WHERE user_id = :'uid';
 DELETE FROM api_tokens WHERE user_id = :'uid';
 DELETE FROM ical_tokens WHERE user_id = :'uid';
+DELETE FROM user_identities WHERE user_id = :'uid';
+DELETE FROM slack_user_links WHERE user_id = :'uid' AND method = 'link';
 DELETE FROM password_reset_codes WHERE user_id = :'uid';
 UPDATE password_reset_requests SET status = 'resolved', resolved_at = now()
  WHERE user_id = :'uid' AND status = 'pending';
@@ -72,7 +75,8 @@ echo "  Account           : $email"
 echo "  Temporary password: $pw"
 echo
 echo "  All existing logins of this account were ended: sessions, MCP connections and agent tokens,"
-echo "  API tokens and the iCal feed URL. Ask them to change the password in Settings > Account after"
+echo "  API tokens and the iCal feed URL. Connected sign-in services (single sign-on) and linked Slack"
+echo "  accounts were disconnected; they can be connected again in Settings > Account. Ask them to change the password in Settings > Account after"
 echo "  logging in, and to reconnect their apps. Editor tabs already open stay connected until they"
 echo "  reconnect: restart the app (docker compose restart app) to cut them at once."
 echo

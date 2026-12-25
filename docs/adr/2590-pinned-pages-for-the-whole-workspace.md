@@ -1,6 +1,6 @@
 # 2590. Pinned pages: one flag on the page, the same for the whole workspace
 
-- Status: Accepted
+- Status: Accepted; connections may pin since 0.29 ([ADR 2911](2911-connections-set-icon-pin-title-order-and-favorites.md))
 - Date: 2026-11-27
 
 ## Context

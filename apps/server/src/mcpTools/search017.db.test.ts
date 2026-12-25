@@ -87,8 +87,8 @@ describe('[db] search: ranking, grouping, more line, visibility', { skip: !HAS_D
     // compact: one workspace, no group head; §anchor on heading and body lines
     const c = (await mcp.tool('search', { query: w, workspaceId: wsA.id })).text
     assert.doesNotMatch(c, /^## /m)
-    assert.match(c, new RegExp(`^${ids[3].slice(0, 8)} \\| Heading word \\| §${w}-notes ${w} notes$`, 'm'))
-    assert.match(c, new RegExp(`^${ids[5].slice(0, 8)} \\| Body word \\| §_intro We ran the ${w} today\\.$`, 'm'))
+    assert.match(c, new RegExp(`^${ids[3].slice(0, 8)} \\| Heading word \\| §${w}-notes ${w} notes \\| \\d\\d-\\d\\d$`, 'm'))
+    assert.match(c, new RegExp(`^${ids[5].slice(0, 8)} \\| Body word \\| §_intro We ran the ${w} today\\. \\| \\d\\d-\\d\\d$`, 'm'))
   })
 
   it('whole words: regex characters are literal, a non-word edge needs no boundary, Korean particles count as whole words', async () => {

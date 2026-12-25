@@ -10,19 +10,21 @@ import {
   setAdminSchema,
 } from '@inkling/shared'
 import {
-  isValidResetCode,
   issueResetCode,
   issueVerifyToken,
+  resetCodeExpiry,
   resolvePendingRequests,
   revokeSessions,
   setPassword,
+  signInOrigins,
+  signupKeyRecovers,
   withAdminLock,
 } from '../accounts'
 import { getUser, requireAdmin, verifyPassword } from '../auth'
 import { banIp, guardPolicy, ipKey, isAllowlisted, listBans, unbanIp } from '../guard'
 import { db } from '../db/index'
 import { adminDeletePreview, deleteAccount } from '../account/deletion'
-import { ipBans, passwordResetCodes, passwordResetRequests, signupKeys, users, userTotp } from '../db/schema'
+import { ipBans, passwordResetRequests, signupKeys, users, userTotp } from '../db/schema'
 import { env, mailEnabled } from '../env'
 import { AppError, badRequest, forbidden, notFound } from '../errors'
 import { appOrigin, inviteMail, resetCodeMail, sendMail, tempPasswordMail, verifyMail } from '../mail'
@@ -243,6 +245,9 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
       .leftJoin(signupKeys, eq(signupKeys.key, users.signupKey))
       .leftJoin(userTotp, eq(userTotp.userId, users.id))
       .orderBy(desc(users.createdAt))
+    const origins = signInOrigins()
+    const helps = (u: { isAdmin: boolean; origin: (typeof origins)[number] }) => u.isAdmin && origins.includes(u.origin)
+    const admins = rows.filter(helps).length
     return {
       users: rows.map(({ signupKeyMaxUses, signupKeyHint, twoFactorAt, expiresAt, ...u }) => ({
         ...u,
@@ -250,7 +255,8 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
         ...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}),
         // only a masked hint: users.signup_key is the key's SHA-256 (docs/adr/1110-*)
         signupKey: u.signupKey ? `••••-${signupKeyHint ?? '••••'}` : null,
-        signupKeyRecovery: u.origin === 'local' && signupKeyMaxUses === 1,
+        // whether that key would still reset the password now (docs/adr/2840-*)
+        signupKeyRecovery: signupKeyRecovers({ ...u, keyMaxUses: signupKeyMaxUses }, admins - (helps(u) ? 1 : 0)),
         // Extension field (docs/adr/1061-*)
         twoFactor: !!twoFactorAt,
       })),
@@ -329,8 +335,8 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
     const me = getUser(req)
     const u = await passwordTarget(id, me.id)
     const password = newTempPassword()
-    await setPassword(u.id, password, { resolvedBy: me.id })
-    return { password }
+    const disconnected = await setPassword(u.id, password, { resolvedBy: me.id, reset: true, req })
+    return { password, ...(disconnected.length ? { disconnected } : {}) }
   })
 
   /**
@@ -374,16 +380,8 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
     const locale = resolveLocale(u.locale)
 
     if (body.kind === 'reset-code') {
-      if (!(await isValidResetCode(u.id, body.secret))) {
-        throw badRequest('This reset code is not valid. Issue a new one.')
-      }
-      const [row] = await db
-        .select({ expiresAt: passwordResetCodes.expiresAt })
-        .from(passwordResetCodes)
-        .where(eq(passwordResetCodes.userId, u.id))
-        .orderBy(desc(passwordResetCodes.createdAt))
-        .limit(1)
-      const expiresAt = row?.expiresAt ?? new Date()
+      const expiresAt = await resetCodeExpiry(u.id, body.secret)
+      if (!expiresAt) throw badRequest('This reset code is not valid. Issue a new one.')
       await sendMail(
         body.to,
         resetCodeMail({ name: u.name, email: u.email, code: body.secret.trim().toUpperCase(), expiresAt, origin, locale }),
@@ -395,7 +393,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
         .from(users)
         .where(eq(users.id, u.id))
         .limit(1)
-      if (!ph || !(await verifyPassword(ph.h, body.secret))) {
+      if (!ph || !(await verifyPassword(ph.h, body.secret, req))) {
         throw badRequest('This temporary password is no longer valid. Issue a new one.')
       }
       await sendMail(body.to, tempPasswordMail({ name: u.name, email: u.email, password: body.secret, origin, locale }), log)

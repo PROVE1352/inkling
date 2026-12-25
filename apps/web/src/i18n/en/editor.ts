@@ -38,9 +38,9 @@ export default {
   'math.tooLong': 'Equation is too long (max {max} characters)',
 
   // [[ / ![[ menus
-  'wikilink.newPage': '＋ New page: "{title}"',
+  'wikilink.newPage': 'New page: "{title}"',
   'wikilink.embed': 'Embed',
-  'wikilink.newPageEmbed': '＋ Embed new page: "{title}"',
+  'wikilink.newPageEmbed': 'Embed new page: "{title}"',
 
   // @ mentions
   'mention.noName': 'Unnamed',
@@ -84,7 +84,7 @@ export default {
 
   // Share modal
   'share.title': 'Share to web',
-  'share.folderNotice': 'This folder and every page in it are public via the link (private 🔒 pages excluded)',
+  'share.folderNotice': 'This folder and every page in it are public via the link (private pages excluded)',
   'share.exposedShared_one': '{count} page public now',
   'share.exposedShared_other': '{count} pages public now',
   'share.exposedPending_one': '{count} page will be public',
@@ -180,7 +180,7 @@ export default {
   'move.failed': 'Couldn\'t move the page.',
   'move.shared': 'Shared',
   'move.private': 'Private',
-  'move.toRoot': 'To {section} root',
+  'move.toRoot': 'Top level of {section}',
   'move.hint': 'Moves the page under the one you pick. Moving to another section moves its subpages too. You can\'t pick the page itself or its subpages.',
 
   // Page cover
@@ -218,10 +218,14 @@ export default {
   'comments.deleteThreadConfirm_other': 'Delete the whole thread? Its {count} replies go too. This cannot be undone.',
   'comments.block': 'Block',
   'comments.goToBlock': 'Go to block',
+  'comments.blockGone': 'The commented paragraph was deleted',
+  'comments.blockGoneHint': 'The paragraph this comment was written on is no longer on the page. If it is restored, the comment points to it again.',
   'comments.replyPlaceholder': 'Reply…',
   'comments.reply': 'Reply',
   'comments.resolved': 'Resolved',
   'comments.resolve': 'Resolve',
+  'comments.reopen': 'Reopen',
+  'comments.notSent': 'Not sent, your text is still here. {reason}',
   'comments.commentOnBlock': 'Comment on current block',
   'comments.newThread': 'New thread',
   'comments.placeholder': 'Write a comment. Use @ to mention',
@@ -244,15 +248,20 @@ export default {
   'ink.highlighter': 'Highlighter',
   'ink.eraser': 'Eraser',
   'ink.color': 'Color {color}',
+  'ink.colorRed': 'Red',
+  'ink.colorBlue': 'Blue',
+  'ink.colorBlack': 'Black',
+  'ink.colorBlackHint': 'Black (shown light on a dark screen, saved as black)',
+  'ink.colorGreen': 'Green',
+  'ink.colorYellow': 'Yellow',
   'ink.undo': 'Undo',
   'ink.clearTitle': 'Clear all ink on this page',
-  'ink.clear': 'Clear',
   'ink.clearConfirm': 'Clear all?',
   'ink.strokes_one': '{count} stroke',
   'ink.strokes_other': '{count} strokes',
-  'ink.build': 'Deployed build',
   'ink.exitTitle': 'Exit ink mode (Esc)',
   'ink.saveFailed': 'Couldn\'t save ink. Check your connection.',
-  'ink.loadFailed': 'Couldn\'t load the ink for this page. It will not be saved until it loads.',
+  'ink.loadFailed': 'The ink on this page is not loaded, so the pen is off for now.',
+  'ink.loadFailedPending': 'The strokes you just drew are saved once it loads; closing pen mode before that loses them.',
   'ink.layer': 'Ink layer',
 } satisfies Record<string, string>

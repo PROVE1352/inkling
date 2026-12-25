@@ -467,7 +467,7 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 |---|---|---|
 | [1350](1350-resizable-sidebar-width-per-device.md) | The sidebar is resized on its edge, and the width is kept per device | Accepted |
 | [1351](1351-collection-table-column-widths-in-the-view.md) | Collection table: column widths dragged in the header, saved on the view | Accepted |
-| [1352](1352-query-block-compares-people-by-name-and-relations-by-title.md) | Query blocks compare people by name and relations by title | Accepted |
+| [1352](1352-query-block-compares-people-by-name-and-relations-by-title.md) | Query blocks compare people by name and relations by title | Accepted (without case since 2803) |
 | [1353](1353-unchanged-relation-fields-with-a-hidden-target.md) | Unchanged relation fields pass when their target is hidden from the editor | Accepted |
 | [1354](1354-collection-toolbar-wraps-on-phones.md) | Collection toolbar wraps under the view tabs on narrow screens | Accepted |
 
@@ -577,7 +577,7 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [1622](1622-accepted-partial-status.md) | `accepted_partial`: a suggestion of which some hunks were applied | Accepted |
 | [1623](1623-a-revert-is-a-change-of-the-person.md) | A revert is an ordinary change of the person, linked by an audit event | Accepted |
 | [1624](1624-reverting-an-agents-run.md) | Reverting one change or an agent's run: scopes, preview, permissions | Accepted |
-| [1625](1625-typing-attributed-per-index-window.md) | Live typing is attributed per index window; server edits log pending typing first (CF-2) | Accepted |
+| [1625](1625-typing-attributed-per-index-window.md) | Live typing is attributed per index window; server edits log pending typing first (CF-2) | Superseded by 2935 |
 | [1626](1626-one-status-filter-for-suggestion-lists.md) | One status filter for both suggestion lists; withdraw says why | Accepted |
 | [1627](1627-section-marks-from-the-change-log.md) | Section marks next to headings: the newest visible change of each section, from the change log | Accepted |
 
@@ -996,7 +996,7 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 |---|---|---|
 | [2480](2480-pdf-preview-with-pdfjs-from-the-apps-own-origin.md) | PDF preview: pdf.js in the web app, every file from the app's own origin, nothing in the PDF runs | Accepted (extends 0882 for one dependency) |
 | [2481](2481-pdf-preview-is-view-state-of-the-file-block.md) | The PDF preview is view state of the file block, drawn under its name line | Accepted |
-| [2482](2482-pdf-preview-loads-files-up-to-10-mb-on-sight.md) | PDF preview: files up to 10 MB load on sight, larger ones on a press | Accepted |
+| [2482](2482-pdf-preview-loads-files-up-to-10-mb-on-sight.md) | PDF preview: files up to 10 MB load on sight, larger ones on a press | Accepted (the limit is 25 MB since 2801) |
 | [2483](2483-pdf-preview-limits-against-hostile-files.md) | PDF preview: limits that keep a hostile or huge PDF inside its own block | Accepted |
 
 ## 2500–2539 Restricted mode (0.22)
@@ -1077,6 +1077,26 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2597](2597-renamed-sections-are-re-keyed-not-resent.md) | Renamed sections are re-keyed, not resent | Accepted |
 | [2598](2598-sidebar-dividers-are-a-page-attribute.md) | Sidebar dividers are an attribute of the page below them | Accepted |
 
+## 0995–0999 Math (KaTeX)
+
+| ADR | Title | Status |
+|---|---|---|
+| [0995](0995-math-nodes-in-both-editor-schemas.md) | Math nodes in both editor schemas, built from one shared config | Accepted |
+| [0996](0996-math-markdown-notation.md) | Math in Markdown: `$$` blocks and `$…$` spans, cut out around BlockNote's converter | Accepted |
+| [0997](0997-math-rendering-katex-safety-and-loading.md) | Math rendering: KaTeX with safety options, lazy loading, editing UX, share page and print | Accepted |
+| [0998](0998-math-render-scheduling.md) | Math render scheduling: paced insertion, a resident cap, deferral only on math-heavy pages | Accepted |
+| [0999](0999-no-server-side-math-rendering.md) | The server never renders math | Accepted |
+
+## 0995–0999 Math (KaTeX)
+
+| ADR | Title | Status |
+|---|---|---|
+| [0995](0995-math-nodes-in-both-editor-schemas.md) | Math nodes in both editor schemas, built from one shared config | Accepted |
+| [0996](0996-math-markdown-notation.md) | Math in Markdown: `$$` blocks and `$…$` spans, cut out around BlockNote's converter | Accepted |
+| [0997](0997-math-rendering-katex-safety-and-loading.md) | Math rendering: KaTeX with safety options, lazy loading, editing UX, share page and print | Accepted |
+| [0998](0998-math-render-scheduling.md) | Math render scheduling: paced insertion, a resident cap, deferral only on math-heavy pages | Accepted |
+| [0999](0999-no-server-side-math-rendering.md) | The server never renders math | Accepted |
+
 ## 2600–2609 Webhook targets and kept files (0.28)
 
 | ADR | Title | Status |
@@ -1105,6 +1125,250 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2618](2618-sheet-sync-plans-after-the-fetch.md) | Sheet sync plans on the columns and rows as they are after the fetch | Accepted |
 | [2619](2619-one-row-is-read-alone.md) | A row's page reads its row, not the whole database | Accepted |
 
+## 2620–2624 inklingctl for AI agents (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2620](2620-inklingctl-ai-commands-go-through-mcp.md) | inklingctl's AI commands are MCP tool calls from an AI connection | Accepted |
+| [2621](2621-inklingctl-signs-in-as-an-ai-connection.md) | `inklingctl login` makes an AI connection in the browser | Accepted |
+| [2622](2622-inklingctl-output-exit-codes-and-read-versions.md) | Short output, exit codes, and edits checked against what was read | Accepted |
+| [2623](2623-add-rows-can-be-interrupted.md) | `add-rows` can be interrupted and run again | Accepted |
+| [2624](2624-tokens-of-the-cli-and-of-mcp.md) | What the same jobs cost through inklingctl and through MCP | Accepted |
+
+## 2631, 2633 Title mentions (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2631](2631-title-mentions-by-string-matching-on-demand.md) | Title mentions: string matching, brought up to date when asked | Accepted |
+| [2633](2633-a-title-mention-becomes-a-link-in-one-click.md) | A title mention becomes a link in one click | Accepted |
+
+## 2640–2644 Fewer tokens for agents (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2640](2640-long-pages-answer-with-their-outline.md) | Long pages answer read_page with their outline | Accepted |
+| [2641](2641-one-call-reads-several-sections.md) | One read_page call reads several sections | Accepted |
+| [2642](2642-the-server-does-not-guess-what-an-agent-remembers.md) | The server does not guess what an agent remembers | Accepted |
+| [2643](2643-create-rows-all-or-none.md) | create_rows: many rows in one call, all or none | Accepted |
+| [2644](2644-shorter-lists-and-answers.md) | Lists and answers say what is new | Accepted |
+
+## 2650–2653 Comment threads (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2650](2650-comments-draw-links-bold-and-code.md) | Comments draw links, bold, code and line breaks | Accepted |
+| [2651](2651-threads-are-answered-where-they-are-listed.md) | Threads are answered where they are listed | Accepted |
+| [2652](2652-threads-whose-paragraph-was-deleted.md) | Threads whose paragraph was deleted say so | Accepted |
+| [2653](2653-a-thread-on-the-screen-is-read.md) | A thread that was on the screen is read | Accepted |
+
+## 2660–2661 Request limit per person (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2660](2660-requests-count-against-the-person-not-the-address.md) | Requests count against the person once their credential was checked, against the address before that | Accepted |
+| [2661](2661-lists-every-page-shows-stay-fresh-for-a-moment.md) | Lists that every page shows are not asked for again on each page opening | Accepted |
+
+## 2670–2672 New database (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2670](2670-first-properties-and-views-with-the-page.md) | A new database gets its first properties and views with the page | Accepted |
+| [2671](2671-new-database-start-screen.md) | "New database" asks first and makes nothing until the button | Accepted |
+| [2672](2672-a-pasted-value-is-never-dropped.md) | A pasted value is stored or named, never dropped | Accepted |
+
+## 2680–2683 Quick updates, link preview (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2680](2680-fetch-a-new-build-in-parallel-before-offering-it.md) | A new build is fetched several files at a time, before the reload is offered | Accepted |
+| [2681](2681-the-new-worker-takes-over-before-the-click.md) | The new worker takes over before the click; the old build's files stay while a tab needs them | Accepted |
+| [2682](2682-build-id-in-the-html-not-in-the-code.md) | The build id is in index.html, not in the code | Accepted |
+| [2683](2683-link-preview-reads-markdown-as-text.md) | The link preview shows Markdown as text, tables as small tables | Accepted |
+
+## 2690–2693 Menus and lines (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2690](2690-one-menu-for-a-page-in-its-three-places.md) | One menu for a page in its three places | Accepted |
+| [2691](2691-submenus-beside-the-menu-or-in-its-place.md) | Submenus open beside the menu, or in its place on a phone | Accepted |
+| [2692](2692-import-and-export-in-the-settings-parts-found-by-name.md) | Import and export in the settings, seven tabs, every part found by name | Accepted |
+| [2693](2693-lines-that-follow-the-scroll-position.md) | Lines that are there only while something scrolls under them | Accepted |
+
+## 2700–2703 The bell (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2700](2700-clearing-the-bell-hides-the-row.md) | Clearing a bell item hides its row | Accepted |
+| [2701](2701-one-due-reminder-a-page.md) | One due reminder a page | Accepted |
+| [2702](2702-opening-a-page-reads-its-items.md) | Opening a page reads what the bell has about it | Accepted |
+| [2703](2703-my-own-agent-is-named-in-the-bell.md) | My own agent is named in the bell | Accepted |
+
+## 2710–2711 Canvas (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2710](2710-cards-move-live-through-awareness.md) | Canvas cards move live through awareness; the document is written when the hand lets go | Accepted |
+| [2711](2711-the-canvas-wears-the-app.md) | The canvas is drawn with the app's own surfaces and controls | Accepted |
+
+## 2720–2722 Working at the same time (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2720](2720-property-edits-merge-on-the-server.md) | Property edits made at the same time are merged on the server | Accepted |
+| [2721](2721-open-pages-follow-a-role-change.md) | Open pages follow a role change | Accepted |
+| [2722](2722-view-settings-are-saved-one-by-one.md) | View settings are saved one by one | Accepted |
+
+## 2730–2731 Changing a property's type (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2730](2730-values-go-with-a-changed-type.md) | A property's values go with it when its type changes | Accepted |
+| [2731](2731-what-does-not-fit-is-kept-next-to-the-cell.md) | A value that does not fit is kept next to the cell | Accepted |
+
+## 2740–2742 Server day, links and callouts (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2740](2740-the-servers-day-when-nobody-says.md) | "Today" is the server's day unless the caller says otherwise | Accepted |
+| [2741](2741-links-go-out-by-name-and-come-back.md) | Page links go out by the target's name and come back with their alias | Accepted |
+| [2742](2742-callouts-from-markdown-and-notion.md) | Callouts from Markdown start with their text; Notion callouts are callouts | Accepted |
+
+## 2760–2779 AI access by page and section
+
+| ADR | Title | Status |
+|---|---|---|
+| [2760](2760-what-ai-connections-may-do-on-a-page.md) | What AI connections may do on a page: five levels, inherited, stored in one table | Accepted |
+| [2761](2761-pages-hidden-from-ai-do-not-exist-for-it.md) | A page hidden from AI answers like a page that does not exist | Accepted |
+| [2762](2762-adding-only-and-sidebar-sections.md) | Adding only, in a set form, and levels for a sidebar section | Accepted |
+| [2763](2763-a-connection-asks-before-it-gets-more.md) | A connection narrows its own access at once and asks for more | Accepted |
+| [2764](2764-connections-draw-sidebar-dividers.md) | Connections may draw, name and move sidebar dividers | Accepted |
+| [2765](2765-reviewed-places-do-not-lose-pages-to-agents.md) | Where agent edits wait for a person, agents do not trash, move or rename either | Accepted |
+| [2766](2766-people-and-handwriting-for-tokens.md) | Tokens get the people they need by name, and the handwriting setting counts for them | Accepted |
+| [2767](2767-ai-access-is-one-menu-item.md) | AI access is one menu item, and nothing opens without a question | Accepted |
+| [2768](2768-ai-limits-are-kept-apart-and-the-strictest-applies.md) | AI limits are kept apart by who set them, and the strictest applies | Accepted |
+
+## 2780–2789 Small fixes to earlier limits (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2780](2780-pages-left-with-unsent-edits-are-named.md) | Pages left with unsent edits are named while online | Accepted |
+| [2781](2781-the-pen-waits-while-ink-is-not-loaded.md) | The pen waits while the page's ink is not loaded | Accepted |
+| [2782](2782-arranging-pages-is-not-an-edit.md) | Arranging pages is not an edit of them | Accepted |
+| [2783](2783-pdf-export-loads-the-whole-page-first.md) | PDF export loads the whole page first | Accepted |
+| [2784](2784-new-tables-start-with-a-header-row.md) | New tables start with a header row | Accepted |
+
+## 2790–2794 Known issues, server side (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2790](2790-a-refresh-whose-answer-was-lost-is-not-theft.md) | A refresh whose answer was lost is not theft | Accepted |
+| [2791](2791-a-chart-leaves-the-public-page-with-its-database.md) | A chart leaves the public page together with its database | Accepted |
+| [2792](2792-a-failed-backup-is-pushed-to-administrators.md) | A failed backup is pushed to administrators | Accepted |
+| [2793](2793-the-restore-test-asks-for-disk-space-first.md) | The restore test asks for disk space first | Accepted |
+| [2794](2794-writes-name-the-lines-they-dropped.md) | Write tools name the `inkling:` lines they dropped | Accepted |
+
+## 2800–2806 Files, tags and public pages (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2800](2800-file-bytes-are-asked-for-every-time-and-in-parts.md) | File bytes are asked for every time, and in parts | Accepted |
+| [2801](2801-a-pdf-preview-fetches-the-parts-it-shows.md) | A PDF preview fetches the parts it shows | Accepted |
+| [2802](2802-a-number-is-not-a-tag.md) | A number is not a tag | Accepted |
+| [2803](2803-query-blocks-find-names-in-any-case.md) | Query blocks find names in any case, and people by e-mail address | Accepted |
+| [2804](2804-public-pages-fold-color-and-link.md) | Public pages fold toggles, color code and link files | Accepted |
+| [2805](2805-a-persons-files-have-a-limit-of-their-own.md) | A person's files have a request limit of their own | Accepted |
+| [2806](2806-code-is-colored-in-a-worker.md) | Code is colored in a worker that can be stopped | Accepted |
+
+## 2810–2819 Small gaps closed (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2810](2810-a-shared-workspace-is-not-deleted-for-good-in-its-first-week.md) | A shared workspace is not deleted for good in its first week | Accepted |
+| [2811](2811-a-public-form-closes-on-its-date.md) | A public form closes on its date | Accepted |
+| [2812](2812-an-automation-condition-is-edited-like-a-filter.md) | An automation's condition is edited like a view's filter | Accepted |
+| [2813](2813-newer-ink-reaches-open-screens.md) | Newer ink reaches open screens | Accepted |
+
+## 2840–2845 Sign-in and sign-up gaps (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2840](2840-the-signup-key-stops-recovering-after-thirty-days.md) | The signup key stops resetting the password after 30 days | Accepted |
+| [2841](2841-one-transaction-spends-the-code-one-lock-sends-the-mail.md) | One transaction spends the code, one lock sends the mail | Accepted |
+| [2842](2842-a-failed-sign-in-always-costs-one-password-check.md) | A failed sign-in always costs one password check | Accepted |
+| [2843](2843-invite-codes-have-sixteen-characters.md) | Invite codes have 16 characters | Accepted |
+| [2844](2844-password-hashes-wait-in-one-line.md) | Password hashes wait in one line | Accepted |
+| [2845](2845-credentials-are-made-under-the-accounts-lock.md) | Credentials are made under the account's lock; a reset disconnects sign-in services | Accepted |
+
+## 2870–2872 Notes as the agents' database (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2870](2870-query-rows-counts-and-groups.md) | query_rows counts and groups on the server | Accepted |
+| [2871](2871-edit-dates-next-to-who-edited.md) | Agents see when a note was edited, and the section's own day | Accepted |
+| [2872](2872-built-in-handoff-template.md) | A built-in handoff template | Accepted |
+
+## 2880–2882 What agents' own use showed (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2880](2880-inklingctl-edit-names-its-version.md) | `inklingctl edit` names the version its text is based on | Accepted |
+| [2881](2881-find-and-replace-inside-a-section.md) | Find and replace inside a section | Accepted |
+| [2882](2882-answers-that-say-which-version-which-page-and-how-to-go-on.md) | Answers that say which version, which page, and how to go on | Accepted |
+
+## 2900–2905 Votes, stored values (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2900](2900-votes-are-rows-of-their-own.md) | A vote is a row of its own, not a value in the cell | Accepted |
+| [2901](2901-people-vote-for-themselves-in-the-browser.md) | People vote for themselves, in the browser | Accepted |
+| [2902](2902-hidden-names-never-leave-the-server.md) | Hidden names never leave the server, and hiding is for good | Accepted |
+| [2903](2903-vote-limits-hold-under-locks.md) | Vote limits and closing hold for requests at the same time | Accepted |
+| [2904](2904-open-screens-hear-of-a-vote.md) | Open screens hear of a vote over the inbox channel | Accepted |
+| [2905](2905-values-nobody-sees-stay-on-the-server.md) | Values nobody sees stay on the server | Accepted |
+
+## 2910–2914 What the screen does, through MCP (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2910](2910-create-view-changes-a-view-too.md) | create_view changes a view too, one setting at a time | Accepted |
+| [2911](2911-connections-set-icon-pin-title-order-and-favorites.md) | A connection sets a page's icon, pin, title order and its person's favorites | Accepted |
+| [2912](2912-a-name-in-an-agents-comment-mentions-the-member.md) | `@Name` in an agent's comment mentions that member | Accepted |
+| [2913](2913-copy-one-page-with-create-page.md) | create_page copies one page (copyOf) | Accepted |
+| [2914](2914-old-copies-get-their-injection-flags-back.md) | Copies made before 0.29 get their injection flags back | Accepted |
+
+## 2920–2922 Icons and text of the app's own screens (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2920](2920-line-icons-instead-of-emoji-and-two-rows-of-ink-tools.md) | Line icons instead of emoji, and two rows of ink tools on a phone | Accepted |
+| [2921](2921-text-that-is-read-is-12px-and-4-5-to-1.md) | Text that is read is at least 12 px and 4.5:1 | Accepted |
+| [2922](2922-black-ink-is-drawn-light-on-a-dark-page.md) | Black ink is drawn light on a dark page | Accepted |
+
+## 2930–2934 Transactions and the connection pool (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2930](2930-a-transaction-never-asks-the-pool-for-a-second-connection.md) | A transaction never asks the pool for a second connection | Accepted |
+| [2931](2931-transactions-leave-two-connections-free.md) | Transactions leave two connections free, and reads have places of their own | Accepted |
+| [2932](2932-a-transaction-ends-with-its-connection.md) | A transaction ends with its connection | Accepted |
+| [2933](2933-work-in-steps-is-not-lost-when-the-database-is-away.md) | Work in steps is not lost or done twice when the database is away for a moment | Accepted |
+| [2934](2934-a-patch-of-postgres-js-for-connections-that-are-cut.md) | A patch of postgres.js for connections that are cut | Accepted |
+
+## 2935 Whose a change is (0.29)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2935](2935-a-change-row-holds-one-authors-changes.md) | A row of the change log holds one author's changes | Accepted |
+
+## 285x Vault sync gaps
+
+| ADR | Title | Status |
+|---|---|---|
+| [2850](2850-vault-sync-tokens-follow-what-the-reader-sees.md) | A vault sync revision is made of what its reader sees | Accepted |
+| [2851](2851-vault-writes-replace-only-the-properties-they-read.md) | A vault write replaces only the properties it was compared with | Accepted |
+| [2852](2852-images-in-table-cells-sync-as-marked-links.md) | Images in table cells sync as marked links | Accepted |
+| [2853](2853-vault-sync-removes-a-note-only-for-the-trash.md) | Vault sync removes a note only when its page is in the trash | Accepted |
+
 ## 099x Client updates
 
 | ADR | Title | Status |
@@ -1114,13 +1378,3 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [0992](0992-force-reload-safety.md) | Force mode reloads only when nothing local is unsaved | Accepted |
 | [0993](0993-single-update-notice-and-sw-handoff-fix.md) | One update notice at the app root; the SW hand-off looks up the waiting worker on accept | Accepted |
 | [0994](0994-optional-github-release-check.md) | Optional GitHub release check for admins (off by default) | Accepted |
-
-## 0995–0999 Math (KaTeX)
-
-| ADR | Title | Status |
-|---|---|---|
-| [0995](0995-math-nodes-in-both-editor-schemas.md) | Math nodes in both editor schemas, built from one shared config | Accepted |
-| [0996](0996-math-markdown-notation.md) | Math in Markdown: `$$` blocks and `$…$` spans, cut out around BlockNote's converter | Accepted |
-| [0997](0997-math-rendering-katex-safety-and-loading.md) | Math rendering: KaTeX with safety options, lazy loading, editing UX, share page and print | Accepted |
-| [0998](0998-math-render-scheduling.md) | Math render scheduling: paced insertion, a resident cap, deferral only on math-heavy pages | Accepted |
-| [0999](0999-no-server-side-math-rendering.md) | The server never renders math | Accepted |

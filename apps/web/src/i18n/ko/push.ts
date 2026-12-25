@@ -23,6 +23,7 @@ export default {
   'push.kind.approval': '승인',
   'push.kind.reminder': '리마인더·마감일',
   'push.kind.updates': '페이지 수정·AI 요약',
+  'push.backupAlways': '백업이 실패하면 위 선택과 상관없이 관리자에게 알립니다.',
   'push.hideContent': '잠금 화면에서 내용 숨기기',
   'push.hideContentDesc': '누가, 어느 페이지에서, 무슨 내용인지 없이 "새 알림"만 보여 줍니다.',
   'push.devices': '기기',

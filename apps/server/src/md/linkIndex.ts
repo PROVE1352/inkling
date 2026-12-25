@@ -10,12 +10,12 @@ import type { AnyBlock } from './convert'
  * (delete all then reinsert, distinct, no self-links, targets limited to live pages in the same workspace).
  * A section link `[[Page#Heading]]` is a link to Page; its heading goes into `sections` (docs/adr/2101-*).
  *
- * Swallows every error internally (logs only) so callers (store/import) never fail.
+ * Swallows every error internally (logs only) so callers (store/import) never fail. False: not written.
  */
 export async function reindexPageLinks(
   sourcePageId: string,
   blocks: AnyBlock[],
-): Promise<void> {
+): Promise<boolean> {
   try {
     // The source page must be live (needed to know its workspace)
     const src = (
@@ -29,7 +29,7 @@ export async function reindexPageLinks(
       // Deleted or missing page → just clear its links
       await db.delete(pageLinks).where(eq(pageLinks.sourcePageId, sourcePageId))
       bumpIndexEpoch()
-      return
+      return true
     }
 
     const candidates = extractInternalLinks(blocks).filter((t) => t !== sourcePageId)
@@ -68,7 +68,9 @@ export async function reindexPageLinks(
       }
     })
     bumpIndexEpoch()
+    return true
   } catch (err) {
     console.error('[inkling] page_links reindex failed', sourcePageId, err)
+    return false
   }
 }

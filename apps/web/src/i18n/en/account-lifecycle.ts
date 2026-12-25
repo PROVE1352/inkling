@@ -43,6 +43,7 @@ export default {
   'accountLifecycle.deleteConfirm': 'Delete account',
   'accountLifecycle.deleteFailed': "Couldn't delete the account",
   'accountLifecycle.deletedNotice': 'Your account was deleted.',
+  'errors.WORKSPACE_GRACE': 'This workspace has other members, so it cannot be deleted for good yet. Until then any owner can restore it.',
   'errors.CONFIRM_MISMATCH': 'The confirmation does not match.',
   'errors.TOTP_REQUIRED': 'Enter the code from your authenticator app.',
   // workspaces without members
@@ -55,7 +56,7 @@ export default {
   'accountLifecycle.purgeBody': 'The workspace, its pages and its files are deleted now. It cannot be restored any more.',
   'accountLifecycle.purgeConfirm': 'Delete now',
   'accountLifecycle.purgeFailed': "Couldn't delete the workspace",
-  'accountLifecycle.notifOwner': 'You are now the owner of {workspace}: its previous owner deleted their account',
+  'accountLifecycle.notifOwner': 'You are now the owner: the previous owner deleted their account',
   // trial accounts (TRIAL_ACCOUNTS, docs/adr/2555-*)
   'trial.button': 'Try without an account',
   'trial.hint': 'A trial account is deleted after {hours} hours and cannot sign in again from another browser.',

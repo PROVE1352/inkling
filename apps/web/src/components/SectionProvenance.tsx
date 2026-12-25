@@ -23,7 +23,7 @@ export function ProvenanceMark({ item, onOpen }: { item: SectionProvenanceDTO; o
       data-testid="section-provenance"
       data-kind={l.kind}
       // on a narrow line the client name gives way (down to the sign); initials keep their size
-      className={`flex items-center gap-0.5 overflow-hidden rounded px-0.5 py-0.5 text-[11px] leading-none text-sub transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${l.kind === 'agent' ? 'min-w-[16px] shrink-[20]' : 'shrink-0'}`}
+      className={`flex items-center gap-0.5 overflow-hidden rounded px-0.5 py-0.5 text-xs leading-none text-sub transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${l.kind === 'agent' ? 'min-w-[16px] shrink-[20]' : 'shrink-0'}`}
     >
       {l.kind === 'agent' ? (
         <>
@@ -31,7 +31,7 @@ export function ProvenanceMark({ item, onOpen }: { item: SectionProvenanceDTO; o
           <span className="min-w-0 max-w-[7rem] truncate">{l.short}</span>
         </>
       ) : (
-        <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-hover px-1 text-[9px] font-medium opacity-80">{l.short}</span>
+        <span className="flex h-[1.125rem] min-w-[1.125rem] shrink-0 items-center justify-center rounded-full bg-hover px-1 text-xs font-medium">{l.short}</span>
       )}
     </button>
   )
@@ -113,7 +113,7 @@ export function ProvenancePopover({
       <p className="leading-relaxed text-ink">
         {item.via ? t('sectionMark.lastVia', { when, name, client: item.via }) : t('sectionMark.last', { when, name })}
       </p>
-      <p className="mt-1 flex min-w-0 items-baseline gap-1 text-[11px] text-sub">
+      <p className="mt-1 flex min-w-0 items-baseline gap-1 text-xs text-sub">
         {item.headingPath && <span className="min-w-0 truncate">{item.headingPath}</span>}
         <span className="shrink-0">
           {item.headingPath ? '· ' : ''}
@@ -122,11 +122,11 @@ export function ProvenancePopover({
         {item.isRevert && <span className="shrink-0">· {t('revert.badgeRevert')}</span>}
       </p>
       {blocker === 'reverted' && item.revertedBy ? (
-        <p className="mt-2 text-[11px] text-sub">{t('sectionMark.revertedBy', { name: item.revertedBy.name, when: fmtRelative(item.revertedBy.at) })}</p>
+        <p className="mt-2 text-xs text-sub">{t('sectionMark.revertedBy', { name: item.revertedBy.name, when: fmtRelative(item.revertedBy.at) })}</p>
       ) : blocker === 'moved' ? (
-        <p className="mt-2 text-[11px] text-sub">{t('revert.reason.moved')}</p>
+        <p className="mt-2 text-xs text-sub">{t('revert.reason.moved')}</p>
       ) : blocker === 'tooLarge' ? (
-        <p className="mt-2 text-[11px] text-sub">{t('sectionMark.tooLarge')}</p>
+        <p className="mt-2 text-xs text-sub">{t('sectionMark.tooLarge')}</p>
       ) : canRevert ? (
         <div className="mt-2 flex justify-end">
           <button

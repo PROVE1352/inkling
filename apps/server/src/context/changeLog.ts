@@ -1,11 +1,12 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { WAS_PROP_PREFIX } from '@inkling/shared'
 import { db } from '../db/index'
 import { pageChanges } from '../db/schema'
 import { drainOutbox, enqueue, failRow, OUTBOX_ORIGIN, outboxCommitted, registerOutboxHandler } from '../outbox'
 import type { Exec, RetryPolicy } from '../outbox'
-import { currentEditActor, liveEditors, windowTypist } from './attribution'
+import { authorOfAll, authorOfSection, liveEditors } from './attribution'
 import { notifyPageEdited } from '../notify/producers'
-import type { EditActor } from './attribution'
+import type { Author, EditActor } from './attribution'
 import { computeSectionChanges } from './sectionChanges'
 import { changeWheres } from './sectionLineage'
 import type { ChangeWhere } from './sectionLineage'
@@ -120,7 +121,7 @@ type ChangeOp =
       actor: EditActor | null
       /** People typing in the page at log time (excluded from "page you follow changed"). */
       typing: string[]
-      /** No in-flight actor and exactly one person typed in this index window: the row is theirs (CF-2). */
+      /** No request wrote it and one person typed it: the row is theirs (docs/adr/2935-*). */
       typedBy?: string | null
       changes: StoredChange[]
     }
@@ -212,15 +213,15 @@ function pageText(sections: SectionState[]): string {
  * log entry commits (or not) with them; without one it autocommits and kicks the consumer.
  */
 export async function recordSectionChanges(delta: PageSectionDelta, exec?: Exec): Promise<void> {
-  // Captured now: the REST request that caused this index pass is still in flight.
-  const actor = actorJson(currentEditActor(delta.pageId))
-  let op: ChangeOp
+  const ops: ChangeOp[] = []
   if (delta.firstIndex && delta.before.length === 0) {
     const text = pageText(delta.after)
     // An empty body (an opened, untyped row) has no section worth reporting.
     const sections = computeSectionChanges([], delta.after).filter((c) => c.headingPath !== '' || (c.after ?? '').trim() !== '')
     const wheres = changeWheres([], delta.after, sections)
-    op = {
+    const { actor: by, typedBy } = authorOfAll(delta.pageId)
+    const actor = actorJson(by)
+    ops.push({
       op: 'page_added',
       pageId: delta.pageId,
       workspaceId: delta.workspaceId,
@@ -232,30 +233,40 @@ export async function recordSectionChanges(delta: PageSectionDelta, exec?: Exec)
         ? {
             sections: firstIndexSections(sections, wheres, isAgentVia(actor?.via)),
             typing: liveEditors(delta.pageId),
-            typedBy: actor ? null : windowTypist(delta.pageId),
+            typedBy,
           }
         : {}),
-    }
+    })
   } else {
     const changes = computeSectionChanges(delta.before, delta.after)
     if (changes.length === 0) return
     const wheres = changeWheres(delta.before, delta.after, changes)
-    op = {
-      op: 'sections',
-      pageId: delta.pageId,
-      workspaceId: delta.workspaceId,
-      scope: delta.scope,
-      ownerId: delta.ownerId,
-      actor,
-      typing: liveEditors(delta.pageId),
-      typedBy: actor ? null : windowTypist(delta.pageId),
-      changes: changes.map((c, i) => storeChange(c, wheres[i], isAgentVia(actor?.via))),
+    // One op for each author; most passes have one.
+    const byAuthor = new Map<Author, number[]>()
+    for (const [i, c] of changes.entries()) {
+      const who = authorOfSection(delta.pageId, c.anchor, c.kind === 'removed')
+      const same = [...byAuthor.keys()].find((a) => a.actor === who.actor && a.typedBy === who.typedBy)
+      if (same) byAuthor.get(same)!.push(i)
+      else byAuthor.set(who, [i])
     }
-    // body edits make their author the last editor (docs/adr/2141-*); the first index of a new page does not
-    const typist = actor ? null : windowTypist(delta.pageId)
-    await markEdited(exec ?? db, [delta.pageId], actor ?? (typist ? { userId: typist, via: null } : null), { touchCollection: true })
+    for (const [{ actor: by, typedBy }, list] of byAuthor) {
+      const actor = actorJson(by)
+      ops.push({
+        op: 'sections',
+        pageId: delta.pageId,
+        workspaceId: delta.workspaceId,
+        scope: delta.scope,
+        ownerId: delta.ownerId,
+        actor,
+        typing: liveEditors(delta.pageId),
+        typedBy,
+        changes: list.map((i) => storeChange(changes[i], wheres[i], isAgentVia(actor?.via))),
+      })
+      // body edits make their author the last editor (docs/adr/2141-*); the first index of a new page does not
+      await markEdited(exec ?? db, [delta.pageId], actor ?? (typedBy ? { userId: typedBy, via: null } : null), { touchCollection: true })
+    }
   }
-  await enqueue(exec ?? db, [{ topic: 'change', workspaceId: delta.workspaceId, payload: op }])
+  await enqueue(exec ?? db, ops.map((op) => ({ topic: 'change' as const, workspaceId: delta.workspaceId, payload: op })))
 }
 
 /**
@@ -397,7 +408,7 @@ async function markEdited(x: Exec, pageIds: string[], actor: EditActor | null | 
  */
 export function changedPropKeys(before: Record<string, unknown>, after: Record<string, unknown>): string[] {
   const keys = new Set([...Object.keys(before), ...Object.keys(after)])
-  return [...keys].filter((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null))
+  return [...keys].filter((k) => !k.startsWith(WAS_PROP_PREFIX) && JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null))
 }
 
 /**
@@ -716,7 +727,7 @@ async function writeSectionChanges(
   at: Date,
   origin: string | null,
 ): Promise<boolean> {
-  // Live typing is the typist's when one person typed in the index window (CF-2, docs/adr/1625-*).
+  // Typing is the typist's when it is known who typed it (docs/adr/2935-*).
   const actorId = op.actor?.userId ?? op.typedBy ?? null
   const via = capVia(op.actor?.via)
   const changes = op.changes

@@ -25,17 +25,18 @@ function fmtBytes(n?: number): string {
 }
 
 function Badge({ children, cls }: { children: ReactNode; cls: string }) {
-  return <span className={`rounded px-1.5 py-0.5 text-[11px] ${cls}`}>{children}</span>
+  return <span className={`rounded px-1.5 py-0.5 text-xs ${cls}`}>{children}</span>
 }
 
 const okCls = 'bg-emerald-500/10 text-emerald-600'
 const badCls = 'bg-red-500/10 text-red-600'
+const warnCls = 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
 const mutedCls = 'bg-sub/10 text-sub'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5 rounded-md border border-line px-3 py-2">
-      <span className="text-[11px] font-medium uppercase tracking-wide text-sub">{label}</span>
+      <span className="text-xs font-medium uppercase tracking-wide text-sub">{label}</span>
       <div className="text-sm text-ink">{children}</div>
     </div>
   )
@@ -110,7 +111,7 @@ export function AdminBackupsSection() {
                 {S.alertKind[data.alert.kind] ?? S.alertTitle}
               </div>
               <p className="mt-1 break-words text-xs text-ink">{data.alert.message}</p>
-              <p className="mt-1 text-[11px] text-sub">{fmtTime(data.alert.at)}</p>
+              <p className="mt-1 text-xs text-sub">{fmtTime(data.alert.at)}</p>
             </div>
           )}
           {!st && <p className="mb-3 text-sm text-sub">{S.notStarted}</p>}
@@ -154,6 +155,15 @@ export function AdminBackupsSection() {
             </Row>
             <Row label={S.restoreTest}>
               <CheckResult info={st?.lastRestoreTest} />
+              {st?.restoreTestSkipped && (
+                <div className="mt-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge cls={warnCls}>{S.restoreTestSkipped}</Badge>
+                    <span className="text-xs text-sub">{fmtTime(st.restoreTestSkipped.at)}</span>
+                  </div>
+                  <p className="mt-1 break-words text-xs text-sub">{st.restoreTestSkipped.message}</p>
+                </div>
+              )}
             </Row>
             <Row label={S.remote}>
               {!cfg?.remote ? (
@@ -191,7 +201,7 @@ export function AdminBackupsSection() {
               <dt className="text-sub">{S.setting.remote}</dt>
               <dd className="break-all"><code>{cfg?.remote || S.none}</code></dd>
             </dl>
-            <p className="mt-2 text-[11px] text-sub">{S.settingsHint}</p>
+            <p className="mt-2 text-xs text-sub">{S.settingsHint}</p>
           </details>
 
           <h3 className="mb-2 text-xs font-semibold text-ink">{S.sets}</h3>
@@ -218,7 +228,7 @@ export function AdminBackupsSection() {
                           <Badge cls={st.lastRestoreTest.ok === false ? badCls : okCls}>{S.restoreTest}</Badge>
                         )}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-sub">
+                      <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-sub">
                         <code>{s.id}</code>
                         <span>{fmtBytes(s.totalBytes)}</span>
                         {s.migration && (
@@ -243,7 +253,7 @@ export function AdminBackupsSection() {
               <Pager page={view.page} pageCount={view.pageCount} onChange={setPage} />
             </>
           )}
-          <p className="mt-3 text-[11px] text-sub">
+          <p className="mt-3 text-xs text-sub">
             {S.restoreCli} <code className="rounded bg-side px-1">./deploy/restore.sh --dry-run &lt;set-id&gt;</code>
           </p>
         </>

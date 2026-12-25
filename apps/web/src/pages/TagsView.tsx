@@ -28,7 +28,7 @@ export function TagsView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -43,7 +43,7 @@ export function TagsView() {
           <span className="font-medium">{tr('tags.title')}</span>
           {selected && (
             <>
-              <span className="px-0.5 text-sub/50">›</span>
+              <span aria-hidden className="px-0.5 text-sub/50">›</span>
               <span className="truncate text-accent">#{selected}</span>
             </>
           )}
@@ -51,7 +51,7 @@ export function TagsView() {
         <ThemeToggle />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
         <div className="nd-enter mx-auto max-w-3xl px-6 py-8">
           {/* Tag chips */}
           {tags.isLoading ? (

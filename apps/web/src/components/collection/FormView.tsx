@@ -11,18 +11,21 @@ import {
   defaultFormSettings,
   FORM_FIELD_TYPES,
   FORM_TITLE_FIELD,
+  formPastDeadline,
   formSubmissionProps,
   PUBLIC_FORM_FIELD_TYPES,
 } from '@inkling/shared'
 import type { CollectionField, CollectionViewDTO, FormLinkDTO, FormProblem, FormSettings, MemberDTO, ViewConfig } from '@inkling/shared'
 import { api } from '../../api'
-import { useT } from '../../i18n'
+import { intlLocale, useT } from '../../i18n'
 import { copyText } from '../../lib/clipboard'
-import { addableQuestions, memberQuestions, moveQuestion } from '../../lib/forms'
+import { addableQuestions, deadlineIso, deadlineParts, deadlineText, memberQuestions, moveQuestion } from '../../lib/forms'
 import type { FormQuestion } from '../../lib/forms'
 import { useCreateRow } from '../../lib/rowTemplatesApi'
 import { toast } from '../../lib/toast'
-import { useCollectionReadOnly } from './readOnlyContext'
+import { useIsGuest } from '../../lib/useGuest'
+import { useCollectionReadOnly, useCollectionSetupLocked } from './readOnlyContext'
+import { ArrowUpIcon, ArrowDownIcon } from '../Icons'
 
 const INPUT =
   'w-full rounded border border-line bg-app px-2 py-1.5 text-sm text-ink outline-none focus-visible:border-accent'
@@ -43,7 +46,9 @@ export function FormFill({
   members,
   submitLabel,
   successMessage,
+  closesAt,
   honeypot,
+  closedNote,
   check,
   onSubmit,
 }: {
@@ -53,8 +58,12 @@ export function FormFill({
   members?: MemberDTO[]
   submitLabel?: string | null
   successMessage?: string | null
+  /** public forms: when it stops taking answers */
+  closesAt?: string | null
   /** name of a hidden field people leave empty (public forms) */
   honeypot?: string
+  /** in place of the button, for someone who sees the form but may not answer it */
+  closedNote?: string
   check: (values: Record<string, unknown>) => Record<string, FormProblem>
   onSubmit: (values: Record<string, unknown>, honeypotValue: string) => Promise<void>
 }) {
@@ -73,6 +82,7 @@ export function FormFill({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (closedNote) return
     const found = check(values)
     setProblems(found)
     if (Object.keys(found).length) return
@@ -85,7 +95,7 @@ export function FormFill({
     } catch (err) {
       const e2 = err as { status?: number; details?: { fields?: Record<string, FormProblem> } }
       if (e2.details?.fields) setProblems(e2.details.fields)
-      setFailure(e2.status === 429 ? t('form.tooMany') : t('form.sendFailed'))
+      setFailure(e2.status === 410 ? t('form.closedMeanwhile') : e2.status === 429 ? t('form.tooMany') : t('form.sendFailed'))
     } finally {
       setSending(false)
     }
@@ -111,6 +121,7 @@ export function FormFill({
       <div>
         <h2 className="text-lg font-semibold text-ink">{title}</h2>
         {description && <p className="mt-1 whitespace-pre-wrap text-sm text-sub">{description}</p>}
+        {closesAt && <p className="mt-1 text-sm text-sub">{t('form.openUntil', { date: deadlineText(closesAt, intlLocale()) })}</p>}
       </div>
       {questions.length === 0 && <p className="text-sm text-sub">{t('form.noQuestions')}</p>}
       {questions.map((q) => (
@@ -136,15 +147,19 @@ export function FormFill({
         </div>
       )}
       {failure && <p className="text-sm text-red-600">{failure}</p>}
-      <div>
-        <button
-          type="submit"
-          disabled={sending || questions.length === 0}
-          className="rounded-md bg-accent px-4 py-1.5 text-sm text-white hover:opacity-90 disabled:opacity-60"
-        >
-          {sending ? t('form.sending') : submitLabel || t('form.submit')}
-        </button>
-      </div>
+      {closedNote ? (
+        <p className="text-sm text-sub">{closedNote}</p>
+      ) : (
+        <div>
+          <button
+            type="submit"
+            disabled={sending || questions.length === 0}
+            className="rounded-md bg-accent px-4 py-1.5 text-sm text-white hover:opacity-90 disabled:opacity-60"
+          >
+            {sending ? t('form.sending') : submitLabel || t('form.submit')}
+          </button>
+        </div>
+      )}
     </form>
   )
 }
@@ -248,10 +263,14 @@ export function FormView({
 }) {
   const t = useT()
   const readOnly = useCollectionReadOnly()
+  const locked = useCollectionSetupLocked()
+  const guest = useIsGuest(wsId)
   const [editing, setEditing] = useState(false)
   const createRow = useCreateRow(wsId, pageId)
-  const settings: FormSettings = view.config.form ?? defaultFormSettings(fields)
-  const titleName = t('form.titleQuestion')
+  const saved: FormSettings = view.config.form ?? defaultFormSettings(fields)
+  // a page guest does not assign people (docs/adr/2146-*): as on a public form, those questions are left out
+  const settings = guest ? { ...saved, fields: saved.fields.filter((q) => fields.find((f) => f.id === q.fieldId)?.type !== 'person') } : saved
+  const titleName = t('table.title')
   const questions = memberQuestions(settings, fields, titleName)
 
   const onSubmit = async (values: Record<string, unknown>) => {
@@ -261,7 +280,7 @@ export function FormView({
 
   return (
     <div className="flex flex-col gap-3 py-3">
-      {!readOnly && (
+      {!locked && (
         <div className="flex justify-end">
           <button
             type="button"
@@ -272,7 +291,7 @@ export function FormView({
           </button>
         </div>
       )}
-      {editing && !readOnly ? (
+      {editing && !locked ? (
         <FormEditor
           view={view}
           settings={settings}
@@ -289,6 +308,7 @@ export function FormView({
           members={members}
           submitLabel={settings.submitLabel}
           successMessage={settings.successMessage}
+          closedNote={readOnly ? t('form.noAnswerRight') : undefined}
           check={(v) => formSubmissionProps(settings, fields, v, { public: false }).problems}
           onSubmit={onSubmit}
         />
@@ -343,8 +363,8 @@ function FormEditor({
                   <input type="checkbox" checked={!!q.required} onChange={(e) => patchQ(i, { required: e.target.checked })} />
                   {t('form.required')}
                 </label>
-                <button type="button" aria-label={t('form.moveUp')} onClick={() => onChange(moveQuestion(settings, i, -1))} className="rounded px-1 text-sub hover:bg-hover">↑</button>
-                <button type="button" aria-label={t('form.moveDown')} onClick={() => onChange(moveQuestion(settings, i, 1))} className="rounded px-1 text-sub hover:bg-hover">↓</button>
+                <button type="button" aria-label={t('form.moveUp')} onClick={() => onChange(moveQuestion(settings, i, -1))} className="rounded p-1 text-sub hover:bg-hover hover:text-ink"><ArrowUpIcon size={13} /></button>
+                <button type="button" aria-label={t('form.moveDown')} onClick={() => onChange(moveQuestion(settings, i, 1))} className="rounded p-1 text-sub hover:bg-hover hover:text-ink"><ArrowDownIcon size={13} /></button>
                 <button
                   type="button"
                   onClick={() => onChange({ ...settings, fields: settings.fields.filter((_, j) => j !== i) })}
@@ -391,13 +411,13 @@ function FormEditor({
       </div>
       {/* the public form link is off on this server (DISABLED_FEATURES=public-forms, docs/adr/2507-*) */}
       <FeatureOn name="public-forms">
-        <FormLinkPanel viewId={view.id} />
+        <FormLinkPanel viewId={view.id} closesAt={settings.closesAt} onClosesAt={(closesAt) => onChange({ ...settings, closesAt })} />
       </FeatureOn>
     </div>
   )
 }
 
-function FormLinkPanel({ viewId }: { viewId: string }) {
+function FormLinkPanel({ viewId, closesAt, onClosesAt }: { viewId: string; closesAt?: string; onClosesAt: (iso: string | undefined) => void }) {
   const t = useT()
   const qc = useQueryClient()
   const key = ['form-link', viewId]
@@ -416,10 +436,11 @@ function FormLinkPanel({ viewId }: { viewId: string }) {
   }
   const d = status.data
   const token = d?.shared ? d.token : null
+  const past = formPastDeadline({ closesAt })
   return (
     <div className="flex flex-col gap-2 rounded-md border border-line p-3">
       <div className="text-xs font-medium text-sub">{t('form.publicLink')}</div>
-      <p className="text-xs text-sub">{token ? t('form.publicOn') : t('form.publicOff')}</p>
+      <p className="text-xs text-sub">{!token ? t('form.publicOff') : past ? t('form.publicPast') : t('form.publicOn')}</p>
       {token ? (
         <div className="flex flex-wrap items-center gap-2">
           <input readOnly value={publicFormUrl(token)} className={`${INPUT} min-w-0 flex-1 text-xs`} onFocus={(e) => e.target.select()} />
@@ -443,7 +464,53 @@ function FormLinkPanel({ viewId }: { viewId: string }) {
       ) : (
         <p className="text-xs text-sub">{t('form.onlyManagers')}</p>
       )}
-      <p className="text-[11px] text-sub">{t('form.publicNote')}</p>
+      {/* Opening it longer is publishing it: owners and admins only while the link is on (docs/adr/2811-*). */}
+      <DeadlineField key={viewId} value={closesAt} locked={!!token && !!closesAt && !d?.canPublish} onChange={onClosesAt} />
+      <p className="text-xs text-sub">{t('form.publicNote')}</p>
     </div>
+  )
+}
+
+/** "Take answers until": a date and a time in the editor's time zone; no date = until it is turned off. */
+function DeadlineField({ value, locked, onChange }: { value?: string; locked: boolean; onChange: (iso: string | undefined) => void }) {
+  const t = useT()
+  const [parts, setParts] = useState(() => deadlineParts(value))
+  // changed elsewhere, or a refused save was taken back; a date being typed here stays as it is
+  const [shown, setShown] = useState(value)
+  if (value !== shown) {
+    setShown(value)
+    if ((deadlineIso(parts.date, parts.time) ?? undefined) !== value) setParts(deadlineParts(value))
+  }
+  const set = (next: { date: string; time: string }) => {
+    setParts(next)
+    const iso = deadlineIso(next.date, next.time)
+    if (iso && iso !== value) onChange(iso)
+  }
+  const box = 'rounded border border-line bg-app px-2 py-1.5 text-sm text-ink outline-none focus-visible:border-accent disabled:opacity-60'
+  return (
+    <fieldset disabled={locked} className="flex flex-col gap-1" data-testid="form-deadline">
+      <legend className="mb-1 text-xs text-sub">{t('form.deadline')}</legend>
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="date" aria-label={t('form.deadlineDate')} value={parts.date} onChange={(e) => set({ ...parts, date: e.target.value })} className={box} />
+        {parts.date && (
+          <>
+            <input type="time" aria-label={t('form.deadlineTime')} value={parts.time} onChange={(e) => set({ ...parts, time: e.target.value })} className={box} />
+            {!locked && (
+              <button
+                type="button"
+                onClick={() => {
+                  setParts(deadlineParts(undefined))
+                  if (value) onChange(undefined)
+                }}
+                className="rounded-md px-2.5 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink"
+              >
+                {t('form.deadlineClear')}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <p className="text-xs text-sub">{locked ? t('form.deadlineManagers') : value ? t('form.deadlineSet', { date: deadlineText(value, intlLocale()) }) : t('form.deadlineNone')}</p>
+    </fieldset>
   )
 }

@@ -1,6 +1,6 @@
 # 2482. PDF preview: files up to 10 MB load on sight, larger ones on a press
 
-- Status: Accepted
+- Status: Accepted; the limit is superseded by [ADR 2801](2801-a-pdf-preview-fetches-the-parts-it-shows.md) (25 MB, with byte ranges)
 - Date: 2026-11-11
 
 ## Context

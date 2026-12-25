@@ -1,12 +1,12 @@
 import { and, eq, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import type { SlackLinkDTO, SlackLinkPreviewDTO, SlackSettingsResponse, SlackTestResultDTO } from '@inkling/shared'
+import type { MySlackLinkDTO, SlackLinkDTO, SlackLinkPreviewDTO, SlackSettingsResponse, SlackTestResultDTO } from '@inkling/shared'
 import { slackLinkCodeSchema, slackSettingsSchema } from '@inkling/shared'
-import { getUser, requireUser } from '../auth'
+import { assertSessionLives, getUser, requireUser } from '../auth'
 import type { AuthUser } from '../auth'
 import { db } from '../db/index'
-import { slackIntegrations, slackLinkCodes, slackUserLinks, users, workspaces } from '../db/schema'
+import { slackIntegrations, slackLinkCodes, slackUserLinks, users, workspaceMembers, workspaces } from '../db/schema'
 import { AppError, forbidden, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { slackApi } from '../slack/api'
@@ -233,7 +233,9 @@ export async function registerSlackRoutes(app: FastifyInstance): Promise<void> {
     const { code } = slackLinkCodeSchema.parse(req.body ?? {})
     const c = await liveCode(code)
     await requireMembership(c.workspaceId, user.id)
+    if (req.authVia !== 'cookie') throw forbidden('Open the link in a browser where you are signed in')
     await db.transaction(async (tx) => {
+      await assertSessionLives(tx, req) // the link acts as this person: a password reset ends it (docs/adr/2845-*)
       // single use: the code is gone whether or not the rest succeeds
       const used = await tx.delete(slackLinkCodes).where(eq(slackLinkCodes.codeHash, hashLinkCode(code))).returning({ h: slackLinkCodes.codeHash })
       if (!used.length) throw notFound()
@@ -249,6 +251,28 @@ export async function registerSlackRoutes(app: FastifyInstance): Promise<void> {
       await tx.insert(slackUserLinks).values({ workspaceId: c.workspaceId, teamId: c.teamId, slackUserId: c.slackUserId, userId: user.id, method: 'link' })
     })
     return { ok: true, workspaceId: c.workspaceId }
+  })
+
+  // ---- my own links (Settings › Account) -----------------------------------
+  app.get('/me/slack-links', { preHandler: requireUser }, async (req): Promise<{ links: MySlackLinkDTO[] }> => {
+    if (req.authVia !== 'cookie') throw forbidden('Only in a browser where you are signed in')
+    const user = getUser(req)
+    const rows = await db
+      .select({ workspaceId: slackUserLinks.workspaceId, workspaceName: workspaces.name, linkedAt: slackUserLinks.createdAt, method: slackUserLinks.method })
+      .from(slackUserLinks)
+      .innerJoin(workspaces, eq(workspaces.id, slackUserLinks.workspaceId))
+      // a workspace they left is not named: the link does nothing there (inbound.ts checks membership)
+      .innerJoin(workspaceMembers, and(eq(workspaceMembers.workspaceId, workspaces.id), eq(workspaceMembers.userId, user.id)))
+      .where(and(eq(slackUserLinks.userId, user.id), liveWorkspace(workspaces.id)))
+      .orderBy(workspaces.name)
+    return { links: rows.map((r) => ({ ...r, linkedAt: r.linkedAt.toISOString() })) }
+  })
+
+  app.delete('/me/slack-links/:id', { preHandler: requireUser }, async (req) => {
+    if (req.authVia !== 'cookie') throw forbidden('Only in a browser where you are signed in')
+    const workspaceId = idParam(req.params)
+    await db.delete(slackUserLinks).where(and(eq(slackUserLinks.workspaceId, workspaceId), eq(slackUserLinks.userId, getUser(req).id)))
+    return { ok: true }
   })
 
   // ---- from Slack ----------------------------------------------------------

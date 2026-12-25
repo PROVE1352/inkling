@@ -69,8 +69,20 @@ test('applyView: a tree saved through viewFilterPatch filters the same rows', ()
   assert.deepEqual(ids(p2), ['r2', 'r4'])
 })
 
-test('applyView: timestamps filter by UTC day, IDs by number', () => {
-  assert.deepEqual(ids({ filter: { mode: 'and', items: [{ fieldId: 'ct', op: 'eq', value: '2026-11-10' }] } }), ['r3', 'r4'])
+test("applyView: timestamps filter by the viewer's day, IDs by number", () => {
+  // the day each row shows here, whatever the time zone of the machine
+  const day = (iso: string) => {
+    const d = new Date(iso)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+  const shown = new Map(rows.map((r) => [r.id, day(String(r.props.ct))]))
+  for (const value of new Set(shown.values())) {
+    assert.deepEqual(
+      ids({ filter: { mode: 'and', items: [{ fieldId: 'ct', op: 'eq', value }] } }),
+      rows.filter((r) => shown.get(r.id) === value).map((r) => r.id),
+      value,
+    )
+  }
   assert.deepEqual(ids({ filter: { mode: 'and', items: [{ fieldId: 'id', op: 'gt', value: 'TASK-7' }] } }), ['r2', 'r4'])
 })
 

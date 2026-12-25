@@ -77,7 +77,7 @@ export function CollectionMenu({
               <button type="button" className={item} onClick={run(onRowTemplates)}>
                 <TemplateIcon size={14} /> {t('rowTpl.manage')}
               </button>
-              <div className="my-1 border-t border-line" />
+              <div role="separator" className="nd-menu-sep" />
             </>
           )}
           {onAutomations && (
@@ -85,7 +85,7 @@ export function CollectionMenu({
               <button type="button" className={item} onClick={run(onAutomations)} data-open-automations>
                 <SettingsIcon size={14} /> {t('automation.menu')}
               </button>
-              <div className="my-1 border-t border-line" />
+              <div role="separator" className="nd-menu-sep" />
             </>
           )}
           {onToggleSubItems && (
@@ -94,7 +94,7 @@ export function CollectionMenu({
                 <span className="flex w-3.5 justify-center">{subItems ? <CheckIcon size={14} /> : null}</span>
                 {subItems ? t('subItems.turnOff') : t('subItems.turnOn')}
               </button>
-              <div className="my-1 border-t border-line" />
+              <div role="separator" className="nd-menu-sep" />
             </>
           )}
           {onImport && (
@@ -113,7 +113,7 @@ export function CollectionMenu({
           </button>
           {onSheetSync && (
             <>
-              <div className="my-1 border-t border-line" />
+              <div role="separator" className="nd-menu-sep" />
               <button type="button" className={item} onClick={run(onSheetSync)}>
                 <RefreshIcon size={14} /> {S.sheetSync}
               </button>

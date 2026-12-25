@@ -6,27 +6,26 @@ import { db } from './db/index'
 import { sessions, users } from './db/schema'
 import { env } from './env'
 import { forbidden, unauthorized } from './errors'
-import {
-  canWriteFromScopes,
-  getBearerUser,
-  MCP_INTERNAL_HEADER,
-  MCP_INTERNAL_SECRET,
-  readBearer,
-} from './oauth'
+import { canWriteFromScopes, getBearerUser } from './oauth'
+import { MCP_INTERNAL_HEADER, MCP_INTERNAL_SECRET, presentedCredential, SESSION_COOKIE } from './credentials'
+import { credentialChecked, credentialRefused } from './requestLimit'
+import { forget } from './rateLimitKey'
 import { hashSessionToken, mayBeLegacyToken } from './sessionTokens'
 import { getApiTokenUser, isApiTokenShaped } from './apiTokens'
 import { AGENT_TOKEN_PREFIX } from '@inkling/shared'
 import { assertNotBanned, recordFailure } from './guard'
+import { inHashLine, type HashFor } from './hashGate'
 import { runInRange } from './tokenRange'
 import { hasGrantsSql, peopleScopeFor, runAsGuest } from './pageGrants'
+import { runAsAi } from './aiScope'
 import { assertBearerRouteAllowed } from './tokenPolicy'
 import { hasRequestGates, runRequestGatesForRequest } from './requestGates'
 import type { RangeScope } from './tokenRange'
 import { newSessionToken } from './util'
-import { AUTOMATION_RUN_HEADER, automationRunUser } from './automations/context'
+import { automationRunUser } from './automations/context'
 import type { AutomationMarker } from './context/attribution'
 
-export const SESSION_COOKIE = 'inkling_sid'
+export { SESSION_COOKIE }
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000 // 30 days
 
 export interface AuthUser {
@@ -60,6 +59,12 @@ export interface AuthUser {
    * requireUser then loads the guest scope (pageGrants.ts); false/absent = no extra statement.
    */
   hasGrants?: boolean
+  /**
+   * Bearer requests only: some page is hidden from AI connections in a workspace of the person
+   * (docs/adr/2761-*), read in the token lookup. false = nothing to leave out; absent = not looked up,
+   * which counts as true (aiScope.ts).
+   */
+  aiHidden?: boolean
   /**
    * Set only for the requests a database automation run makes as its rule's author
    * (automations/context.ts, docs/adr/2241-*): the loop marker its writes carry into the change log.
@@ -96,15 +101,16 @@ export const READ_ONLY_API_TOKEN_MESSAGE =
   'This API token is read-only. Make a read and write token in Settings > Connections to change notes'
 
 // ---------------------------------------------------------------------------
-// Password hashing (@node-rs/argon2 default options)
+// Password hashing (@node-rs/argon2 default options), a few at a time (hashGate.ts): both can throw 429.
+// A route passes its request, which decides whose place in the line it is (hashLine.test.ts checks).
 // ---------------------------------------------------------------------------
 
-export function hashPassword(password: string): Promise<string> {
-  return hash(password)
+export function hashPassword(password: string, req: HashFor = null): Promise<string> {
+  return inHashLine(req, () => hash(password))
 }
 
-export function verifyPassword(hashed: string, password: string): Promise<boolean> {
-  return verify(hashed, password)
+export function verifyPassword(hashed: string, password: string, req: HashFor = null): Promise<boolean> {
+  return inHashLine(req, () => verify(hashed, password))
 }
 
 // ---------------------------------------------------------------------------
@@ -117,11 +123,24 @@ export function verifyPassword(hashed: string, password: string): Promise<boolea
  */
 export async function createSession(
   userId: string,
-  opts: { expectPasswordHash?: string } = {},
+  opts: {
+    expectPasswordHash?: string
+    /** What the sign-in rests on instead of the password, looked up under the account's lock; false refuses. */
+    holds?: (tx: Tx) => Promise<boolean>
+  } = {},
 ): Promise<{ token: string; expiresAt: Date }> {
   const token = newSessionToken()
   const tokenHash = hashSessionToken(token)
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS)
+  const { holds } = opts
+  if (holds) {
+    await db.transaction(async (tx) => {
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('share')
+      if (!(await holds(tx))) throw unauthorized('This sign-in was just disconnected. Sign in again.')
+      await tx.insert(sessions).values({ token: tokenHash, userId, expiresAt })
+    })
+    return { token, expiresAt }
+  }
   if (opts.expectPasswordHash === undefined) {
     await db.insert(sessions).values({ token: tokenHash, userId, expiresAt })
     return { token, expiresAt }
@@ -129,14 +148,38 @@ export async function createSession(
   // Password login (A-M3): argon2 verification takes ~100 ms, and a password reset committing in
   // that window deletes every session — but not one inserted after it. Insert only while the
   // hash that was just verified is still the stored one; otherwise the login is rejected.
+  // FOR SHARE waits for a password change that has not committed yet and then reads its hash:
+  // without it the old hash is still seen and the session outlives the change (docs/adr/2845-*).
   const rows = (await db.execute(sql`
     INSERT INTO sessions (token, user_id, expires_at)
     SELECT ${tokenHash}, u.id, ${expiresAt.toISOString()}::timestamptz FROM users u
      WHERE u.id = ${userId} AND u.password_hash = ${opts.expectPasswordHash}
+       FOR SHARE OF u
     RETURNING token
   `)) as unknown as { token: string }[]
   if (rows.length === 0) throw unauthorized('Your password was just changed. Sign in again.')
   return { token, expiresAt }
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/**
+ * First step of a transaction that makes a credential for the signed-in person (an API or agent token,
+ * an OAuth code, a calendar link, a linked sign-in). A password change deletes the account's sessions
+ * and credentials; a request that was let in just before it must not leave a new one behind it. The
+ * account's lock waits for such a change, and the session is looked up after it (docs/adr/2845-*).
+ */
+export async function assertSessionLives(tx: Tx, req: FastifyRequest, userId = getUser(req).id): Promise<void> {
+  const token = req.cookies?.[SESSION_COOKIE]
+  if (!token) throw unauthorized()
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('share')
+  // a statement of its own: one that waited for the lock would still see the deleted session
+  const live = await tx
+    .select({ t: sessions.token })
+    .from(sessions)
+    .where(and(eq(sessions.token, hashSessionToken(token)), eq(sessions.userId, userId)))
+    .limit(1)
+  if (live.length === 0) throw unauthorized('Your password was just changed. Sign in again.')
 }
 
 /**
@@ -183,6 +226,7 @@ export async function destroySession(token: string): Promise<void> {
   const tokenHash = hashSessionToken(token)
   const keys = mayBeLegacyToken(token) ? [tokenHash, token] : [tokenHash]
   await db.delete(sessions).where(inArray(sessions.token, keys))
+  forget({ kind: 'cookie', value: token }, 'user') // the request limit's memory (docs/adr/2660-*)
 }
 
 // ---------------------------------------------------------------------------
@@ -261,7 +305,8 @@ export function requireUser(
                 route: req.routeOptions?.url ?? '',
                 memo: new Map(),
               },
-              viaGuest,
+              // pages hidden from AI connections do not exist for it (docs/adr/2761-*)
+              () => runAsAi({ userId: u!.id, hidden: u!.aiHidden }, viaGuest),
             )
         : viaGuest
       if (req.authVia === 'bearer' && u?.grantId && u.clientId) {
@@ -283,25 +328,28 @@ async function authenticate(req: FastifyRequest): Promise<void> {
 async function identify(req: FastifyRequest): Promise<void> {
   // A database automation run (docs/adr/2241-*): an in-process inject carrying a one-run token that
   // only this process knows; the run is its rule's author, as a non-browser client.
-  const autoRun = req.headers[AUTOMATION_RUN_HEADER]
-  if (autoRun !== undefined) {
-    const user = typeof autoRun === 'string' ? automationRunUser(autoRun) : null
+  const credential = presentedCredential(req)
+  if (credential?.kind === 'automation') {
+    const user = automationRunUser(credential.value)
     if (!user) throw unauthorized()
+    credentialChecked(req, credential, user)
     req.user = user
     req.authVia = 'bearer'
     return
   }
-  const bearer = readBearer(req.headers.authorization)
-  if (bearer !== null && isApiTokenShaped(bearer)) {
+  const bearer = credential?.kind === 'bearer' ? credential.value : null
+  if (credential && bearer !== null && isApiTokenShaped(bearer)) {
     // Personal API token (docs/adr/1201-*): the REST API from outside, as its owner, within its
     // scope and range. Not an agent connection: agent blocks, agent lock rules and "via" labels are
     // for OAuth clients (docs/adr/0947-*, 0971-*), so writes read as the person's own.
     assertNotBanned(req)
     const user = await getApiTokenUser(bearer, req.ip)
     if (!user) {
+      credentialRefused(req, credential, 'token')
       await recordFailure(req, 'api-token')
       throw unauthorized('Invalid or expired API token')
     }
+    credentialChecked(req, credential, user)
     req.user = user
     req.authVia = 'bearer'
     if (
@@ -316,7 +364,7 @@ async function identify(req: FastifyRequest): Promise<void> {
     assertBearerRouteAllowed(req, user.range)
     return
   }
-  if (bearer !== null) {
+  if (credential && bearer !== null) {
     // The token is valid only in the /mcp handler's internal inject; direct REST use from outside is refused.
     // Agent connection tokens (`ink_agt_`, docs/adr/2060-*) are OAuth grants of kind 'token': the same rule.
     if (req.headers[MCP_INTERNAL_HEADER] !== MCP_INTERNAL_SECRET) {
@@ -327,7 +375,11 @@ async function identify(req: FastifyRequest): Promise<void> {
       )
     }
     const user = bearer ? await getBearerUser(bearer) : null
-    if (!user) throw unauthorized('Invalid access token')
+    if (!user) {
+      credentialRefused(req, credential, 'grant')
+      throw unauthorized('Invalid access token')
+    }
+    credentialChecked(req, credential, user)
     req.user = user
     req.authVia = 'bearer'
     // Defense in depth for read-only tokens: wrapWrite already refuses write tools, but any write
@@ -344,10 +396,13 @@ async function identify(req: FastifyRequest): Promise<void> {
     assertBearerRouteAllowed(req, user.range)
     return
   }
-  const token = req.cookies?.[SESSION_COOKIE]
-  if (!token) throw unauthorized()
-  const user = await getSessionUser(token)
-  if (!user) throw unauthorized()
+  if (!credential) throw unauthorized()
+  const user = await getSessionUser(credential.value)
+  if (!user) {
+    credentialRefused(req, credential, 'user')
+    throw unauthorized()
+  }
+  credentialChecked(req, credential, user)
   req.user = user
   req.authVia = 'cookie'
 }

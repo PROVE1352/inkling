@@ -109,12 +109,12 @@ export function ShareModal({
     <Modal open={open} onClose={onClose} title={t('share.dialogTitle')} size="md">
       {!isPrivate && ws && !guest && (
         <section className="mb-5 flex flex-col gap-2">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-sub">{t('access.title')}</h3>
-          <SharePeople pageId={page.id} ws={ws} open={open} />
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-sub">{t('access.title')}</h3>
+          <SharePeople pageId={page.id} ws={ws} open={open} database={page.kind === 'collection'} />
         </section>
       )}
       {!isPrivate && !hideWeb && (
-        <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-sub">{t('share.title')}</h3>
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-sub">{t('share.title')}</h3>
       )}
       {isPrivate ? (
         // Private pages cannot be shared — the server also rejects it with 400, but the UI says so first.

@@ -241,6 +241,10 @@
   html.nd-printing .nd-public-body [data-content-type='toggleListItem'] ~ .bn-block-group {
     display: block !important;
   }
+  html.nd-printing .nd-public-body .bn-block-group[hidden] {
+    display: block !important;
+    content-visibility: visible !important;
+  }
   html.nd-printing .nd-public-body details::details-content {
     content-visibility: visible;
     display: block;

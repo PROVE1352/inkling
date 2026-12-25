@@ -1,6 +1,6 @@
 # 1625. Live typing is attributed per index window; server edits log pending typing first (CF-2)
 
-- Status: Accepted
+- Status: Superseded by [2935](2935-a-change-row-holds-one-authors-changes.md)
 - Date: 2026-11-10
 
 ## Context

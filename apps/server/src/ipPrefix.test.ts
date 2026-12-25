@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { FastifyRequest } from 'fastify'
 import { ipPrefixKey, signupIpKey } from './ipPrefix'
-import { rateLimitKey } from './rateLimitKey'
+import { addressOf } from './rateLimitKey'
 
 describe('ipPrefixKey', () => {
   it('IPv6 per /64 and per /56, with the fourth group padded before its top byte is taken', () => {
@@ -39,16 +39,16 @@ describe('ipPrefixKey', () => {
   })
 })
 
-describe('rateLimitKey (the global request limit)', () => {
+describe('addressOf (the request limit)', () => {
   const r = (ip: string, auth?: string) => ({ ip, headers: auth ? { authorization: auth } : {} }) as unknown as FastifyRequest
   it('IPv6 addresses of one /64 share a bucket; the next /64 has its own', () => {
-    assert.equal(rateLimitKey(r('2001:db8:1:2::1')), rateLimitKey(r('2001:db8:1:2:ffff::9')))
-    assert.equal(rateLimitKey(r('2001:db8:1:2::1')), '2001:db8:1:2::/64')
-    assert.notEqual(rateLimitKey(r('2001:db8:1:2::1')), rateLimitKey(r('2001:db8:1:3::1')))
+    assert.equal(addressOf(r('2001:db8:1:2::1')), addressOf(r('2001:db8:1:2:ffff::9')))
+    assert.equal(addressOf(r('2001:db8:1:2::1')), '2001:db8:1:2::/64')
+    assert.notEqual(addressOf(r('2001:db8:1:2::1')), addressOf(r('2001:db8:1:3::1')))
   })
-  it('IPv4 unchanged, IPv4-mapped as IPv4, personal API tokens their own bucket', () => {
-    assert.equal(rateLimitKey(r('203.0.113.9')), '203.0.113.9')
-    assert.equal(rateLimitKey(r('::ffff:203.0.113.9')), '203.0.113.9')
-    assert.match(rateLimitKey(r('2001:db8::1', `Bearer ink_pat_${'a'.repeat(43)}`)), /^pat:/)
+  it('IPv4 unchanged, IPv4-mapped as IPv4, whatever credential comes along', () => {
+    assert.equal(addressOf(r('203.0.113.9')), '203.0.113.9')
+    assert.equal(addressOf(r('::ffff:203.0.113.9')), '203.0.113.9')
+    assert.equal(addressOf(r('2001:db8::1', `Bearer ink_pat_${'a'.repeat(43)}`)), '2001:db8:0:0::/64')
   })
 })

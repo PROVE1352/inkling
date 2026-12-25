@@ -1,8 +1,7 @@
 // Every route with a rate limit of its own and no sign-in preHandler must count by address
-// (rateLimitKey.ts addressKey). The global key gives any `Bearer ink_pat_…` header a bucket of its own
-// before the token is looked up; a route that never checks a bearer would let a made-up token per
-// request reset the limit (0.25.4 security fix, A-F1). A signed-in route is safe with the global key:
-// requireUser answers a made-up token with 401 and counts it towards the IP ban.
+// (rateLimitKey.ts addressKey). Without it a limit is per person or connection once the credential was
+// checked, so on a route that needs none, everyone who holds an account (or many) would bring a second
+// budget. Until 0.29 a made-up token did (0.25.4 security fix, A-F1; docs/adr/2660-*).
 //
 // Static: reads the route registrations of every server source file with the TypeScript parser, so a
 // new unauthenticated route with a plain `rateLimit: { max, timeWindow }` fails here.
@@ -111,6 +110,6 @@ describe('per-route rate limits on routes without sign-in count by address', () 
 
   it('every limited route without a sign-in preHandler has its own key generator', () => {
     const bad = all.filter((f) => !f.signedIn && !f.keyed).map((f) => `${f.file}:${f.line} ${f.path}`)
-    assert.deepEqual(bad, [], 'these routes inherit the global key, which a made-up `Bearer ink_pat_…` per request resets; give them addressKey() (rateLimitKey.ts)')
+    assert.deepEqual(bad, [], 'these routes are counted per person or connection, which gives every account a budget of its own; give them addressKey() (rateLimitKey.ts)')
   })
 })

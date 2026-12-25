@@ -47,7 +47,7 @@ say whether they checked it (`email_verified`), Entra ID does not send that clai
   and the typed password is not passed on to delegated sign-in; reset, change and email verification
   are refused like for delegated accounts; the web hides the password fields with the same rule.
   The first account on an empty instance becomes admin, as with any signup (`promoteIfNoAdmin`).
-- **No disconnect** in this version: an account created by the provider would be left without any
+- **No disconnect** in this version (replaced by 2845): an account created by the provider would be left without any
   way in. A wrong link is removed by an administrator in the database
   (`DELETE FROM user_identities WHERE user_id = …`).
 

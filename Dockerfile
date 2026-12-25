@@ -22,6 +22,8 @@ ARG INKLING_BUILD=
 RUN INKLING_BUILD="$INKLING_BUILD" pnpm --filter @inkling/web build && pnpm --filter @inkling/server build
 # Extract only the server runtime deps into /out (add the --legacy flag on pnpm versions where deploy fails)
 RUN pnpm --filter @inkling/server deploy --legacy --prod /out
+# The database driver must carry its patch (docs/adr/2934-*)
+RUN grep -q inkling /out/node_modules/postgres/src/connection.js
 
 # ---- runtime stage ----------------------------------------------------------
 FROM node:22-alpine AS runner

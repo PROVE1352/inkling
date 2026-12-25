@@ -374,6 +374,70 @@ const RETRO_KO = `**기간:** {{input:돌아볼 기간|이번 스프린트}} · 
 - [ ] 할 일 — 담당자 — 기한
 `
 
+// Seven short parts (docs/adr/2872-*): what the next one would otherwise find out again. "Not checked"
+// stands apart from "Checked" so that done is not read as verified; sources are links, not copies.
+const HANDOFF_EN = `**By:** {{author}} · {{date}} · **Task:** {{input:Which task is this about?|link the task or page}}
+
+## What changed
+
+- {{cursor}}
+
+## Checked, and the result
+
+- What you ran or read, and what it showed
+
+## Tried, but did not work, and why
+
+- So that nobody tries it again
+
+## Not checked
+
+- What you assumed or left out
+
+## Next step
+
+- One step someone can start without asking you
+
+## How to undo
+
+- The commit, version or setting to go back to
+
+## Sources
+
+- Links to pages, commits and logs, not copies of them
+`
+
+const HANDOFF_KO = `**작성:** {{author}} · {{date}} · **작업:** {{input:어떤 작업인가요?|작업이나 글 링크}}
+
+## 바꾼 것
+
+- {{cursor}}
+
+## 확인한 방법과 결과
+
+- 무엇을 돌리거나 읽었고 어떤 결과가 나왔는지
+
+## 해 봤지만 안 된 것과 이유
+
+- 다음 사람이 같은 일을 되풀이하지 않도록
+
+## 확인 안 한 것
+
+- 짐작한 것, 건너뛴 것
+
+## 다음 한 걸음
+
+- 물어보지 않고 바로 시작할 수 있는 일 하나
+
+## 되돌리는 법
+
+- 돌아갈 커밋, 버전, 설정
+
+## 원자료 링크
+
+- 글, 커밋, 로그 링크. 내용은 옮겨 적지 않습니다
+`
+
 // ---------------------------------------------------------------------------
 // structure templates
 // ---------------------------------------------------------------------------
@@ -911,7 +975,7 @@ function agentBoardSpec(locale: Locale): SpecNode {
               '',
               '## 쪼개기',
               '',
-              '- 큰 작업을 맡은 에이전트가 하위 작업을 만들고(create_row parent=이 작업의 ID) 담당을 비워 둡니다',
+              '- 큰 작업을 맡은 에이전트가 하위 작업을 만들고(create_rows 상위 작업 = 이 작업의 ID) 담당을 비워 둡니다',
               '- 다른 에이전트가 담당이 빈 하위 작업을 가져갑니다(update_row 담당 = this connection, 상태 = 진행 중)',
               '- 끝낸 에이전트는 완료 근거(PR, 커밋, 문서 링크)를 적고 상태를 완료로 바꿉니다',
             ])
@@ -922,7 +986,7 @@ function agentBoardSpec(locale: Locale): SpecNode {
               '',
               '## Splitting',
               '',
-              '- The agent that owns a large task adds sub-tasks (create_row parent=this task\'s ID) and leaves Assignee empty',
+              '- The agent that owns a large task adds sub-tasks (create_rows, Parent task = this task\'s ID) and leaves Assignee empty',
               '- Another agent takes an unassigned sub-task (update_row Assignee = this connection, Status = In progress)',
               '- When done, it fills Evidence (PR, commit, doc link) and sets Status to Done',
             ]),
@@ -1052,6 +1116,23 @@ const BUILTINS: BuiltinDef[] = [
         name: '회고 (KPT)',
         description: 'Keep, Problem, Try로 돌아보고 할 일까지 정리',
         root: doc('회고', RETRO_KO),
+      },
+    },
+  },
+  {
+    key: 'handoff',
+    icon: '🤝',
+    category: 'docs',
+    text: {
+      en: {
+        name: 'Handoff',
+        description: 'What changed, what was checked and what was not, what failed, the next step and how to undo it',
+        root: doc('Handoff', HANDOFF_EN),
+      },
+      ko: {
+        name: '넘겨주기',
+        description: '바꾼 것, 확인한 것과 안 한 것, 안 된 것, 다음 한 걸음, 되돌리는 법',
+        root: doc('넘겨주기', HANDOFF_KO),
       },
     },
   },

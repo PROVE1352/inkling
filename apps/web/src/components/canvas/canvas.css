@@ -1,0 +1,146 @@
+/* Canvas pages: React Flow drawn with the app's own surfaces, lines and corners (docs/adr/2711-*). */
+.nd-canvas {
+  /* the canvas is the page itself, not a darker sheet laid under the title */
+  --xy-background-color: var(--color-app);
+  --xy-background-pattern-color: color-mix(in srgb, var(--color-sub) 38%, var(--color-app));
+  --xy-edge-stroke: color-mix(in srgb, var(--color-sub) 65%, var(--color-app));
+  --xy-edge-stroke-width: 1.5;
+  --xy-edge-stroke-selected: var(--color-accent);
+  --xy-connectionline-stroke: var(--color-accent);
+  --xy-connectionline-stroke-width: 1.5;
+  --xy-selection-background-color: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  --xy-selection-border: 1px solid color-mix(in srgb, var(--color-accent) 60%, transparent);
+}
+/* the dots start under the toolbar instead of at a line below the title */
+.nd-canvas .react-flow__background {
+  mask-image: linear-gradient(to bottom, transparent, #000 5rem);
+}
+.nd-canvas .react-flow__selection,
+.nd-canvas .react-flow__nodesselection-rect {
+  border-radius: 8px;
+}
+
+/* Cards. The ring follows the card's own corners; a card somebody else holds wears that person's colour. */
+.nd-canvas .react-flow__node:is(:focus, :focus-visible) {
+  outline: none;
+}
+.nd-canvas-card[data-selected],
+.nd-canvas .react-flow__node:focus-visible .nd-canvas-card {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.nd-canvas-card[data-held-by] {
+  outline: 2px solid var(--nd-holder);
+  outline-offset: 1px;
+}
+.nd-canvas-holder {
+  margin-bottom: 5px;
+  transform-origin: bottom left;
+}
+
+/* Connection points: a thin box just inside the card, ending on its border (where the line starts); the dot is
+   drawn across the border and can be grabbed too. The rest of the card is for moving it. */
+.nd-canvas .nd-canvas-dot {
+  width: 14px;
+  height: 5px;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+}
+.nd-canvas .nd-canvas-dot::after {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-accent);
+  background: var(--color-app);
+}
+.nd-canvas .nd-canvas-dot.react-flow__handle-top,
+.nd-canvas .nd-canvas-dot.react-flow__handle-bottom {
+  transform: translateX(-50%);
+}
+.nd-canvas .nd-canvas-dot.react-flow__handle-left,
+.nd-canvas .nd-canvas-dot.react-flow__handle-right {
+  width: 5px;
+  height: 14px;
+  transform: translateY(-50%);
+}
+.nd-canvas .nd-canvas-dot.react-flow__handle-top {
+  top: -1px;
+}
+.nd-canvas .nd-canvas-dot.react-flow__handle-bottom {
+  bottom: -1px;
+}
+.nd-canvas .nd-canvas-dot.react-flow__handle-left {
+  left: -1px;
+}
+.nd-canvas .nd-canvas-dot.react-flow__handle-right {
+  right: -1px;
+}
+.nd-canvas-dot.react-flow__handle-top::after {
+  left: 2.5px;
+  top: -4px;
+}
+.nd-canvas-dot.react-flow__handle-bottom::after {
+  left: 2.5px;
+  bottom: -4px;
+}
+.nd-canvas-dot.react-flow__handle-left::after {
+  top: 2.5px;
+  left: -4px;
+}
+.nd-canvas-dot.react-flow__handle-right::after {
+  top: 2.5px;
+  right: -4px;
+}
+.nd-canvas .react-flow__node:is(:hover, .selected) .nd-canvas-dot,
+.nd-canvas .nd-canvas-dot.connectingfrom {
+  opacity: 1;
+}
+.nd-canvas .nd-canvas-dot.nd-canvas-dot-off {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Resizing: the edges can be pulled but draw nothing (the ring is the outline), the corners are small discs. */
+.nd-canvas .react-flow__resize-control.line {
+  border-color: transparent;
+}
+.nd-canvas .react-flow__resize-control.handle {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--color-accent);
+  border-radius: 999px;
+  background: var(--color-app);
+}
+@media (pointer: coarse) {
+  .nd-canvas .react-flow__resize-control.handle::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
+  }
+}
+
+/* The text of a card while it is written: where the finished text will be. */
+.nd-canvas-text {
+  field-sizing: content;
+}
+@supports not (field-sizing: content) {
+  .nd-canvas-text {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+/* Overview map: an app card, card colours thinned. */
+.nd-canvas .react-flow__minimap {
+  --xy-minimap-background-color: var(--color-app);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--color-ink) 7%, transparent);
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}

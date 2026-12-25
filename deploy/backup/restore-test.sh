@@ -5,8 +5,10 @@
 #
 #   restore-test.sh [<set-id>]      default: newest set
 #
-# Records status.json lastRestoreTest (and lastFailure when it fails). Exit 0 ok, 1 failed.
-# Note: this temporarily needs roughly the DB's size again on the database server's disk.
+# Records status.json lastRestoreTest (and lastFailure when it fails). Exit 0 ok, 1 failed, 3 skipped.
+# This temporarily needs roughly the DB's size again on the database server's disk, the disk the app writes
+# to: without room for it the test is not started, and status.json restoreTestSkipped says why. A skip is not
+# a result (lastRestoreTest stays), so the next backup tries again.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
@@ -29,7 +31,7 @@ record_fail() {
   local msg="$1"
   log "restore-test FAILED ($ID): $msg"
   cleanup
-  status_set "lastRestoreTest.at=$(now_iso)" "lastRestoreTest.setId=$ID" "lastRestoreTest.ok:=false" \
+  status_set "restoreTestSkipped:=null" "lastRestoreTest.at=$(now_iso)" "lastRestoreTest.setId=$ID" "lastRestoreTest.ok:=false" \
     "lastRestoreTest.message:=$(jstr "$msg")" \
     "lastFailure.at=$(now_iso)" "lastFailure.kind=restore-test" "lastFailure.setId=$ID" \
     "lastFailure.message:=$(jstr "restore test failed: $msg")"
@@ -44,7 +46,28 @@ log "restore-test $ID -> database $DB"
 START_S=$(date +%s)
 (cd "$DIR" && sha256sum -c --quiet SHA256SUMS) || record_fail "sha256 mismatch"
 
-cleanup
+cleanup # a copy left by a killed test would count as used space
+
+# --- disk space ----------------------------------------------------------------------------
+# The copy, the write-ahead log of loading it (the server keeps up to max_wal_size), and the same margin
+# as a backup run. Not measurable on the server's side: the backup volume, often the same disk, stands in.
+SIZES=$(psql -X -At -v ON_ERROR_STOP=1 \
+  -c "select pg_database_size(current_database()) || ' ' || least(pg_database_size(current_database()), pg_size_bytes(current_setting('max_wal_size')))") \
+  || record_fail "cannot connect to the database (PGHOST=${PGHOST:-?})"
+NEED=$(( ${SIZES% *} + ${SIZES#* } + BACKUP_MIN_FREE_MB * 1024 * 1024 ))
+FREE=$(db_free_bytes)
+WHERE="the database volume"
+if [ -z "$FREE" ]; then
+  FREE=$(( $(df -Pk "$BACKUP_ROOT" | awk 'NR==2 {print $4}') * 1024 ))
+  WHERE="the backup volume (the database volume could not be measured)"
+fi
+if [ "$FREE" -lt "$NEED" ]; then
+  MSG="not enough free disk space on $WHERE: need ~$((NEED / 1048576)) MiB, have $((FREE / 1048576)) MiB"
+  log "restore-test SKIPPED ($ID): $MSG"
+  status_set "restoreTestSkipped.at=$(now_iso)" "restoreTestSkipped.setId=$ID" "restoreTestSkipped.message:=$(jstr "$MSG")"
+  exit 3
+fi
+
 admin_psql -c "CREATE DATABASE \"$DB\"" >/dev/null || record_fail "cannot create database $DB"
 # stdin restore (custom format, sequential). --no-owner/--no-privileges: the test only checks data.
 ERR_LOG=$(mktemp)
@@ -79,7 +102,7 @@ cleanup
 DUR=$(( $(date +%s) - START_S ))
 MSG="restored into a temporary database: $CHECKED tables, $TOTAL_ROWS rows match; archive $GOT_ENTRIES entries match (${DUR}s)"
 log "restore-test ok ($ID): $MSG"
-status_set "lastRestoreTest.at=$(now_iso)" "lastRestoreTest.setId=$ID" "lastRestoreTest.ok:=true" \
+status_set "restoreTestSkipped:=null" "lastRestoreTest.at=$(now_iso)" "lastRestoreTest.setId=$ID" "lastRestoreTest.ok:=true" \
   "lastRestoreTest.tables:=$CHECKED" "lastRestoreTest.rows:=$TOTAL_ROWS" \
   "lastRestoreTest.message:=$(jstr "$MSG")"
 exit 0

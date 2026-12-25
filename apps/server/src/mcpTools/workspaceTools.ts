@@ -47,7 +47,7 @@ export function registerWorkspaceTools(server: McpServer, ctx: ToolCtx): void {
         'Create a workspace owned by your person (they get a notification). Not for connections limited to some workspaces; ' +
         'a few a day per account.',
       inputSchema: {
-        name: z.string().trim().min(1).max(60).describe('Workspace name'),
+        name: z.string().trim().min(1).max(60),
       },
     },
     wrapWrite(ctx, async ({ name }) => {

@@ -1,7 +1,9 @@
+import type { PageNotes } from './pageSettings'
 import type { PageMetaDTO, RootSortDTO } from '@inkling/shared'
 import { sortSiblingGroup } from '@inkling/shared'
 import { SEARCH_MAX_LIMIT } from '../routes/agentSearchText'
 import type { AgentSearchHit, AgentSearchResponse } from '../routes/agentSearchText'
+import { editDay } from './editDates'
 import { cleanText, wrapUntrusted } from './trust'
 
 /**
@@ -22,10 +24,13 @@ import { cleanText, wrapUntrusted } from './trust'
 export const SHORT_ID_LEN = 8
 const MIN_RUN = 3
 const LIMIT = 500
+/** Lines of a tree listed without `depth` (docs/adr/2644-*). */
+export const AUTO_LINES = 100
 
-export const COMPACT_LEGEND =
-  'ids are 8-character prefixes, accepted by every tool. A line like "Log {1..3}" stands for Log 1, Log 2, Log 3; ' +
-  'its "ids:" are in the same order.'
+export const COMPACT_LEGEND = 'ids are 8-character prefixes, accepted by every tool.'
+const FOLD_LEGEND = ' A line like "Log {1..3}" stands for Log 1, Log 2, Log 3; its "ids:" are in the same order.'
+/** The legend under a compact tree; folded lines are explained only where there are any. */
+export const treeLegend = (tree: string): string => COMPACT_LEGEND + (/\}.* ids: [0-9a-f]{8}/.test(tree) ? FOLD_LEGEND : '')
 
 /** id → printed id: the 8-character prefix, or the full id where two pages of `ids` share a prefix. */
 export function shortIdsFor(ids: string[]): Map<string, string> {
@@ -125,7 +130,7 @@ const marksOf = (p: PageMetaDTO) => `${p.kind !== 'doc' ? ` [${p.kind}]` : ''}${
  * list_pages(format='compact'): the 'lines' tree with short ids, folded sibling runs and one-space
  * indentation. Same order, depth limit and "(+N)" hidden-children count as 'lines'.
  */
-export function renderCompactTree(all: PageMetaDTO[], opts: { parentId?: string; depth?: number; rootSort?: RootSortDTO }): string {
+export function renderCompactTree(all: PageMetaDTO[], opts: { parentId?: string; depth?: number; rootSort?: RootSortDTO; notes?: PageNotes }): string {
   const byId = new Map(all.map((p) => [p.id, p]))
   const children = new Map<string | null, PageMetaDTO[]>()
   for (const p of all) {
@@ -139,36 +144,66 @@ export function renderCompactTree(all: PageMetaDTO[], opts: { parentId?: string;
   // Collisions are checked over the whole workspace, so a subtree listing prints the same ids.
   const short = shortIdsFor(all.map((p) => p.id).sort())
   const start = opts.parentId && opts.parentId !== 'root' ? opts.parentId : null
-  const maxDepth = opts.depth ?? 64
-  const lines: string[] = []
-  let truncated = 0
-  const countAll = (k: string | null, d: number): number =>
-    (children.get(k) ?? []).reduce((n, c) => n + 1 + (d < maxDepth ? countAll(c.id, d + 1) : 0), 0)
-  const walk = (k: string | null, d: number) => {
-    const kids = children.get(k) ?? []
-    const items = kids.map((c) => ({ id: c.id, title: titleOf(c), marks: marksOf(c), foldable: (children.get(c.id)?.length ?? 0) === 0 }))
-    for (const f of foldSiblings(items)) {
-      if (lines.length >= LIMIT) {
-        if (f.kind === 'run') truncated += f.items.length
-        else truncated += 1 + (d < maxDepth ? countAll(f.item.id, d + 1) : 0)
-        continue
+  const countBelow = (k: string | null, levels: number): number =>
+    levels <= 0 ? 0 : (children.get(k) ?? []).reduce((n, c) => n + 1 + countBelow(c.id, levels - 1), 0)
+  const render = (maxDepth: number, limit: number): { lines: string[]; truncated: number; more: boolean } => {
+    const lines: string[] = []
+    let truncated = 0
+    let more = false
+    const walk = (k: string | null, d: number) => {
+      const kids = children.get(k) ?? []
+      const items = kids.map((c) => ({ id: c.id, title: titleOf(c), marks: marksOf(c) + (opts.notes?.after.get(c.id) ?? ''), foldable: (children.get(c.id)?.length ?? 0) === 0 && !opts.notes?.above.has(c.id) }))
+      for (const f of foldSiblings(items)) {
+        if (lines.length >= limit) {
+          if (f.kind === 'run') truncated += f.items.length
+          else truncated += 1 + countBelow(f.item.id, maxDepth - d)
+          continue
+        }
+        const pad = ' '.repeat(d - 1)
+        if (f.kind === 'run') {
+          lines.push(`${pad}- ${f.label}${f.items[0].marks} ids: ${f.items.map((x) => short.get(x.id)).join(',')}`)
+          continue
+        }
+        const c = f.item
+        const n = children.get(c.id)?.length ?? 0
+        const hidden = d >= maxDepth && n ? ` (+${n})` : ''
+        if (hidden) more = true
+        const above = opts.notes?.above.get(c.id)
+        if (above) lines.push(`${pad}${above}`)
+        lines.push(`${pad}- ${c.title}${c.marks} ${short.get(c.id)}${hidden}`)
+        if (d < maxDepth) walk(c.id, d + 1)
       }
-      const pad = ' '.repeat(d - 1)
-      if (f.kind === 'run') {
-        lines.push(`${pad}- ${f.label}${f.items[0].marks} ids: ${f.items.map((x) => short.get(x.id)).join(',')}`)
-        continue
-      }
-      const c = f.item
-      const n = children.get(c.id)?.length ?? 0
-      const hidden = d >= maxDepth && n ? ` (+${n})` : ''
-      lines.push(`${pad}- ${c.title}${c.marks} ${short.get(c.id)}${hidden}`)
-      if (d < maxDepth) walk(c.id, d + 1)
     }
+    walk(start, 1)
+    return { lines, truncated, more }
   }
-  walk(start, 1)
-  if (lines.length === 0) return 'No pages here.'
-  if (truncated) lines.push(`… ${truncated} more pages not shown; pass parentId or a smaller depth.`)
-  return lines.join('\n')
+  if (opts.depth !== undefined) {
+    const { lines, truncated } = render(opts.depth, LIMIT)
+    if (lines.length === 0) return 'No pages here.'
+    if (truncated) lines.push(`… ${truncated} more pages not shown; pass parentId or a smaller depth.`)
+    return lines.join('\n')
+  }
+  // No depth asked: the deepest level whose lines fit, so a small tree is whole and a big one shows
+  // its upper levels with the number of children on each line (docs/adr/2644-*).
+  let depth = 1
+  let best = render(1, AUTO_LINES)
+  while (best.more && !best.truncated) {
+    const next = render(depth + 1, AUTO_LINES)
+    if (next.truncated) break
+    best = next
+    depth++
+  }
+  if (best.lines.length === 0) return 'No pages here.'
+  const total = countBelow(start, 64)
+  const shown = countBelow(start, depth) - best.truncated
+  if (total > shown) {
+    best.lines.push(
+      best.truncated
+        ? `… ${total - shown} more pages; depth=1 lists up to ${LIMIT} lines of this level, parentId=<id> one page's subtree.`
+        : `… ${total - shown} more pages under the lines with (+N); parentId=<id> opens one, depth=${depth + 1} the next level.`,
+    )
+  }
+  return best.lines.join('\n')
 }
 
 // --- search (docs/adr/2184-*) ------------------------------------------------------------------
@@ -193,7 +228,8 @@ function remainingByWorkspace(res: AgentSearchResponse): { id: string; name: str
 
 /**
  * search(format 'compact' | 'lines'): one line per page, "id | title [kind] 🔒", then for a heading
- * match " | §anchor Heading › Path", for a body match " | §anchor …snippet…". Results from more than
+ * match " | §anchor Heading › Path", for a body match " | §anchor …snippet…", and last the day the page
+ * was changed (docs/adr/2871-*). Results from more than
  * one workspace are grouped under "## Name (id)" heads, groups in the order of their best hit; one
  * workspace prints no head. The page lines (member-written) are wrapped as data; the "N more
  * matches" line after them is ours (ids and counts only). Compact: 8-character page, workspace and
@@ -209,7 +245,7 @@ export function renderCompactSearch(res: AgentSearchResponse, opts: { format: 'c
     const anchor = h.anchor ? `§${compact ? (h.shortAnchor ?? h.anchor) : h.anchor}` : ''
     if (h.match === 'heading' && anchor) s += ` | ${anchor} ${oneLine(h.headingPath ?? '')}`.trimEnd()
     else if (h.match === 'body' && (anchor || h.snippet)) s += ` | ${[anchor, h.snippet ? oneLine(h.snippet) : ''].filter(Boolean).join(' ')}`
-    return s
+    return `${s} | ${editDay(h.updatedAt)}`
   }
   const groups = new Map<string, AgentSearchHit[]>()
   for (const h of res.results) groups.set(h.workspaceId, [...(groups.get(h.workspaceId) ?? []), h])
@@ -258,6 +294,7 @@ export function searchJson(res: AgentSearchResponse): Record<string, unknown> {
       title: h.title || 'Untitled',
       kind: h.kind,
       section: h.scope === 'private' ? 'private' : 'shared',
+      updated: h.updatedAt.slice(0, 10),
       match: h.match,
       exact: h.exact,
       ...(h.anchor ? { anchor: h.anchor, heading: h.headingPath ?? '' } : {}),

@@ -1,5 +1,6 @@
 import {
   formatUniqueId,
+  HIDDEN_RELATION_TARGET,
   isFormulaErrorCell,
   matchesFilter,
   matchesViewFilter,
@@ -60,7 +61,7 @@ export function formatValue(
       if (typeof value === 'number') return formatNumber(value)
       return String(value)
     case 'checkbox':
-      return value ? '✅' : ''
+      return value ? '✓' : ''
     case 'select':
       return field.options?.find((o) => o.id === value)?.name ?? ''
     case 'multiSelect':
@@ -79,6 +80,7 @@ export function formatValue(
     case 'uniqueId':
       return formatUniqueId(field, value)
     case 'number':
+    case 'votes':
       return typeof value === 'number' ? String(value) : ''
     default:
       return String(value)
@@ -96,6 +98,11 @@ export function formatTimestamp(value: unknown): string {
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return ''
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+
+/** Cells a page guest reads but never writes: people, and links into a database they cannot open (docs/adr/2146-*). */
+export function isShownOnlyToGuests(f: CollectionField): boolean {
+  return f.type === 'person' || f.relation?.targetPageId === HIDDEN_RELATION_TARGET
 }
 
 /**
@@ -147,6 +154,7 @@ function sortKey(field: CollectionField, value: unknown): number | string {
     case 'relation':
       return Array.isArray(value) ? value.length : 0
     case 'uniqueId':
+    case 'votes':
       return typeof value === 'number' ? value : Number.NEGATIVE_INFINITY
     case 'createdTime':
     case 'editedTime':

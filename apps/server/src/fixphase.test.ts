@@ -442,7 +442,7 @@ describe('[db] fix phase', { skip: !HAS_DB }, async () => {
     const before = (await req(owner.cookie, 'GET', '/api/workspaces')).json().workspaces.find((x: { id: string }) => x.id === w.id)
     const { revealInviteCode } = await import('./helpers')
     assert.equal(before.inviteCode, revealInviteCode(w))
-    assert.match(before.inviteCode, /^[A-Z2-9]{10}$/)
+    assert.match(before.inviteCode, /^[A-Z2-9]{16}$/)
     assert.equal((await req(owner.cookie, 'DELETE', `/api/workspaces/${w.id}/members/${m2.id}`)).statusCode, 204)
     const [after] = await db.select().from(schema.workspaces).where(eq(schema.workspaces.id, w.id))
     assert.notEqual(after.inviteCode, w.inviteCode)

@@ -38,7 +38,7 @@ import { broadcastToUser } from './collab'
 import { db } from './db/index'
 import { comments, notifications, pages, users, workspaceMembers, workspaces, workspaceWebhooks } from './db/schema'
 import { env } from './env'
-import { enqueue, kickOutbox, OUTBOX_ORIGIN, ownedOrOrphaned, registerOutboxHandler, wakeAt, WEBHOOK_QUEUE_MAX_PER_WS } from './outbox'
+import { deliveryStarted, enqueue, kickOutbox, OUTBOX_ORIGIN, ownedOrOrphaned, registerOutboxHandler, wakeAt, WEBHOOK_QUEUE_MAX_PER_WS } from './outbox'
 import type { Exec, OutboxRow, RetryPolicy } from './outbox'
 import { resolvePublic, safeFetch, SafeFetchError, validateUrl } from './safeFetch'
 import { protectSecret, revealSecret, SecretUnreadableError, tryRevealSecret } from './secretsAtRest'
@@ -783,10 +783,12 @@ export async function runWebhookPass(): Promise<number> {
   `)) as unknown as ClaimedRow[]
   for (const r of rows) {
     inflight++
-    void runJob(r).finally(() => {
-      inflight--
-      kickOutbox('webhook')
-    })
+    deliveryStarted(
+      runJob(r).finally(() => {
+        inflight--
+        kickOutbox('webhook')
+      }),
+    )
   }
   if (rows.length === 0) await armNextWake()
   return rows.length

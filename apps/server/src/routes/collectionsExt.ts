@@ -18,6 +18,7 @@ import {
   batchCreateRowsSchema,
   batchUpdateRowsSchema,
   COLLECTION_MAX_ROWS,
+  wasPropKey,
 } from '@inkling/shared'
 import type { CollectionField, RowOptionsDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
@@ -38,7 +39,7 @@ import { escapeLike } from '../util'
 import { requireCollectionPage } from './collections'
 import { nonMemberPersonIds } from '../collectionRelations'
 import { registerSheetSyncRoutes } from './sheetSync'
-import { autoSourceColumns, fillAutoInto } from '../collectionQuery/autoValues'
+import { autoSourceColumns, fillAuto } from '../collectionQuery/autoValues'
 import { registerCollectionQueryRoutes } from './collectionQuery'
 import { registerRowTemplateRoutes } from './rowTemplates'
 
@@ -122,6 +123,8 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
   // ---- relation picker options ----
   const optionsQuery = z.object({
     q: z.string().max(200).optional(),
+    // rows with exactly one of these titles (case ignored), for writes that name rows by title
+    title: z.union([z.string().max(300), z.array(z.string().max(300)).max(200)]).optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),
   })
   app.get('/pages/:id/collection/row-options', { preHandler: requireUser }, async (req) => {
@@ -129,8 +132,14 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
     const id = idParam(req.params)
     // guests pick among the rows they can see (docs/adr/2146-*): visibleTo is narrowed to their trees
     await requireCollectionPage(id, user.id, { guests: true })
-    const { q, limit = 50 } = optionsQuery.parse(req.query)
+    const { q, title, limit = 50 } = optionsQuery.parse(req.query)
     const conds = [eq(pages.parentId, id), isNull(pages.deletedAt), visibleTo(user.id)]
+    if (title !== undefined) {
+      const names = sql.join([title].flat().map((t) => sql`lower(${t.trim()}::text)`), sql`, `)
+      conds.push(sql`lower(btrim(${pages.title})) IN (${names})`)
+      const rows = await db.select({ id: pages.id, title: pages.title, icon: pages.icon, parentId: pages.parentId }).from(pages).where(and(...conds)).orderBy(asc(pages.id)).limit(2_001)
+      return { rows: rows.slice(0, 2_000), more: rows.length > 2_000 } satisfies RowOptionsDTO
+    }
     if (q && q.trim()) conds.push(ilike(pages.title, `%${escapeLike(q.trim())}%`))
     const rows = await db
       .select({ id: pages.id, title: pages.title, icon: pages.icon, parentId: pages.parentId })
@@ -240,7 +249,7 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
       outboxCommitted(queued)
       const dtos = created.map((r) => toRowDTO(r, { ...((r.props ?? {}) as Record<string, unknown>) }))
       // automatic values of the new rows (docs/adr/2140-*), as GET /collection serves them
-      fillAutoInto(fieldList, dtos, created)
+      await fillAuto(fieldList, dtos, created, 'new')
       return { rows: dtos }
     },
   )
@@ -263,6 +272,7 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
       const fields = new Map(fieldList.map((f) => [f.id, f]))
       const payload = body.rows.map((r) => {
         const { set, del } = sanitizeBatchProps(fields, r.props)
+        del.push(...Object.keys(r.props ?? {}).map(wasPropKey)) // docs/adr/2731-*
         return { id: r.id, set, del, title: r.title === undefined ? null : r.title.trim() }
       })
       if ((await nonMemberPersonIds(page.workspaceId, fieldList, payload.map((p) => p.set))).length) {

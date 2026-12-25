@@ -131,6 +131,21 @@ gfs_prune_list() {
   return 0
 }
 
+# Free bytes on the database server's data volume (docs/adr/2793-*). The sidecar cannot see that disk, so
+# the server is asked: its working directory is the data directory. That needs a superuser or
+# pg_execute_server_program (the role of compose.yaml is one). Prints nothing when it cannot be measured.
+db_free_bytes() {
+  local kb
+  kb=$(psql -X -q -At -v ON_ERROR_STOP=1 -d postgres 2>/dev/null <<'SQL' || true
+CREATE TEMP TABLE inkling_df (line text);
+COPY inkling_df FROM PROGRAM 'df -Pk . | tail -n 1 | tr -s '' '' | cut -d '' '' -f 4';
+SELECT line FROM inkling_df;
+SQL
+  )
+  [[ "$kb" =~ ^[0-9]+$ ]] && echo $((kb * 1024))
+  return 0
+}
+
 # rclone binary: PATH, or the static binary copied in by deploy/compose.backup-rclone.yaml
 rclone_bin() {
   if command -v rclone >/dev/null 2>&1; then command -v rclone

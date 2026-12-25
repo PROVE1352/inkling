@@ -4,7 +4,7 @@ import type postgres from 'postgres'
 export const READ_ONLY = 'read only'
 
 /**
- * Transactions take a place before they ask the pool for a connection. There are fewer places than
+ * Transactions take a place before they ask the pool for a connection (docs/adr/2931-*). There are fewer places than
  * connections, so statements outside a transaction always find one, whatever the transactions wait for: a
  * page still opens while a long import holds its workspace and ten writes queue behind it. Neither
  * writes nor reads can take every place, so a search does not wait for those writes, and slow searches

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { loginSchema } from '@inkling/shared'
 import { ApiError, useAuthMode, useLogin, useLoginTotp, useMe, useResendVerification } from '../api'
+import { authGate } from '../lib/authGate'
 import { safeNext } from '../lib/nav'
 import { Spinner } from '../components/Spinner'
 import { LanguageSelect } from '../components/LanguageSelect'
@@ -11,6 +12,7 @@ import { InstanceNotice } from '../components/InstanceNotice'
 import { LegalLinks } from '../components/legal/LegalLinks'
 import { TrialButton, TrialFullLine } from '../components/auth/TrialButton'
 import { t as tr, tMaybe, useT } from '../i18n'
+import { ArrowLeftIcon } from '../components/Icons'
 
 /**
  * Display name of the delegated (external) sign-in service from /auth/mode. The server default is
@@ -37,7 +39,7 @@ function OidcButton({ name, next }: { name: string; next: string }) {
   const href = `/api/auth/oidc/start${next !== '/' ? `?returnTo=${encodeURIComponent(next)}` : ''}`
   return (
     <>
-      <div className="flex items-center gap-3 text-[11px] text-sub" aria-hidden>
+      <div className="flex items-center gap-3 text-xs text-sub" aria-hidden>
         <span className="h-px flex-1 bg-line" />
         {t('login.or')}
         <span className="h-px flex-1 bg-line" />
@@ -97,7 +99,8 @@ export function Login() {
   }, [])
 
   // Already signed in: go to next (e.g. an invite link) or home
-  if (me.data) return <Navigate to={next} replace />
+  // (not when /auth/me just said 401: the last person's data is still there, and home would send back here)
+  if (authGate(me) === 'ok') return <Navigate to={next} replace />
 
   const backToPassword = () => {
     setChallenge(null)
@@ -223,8 +226,8 @@ export function Login() {
               {t('login.totpVerify')}
             </button>
             <div className="flex items-center justify-between text-xs">
-              <button type="button" onClick={backToPassword} className="text-sub hover:text-ink">
-                ← {t('login.totpBack')}
+              <button type="button" onClick={backToPassword} className="flex items-center gap-1 text-sub hover:text-ink">
+                <ArrowLeftIcon size={13} /> {t('login.totpBack')}
               </button>
               <button
                 type="button"

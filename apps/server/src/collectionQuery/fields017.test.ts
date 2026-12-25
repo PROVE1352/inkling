@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  dayInZone,
   fillAutoProps,
   formatUniqueId,
   isFlatAndFilter,
@@ -15,7 +16,7 @@ import {
   viewFilterOf,
   viewFilterPatch,
 } from '@inkling/shared'
-import type { CollectionField, ViewFilter } from '@inkling/shared'
+import type { CollectionField, DayOf, FilterOp, ViewFilter } from '@inkling/shared'
 import { fieldResolver, kindOf } from './filter'
 import { formatCell, mapWrite } from './values'
 
@@ -66,9 +67,19 @@ describe('view filter tree', () => {
     assert.deepEqual(ids({ mode: 'and', items: [] }), [1, 2, 3, 4])
   })
 
-  it('created time compares by the UTC day; IDs by number with or without the prefix', () => {
-    assert.deepEqual(ids({ mode: 'and', items: [{ fieldId: 'ct', op: 'eq', value: '2026-11-10' }] }), [2, 3])
-    assert.deepEqual(ids({ mode: 'and', items: [{ fieldId: 'ct', op: 'lt', value: '2026-11-10' }] }), [1])
+  it('created time compares by its day in the zone given; IDs by number with or without the prefix', () => {
+    const on = (day: DayOf, op: FilterOp, value: string) =>
+      rows.filter((r) => matchesViewFilter(r, fields, { mode: 'and', items: [{ fieldId: 'ct', op, value }] }, day)).map((r) => r.id)
+    const utc = dayInZone('UTC')
+    assert.deepEqual(on(utc, 'eq', '2026-11-10'), [2, 3])
+    assert.deepEqual(on(utc, 'lt', '2026-11-10'), [1])
+    // 08:59 and 09:00 in Seoul are one day; 19:00 on the 9th in New York is the day before
+    const seoul = dayInZone('Asia/Seoul')
+    assert.deepEqual(on(seoul, 'eq', '2026-11-10'), [1, 2, 3])
+    assert.deepEqual(on(seoul, 'gt', '2026-11-10'), [4])
+    const newYork = dayInZone('America/New_York')
+    assert.deepEqual(on(newYork, 'eq', '2026-11-10'), [3, 4])
+    assert.deepEqual(on(newYork, 'ne', '2026-11-10'), [1, 2])
     assert.deepEqual(ids({ mode: 'and', items: [{ fieldId: 'id', op: 'gt', value: 'task-2' }] }), [3, 4])
     assert.deepEqual(ids({ mode: 'and', items: [{ fieldId: 'id', op: 'contains', value: 'SK-1' }] }), [1])
   })

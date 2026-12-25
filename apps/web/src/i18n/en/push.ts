@@ -23,6 +23,7 @@ export default {
   'push.kind.approval': 'Approvals',
   'push.kind.reminder': 'Reminders and due dates',
   'push.kind.updates': 'Page edits and AI summaries',
+  'push.backupAlways': 'Administrators are told about a failed backup whatever is chosen here.',
   'push.hideContent': 'Hide content on the lock screen',
   'push.hideContentDesc': 'Shows only “New notification”, without who, which page or a preview.',
   'push.devices': 'Devices',

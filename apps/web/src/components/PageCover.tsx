@@ -95,7 +95,7 @@ export function PageCover({
             type="button"
             onClick={pick}
             disabled={busy}
-            className="flex items-center gap-1 rounded-md bg-black/55 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm transition hover:bg-black/70 disabled:opacity-60"
+            className="flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white transition hover:bg-black/80 disabled:opacity-60"
           >
             {busy ? <Spinner size={12} className="border-white/40 border-t-white" /> : null}
             {t('cover.change')}
@@ -104,7 +104,7 @@ export function PageCover({
             type="button"
             onClick={remove}
             disabled={busy}
-            className="rounded-md bg-black/55 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm transition hover:bg-black/70 disabled:opacity-60"
+            className="rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white transition hover:bg-black/80 disabled:opacity-60"
           >
             {t('common.remove')}
           </button>

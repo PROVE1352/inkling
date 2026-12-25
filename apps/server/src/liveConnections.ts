@@ -21,6 +21,8 @@ import { pages } from './db/schema'
 interface LiveContext {
   userId?: string
   sessionToken?: string
+  /** Workspace of the page document (absent on the inbox channel). */
+  workspaceId?: string
 }
 
 let instance: Hocuspocus | null = null
@@ -146,15 +148,15 @@ export async function reconnectReadOnlyWorkspaceConnections(workspaceId: string)
   }
 }
 
-/** Closes the sockets of read-only connections to `docs` with an ordinary close. Returns how many. */
-function reconnectReadOnly(docs: Set<string>, reason: string): number {
+/** Closes the sockets of read-only connections to `docs` (of one user) with an ordinary close. Returns how many. */
+function reconnectReadOnly(docs: Set<string>, reason: string, userId?: string): number {
   if (!instance || !docs.size) return 0
   let n = 0
   const sockets = new Set<{ close: (code?: number, reason?: string) => void }>()
   for (const [name, doc] of instance.documents) {
     if (!docs.has(name)) continue
     for (const conn of doc.getConnections()) {
-      if (!conn.readOnly) continue
+      if (!conn.readOnly || (userId && (conn.context as LiveContext | undefined)?.userId !== userId)) continue
       // The socket itself, as collab.ts reconnectForSchema does: Connection.close only detaches the
       // document on the server and tells the client nothing. One browser socket carries all its
       // documents (and the inbox), and they all reconnect at once.
@@ -178,13 +180,14 @@ function reconnectReadOnly(docs: Set<string>, reason: string): number {
  * more they send is applied, and each client is told its new scope with the message that normally answers
  * its authentication. The sockets stay: closing them (4403) would leave the tab denied until a reload,
  * also after a restore. What someone types meanwhile stays unsent in their tab. Never throws.
+ * With `userId`, only that person's connections (they may no longer edit these pages, docs/adr/2721-*).
  */
-export function freezePageConnections(pageIds: string[]): number {
+export function freezePageConnections(pageIds: string[], userId?: string): number {
   if (!instance) return 0
   let n = 0
   for (const id of new Set(pageIds)) {
     for (const conn of instance.documents.get(id)?.getConnections() ?? []) {
-      if (conn.readOnly) continue
+      if (conn.readOnly || (userId && (conn.context as LiveContext | undefined)?.userId !== userId)) continue
       conn.readOnly = true
       n++
       try {
@@ -208,6 +211,36 @@ export function thawPageConnections(pageIds: string[]): number {
     console.error('[inkling] thawPageConnections failed', err)
     return 0
   }
+}
+
+/** Pages `userId` has open right now. */
+export function livePagesOf(userId: string): string[] {
+  return openPageDocNames().filter((name) =>
+    instance?.documents.get(name)?.getConnections().some((c) => (c.context as LiveContext | undefined)?.userId === userId),
+  )
+}
+
+/** The sockets of `userId`'s read-only connections to `pageIds` reconnect: they may edit there now. */
+export function reconnectUserReadOnly(userId: string, pageIds: string[]): number {
+  return reconnectReadOnly(new Set(pageIds), 'access-raised', userId)
+}
+
+/**
+ * `userId`'s connections in a workspace take nothing more and reconnect with an ordinary close, so that
+ * each is authorised anew: for when their new rights cannot be read right now. Needs no query.
+ */
+export function reconnectUserInWorkspace(userId: string, workspaceId: string): number {
+  if (!instance) return 0
+  const docs = new Set<string>()
+  for (const [name, doc] of instance.documents) {
+    for (const conn of doc.getConnections()) {
+      const ctx = conn.context as LiveContext | undefined
+      if (ctx?.userId !== userId || ctx.workspaceId !== workspaceId) continue
+      conn.readOnly = true
+      docs.add(name)
+    }
+  }
+  return reconnectReadOnly(docs, 'access-changed', userId)
 }
 
 /** An ordinary close code (not 4401/4403): the provider reconnects at once (as collab.ts SCHEMA_RECONNECT_CODE). */

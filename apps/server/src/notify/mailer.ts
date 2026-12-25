@@ -73,6 +73,8 @@ export interface MailItem {
   type: string
   pageId: string | null
   workspaceId: string | null
+  /** The comment thread it is about, when there is one: the link opens it. */
+  threadId?: string | null
   title: string | null
   actor: string | null
   via: string | null
@@ -90,7 +92,8 @@ async function pending(userId: string, state: 'instant' | 'digest', limit: numbe
   const rows = (await db.execute(sql`
     SELECT n.id, n.seq::text AS seq, n.type, n.page_id AS "pageId", coalesce(n.workspace_id, p.workspace_id) AS "workspaceId",
            p.title, a.name AS actor, n.via_client AS via, n.excerpt, n.count,
-           (${state === 'instant' ? sql`n.read = '0' AND` : sql``}
+           (SELECT c.thread_id FROM comments c WHERE c.id = n.comment_id) AS "threadId",
+           (n.delivery IN ('now', 'quiet') AND ${state === 'instant' ? sql`n.read = '0' AND` : sql``}
              (n.page_id IS NULL OR (p.id IS NOT NULL AND p.deleted_at IS NULL
                AND (p.scope = 'shared' OR p.created_by = ${userId})
                AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ${userId})
@@ -128,6 +131,7 @@ const PHRASES: Record<Locale, Record<string, (a: string, t: string) => string>> 
     approval_request: (a, t) => `${a} asks for your approval on "${t}"`,
     approval_result: (a, t) => `${a} decided on your request on "${t}"`,
     reminder: (_a, t) => `Due today: "${t}"`,
+    backup_failed: () => 'A backup failed',
     later_reminder: (_a, t) => `Reminder: "${t}" (saved for later)`,
   },
   ko: {
@@ -142,6 +146,7 @@ const PHRASES: Record<Locale, Record<string, (a: string, t: string) => string>> 
     approval_request: (a, t) => `${a}님이 "${t}"에 대한 승인을 요청했습니다`,
     approval_result: (a, t) => `${a}님이 "${t}" 요청에 대해 결정했습니다`,
     reminder: (_a, t) => `오늘 마감: "${t}"`,
+    backup_failed: () => '백업이 실패했습니다',
     later_reminder: (_a, t) => `리마인더: 나중에 보기로 저장한 "${t}"`,
   },
 }
@@ -160,7 +165,7 @@ export function describeItem(i: Pick<MailItem, 'type' | 'actor' | 'via' | 'title
 }
 
 function itemLink(origin: string, i: MailItem): string {
-  if (i.pageId && i.workspaceId) return `${origin}/w/${i.workspaceId}/p/${i.pageId}`
+  if (i.pageId && i.workspaceId) return `${origin}/w/${i.workspaceId}/p/${i.pageId}${i.threadId ? `?thread=${i.threadId}` : ''}`
   if (i.workspaceId) return `${origin}/w/${i.workspaceId}`
   return `${origin}/`
 }

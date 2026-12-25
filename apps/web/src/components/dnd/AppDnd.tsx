@@ -25,6 +25,7 @@ import {
 import type { PageMetaDTO, PageScope, UpdatePageInput } from '@inkling/shared'
 import { orderPageTree } from '@inkling/shared'
 import { useMovePages, usePages, useUpdatePage, useWorkspaces } from '../../api'
+import { useMoveDivider } from '../../sidebarOrderApi'
 import { PageIconGlyph } from '../PageIconGlyph'
 import { toast } from '../../lib/toast'
 import { getActiveEditor } from '../../lib/activeEditor'
@@ -46,16 +47,23 @@ const TreeDndContext = createContext<{
   activeId: string | null
   dragIds: string[]
   over: OverState
+  /** the page whose divider line is being moved (docs/adr/2767-*) */
+  divider: string | null
 }>({
   activeId: null,
   dragIds: [],
   over: null,
+  divider: null,
 })
 export const useTreeDnd = () => useContext(TreeDndContext)
 
 // Cross-boundary drop target ids (must match the useDroppable ids in PageView / CanvasView)
 export const EDITOR_DROP_ID = 'editor-drop'
 export const CANVAS_DROP_ID = 'canvas-drop'
+
+const DIVIDER_PREFIX = 'divider:'
+/** Draggable id of the line above a page's row. */
+export const dividerDragId = (pageId: string) => `${DIVIDER_PREFIX}${pageId}`
 
 // Section-root drop zone id — the sidebar section header/empty area (PageTree.TreeSection)
 // registers useDroppable with it. onDragEnd detects the prefix and moves to that scope's root.
@@ -81,6 +89,7 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
   const pagesQuery = usePages(wsId)
   const updatePage = useUpdatePage(wsId)
   const movePages = useMovePages(wsId)
+  const moveDivider = useMoveDivider(wsId)
   // The sidebar's order (docs/adr/2590-*, 2591-*): neighbours for a drop are the rows the person sees.
   const rootSort = useWorkspaces().data?.find((w) => w.id === wsId)?.rootSort
   const pages = useMemo(() => orderPageTree(pagesQuery.data ?? [], rootSort), [pagesQuery.data, rootSort])
@@ -177,6 +186,7 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
   // Also kept in a ref so resolve/onDragEnd read the latest drag group synchronously.
   const dragIdsRef = useRef<string[]>([])
   const [over, setOver] = useState<OverState>(null)
+  const [divider, setDivider] = useState<string | null>(null)
 
   // Collision detection uses the pointer (not the overlay rect) — consistent with resolve, which
   // computes before/after/child from the pointer Y. Falls back to rect intersection when the
@@ -201,6 +211,24 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
     (e: DragMoveEvent | DragEndEvent): OverState => {
       const aId = String(e.active.id)
       const oId = e.over ? String(e.over.id) : null
+      if (aId.startsWith(DIVIDER_PREFIX)) {
+        // A line stays in its list: it goes above the row under the pointer, or above the next one.
+        const src = byId.get(aId.slice(DIVIDER_PREFIX.length))
+        let row = oId ? byId.get(oId) : undefined
+        const el = oId ? document.querySelector<HTMLElement>(`[data-row-id="${oId}"]`) : null
+        if (!src || !row || !el) return null
+        const box = el.getBoundingClientRect()
+        const y = ((e.activatorEvent as PointerEvent | null)?.clientY ?? box.top) + e.delta.y
+        let below = y > box.top + box.height / 2
+        while (row && (row.parentId !== src.parentId || row.scope !== src.scope)) {
+          row = row.parentId ? byId.get(row.parentId) : undefined
+          below = true
+        }
+        if (!row) return null
+        const list = (childrenMap.get(src.parentId) ?? []).filter((p) => p.scope === src.scope)
+        const to = below ? list[list.indexOf(row) + 1] : row
+        return !to || to.id === src.id || to.dividerBefore ? null : { id: to.id, position: 'before' }
+      }
       if (!oId || oId === aId) return null
       const moving = dragIdsRef.current.length ? dragIdsRef.current : [aId]
       const el = document.querySelector<HTMLElement>(`[data-row-id="${oId}"]`)
@@ -224,11 +252,15 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
       }
       return { id: oId, position }
     },
-    [byId, descendantsOf, sortedByTitle, alreadyThere],
+    [byId, childrenMap, descendantsOf, sortedByTitle, alreadyThere],
   )
 
   const onDragStart = (e: DragStartEvent) => {
     const aId = String(e.active.id)
+    if (aId.startsWith(DIVIDER_PREFIX)) {
+      setDivider(aId.slice(DIVIDER_PREFIX.length))
+      return
+    }
     // If the row is part of a multi-selection, data.ids carries the whole selection (otherwise just itself).
     const raw = (e.active.data.current?.ids as string[] | undefined) ?? [aId]
     const ids = normalizeIds(raw.includes(aId) ? raw : [aId])
@@ -287,6 +319,13 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
     const aId = String(e.active.id)
     const overId = e.over ? String(e.over.id) : null
     const res = resolve(e)
+    if (aId.startsWith(DIVIDER_PREFIX)) {
+      const from = byId.get(aId.slice(DIVIDER_PREFIX.length))
+      setDivider(null)
+      setOver(null)
+      if (from && res) moveDivider.mutate({ from, to: res.id })
+      return
+    }
     // Skip pages that disappeared (via polling) during the drag.
     const moving = (dragIdsRef.current.length ? dragIdsRef.current : [aId]).filter((id) =>
       byId.has(id),
@@ -382,13 +421,14 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
     dragIdsRef.current = []
     setDragIds([])
     setActiveId(null)
+    setDivider(null)
     setOver(null)
   }
 
   const activePage = activeId ? byId.get(activeId) : undefined
   // Stable value: every sidebar row consumes this context, so a new object per AppDnd render
   // (e.g. each navigation) re-rendered the whole tree (docs/adr/0708-*).
-  const treeDndValue = useMemo(() => ({ activeId, dragIds, over }), [activeId, dragIds, over])
+  const treeDndValue = useMemo(() => ({ activeId, dragIds, over, divider }), [activeId, dragIds, over, divider])
 
   return (
     <TreeDndContext.Provider value={treeDndValue}>
@@ -410,10 +450,15 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
                 <span className="shrink-0 text-[15px] leading-none"><PageIconGlyph page={activePage} size={15} /></span>
                 <span className="min-w-0 truncate">{activePage.title || t('common.untitled')}</span>
                 {dragIds.length > 1 && (
-                  <span className="shrink-0 rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-[18px] text-white">
+                  <span className="shrink-0 rounded-full bg-accent px-1.5 text-xs font-semibold leading-[18px] text-white">
                     {t('dnd.count', { count: dragIds.length })}
                   </span>
                 )}
+              </div>
+            ) : divider ? (
+              <div className="pointer-events-none w-40 translate-x-3 translate-y-4 rounded-md border border-line bg-app px-2 py-1.5 text-xs text-sub shadow-md">
+                <span className="block truncate">{byId.get(divider)?.dividerLabel}</span>
+                <span className="block h-px bg-accent" />
               </div>
             ) : null}
           </DragOverlay>,

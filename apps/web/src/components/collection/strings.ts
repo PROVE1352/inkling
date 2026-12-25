@@ -139,6 +139,7 @@ export const FIELD_TYPE_LABEL = {
   get createdBy() { return t('field.typeCreatedBy') },
   get editedBy() { return t('field.typeEditedBy') },
   get uniqueId() { return t('field.typeUniqueId') },
+  get votes() { return t('field.typeVotes') },
 } satisfies Record<FieldType, string>
 
 /** View type names, translated on access. Also the default name of a new view. */

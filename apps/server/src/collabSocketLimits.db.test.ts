@@ -322,6 +322,7 @@ describe('[db] collab sockets on every server: inbox, awareness, per-address cap
     const sockets: Raw[] = []
     // 40 sockets from 40 addresses of one /64 (MAX_CONN_PER_IP), the review's way: X-Forwarded-For through the loopback proxy
     for (let i = 1; i <= 40; i++) {
+      if (i === 31) await new Promise((r) => setTimeout(r, 10_100)) // 30 attempts in 10 s for a /64, too
       sockets.push(await raw(u.cookie, `2001:db8:77:1::${i.toString(16)}`))
     }
     await assert.rejects(raw(u.cookie, '2001:db8:77:1::ffff'), /upgrade 429/, 'a 41st address of the same /64 is refused')
@@ -330,8 +331,8 @@ describe('[db] collab sockets on every server: inbox, awareness, per-address cap
     // and the count goes back down as sockets close
     sockets[0].ws.close()
     await until(() => sockets[0].closed !== null, 'close')
-    // waits for the server's side of the close to lower the count (it is not observable, so a new address of
-    // the /64 is tried until one is let in; each try its own address, so the upgrade throttle is not hit), not 100 ms
+    // waits for the server's side of the close to lower the count (it is not observable, so a socket of the
+    // /64 is tried until one is let in, slowly enough for the upgrade throttle of the /64), not 100 ms
     const letIn: Raw[] = []
     let tries = 0
     await until(async () => {
@@ -339,12 +340,20 @@ describe('[db] collab sockets on every server: inbox, awareness, per-address cap
         letIn.push(await raw(u.cookie, `2001:db8:77:1::${(0xfffe - tries++).toString(16)}`))
         return true
       } catch (e) {
-        if (/upgrade 429/.test(String(e))) return false
-        throw e
+        if (!/upgrade 429/.test(String(e))) throw e
+        await new Promise((r) => setTimeout(r, 400))
+        return false
       }
     }, 'a socket of the /64 let in again after one closed')
     const again = letIn[0]
     assert.equal(again.ws.readyState, WebSocket.OPEN)
     for (const s of [...sockets, other, again]) s.ws.close()
+  })
+
+  it('upgrade attempts: 30 in 10 s for an IPv6 /64, whichever of its addresses they come from', async () => {
+    const attempt = (n: number, net = '78:1') => raw('inkling_sid=nobody', `2001:db8:${net}::${n.toString(16)}`).then(() => 'open', (e) => /upgrade (\d+)/.exec(String(e))?.[1])
+    for (let i = 1; i <= 30; i++) assert.equal(await attempt(i), '401', `#${i}`)
+    assert.equal(await attempt(31), '429')
+    assert.equal(await attempt(1, '78:2'), '401', 'the next /64')
   })
 })

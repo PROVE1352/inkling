@@ -18,6 +18,8 @@ export const builtinTemplateKeySchema = z.enum([
   'kickoff',
   'standup',
   'retro',
+  // 0.29: what the next person or agent needs to go on (docs/adr/2872-*)
+  'handoff',
   // structures
   'project',
   'meetingSeries',

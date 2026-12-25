@@ -1,7 +1,7 @@
 // 워크스페이스 웹훅: 범용(서명된 JSON) 웹훅, 서명 비밀, 전송 기록 (docs/adr/1190-*, 1191-*, 1192-*).
 export default {
   'webhooks.introAll':
-    'Slack·Discord 채널에 짧은 요약과 링크를 보내거나, 아무 https 주소(n8n, Zapier, 직접 만든 서버)로 서명된 JSON 이벤트를 보냅니다. 개인(🔒) 페이지는 절대 보내지 않습니다.',
+    'Slack·Discord 채널에 짧은 요약과 링크를 보내거나, https 주소(n8n, Zapier, 직접 만든 서버)로 서명된 JSON 이벤트를 보냅니다. 개인 페이지는 보내지 않습니다.',
   'webhooks.kindLabel': '종류',
   'webhooks.kindChat': 'Slack / Discord',
   'webhooks.kindGeneric': '범용 (JSON)',

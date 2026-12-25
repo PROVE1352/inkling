@@ -1,3 +1,4 @@
+import { assertNothingHiddenBelow } from '../aiRules'
 import { assertWorkspaceRoom } from '../quota/room'
 import { and, asc, eq, isNull, max, sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
@@ -36,7 +37,9 @@ import type { Locale } from '../i18n'
 import { closePageConnections, liveDoc } from '../liveConnections'
 import { linkContainers, planSplit, replaceSections, sectionDoc, SplitError, watchSections } from '../md/splitDoc'
 import type { PlannedSection, SplitPlan } from '../md/splitDoc'
-import { findVisiblePage } from '../pageDto'
+import { settleCreated } from '../aiAccess'
+import { findVisiblePage, visibleTo } from '../pageDto'
+import { pageInRangeSql } from '../tokenRange'
 import type { PageRow } from '../pageDto'
 import { assertPlacement, withTreeLock } from '../pageTree'
 import type { Tx } from '../pageTree'
@@ -74,11 +77,11 @@ interface Editable {
 }
 
 /** Visible + member + may edit (edit lock, docs/adr/0970-*), like every other body write. */
-async function editablePage(user: AuthUser, id: string): Promise<Editable> {
+async function editablePage(user: AuthUser, id: string, append = false): Promise<Editable> {
   const page = await findVisiblePage(id, user.id)
   if (!page) throw notFound()
   const { role, acl } = await requireMembershipAcl(page.workspaceId, user.id)
-  await assertPageEditable(id, user.id, { role, acl })
+  await assertPageEditable(id, user.id, { role, acl, append })
   return { user, page, role }
 }
 
@@ -165,9 +168,10 @@ async function insertChildren(
   tx: Tx,
   e: Editable,
   items: { title: string; state?: Uint8Array; stateVector?: Uint8Array }[],
+  append = false,
 ): Promise<NewChild[]> {
   // Creating under the page: parent live, depth cap, edit lock on the page, public-folder rule (docs/adr/0800-*, 0970-*).
-  const chain = await assertPlacement(tx, { workspaceId: e.page.workspaceId, parentId: e.page.id, role: e.role, userId: e.user.id })
+  const chain = await assertPlacement(tx, { workspaceId: e.page.workspaceId, parentId: e.page.id, role: e.role, userId: e.user.id, append })
   const scope = chain[0].scope
   const [{ maxSort }] = await tx
     .select({ maxSort: max(pages.sortOrder) })
@@ -193,6 +197,7 @@ async function insertChildren(
     )
     .returning({ id: pages.id, title: pages.title, sortOrder: pages.sortOrder })
   rows.sort((a, b) => a.sortOrder - b.sortOrder)
+  await settleCreated(tx, rows.map((r) => r.id)) // docs/adr/2762-*
   const out: NewChild[] = []
   for (let i = 0; i < rows.length; i++) {
     const it = items[i]
@@ -385,7 +390,7 @@ interface RotationRow {
   bytes: string | null
 }
 
-async function rotationRow(pageId: string): Promise<RotationRow> {
+async function rotationRow(pageId: string, userId: string): Promise<RotationRow> {
   const rows = (await db.execute(sql`
     SELECT r.mode, r.max_bytes AS "maxBytes", cp.id AS "currentId", cp.title AS "currentTitle",
            r.current_key AS "currentKey", r.hinted_at::text AS "hintedAt",
@@ -393,6 +398,8 @@ async function rotationRow(pageId: string): Promise<RotationRow> {
       FROM pages p
       LEFT JOIN page_rotations r ON r.page_id = p.id
       LEFT JOIN pages cp ON cp.id = r.current_page_id AND cp.parent_id = p.id AND cp.deleted_at IS NULL AND cp.kind = 'doc'
+            -- a subpage hidden from the connection asking is none: it gets one of its own (docs/adr/2761-*)
+            AND ${pageInRangeSql(sql`cp.id`, sql`cp.workspace_id`, userId)}
      WHERE p.id = ${pageId}
   `)) as unknown as RotationRow[]
   return rows[0] ?? { mode: null, maxBytes: null, currentId: null, currentTitle: null, currentKey: null, hintedAt: null, bytes: null }
@@ -408,7 +415,9 @@ function rotationDto(r: RotationRow): PageRotationDTO {
 
 /**
  * Finds or creates the subpage titled `title` under the page (month mode reuses one that already
- * has the name, e.g. made by hand or by an earlier split) and makes it the current one.
+ * has the name, e.g. made by hand or by an earlier split) and makes it the current one. Only subpages the caller
+ * sees count, for the name too: a "(2)" would tell a connection of one that is hidden from it. Where AI connections may
+ * only add, this is an addition; the title is the person's setting, and the text is checked where it is added.
  */
 async function rotateTo(e: Editable, title: string, key: string | null, reuse: boolean): Promise<{ id: string; title: string; created: boolean }> {
   return withTreeLock(e.page.workspaceId, async (tx) => {
@@ -416,7 +425,7 @@ async function rotateTo(e: Editable, title: string, key: string | null, reuse: b
     const siblings = await tx
       .select({ id: pages.id, title: pages.title })
       .from(pages)
-      .where(and(eq(pages.parentId, e.page.id), isNull(pages.deletedAt), eq(pages.kind, 'doc')))
+      .where(and(eq(pages.parentId, e.page.id), isNull(pages.deletedAt), eq(pages.kind, 'doc'), visibleTo(e.user.id)))
       .orderBy(asc(pages.createdAt))
     const taken = new Set(siblings.map((s) => s.title))
     if (reuse) found = siblings.find((s) => s.title === title)
@@ -424,11 +433,11 @@ async function rotateTo(e: Editable, title: string, key: string | null, reuse: b
     if (!found) {
       let name = title
       for (let n = 2; taken.has(name); n++) name = `${title} (${n})`
-      const [made] = await insertChildren(tx, e, [{ title: name }])
+      const [made] = await insertChildren(tx, e, [{ title: name }], true)
       found = { id: made.id, title: made.title }
       created = true
     } else {
-      await assertPlacement(tx, { workspaceId: e.page.workspaceId, parentId: e.page.id, role: e.role, userId: e.user.id })
+      await assertPlacement(tx, { workspaceId: e.page.workspaceId, parentId: e.page.id, role: e.role, userId: e.user.id, append: true })
     }
     await tx.execute(sql`
       INSERT INTO page_rotations (page_id, current_page_id, current_key, updated_at)
@@ -476,7 +485,7 @@ async function maybeHintLarge(e: Editable, bytes: number): Promise<void> {
 export async function rotationTarget(e: Editable, now = new Date()): Promise<RotationTargetDTO> {
   const self: RotationTargetDTO = { pageId: e.page.id, title: e.page.title, rotated: false, created: false, mode: 'off' }
   if (e.page.kind !== 'doc') return self
-  const r = await rotationRow(e.page.id)
+  const r = await rotationRow(e.page.id, e.user.id)
   const mode: RotationMode = r.mode ?? 'off'
   if (mode === 'off') {
     if (!r.hintedAt) await maybeHintLarge(e, Number(r.bytes ?? 0))
@@ -506,6 +515,7 @@ export async function registerSplitPageRoutes(app: FastifyInstance): Promise<voi
       const body = splitPageSchema.parse(req.body)
       const e = await editablePage(user, id)
       if (e.page.kind !== 'doc') throw badRequest('Only document pages can be split')
+      await assertNothingHiddenBelow(db, id) // docs/adr/2761-*
       if (body.preview) return previewSplit(e, body.level, body.sections)
       // An agent under an auto / review policy cannot split: it is no suggestion (docs/adr/2577-*).
       await assertAgentMayRewrite(e.page, 'splitting a page')
@@ -519,7 +529,7 @@ export async function registerSplitPageRoutes(app: FastifyInstance): Promise<voi
     const page = await findVisiblePage(id, user.id)
     if (!page) throw notFound()
     await requireMembershipAcl(page.workspaceId, user.id)
-    return rotationDto(await rotationRow(id))
+    return rotationDto(await rotationRow(id, user.id))
   })
 
   app.put('/pages/:id/rotation', { preHandler: requireUser }, async (req) => {
@@ -539,7 +549,7 @@ export async function registerSplitPageRoutes(app: FastifyInstance): Promise<voi
         current_key = CASE WHEN page_rotations.mode IS DISTINCT FROM EXCLUDED.mode THEN NULL ELSE page_rotations.current_key END,
         updated_at = now()
     `)
-    return rotationDto(await rotationRow(id))
+    return rotationDto(await rotationRow(id, user.id))
   })
 
   app.post(
@@ -547,7 +557,8 @@ export async function registerSplitPageRoutes(app: FastifyInstance): Promise<voi
     { preHandler: requireUser, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
     async (req) => {
       const user = getUser(req)
-      const e = await editablePage(user, idParam(req.params))
+      // asks where an addition goes: enough where AI connections may only add (docs/adr/2762-*)
+      const e = await editablePage(user, idParam(req.params), true)
       return rotationTarget(e)
     },
   )

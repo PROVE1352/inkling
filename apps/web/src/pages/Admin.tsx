@@ -26,11 +26,12 @@ import {
   useSendVerificationMail,
   useSetAdmin,
   useSignupKeys,
+  type DisconnectedLogin,
 } from '../api'
 import { Spinner } from '../components/Spinner'
 import { useLayout } from '../components/AppLayout'
 import { ThemeToggle } from '../components/ThemeToggle'
-import { NavButtons } from '../components/NavButtons'
+import { BackButton, NavButtons } from '../components/NavButtons'
 import { CopyIcon, MenuIcon, SearchIcon } from '../components/Icons'
 import { Pager, paginate } from '../components/Pager'
 import { askConfirm } from '../lib/confirm'
@@ -138,7 +139,7 @@ const outlineBtn =
   'rounded-md border border-line px-3 py-1.5 text-xs text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-50'
 
 function Badge({ children, cls }: { children: ReactNode; cls: string }) {
-  return <span className={`rounded px-1.5 py-0.5 text-[11px] ${cls}`}>{children}</span>
+  return <span className={`rounded px-1.5 py-0.5 text-xs ${cls}`}>{children}</span>
 }
 
 function SearchBox({
@@ -159,7 +160,7 @@ function SearchBox({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-sub/70 focus:outline-none"
+        className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-sub focus:outline-none"
       />
     </label>
   )
@@ -240,6 +241,8 @@ type Issued = {
   secret: string
   expiresAt?: string
   defaultTo: string
+  /** Sign-in services a temporary password disconnected (docs/adr/2845-*) */
+  disconnected?: DisconnectedLogin[]
 }
 
 /** A just-issued reset code / temporary password — shown once, with copy and email */
@@ -295,6 +298,11 @@ function IssuedPanel({
           : t('admin.tempPasswordHint')}{' '}
         {t('admin.issuedOnce')}
       </p>
+      {!!issued.disconnected?.length && (
+        <p className="text-xs text-ink">
+          {t('admin.disconnected', { names: issued.disconnected.map((d) => (d.email ? `${d.name} (${d.email})` : d.name)).join(', ') })}
+        </p>
+      )}
       {mailEnabled && (
         <MailSender
           defaultTo={issued.defaultTo}
@@ -590,7 +598,7 @@ export function Admin() {
       } else {
         issueTemp.mutate(u.id, {
           onSuccess: (r) =>
-            setIssued({ slot, userId: u.id, kind, secret: r.password, defaultTo: mailDefault(u.email) }),
+            setIssued({ slot, userId: u.id, kind, secret: r.password, defaultTo: mailDefault(u.email), disconnected: r.disconnected }),
           onError,
         })
       }
@@ -648,6 +656,12 @@ export function Admin() {
   const keyView = paginate(filteredKeys, keyPage, PER_PAGE)
 
   const uq = userQuery.trim().toLowerCase()
+  // Down to one admin (another was demoted, removed or left): their signup key now resets the password
+  // without an end, so they are asked whether to keep it (docs/adr/2840-*).
+  const admins = (users.data ?? []).filter((u) => u.isAdmin)
+  const onlyMe = admins.length === 1 && admins[0].id === me.data?.id && admins[0].signupKeyRecovery ? admins[0] : null
+  const myOldKey = onlyMe && keys.data?.find((k) => k.id && k.maxUses === 1 && k.usedBy.some((u) => u.email === onlyMe.email))
+  const afterRevoking = mailEnabled && onlyMe?.emailVerifiedAt ? 'admin.onlyAdminKeyMail' : 'admin.onlyAdminKeyServer'
   const filteredUsers = (users.data ?? []).filter(
     (u) => !uq || u.email.toLowerCase().includes(uq) || u.name.toLowerCase().includes(uq),
   )
@@ -686,7 +700,7 @@ export function Admin() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -696,20 +710,14 @@ export function Admin() {
           <MenuIcon size={18} />
         </button>
         <NavButtons />
-        <button
-          type="button"
-          onClick={goBack}
-          className="rounded-md px-2 py-1 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-        >
-          ← {t('common.back')}
-        </button>
+        <BackButton onClick={goBack} />
         <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium text-ink">
           {t('admin.title')}
         </div>
         <ThemeToggle />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
     <div className="mx-auto w-full max-w-3xl px-6 py-10">
       <header className="mb-8">
         <h1 className="text-xl font-bold text-ink">{t('admin.title')}</h1>
@@ -728,7 +736,7 @@ export function Admin() {
         <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
           {t('admin.resetRequests')}
           {pendingCount > 0 && (
-            <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[11px] font-medium leading-none text-white">
+            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-medium leading-none text-white">
               {pendingCount}
             </span>
           )}
@@ -1009,6 +1017,22 @@ export function Admin() {
           }}
           placeholder={mode.data?.loginId === 'username' ? t('accountLifecycle.searchUsers') : t('admin.searchUsers')}
         />
+        {myOldKey && (
+          <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-line p-3" data-testid="only-admin-key">
+            <p className="min-w-[16rem] flex-1 text-xs leading-relaxed text-ink">
+              {t('admin.onlyAdminKey', { key: `••••-${myOldKey.keyHint ?? '••••'}` })}{' '}
+              {t(afterRevoking)}
+            </p>
+            <button
+              type="button"
+              disabled={revokeKey.isPending}
+              onClick={() => void askConfirm(t(afterRevoking), t('admin.onlyAdminKeyRevoke')).then((ok) => ok && revokeKey.mutate(myOldKey.id ?? ''))}
+              className={outlineBtn}
+            >
+              {t('admin.onlyAdminKeyRevoke')}
+            </button>
+          </div>
+        )}
         {users.isLoading ? (
           <Spinner size={18} />
         ) : userView.items.length ? (

@@ -7,7 +7,8 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { NavButtons } from '../components/NavButtons'
 import { Spinner } from '../components/Spinner'
 import { CopyIcon, GlobeIcon, MenuIcon } from '../components/Icons'
-import { pageIcon, kindLabel } from '../lib/pageIcon'
+import { PageIconGlyph } from '../components/PageIconGlyph'
+import { kindLabel } from '../lib/pageIcon'
 import { relativeTime } from '../lib/time'
 import { toast } from '../lib/toast'
 import { fmtDate, useT } from '../i18n'
@@ -41,7 +42,7 @@ export function SharedView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -59,7 +60,7 @@ export function SharedView() {
         <ThemeToggle />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
         <div className="nd-enter mx-auto max-w-3xl px-4 py-8 sm:px-6">
           <p className="mb-5 text-sm text-sub">
             {t('shared.intro')}
@@ -97,7 +98,7 @@ export function SharedView() {
 // extended from the page's share dialog or stopped here.
 function LinkBadges({ item }: { item: SharedItemDTO }) {
   const t = useT()
-  const badge = 'shrink-0 rounded border px-1.5 py-px text-[10px] leading-4'
+  const badge = 'shrink-0 rounded border px-1.5 py-px text-xs leading-4'
   return (
     <>
       {item.expired ? (
@@ -153,7 +154,7 @@ function SharedRow({
         onClick={() => navigate(`/w/${wsId}/p/${item.id}`)}
         className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
       >
-        <span className="mt-0.5 text-[17px] leading-none">{pageIcon(item)}</span>
+        <PageIconGlyph page={item} size={17} className="mt-0.5 shrink-0 text-[17px] leading-none" />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm font-medium text-ink hover:underline">
@@ -168,7 +169,7 @@ function SharedRow({
               : ''}
             {path ? ` · ${path}` : ''} · {t('shared.edited', { time: relativeTime(item.updatedAt) })}
           </span>
-          <span className="mt-0.5 block truncate font-mono text-[11px] text-sub/80">{url}</span>
+          <span className="mt-0.5 block truncate font-mono text-xs text-sub">{url}</span>
         </span>
       </button>
       <div className="flex shrink-0 items-center gap-1.5 pl-7 sm:pl-0">

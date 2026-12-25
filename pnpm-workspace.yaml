@@ -10,6 +10,8 @@ allowBuilds:
 
 patchedDependencies:
   "@blocknote/core@0.51.4": patches/@blocknote__core@0.51.4.patch
+  # a connection that is cut takes its queries with it (docs/adr/2934-*)
+  "postgres@3.4.9": patches/postgres@3.4.9.patch
 
 overrides:
   prosemirror-view: "1.42.4"

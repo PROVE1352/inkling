@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { FastifyInstance } from 'fastify'
+import { withDroppedLines } from './droppedLines'
 import { anyIdArg } from './idSchema'
 import type { AuthUser } from '../auth'
 import { MCP_INTERNAL_HEADER, MCP_INTERNAL_SECRET } from '../oauth'
@@ -83,6 +84,11 @@ const NEXT_STEP: Record<number, string> = {
 
 /** Next-step hints keyed by error code (take precedence over NEXT_STEP). */
 const NEXT_STEP_BY_CODE: Record<string, string> = {
+  // docs/adr/2760-* .. 2763-*: what a person lets AI connections do here; the messages say what is possible instead
+  AI_ACCESS_LIMITED: 'nothing was written; do not retry or write it somewhere else to get around this',
+  AI_FORMAT: 'nothing was written; send it again in that form',
+  AI_PARTIAL_TREE: 'do not retry; tell the user',
+  AI_ACCESS_ABOVE: 'nothing was changed; tell the user',
   PAGE_LOCKED:
     'nothing was written; do not retry or work around the lock (moving or copying the page will not help). ' +
     'Tell the user who can edit it, or leave your suggested change with add_comment if that is allowed (see the can: line of read_page)',
@@ -102,6 +108,12 @@ const NEXT_STEP_BY_CODE: Record<string, string> = {
   SECTION_AMBIGUOUS: 'use one of the anchors listed',
   TEMPLATE_NOT_FOUND: 'list_templates (page templates) or query_rows(collectionId, describe=true) (row templates) show valid names and ids',
   PAGE_NOT_FOUND: NOT_FOUND_HINT.page,
+  // what a connection does not open to the web (docs/adr/2811-*, 2910-*, 2913-*); the messages say who can
+  FORM_DEADLINE: 'nothing was written; tell the user which change is needed',
+  FORM_PUBLIC: 'nothing was written; tell the user what to change',
+  PUBLISHED_FOLDER: 'nothing was created; leave parentId out to copy next to the original, or tell the user',
+  // docs/adr/2643-*: the message says when the key was used
+  ROWS_KEY_USED: 'the rows of the first call are there (query_rows)',
   // docs/adr/2040-*: the message already says what still works and who lifts it
   CONNECTION_SUGGEST_ONLY: 'until then only suggestions (patch_section, patch_sections, update_page) and comments are accepted',
   // docs/adr/2065-*: the server default or the workspace switch; the message says who can change it
@@ -309,12 +321,14 @@ export const READ_ONLY_MESSAGE =
 
 /**
  * Wrapper for tools that change data: a read-only token gets a clear error instead of a 403 from
- * the REST layer (which also refuses non-GET requests for read-only tokens, docs/adr/0935-*).
+ * the REST layer (which also refuses non-GET requests for read-only tokens, docs/adr/0935-*). After
+ * a write, `inkling:` lines of the given Markdown that were dropped are named (docs/adr/2794-*).
  */
 export function wrapWrite<A>(ctx: ToolCtx, fn: (args: A) => Promise<CallToolResult>) {
   return wrap<A>(async (args) => {
     if (!ctx.canWrite) throw new ToolError(READ_ONLY_MESSAGE)
-    return fn(args)
+    const r = await fn(args)
+    return r.isError ? r : withDroppedLines(r, args)
   }, UNKNOWN_WRITE_MESSAGE)
 }
 

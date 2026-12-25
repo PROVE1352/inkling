@@ -1,11 +1,12 @@
 import { and, count, eq, isNotNull, sql } from 'drizzle-orm'
 import { db } from '../db/index'
 import { workspaceMembers, workspaces } from '../db/schema'
-import { badRequest, forbidden, notFound } from '../errors'
+import { AppError, badRequest, forbidden, notFound } from '../errors'
 import { lockWorkspaceMembers, memberRoleTx } from '../helpers'
 import type { Tx } from '../pageTree'
 import { isTwoFactorBlocked, twoFactorRequired } from '../twoFactorPolicy'
 import { purgeWorkspacesTx } from '../workspaceDeletion'
+import { permanentDeleteFrom } from '../workspaceLive'
 import { closeConnectionsOfGonePages } from '../liveConnections'
 import { invalidateWebhookCache } from '../webhooks'
 import { unlinkBlobs } from './deletion'
@@ -35,7 +36,8 @@ export async function leaveAsLastMemberTx(tx: Tx, workspaceId: string, confirmNa
  * DELETE /workspaces/:id/permanent: an owner deletes a workspace that is already deleted (still in
  * its restore window) for good, e.g. to make room under LIMIT_WORKSPACES_PER_USER. Owner only, the
  * workspace's 2FA rule applies as for restore, `confirmName` must equal its name. 404 when it is not
- * a deleted workspace of the caller (a restore that won the race included). Returns blob ids.
+ * a deleted workspace of the caller (a restore that won the race included). With other members, 409
+ * WORKSPACE_GRACE until the grace after the deletion is over (docs/adr/2810-*). Returns blob ids.
  */
 export async function purgeDeletedWorkspace(actorId: string, workspaceId: string, confirmName: string): Promise<string[]> {
   return db.transaction(async (tx) => {
@@ -43,14 +45,26 @@ export async function purgeDeletedWorkspace(actorId: string, workspaceId: string
     const role = await memberRoleTx(tx, workspaceId, actorId)
     if (!role) throw notFound()
     const [ws] = await tx
-      .select({ name: workspaces.name })
+      .select({ name: workspaces.name, deletedAt: workspaces.deletedAt })
       .from(workspaces)
       .where(and(eq(workspaces.id, workspaceId), isNotNull(workspaces.deletedAt)))
       .limit(1)
-    if (!ws) throw notFound()
+    if (!ws?.deletedAt) throw notFound()
     if (role !== 'owner') throw forbidden('Only owners can delete the workspace')
     if (await isTwoFactorBlocked(tx, workspaceId, actorId)) throw twoFactorRequired(workspaceId)
     if (confirmName.trim() !== ws.name) throw badRequest('The workspace name does not match')
+    // Counted under the member lock: nobody joins or leaves between this and the delete.
+    const [m] = await tx.select({ n: count() }).from(workspaceMembers).where(eq(workspaceMembers.workspaceId, workspaceId))
+    const from = permanentDeleteFrom(ws.deletedAt, Number(m?.n ?? 0) - 1)
+    if (from) {
+      throw new AppError(
+        409,
+        'WORKSPACE_GRACE',
+        'This workspace has other members, so it cannot be deleted for good yet. Until then any owner can restore it.',
+        undefined,
+        { permanentFrom: from.toISOString() },
+      )
+    }
     // re-checked by the delete itself: still soft-deleted under the lock
     const still = (await tx.execute(sql`SELECT 1 FROM workspaces WHERE id = ${workspaceId} AND deleted_at IS NOT NULL FOR UPDATE`)) as unknown as unknown[]
     if (still.length === 0) throw notFound()

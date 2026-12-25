@@ -1,7 +1,8 @@
 import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { SHARE_EXPIRED_CODE, SHARE_PASSWORD_REQUIRED_CODE } from '@inkling/shared'
-import { hashPassword, verifyPassword } from './auth'
+import { getUser, hashPassword, verifyPassword } from './auth'
+import { countForPerson } from './requestLimit'
 import { env } from './env'
 import { AppError, notFound } from './errors'
 
@@ -161,17 +162,21 @@ let dummyHash: Promise<string> | null = null
 
 /** Hash used when there is nothing to compare with, so every unlock runs exactly one argon2 verify. */
 function dummy(): Promise<string> {
-  dummyHash ??= hashPassword(randomBytes(18).toString('base64url'))
+  dummyHash ??= hashPassword(randomBytes(18).toString('base64url')).catch((err: unknown) => {
+    dummyHash = null // not kept: the next unlock tries again
+    throw err
+  })
   return dummyHash
 }
 
 /** argon2 verify against the link's hash, or against a dummy hash when it has none (always false). */
-export async function checkSharePassword(passwordHash: string | null, password: string): Promise<boolean> {
+export async function checkSharePassword(passwordHash: string | null, password: string, req: FastifyRequest | null = null): Promise<boolean> {
   const target = passwordHash ?? (await dummy())
   let ok = false
   try {
-    ok = await verifyPassword(target, password)
-  } catch {
+    ok = await verifyPassword(target, password, req)
+  } catch (err) {
+    if (err instanceof AppError) throw err // the line for hashes is full (429): not a wrong password
     ok = false
   }
   return ok && passwordHash !== null
@@ -183,4 +188,9 @@ export async function padResponseTime(startedAt: number, floorMs = SHARE_UNLOCK_
   if (left > 0) await new Promise((r) => setTimeout(r, left))
 }
 
-export const hashSharePassword = (password: string): Promise<string> => hashPassword(password)
+/** Hash for a link's password. Ten a minute per person, of all links together: each costs what a sign-in does. */
+export function hashSharePassword(password: string, req: FastifyRequest): Promise<string> {
+  countForPerson(getUser(req).id, 'share password', SHARE_PASSWORDS_PER_MINUTE)
+  return hashPassword(password, req)
+}
+export const SHARE_PASSWORDS_PER_MINUTE = 10

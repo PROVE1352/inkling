@@ -126,7 +126,7 @@ export function RelationCell({
               className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none"
             />
           </div>
-          <div className="max-h-64 overflow-y-auto pt-1">
+          <div className="nd-scroll max-h-64 pt-1">
             {options.data && optionRows.length === 0 && (
               <p className="px-2 py-2 text-xs text-sub">{S.relationEmpty}</p>
             )}
@@ -151,7 +151,7 @@ export function RelationCell({
                 </button>
               )
             })}
-            {options.data?.more && <p className="px-2 py-1.5 text-[11px] text-sub">{S.relationMore}</p>}
+            {options.data?.more && <p className="px-2 py-1.5 text-xs text-sub">{S.relationMore}</p>}
           </div>
         </CellPopup>
       )}

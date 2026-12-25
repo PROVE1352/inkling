@@ -260,6 +260,7 @@ describe('[db] OpenID Connect sign-in', { skip: !HAS_DB }, async () => {
       await (await import('./routes/auth')).registerAuthRoutes(api)
       await (await import('./routes/twoFactor')).registerTwoFactorRoutes(api)
       await (await import('./routes/oidc')).registerOidcRoutes(api)
+      await (await import('./routes/admin')).registerAdminRoutes(api)
     },
     { prefix: '/api' },
   )
@@ -306,7 +307,7 @@ describe('[db] OpenID Connect sign-in', { skip: !HAS_DB }, async () => {
       const r = await app.inject({
         method: 'POST',
         url: '/api/auth/oidc/link',
-        payload: { returnTo: o.returnTo ?? '/settings#account' },
+        payload: { returnTo: o.returnTo ?? '/settings#account', password: 'pw-local-123' },
         headers: { cookie: `${auth.SESSION_COOKIE}=${o.linkSession}`, origin: 'https://notes.example.com' },
         remoteAddress: freshIp(),
       })
@@ -585,6 +586,149 @@ describe('[db] OpenID Connect sign-in', { skip: !HAS_DB }, async () => {
     })
     assert.equal(y.statusCode, 400)
     assert.equal(y.json().error.code, 'DELEGATED_ACCOUNT')
+  })
+
+  const post = (session: string | undefined, url: string, payload: object) =>
+    app.inject({
+      method: 'POST',
+      url: `/api${url}`,
+      payload,
+      headers: { origin: 'https://notes.example.com', ...(session ? { cookie: `${auth.SESSION_COOKIE}=${session}` } : {}) },
+      remoteAddress: freshIp(),
+    })
+  const codeIn = (r: { json: () => unknown }) => (r.json() as { error?: { code: string } }).error?.code
+  /** A local account with a connected sign-in service. */
+  async function connected(isAdmin = false) {
+    const u = await localUser(`con-${randomUUID().slice(0, 8)}@acme.test`, isAdmin)
+    const { token } = await auth.createSession(u.id)
+    const sub = randomUUID()
+    const email = `outside-${sub.slice(0, 6)}@else.test`
+    await flow({ linkSession: token, session: token, claims: { sub, email } })
+    assert.equal((await identityOf(sub))?.userId, u.id)
+    return { ...u, token, sub, outside: email }
+  }
+  const loginsOf = async (session: string) => {
+    const r = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: `${auth.SESSION_COOKIE}=${session}` } })
+    return (r.json() as { user: { logins: { id: string; name: string; email: string | null; removable: boolean }[] } }).user.logins
+  }
+
+  it('connecting asks for the password again, and for the code when two-step verification is on', async () => {
+    const u = await localUser(`ask-${randomUUID().slice(0, 8)}@acme.test`)
+    const { token } = await auth.createSession(u.id)
+    assert.equal(codeIn(await post(token, '/auth/oidc/link', {})), 'PASSWORD_REQUIRED')
+    assert.equal(codeIn(await post(token, '/auth/oidc/link', { password: 'not it' })), 'INVALID_PASSWORD')
+    assert.equal((await post(token, '/auth/oidc/link', { password: 'pw-local-123' })).statusCode, 200)
+    const secret = totp.newTotpSecret()
+    const { sealSecret } = await import('./secretBox')
+    await db.insert(schema.userTotp).values({ userId: u.id, secretEnc: sealSecret('totp-secret', secret, u.id), enabledAt: new Date() })
+    assert.equal(codeIn(await post(token, '/auth/oidc/link', { password: 'pw-local-123' })), 'TOTP_REQUIRED')
+    const step = Math.floor(Date.now() / 30_000)
+    const wrong = totp.hotp(secret, step + 1000)
+    assert.equal(codeIn(await post(token, '/auth/oidc/link', { password: 'pw-local-123', code: wrong })), 'INVALID_TOTP_CODE')
+    assert.equal((await post(token, '/auth/oidc/link', { password: 'pw-local-123', code: totp.hotp(secret, step) })).statusCode, 200)
+  })
+
+  it('disconnecting: the password again, other browsers are signed out, the service opens nothing any more', async () => {
+    const u = await connected()
+    const viaService = await flow({ claims: { sub: u.sub, email: u.outside } })
+    assert.ok(viaService.session)
+    const [login] = await loginsOf(u.token)
+    assert.deepEqual([login.name, login.email, login.removable], ['Acme SSO', u.outside, true])
+    assert.equal(codeIn(await post(u.token, '/auth/oidc/unlink', { id: login.id })), 'PASSWORD_REQUIRED')
+    assert.equal(codeIn(await post(u.token, '/auth/oidc/unlink', { id: 'something-else', password: 'pw-local-123' })), 'LOGIN_NOT_LINKED')
+    // someone else's sign-in is not found, whatever id is sent
+    const other = await connected()
+    const stranger = await localUser(`str-${randomUUID().slice(0, 8)}@acme.test`)
+    const { token: st } = await auth.createSession(stranger.id)
+    assert.equal(codeIn(await post(st, '/auth/oidc/unlink', { id: login.id, password: 'pw-local-123' })), 'LOGIN_NOT_LINKED')
+    const r = await post(u.token, '/auth/oidc/unlink', { id: login.id, password: 'pw-local-123' })
+    assert.equal(r.statusCode, 200, r.body)
+    assert.deepEqual(r.json(), { ok: true, logins: [] })
+    assert.ok(await auth.getSessionUser(u.token), 'this browser stays signed in')
+    assert.equal(await auth.getSessionUser(viaService.session!), null)
+    assert.ok(await identityOf(other.sub), 'others keep theirs')
+    await withOidc({ autoCreate: false }, async () => {
+      assert.equal(errorOf((await flow({ claims: { sub: u.sub, email: u.outside } })).location), 'OIDC_NO_ACCOUNT')
+    })
+  })
+
+  it('an account without a password keeps its only way in, and can drop an old service that opens nothing', async () => {
+    const a = await flow({ claims: claims() })
+    const me = (await auth.getSessionUser(a.session!))!
+    const [login] = await loginsOf(a.session!)
+    assert.equal(login.removable, false)
+    assert.equal(codeIn(await post(a.session, '/auth/oidc/unlink', { id: login.id })), 'ONLY_SIGN_IN')
+    await db.insert(schema.userIdentities).values({ issuer: 'https://old.example.com', subject: randomUUID(), userId: me.id, email: null })
+    const both = await loginsOf(a.session!)
+    assert.deepEqual(both.map((l) => [l.name, l.removable]).sort(), [['Acme SSO', false], ['old.example.com', true]])
+    // a sign-in of the last ten minutes stands in for the password
+    await db.update(schema.sessions).set({ createdAt: new Date(Date.now() - 11 * 60_000) }).where(eq(schema.sessions.userId, me.id))
+    const old = both.find((l) => l.removable)!
+    assert.equal(codeIn(await post(a.session, '/auth/oidc/unlink', { id: old.id })), 'REAUTH_REQUIRED')
+    await db.update(schema.sessions).set({ createdAt: new Date() }).where(eq(schema.sessions.userId, me.id))
+    assert.equal((await post(a.session, '/auth/oidc/unlink', { id: old.id })).statusCode, 200)
+    assert.deepEqual((await loginsOf(a.session!)).map((l) => l.name), ['Acme SSO'])
+  })
+
+  it('a password reset disconnects the service and says so; changing the password with the old one does not', async () => {
+    const { issueResetCode } = await import('./accounts')
+    const u = await connected()
+    const [ws] = await db.insert(schema.workspaces).values({ name: 'W', inviteCode: randomUUID() }).returning()
+    await db.insert(schema.slackUserLinks).values({ workspaceId: ws.id, teamId: 'T1', slackUserId: 'U1', userId: u.id, method: 'link' })
+    const kept = await post(u.token, '/auth/change-password', { currentPassword: 'pw-local-123', newPassword: 'pw-local-456' })
+    assert.equal(kept.statusCode, 200, kept.body)
+    assert.ok(await identityOf(u.sub))
+    const { code } = await issueResetCode(u.id, null)
+    const r = await post(undefined, '/auth/reset-password', { email: u.email, code, newPassword: 'pw-local-789' })
+    assert.deepEqual(r.json(), { ok: true, disconnected: [{ name: 'Acme SSO', email: u.outside }] })
+    assert.equal(await identityOf(u.sub), undefined)
+    assert.deepEqual(await db.select().from(schema.slackUserLinks).where(eq(schema.slackUserLinks.userId, u.id)), [])
+    await withOidc({ autoCreate: false }, async () => {
+      assert.equal(errorOf((await flow({ claims: { sub: u.sub, email: u.outside } })).location), 'OIDC_NO_ACCOUNT')
+    })
+    // nobody is locked out by it, and it can be connected again
+    const login = await post(undefined, '/auth/login', { email: u.email, password: 'pw-local-789' })
+    assert.equal(login.statusCode, 200, login.body)
+    // nothing connected, nothing said
+    const { code: next } = await issueResetCode(u.id, null)
+    assert.deepEqual((await post(undefined, '/auth/reset-password', { email: u.email, code: next, newPassword: 'pw-local-000' })).json(), { ok: true })
+  })
+
+  it('the temporary password of an admin disconnects it too, and the admin hears of it', async () => {
+    const admin = await localUser(`adm-${randomUUID().slice(0, 8)}@acme.test`, true)
+    const { token } = await auth.createSession(admin.id)
+    const u = await connected()
+    const r = await post(token, `/admin/users/${u.id}/temp-password`, {})
+    const body = r.json() as { password: string; disconnected: unknown }
+    assert.deepEqual(body.disconnected, [{ name: 'Acme SSO', email: u.outside }])
+    assert.equal((await post(undefined, '/auth/login', { email: u.email, password: body.password })).statusCode, 200)
+    assert.equal(await identityOf(u.sub), undefined)
+  })
+
+  it('a sign-in through the service that was under way when it was disconnected makes no session', async () => {
+    const u = await connected()
+    await assert.rejects(
+      auth.createSession(u.id, {
+        holds: async (tx) => (await tx.select().from(schema.userIdentities).where(eq(schema.userIdentities.subject, 'gone'))).length > 0,
+      }),
+      /disconnected/,
+    )
+  })
+
+  it('disconnecting also ends a sign-in through the service that only waits for its two-step code', async () => {
+    const u = await connected()
+    const secret = totp.newTotpSecret()
+    const { sealSecret } = await import('./secretBox')
+    await db.insert(schema.userTotp).values({ userId: u.id, secretEnc: sealSecret('totp-secret', secret, u.id), enabledAt: new Date() })
+    const waiting = await flow({ claims: { sub: u.sub, email: u.outside } })
+    const challenge = decodeURIComponent(waiting.location.split('#totp=')[1])
+    const step = Math.floor(Date.now() / 30_000)
+    const [login] = await loginsOf(u.token)
+    const gone = await post(u.token, '/auth/oidc/unlink', { id: login.id, password: 'pw-local-123', code: totp.hotp(secret, step) })
+    assert.equal(gone.statusCode, 200, gone.body)
+    // the next code, as a used one is refused anyway
+    const late = await post(undefined, '/auth/login/totp', { challenge, code: totp.hotp(secret, step + 1) })
+    assert.notEqual(late.statusCode, 200, late.body)
   })
 
   it('an OIDC-created account has no password sign-in and satisfies a workspace 2FA requirement', async () => {

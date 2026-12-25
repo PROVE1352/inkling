@@ -4,6 +4,7 @@ import type { DueItemDTO, LaterItemDTO, PageMetaDTO } from '@inkling/shared'
 import { useDue } from '../api'
 import { useLaterList } from '../laterApi'
 import { useT } from '../i18n'
+import { laterPreview } from '../lib/commentMarkup'
 import { itemHref, itemKey, itemSource } from '../lib/dateItems'
 import { relativeTime } from '../lib/time'
 import { PageIconGlyph } from './PageIconGlyph'
@@ -65,7 +66,7 @@ export function HomeLists({ wsId, recent }: { wsId: string; recent: PageMetaDTO[
               key={i.id}
               icon={i.kind === 'thread' ? <MessageIcon size={15} /> : i.kind === 'notification' ? <BellIcon size={15} /> : i.remindAt ? <ClockIcon size={15} /> : <FileTextIcon size={15} />}
               title={i.pageTitle}
-              end={i.preview ?? relativeTime(i.createdAt)}
+              end={laterPreview(i) ?? relativeTime(i.createdAt)}
               onOpen={() => navigate(`/w/${wsId}/p/${i.pageId}${i.threadId ? `?thread=${i.threadId}` : ''}`)}
             />
           ))}

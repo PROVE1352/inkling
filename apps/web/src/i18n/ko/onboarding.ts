@@ -103,7 +103,7 @@ export default {
   'intro.sugBadge': '제안 1',
   'intro.mode': '섹션 바꾸기',
   'intro.beforeAi': 'AI 편집 전',
-  'intro.by': 'Min (Claude 통해)',
+  'intro.by': 'Min (Claude 경유)',
   'intro.added': '출시 메일은 전날 오전 10시에 보냅니다.',
   'intro.accept': '수락',
   'intro.reject': '거절',

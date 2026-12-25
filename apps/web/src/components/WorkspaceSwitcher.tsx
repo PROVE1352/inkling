@@ -8,31 +8,30 @@ import {
 } from '@inkling/shared'
 import {
   ApiError,
-  triggerDownload,
   useCreateWorkspace,
-  useImportFolder,
-  useImportWorkspace,
   useJoinWorkspace,
+  useMembers,
 } from '../api'
 import {
   ChevronDownIcon,
-  DownloadIcon,
   PlusIcon,
   SettingsIcon,
   SlidersIcon,
-  UploadIcon,
   UsersIcon,
 } from './Icons'
 import { Modal } from './Modal'
 import { GuestBadge } from './GuestBadge'
-import { NotionImportModal } from './NotionImportModal'
-import { useFeatureOff } from './quota/features'
 import { WorkspaceSwitcherList } from './WorkspaceSwitcherList'
 import { WorkspaceOrganizer } from './WorkspaceOrganizer'
 import { Spinner } from './Spinner'
-import { toast } from '../lib/toast'
 import { useDismiss } from '../lib/useDismiss'
 import { t, useT } from '../i18n'
+
+const tile =
+  'flex min-w-0 items-center gap-2 rounded-lg bg-hover px-2.5 py-2 text-left text-sm font-medium text-ink transition-colors duration-150 hover:bg-active'
+const action = 'nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover'
+/** An icon as wide as the avatars of the list, so all names start on one line. */
+const glyph = 'mx-px shrink-0 text-sub'
 
 export function WorkspaceSwitcher({
   wsId,
@@ -46,75 +45,13 @@ export function WorkspaceSwitcher({
   const [open, setOpen] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
   const [showJoin, setShowJoin] = useState(false)
-  const [importError, setImportError] = useState<string | null>(null)
-  const [showNotion, setShowNotion] = useState(false)
-  const notionOff = useFeatureOff('notion-import')
   const [showOrganize, setShowOrganize] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
-  const importWs = useImportWorkspace(wsId)
-  const folderRef = useRef<HTMLInputElement>(null)
-  const importFolder = useImportFolder(wsId)
-  const importing = importWs.isPending || importFolder.isPending
 
   const current = workspaces.find((w) => w.id === wsId)
   const guest = current?.role === 'guest'
-
-  const onImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    setImportError(null)
-    importWs.mutate(
-      { file },
-      {
-        onSuccess: ({ pages, duplicateAttachments }) => {
-          setOpen(false)
-          // Identical attachments were stored once (docs/adr/1122-*).
-          if (duplicateAttachments > 0) toast({ message: t('workspace.importDuplicates', { count: duplicateAttachments }) })
-          const first = pages[0]
-          if (first) navigate(`/w/${wsId}/p/${first.id}`)
-        },
-        onError: (err) =>
-          setImportError(err instanceof ApiError ? err.message : t('workspace.importFailed')),
-      },
-    )
-  }
-
-  // Folder picked → keep only .md files (skip .git, node_modules and hidden files)
-  const onImportFolder = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const picked = Array.from(e.target.files ?? [])
-    e.target.value = ''
-    if (picked.length === 0) return
-    const files = picked
-      .map((file) => ({ path: file.webkitRelativePath || file.name, file }))
-      .filter(({ path }) => {
-        const segs = path.split('/')
-        if (segs.some((s) => s.startsWith('.') || s === 'node_modules' || s === '__MACOSX')) return false
-        return /\.md$/i.test(path)
-      })
-    setImportError(null)
-    if (files.length === 0) {
-      setImportError(t('workspace.noMdFiles'))
-      return
-    }
-    if (files.length > 300) {
-      setImportError(t('workspace.tooManyFiles', { count: files.length, max: 300 }))
-      return
-    }
-    importFolder.mutate(
-      { files },
-      {
-        onSuccess: (pages) => {
-          setOpen(false)
-          const first = pages[0]
-          if (first) navigate(`/w/${wsId}/p/${first.id}`)
-        },
-        onError: (err) =>
-          setImportError(err instanceof ApiError ? err.message : t('workspace.importFolderFailed')),
-      },
-    )
-  }
+  // asked for when the menu is open; the count is a detail, the button works without it
+  const memberCount = useMembers(open && !guest ? wsId : '').data?.length
 
   useDismiss(ref, open, () => setOpen(false))
 
@@ -135,7 +72,58 @@ export function WorkspaceSwitcher({
       </button>
 
       {open && (
-        <div className="nd-pop nd-menu absolute left-0 right-0 top-full z-40 mt-1 max-h-[calc(100dvh-4.5rem)] origin-top overflow-y-auto">
+        <div className="nd-pop nd-menu absolute left-0 right-0 top-full z-40 mt-1 flex max-h-[calc(100dvh-4.5rem)] origin-top flex-col overflow-hidden [@media(max-height:560px)]:overflow-y-auto">
+          {/* A guest has no workspace menu: members and settings answer 403 (docs/adr/1252-*). */}
+          {!guest && (
+            <>
+              {/* Members, sharing, agents, audit, import and export … live on one screen (docs/adr/0945-*, 2692-*) */}
+              <div className="grid shrink-0 grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  aria-label={t('members.title')}
+                  onClick={() => {
+                    setOpen(false)
+                    navigate(`/w/${wsId}/workspace-settings?tab=members`)
+                  }}
+                  className={tile}
+                >
+                  <UsersIcon size={16} className="text-sub" />
+                  <span className="truncate">
+                    {t('workspace.members')}
+                    {memberCount !== undefined && <span className="ml-1 font-normal tabular-nums text-sub">{memberCount}</span>}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('wsSettings.menu')}
+                  onClick={() => {
+                    setOpen(false)
+                    navigate(`/w/${wsId}/workspace-settings`)
+                  }}
+                  className={tile}
+                >
+                  <SettingsIcon size={16} className="text-sub" />
+                  <span className="truncate">{t('workspace.settings')}</span>
+                </button>
+              </div>
+            </>
+          )}
+          <div className={`flex shrink-0 items-center justify-between py-1 pl-2 pr-0.5 text-xs font-medium text-sub ${guest ? '' : 'mt-1.5'}`}>
+            {t('wsGroups.title')}
+            <button
+              type="button"
+              data-testid="ws-organize"
+              aria-label={t('wsGroups.organize')}
+              title={t('wsGroups.organize')}
+              onClick={() => {
+                setOpen(false)
+                setShowOrganize(true)
+              }}
+              className="nd-tap grid size-7 place-items-center rounded-md transition-colors duration-150 hover:bg-hover hover:text-ink"
+            >
+              <SlidersIcon size={15} />
+            </button>
+          </div>
           {/* groups and "Archived" once the person has any; the plain list otherwise (docs/adr/2300-*) */}
           <WorkspaceSwitcherList
             wsId={wsId}
@@ -145,142 +133,32 @@ export function WorkspaceSwitcher({
               if (w.id !== wsId) navigate(`/w/${w.id}`)
             }}
           />
-          {/* A guest has no workspace menu: members, settings, export and import all answer 403 (docs/adr/1252-*). */}
-          {!guest && (
-          <>
-          <div className="my-1 border-t border-line" />
-          {/* Members, sharing, agents, audit, webhooks and the danger zone live on one screen (docs/adr/0945-*) */}
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false)
-              navigate(`/w/${wsId}/workspace-settings?tab=members`)
-            }}
-            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
-          >
-            <UsersIcon size={15} /> {t('members.title')}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false)
-              navigate(`/w/${wsId}/workspace-settings`)
-            }}
-            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
-          >
-            <SettingsIcon size={15} /> {t('wsSettings.menu')}
-          </button>
-          </>
-          )}
-
-          <div className="my-1 border-t border-line" />
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false)
-              setShowCreate(true)
-            }}
-            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
-          >
-            <PlusIcon size={15} /> {t('workspace.new')}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false)
-              setShowJoin(true)
-            }}
-            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
-          >
-            <span className="w-[15px] text-center">＃</span> {t('workspace.joinWithCode')}
-          </button>
-          <button
-            type="button"
-            data-testid="ws-organize"
-            onClick={() => {
-              setOpen(false)
-              setShowOrganize(true)
-            }}
-            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
-          >
-            <SlidersIcon size={15} /> {t('wsGroups.organize')}
-          </button>
-
-          {!guest && (
-          <>
-          <div className="my-1 border-t border-line" />
-          {(current?.can?.export ?? true) && (
+          <div className="shrink-0">
+            <div role="separator" className="nd-menu-sep" />
             <button
               type="button"
               onClick={() => {
                 setOpen(false)
-                triggerDownload(`/api/workspaces/${wsId}/export`)
+                setShowCreate(true)
               }}
-              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
+              className={action}
             >
-              <DownloadIcon size={15} /> {t('workspace.exportAll')}
+              <PlusIcon size={16} className={glyph} /> {t('workspace.new')}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            disabled={importing}
-            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
-          >
-            {importWs.isPending ? <Spinner size={15} /> : <UploadIcon size={15} />}
-            {t('workspace.import')}
-          </button>
-          <button
-            type="button"
-            onClick={() => folderRef.current?.click()}
-            disabled={importing}
-            className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
-          >
-            {importFolder.isPending ? <Spinner size={15} /> : <UploadIcon size={15} />}
-            {t('workspace.importFolder')}
-          </button>
-          {/* DISABLED_FEATURES=notion-import (docs/adr/2507-*): the server refuses a Notion import */}
-          {!notionOff && (
             <button
               type="button"
               onClick={() => {
                 setOpen(false)
-                setShowNotion(true)
+                setShowJoin(true)
               }}
-              disabled={importing}
-              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
+              className={action}
             >
-              <UploadIcon size={15} />
-              {t('notionImport.menu')}
+              <span aria-hidden className="w-[18px] text-center text-sub">＃</span> {t('workspace.joinWithCode')}
             </button>
-          )}
-          </>
-          )}
-          {importError && (
-            <p className="px-2 py-1 text-xs text-red-600">{importError}</p>
-          )}
-
+          </div>
         </div>
       )}
 
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".md,.zip"
-        className="hidden"
-        onChange={onImportFile}
-      />
-      <input
-        ref={folderRef}
-        type="file"
-        // @ts-expect-error — non-standard attribute (supported by all major browsers), missing from React's types
-        webkitdirectory=""
-        multiple
-        className="hidden"
-        onChange={onImportFolder}
-      />
-
-      <NotionImportModal open={showNotion} onClose={() => setShowNotion(false)} wsId={wsId} />
       <Modal open={showOrganize} onClose={() => setShowOrganize(false)} title={t('wsGroups.title')} size="md">
         <WorkspaceOrganizer />
       </Modal>

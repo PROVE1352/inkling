@@ -3,7 +3,8 @@ import { sql } from 'drizzle-orm'
 import type { SuggestionMergeDTO } from '@inkling/shared'
 import { planMerge, buildMerge } from './context/merge3'
 import type { MergePlan } from './context/merge3'
-import { pageMentionKeys, readSectionBlocks } from './context/sectionSource'
+import { withPageLinks } from './context/pageLinks'
+import { currentBlocks, pageMentionKeys, readSectionBlocks } from './context/sectionSource'
 import type { OutlineSection } from './context/sectionSource'
 import { db } from './db/index'
 import type { Exec } from './outbox'
@@ -188,8 +189,8 @@ export async function suggestionMerge(r: SuggestionLike, viewerId: string, ref: 
   if (r.mode !== 'replace' || r.anchor === '') return null
   const cur = await readSectionBlocks(r.pageId, ref)
   if (!cur.found) return null
-  const resolveTitle = await buildTitleResolver(r.workspaceId, new Map(), viewerId)
   const stored = await loadBase(r.authorId, r.id)
+  const resolveTitle = await withPageLinks(await buildTitleResolver(r.workspaceId, new Map(), viewerId), `${stored?.md ?? ''}\n${r.markdown}`, () => currentBlocks(r.pageId))
   // Without a stored base the section is its own base only while it is unchanged.
   const unchanged = r.baseVersion === cur.section.version
   const baseKnown = !!stored || unchanged

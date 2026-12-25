@@ -3,6 +3,7 @@
  * settings and the collection's fields) and for visitors (from the public form DTO), and the check
  * before sending. The check is the shared `formSubmissionProps`, the one the server runs again.
  */
+import { t } from '../i18n'
 import { FORM_TITLE_FIELD, formFields, formSubmissionProps } from '@inkling/shared'
 import type { CollectionField, FieldType, FormProblem, FormSettings, PublicFormDTO, SelectOption } from '@inkling/shared'
 
@@ -43,7 +44,8 @@ export function publicFormModel(dto: PublicFormDTO): { settings: FormSettings; f
 export function publicQuestions(dto: PublicFormDTO): FormQuestion[] {
   return dto.fields.map((q) => ({
     key: q.key,
-    name: q.name,
+    // the title has no name of its own: the reader's word for it, as in the head of a table
+    name: q.type === 'title' ? t('table.title') : q.name,
     type: q.type,
     required: q.required,
     description: q.description,
@@ -77,4 +79,28 @@ export function moveQuestion(settings: FormSettings, i: number, dir: -1 | 1): Fo
   const next = [...settings.fields]
   ;[next[i], next[j]] = [next[j], next[i]]
   return { ...settings, fields: next }
+}
+
+/**
+ * A closing date as the two inputs of the form editor show it, in the editor's time zone, and back.
+ * The minute picked is still open: 23:59 closes the form at midnight (docs/adr/2811-*).
+ */
+export function deadlineParts(iso: string | undefined): { date: string; time: string } {
+  const d = iso ? new Date(iso) : null
+  if (!d || Number.isNaN(d.getTime())) return { date: '', time: '23:59' }
+  const p = (n: number) => String(n).padStart(2, '0')
+  return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}` }
+}
+
+/** null while the date is not a whole one yet (a year being typed passes through 0002, 0020, …). */
+export function deadlineIso(date: string, time: string): string | null {
+  const m = /^(\d{4})-\d{2}-\d{2}$/.exec(date)
+  if (!m || Number(m[1]) < 2000) return null
+  const d = new Date(`${date}T${/^\d{2}:\d{2}$/.test(time) ? time : '23:59'}:59.999`)
+  return Number.isNaN(d.getTime()) ? null : d.toISOString()
+}
+
+/** The closing date in the reader's language and time zone, with the zone named: visitors may be anywhere. */
+export function deadlineText(iso: string, locale: string): string {
+  return new Date(iso).toLocaleString(locale, { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
 }

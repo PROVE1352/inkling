@@ -7,6 +7,7 @@ import type {
   WorkspaceRole,
 } from '@inkling/shared'
 import { db } from './db/index'
+import { aiVisibleOr } from './aiScope'
 import { agentInstructions, pageDocs, pages, workspaces } from './db/schema'
 import { badRequest, forbidden } from './errors'
 import { applyLockChange, loadLockTarget } from './editLock'
@@ -80,6 +81,8 @@ export async function instructionRows(workspaceIds: string[]): Promise<Instructi
         eq(pages.scope, 'shared'),
         eq(pages.kind, 'doc'),
         eq(pages.editLocked, true),
+        // hidden from AI connections wins over "published to agents" (docs/adr/2761-*)
+        aiVisibleOr(pages.id),
       ),
     )
   return rows

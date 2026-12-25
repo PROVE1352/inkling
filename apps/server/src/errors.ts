@@ -90,3 +90,21 @@ export function installLogSafeConsole(target: Pick<Console, 'error' | 'warn'> = 
     target[k] = (...args: unknown[]) => orig(...args.map(logSafeError))
   }
 }
+
+/** Seconds to wait before trying again after a lock timeout; the wait itself was already lock_timeout (10 s) long. */
+const LOCK_BUSY_RETRY_SEC = 5
+
+/**
+ * A statement that waited lock_timeout for a lock (SQLSTATE 55P03: the page-tree or member lock of one
+ * workspace, held by a long move, import or delete) as an answer a client can act on: 503 with
+ * Retry-After. Nothing was written, so sending the request again is safe. null for any other error.
+ */
+export function lockTimeoutError(err: unknown): AppError | null {
+  // drizzle wraps the Postgres error (DrizzleQueryError.cause); raw postgres.js errors carry the code themselves
+  for (let e: unknown = err, i = 0; e && i < 4; e = (e as { cause?: unknown }).cause, i++) {
+    if ((e as { code?: unknown }).code === '55P03') {
+      return new AppError(503, 'WORKSPACE_BUSY', 'Another large change is running in this workspace; nothing was changed. Try again in a few seconds.', LOCK_BUSY_RETRY_SEC)
+    }
+  }
+  return null
+}

@@ -36,10 +36,10 @@ export type ResolvedField = { kind: 'title'; name: 'Title' } | { kind: 'field'; 
 
 /**
  * How a field is filtered and sorted. The 0.17 types take the kind of what they hold
- * (docs/adr/2140-*): email / phone → text, created / edited time → date (UTC day), created /
- * edited by → person, unique ID → number (TASK-12 or 12).
+ * (docs/adr/2140-*): email / phone → text, created / edited time → date (its day in the server's zone, docs/adr/2740-*), created /
+ * edited by → person, unique ID → number (TASK-12 or 12), votes → number (the count).
  */
-export type FieldKind = Exclude<FieldType, 'email' | 'phone' | 'createdTime' | 'editedTime' | 'createdBy' | 'editedBy' | 'uniqueId'> | 'title'
+export type FieldKind = Exclude<FieldType, 'email' | 'phone' | 'createdTime' | 'editedTime' | 'createdBy' | 'editedBy' | 'uniqueId' | 'votes'> | 'title'
 
 /** Bound values: what the compiler compares against (already in stored form). */
 export type Value =
@@ -130,6 +130,7 @@ export function kindOf(f: ResolvedField): FieldKind {
     case 'editedBy':
       return 'person'
     case 'uniqueId':
+    case 'votes':
       return 'number'
     default:
       return f.field.type

@@ -45,7 +45,7 @@ export default {
   'present.previous': 'Previous slide',
   'present.next': 'Next slide',
   'present.position': '{current} / {total}',
-  'present.keysHint': '← → to move, Esc to exit',
+  'present.keysHint': '←/→ to move · Esc to exit',
   // member status
   'status.title': 'Status',
   'status.none': 'Tell people in your workspaces what you are up to, e.g. "Exam week, back Friday".',

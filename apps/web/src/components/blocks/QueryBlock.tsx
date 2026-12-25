@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { createPortal } from 'react-dom'
 import type { BlockNoteEditor } from '@blocknote/core'
 import { createCodeBlockSpec } from '@blocknote/core'
-import { codeBlockOptions } from '../../lib/codeBlockOptions'
+import { codeBlockOptions, withCodeColors } from '../../lib/codeBlockOptions'
 import type { SlashItem } from '../../lib/slashLayout'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { tryParseQuery } from '@inkling/shared'
-import { runQuery, usePages } from '../../api'
+import { runQuery } from '../../api'
+import { useWorkspaceVersion } from '../../chartApi'
+import { usePrinting } from '../../lib/printing'
 import { t } from '../../i18n'
 import { ResultView } from './QueryResultView'
 import { insertFromSlash, type SlashEditor } from '../../lib/slashInsert'
@@ -20,9 +22,9 @@ import { insertFromSlash, type SlashEditor } from '../../lib/slashInsert'
  * portal: the code block's node view gets a non-editable host element, and <QueryBlockPortals>
  * (mounted inside BlockNoteView, so router + React Query context are available) renders into it.
  *
- * Data fetching: only while the block is on screen (IntersectionObserver); the cache key includes
- * a workspace "version" derived from the already-polled page list, so edits elsewhere refresh the
- * result without any new polling loop.
+ * Data fetching: only while the block is on screen (IntersectionObserver) or the page is being
+ * printed (docs/adr/2783-*); the cache key includes a workspace "version" derived from the
+ * already-polled page list, so edits elsewhere refresh the result without any new polling loop.
  */
 
 // UI strings — a thin facade over the i18n dictionary (getters, so nothing freezes at import time).
@@ -62,7 +64,7 @@ languages[QUERY_LANGUAGE] = {
   },
 }
 
-const baseSpec = createCodeBlockSpec({ ...codeBlockOptions, supportedLanguages: languages })
+const baseSpec = withCodeColors(createCodeBlockSpec({ ...codeBlockOptions, supportedLanguages: languages }))
 type RenderFn = (typeof baseSpec)['implementation']['render']
 const baseRender: RenderFn = baseSpec.implementation.render
 
@@ -185,17 +187,6 @@ function useVisible(el: HTMLElement): boolean {
   return visible
 }
 
-/** Workspace change marker derived from the page list that is already polled every 20 s. */
-function useWorkspaceVersion(wsId: string): string {
-  const pages = usePages(wsId)
-  return useMemo(() => {
-    const list = pages.data ?? []
-    let max = ''
-    for (const p of list) if (p.updatedAt > max) max = p.updatedAt
-    return `${list.length}:${max}`
-  }, [pages.data])
-}
-
 function QueryResults({
   editor,
   blockId,
@@ -222,13 +213,14 @@ function QueryResults({
   }, [editor, blockId])
 
   const visible = useVisible(host)
+  const printing = usePrinting()
   const version = useWorkspaceVersion(wsId)
   const parsed = useMemo(() => (source.trim() ? tryParseQuery(source) : null), [source])
 
   const result = useQuery({
     queryKey: ['query', wsId, source, version],
     queryFn: () => runQuery(wsId, source),
-    enabled: visible && !!parsed?.ok,
+    enabled: (visible || printing) && !!parsed?.ok,
     staleTime: Infinity,
     gcTime: 5 * 60_000,
     placeholderData: keepPreviousData,
@@ -245,7 +237,7 @@ function QueryResults({
         <p className="font-medium text-red-600 dark:text-red-400">
           {QUERY_STRINGS.syntaxError} ({QUERY_STRINGS.at(parsed.error.line, parsed.error.col)}): {parsed.error.message}
         </p>
-        <pre className="mt-1 overflow-x-auto whitespace-pre font-mono text-[11px] leading-4 text-sub">
+        <pre className="mt-1 overflow-x-auto whitespace-pre font-mono text-xs leading-4 text-sub">
           {line}
           {'\n'}
           {' '.repeat(Math.max(0, parsed.error.col - 1))}^
@@ -259,7 +251,12 @@ function QueryResults({
       </p>
     )
   } else if (!result.data) {
-    body = <p className="text-xs text-sub">{QUERY_STRINGS.loading}</p>
+    // without a connection it would wait for nothing
+    body = (
+      <p className="text-xs text-sub" data-print-pending={result.fetchStatus === 'paused' ? undefined : ''}>
+        {QUERY_STRINGS.loading}
+      </p>
+    )
   } else {
     body = <ResultView data={result.data} wsId={wsId} />
   }

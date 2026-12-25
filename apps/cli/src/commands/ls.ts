@@ -1,23 +1,25 @@
 import { listWorkspaces } from '../api'
-import { credentialOf, loadConfig } from '../config'
+import { actingAs } from '../credential'
 import { ApiError } from '../http'
 
-/** inklingctl ls — list workspaces (id, name, role). */
-export async function cmdLs(): Promise<void> {
-  const config = await loadConfig()
-  const auth = credentialOf(config)
-  if (!auth) {
-    throw new Error('Not logged in. Run `inklingctl login` first, or set INKLING_TOKEN')
-  }
-
-  let workspaces
-  try {
-    workspaces = await listWorkspaces(config.server, auth)
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 401) {
-      throw new Error('Session expired or token revoked. Run `inklingctl login` again (or check INKLING_TOKEN)')
+/** inklingctl ls — list workspaces (id, name, role), as the AI connection when there is one. */
+export async function cmdLs(flags: Record<string, string | boolean>): Promise<void> {
+  const who = await actingAs(flags)
+  let workspaces: { id: string; name: string; role: string }[]
+  let mark: string | undefined
+  if (who.as === 'ai') {
+    const r = await who.mcp.call('list_workspaces', {})
+    workspaces = JSON.parse(r.blocks[0]) as typeof workspaces
+    mark = r.blocks[1] // "untrusted: …": names are member-written
+  } else {
+    try {
+      workspaces = await listWorkspaces(who.server, who.auth)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        throw new Error('Session expired or token revoked. Run `inklingctl login` again (or check INKLING_TOKEN)')
+      }
+      throw err
     }
-    throw err
   }
 
   if (workspaces.length === 0) {
@@ -36,6 +38,7 @@ export async function cmdLs(): Promise<void> {
   for (const r of rows) {
     process.stdout.write(`${pad(r.name, nameWidth)}  ${pad(r.role, roleWidth)}  ${r.id}\n`)
   }
+  if (mark) process.stdout.write(`${mark}\n`)
 }
 
 /** Display width, counting wide characters (Hangul, CJK, etc.) as 2. */

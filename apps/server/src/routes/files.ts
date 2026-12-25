@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { currentRange, guestOutside, outOfRange } from '../tokenRange'
 import { assertPageEditable, suggestionRight } from '../editLock'
-import { createReadStream, existsSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
@@ -14,8 +14,9 @@ import { getUser, requireUser } from '../auth'
 import { db } from '../db/index'
 import { files } from '../db/schema'
 import { AppError, badRequest, notFound } from '../errors'
-import { env } from '../env'
+import { PRIVATE_FILE_CACHE, SAFE_INLINE_MIME, sendStoredFile, uploadPath } from '../fileSend'
 import { idParam, requireMembership } from '../helpers'
+import { PERSON_FILES_PER_MINUTE } from '../requestLimit'
 import { memberOrGuestSql } from '../pageGrants'
 import { findVisiblePage } from '../pageDto'
 import { cutUploadError, streamToFile } from './exportImport'
@@ -29,16 +30,6 @@ const uploadQuerySchema = z.object({
   workspaceId: z.uuid(),
   pageId: z.uuid().optional(),
 })
-
-// Safe raster images that may render inline (cannot run scripts).
-// SVG is an active (scriptable) type, so it is not here and is only served as an attachment.
-const SAFE_INLINE_MIME = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-  'image/avif',
-])
 
 // Allowed upload MIME types: safe rasters + pdf + mp4/webm video + mpeg/mp4/wav audio + text/plain.
 // No image/* shortcut (blocks active types such as svg). Everything but rasters downloads as an attachment.
@@ -66,10 +57,6 @@ function isTooLargeError(err: unknown): boolean {
   return e?.code === 'FST_REQ_FILE_TOO_LARGE' || e?.statusCode === 413
 }
 
-function uploadPath(id: string): string {
-  return path.join(env.dataDir, 'uploads', id)
-}
-
 /** POST /api/files: registered inside the /api group */
 export async function registerFileRoutes(app: FastifyInstance): Promise<void> {
   app.post('/files', { preHandler: requireUser }, async (req) => {
@@ -93,8 +80,10 @@ export async function registerFileRoutes(app: FastifyInstance): Promise<void> {
     if (pageId) {
       const page = await findVisiblePage(pageId, user.id)
       if (!page || page.workspaceId !== workspaceId) throw notFound()
-      if (role === 'guest') await assertPageEditable(pageId, user.id, { role })
-      if (bearer) {
+      // A person uploads into a page they may edit: every upload of the app goes into the body, the cover or
+      // the canvas (docs/adr/2721-*). A connection may also be allowed to suggest only.
+      if (!bearer) await assertPageEditable(pageId, user.id, { role })
+      else {
         if (!(await suggestionRight(db, pageId, user.id, role))) await assertPageEditable(pageId, user.id, { role })
         await assertDailyUploadBudget(user.id)
       }
@@ -220,7 +209,9 @@ export async function registerFileRoutes(app: FastifyInstance): Promise<void> {
 
 /** GET /files/:id: registered outside the /api prefix (at the root) */
 export async function registerFileDownloadRoute(app: FastifyInstance): Promise<void> {
-  app.get('/files/:id', { preHandler: requireUser }, async (req, reply) => {
+  // Counted apart from the app's requests for a person in the browser (docs/adr/2805-*)
+  const config = { personLimit: { max: PERSON_FILES_PER_MINUTE, name: 'files' } }
+  app.get('/files/:id', { preHandler: requireUser, config }, async (req, reply) => {
     const user = getUser(req)
     const id = idParam(req.params)
 
@@ -245,21 +236,7 @@ export async function registerFileDownloadRoute(app: FastifyInstance): Promise<v
       throw outOfRange()
     }
 
-    const filePath = uploadPath(id)
-    if (!existsSync(filePath)) throw notFound()
-
-    // Active render types (svg/text/pdf etc.) are never inline: nosniff + CSP
-    // (default-src none; sandbox) + attachment neutralize them even if a browser renders them.
-    const inline = SAFE_INLINE_MIME.has(row.mime)
-    reply.header('Content-Type', row.mime)
-    reply.header('X-Content-Type-Options', 'nosniff')
-    reply.header('Content-Security-Policy', "default-src 'none'; sandbox")
-    reply.header(
-      'Content-Disposition',
-      `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(row.name)}`,
-    )
-    reply.header('Cache-Control', 'private, max-age=31536000, immutable')
-    reply.header('ETag', row.id)
-    return reply.send(createReadStream(filePath))
+    // Asked on every request, before a 304 or a byte range is answered (docs/adr/2800-*)
+    return sendStoredFile(req, reply, row, PRIVATE_FILE_CACHE)
   })
 }

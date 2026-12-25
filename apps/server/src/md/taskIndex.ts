@@ -245,12 +245,12 @@ async function workspaceOf(pageId: string): Promise<string | null> {
 
 /**
  * Resync page_tasks from blocks (delete the page's rows then reinsert, in one transaction).
- * Swallows every error internally (logs only) so callers (store/import) never fail.
+ * Swallows every error internally (logs only) so callers (store/import) never fail. False: not written.
  */
-export async function reindexPageTasks(pageId: string, blocks: AnyBlock[]): Promise<void> {
+export async function reindexPageTasks(pageId: string, blocks: AnyBlock[]): Promise<boolean> {
   try {
     const workspaceId = await workspaceOf(pageId)
-    if (!workspaceId) return
+    if (!workspaceId) return true
     const tasks = extractTasks(blocks)
     await db.transaction(async (tx) => {
       // Overlapping reindexes of the same page (store hook + immediate reindex) could duplicate rows, so serialize per page.
@@ -265,8 +265,10 @@ export async function reindexPageTasks(pageId: string, blocks: AnyBlock[]): Prom
         .onConflictDoUpdate({ target: pageTaskIndex.pageId, set: { indexedAt: new Date() } })
     })
     bumpIndexEpoch()
+    return true
   } catch (err) {
     console.error('[inkling] page_tasks reindex failed', pageId, err)
+    return false
   }
 }
 

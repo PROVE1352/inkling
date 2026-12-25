@@ -32,16 +32,16 @@ export function AdminExpiry({ userId, expiresAt }: { userId: string; expiresAt: 
 
   return (
     <span className="inline-flex items-center gap-1" data-testid="admin-expiry">
-      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-amber-600">{t('accountLifecycle.adminExpires', { date })}</span>
+      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-600">{t('accountLifecycle.adminExpires', { date })}</span>
       <button
         type="button"
         disabled={busy}
         onClick={lift}
-        className="rounded px-1.5 py-0.5 text-[11px] text-accent hover:bg-hover disabled:opacity-50"
+        className="rounded px-1.5 py-0.5 text-xs text-accent hover:bg-hover disabled:opacity-50"
       >
         {t('accountLifecycle.lift')}
       </button>
-      {error && <span className="text-[11px] text-red-600">{error}</span>}
+      {error && <span className="text-xs text-red-600">{error}</span>}
     </span>
   )
 }

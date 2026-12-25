@@ -8,16 +8,12 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import type { ChartAggregateInput, ChartDataDTO } from '@inkling/shared'
 import { api, qk, usePages } from './api'
+import { pagesVersion } from './lib/workspaceVersion'
 
 /** Workspace change marker derived from the page list that is already polled (as the query block). */
 export function useWorkspaceVersion(wsId: string): string {
   const pages = usePages(wsId)
-  return useMemo(() => {
-    const list = pages.data ?? []
-    let max = ''
-    for (const p of list) if (p.updatedAt > max) max = p.updatedAt
-    return `${list.length}:${max}`
-  }, [pages.data])
+  return useMemo(() => pagesVersion(pages.data ?? []), [pages.data])
 }
 
 function localToday(): { today: string; tzOffsetMinutes: number } {
@@ -26,8 +22,14 @@ function localToday(): { today: string; tzOffsetMinutes: number } {
   return { today: `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`, tzOffsetMinutes: -now.getTimezoneOffset() }
 }
 
+/** The viewer's zone, for the day of created / edited time; the table views filter by it too (docs/adr/2740-*). */
+function localZone(): { tz?: string } {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+  return tz ? { tz } : {}
+}
+
 export function fetchChartData(wsId: string, input: ChartAggregateInput): Promise<ChartDataDTO> {
-  const body = input.source.type === 'query' ? { ...input, ...localToday() } : input
+  const body = input.source.type === 'query' ? { ...input, ...localToday() } : { ...input, ...localZone() }
   return api<ChartDataDTO>(`/api/workspaces/${wsId}/charts/aggregate`, { method: 'POST', body: JSON.stringify(body) })
 }
 

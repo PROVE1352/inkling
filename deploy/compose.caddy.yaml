@@ -2,9 +2,17 @@
 #   DOMAIN=inkling.example.com docker compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
 #   (source build instead of the published image: add -f compose.build.yaml and --build)
 # Caddy issues and renews Let's Encrypt certificates automatically.
+# Same log rotation as compose.yaml (a YAML anchor does not reach over from another file).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   caddy:
     image: caddy:2-alpine
+    logging: *default-logging
     restart: unless-stopped
     ports:
       - "80:80"

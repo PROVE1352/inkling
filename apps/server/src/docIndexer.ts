@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { db } from './db/index'
-import { chunkBlocks } from './context/chunker'
+import { chunkBlocks, splitSections } from './context/chunker'
 import { reindexPageChunks } from './context/chunkIndex'
 import { docToBlocks } from './md/convert'
 import { docFromStoredState } from './yState'
@@ -10,7 +10,10 @@ import { reindexPageLinks } from './md/linkIndex'
 import { blocksToTagText, extractTags, reindexPageTags } from './md/tagIndex'
 import { extractTasks, reindexPageTasks } from './md/taskIndex'
 import { blocksToPlainText, reindexPageText } from './md/textIndex'
-import { beginIndexWindow, endIndexWindow, indexActor } from './context/attribution'
+import { actorOfBlock, addStep, currentEditActor, editsBy, hasPendingEdits, indexingAs } from './context/attribution'
+import type { Edits, Step } from './context/attribution'
+import { liveDoc } from './liveConnections'
+import { lifecycle } from './lifecycle'
 import { mentionSignature, syncDocMentions } from './notify/producers'
 // a function called only once a pass has run (no use while modules load, so a cycle through it is harmless)
 import { noteIndexPassDone } from './quota/storage'
@@ -44,7 +47,8 @@ const MAX_SIGNATURES = 2_000
 const MAX_PENDING = 200
 
 interface Pending {
-  state: Uint8Array
+  /** Bodies in their order, each with whose changes it has; the last one is the newest. */
+  steps: Step[]
   /** page_docs.updated_at (text) of the stored state, or null when unknown (docs/adr/1041-*). */
   stamp: string | null
   firstAt: number
@@ -61,6 +65,9 @@ interface Signature {
   mentions: string
   at: number
 }
+
+/** The signature of a step that failed. */
+const FAILED = '\u0000failed'
 
 const pending = new Map<string, Pending>()
 const running = new Map<string, Promise<void>>()
@@ -89,17 +96,48 @@ function rememberStamp(pageId: string, stamp: string | null): void {
   }
 }
 
-async function runIndex(pageId: string, state: Uint8Array, stamp: string | null): Promise<void> {
-  // Who typed since the last pass (CF-2, docs/adr/1625-*): taken now, read by the change logger.
-  beginIndexWindow(pageId)
-  try {
-    await runIndexPass(pageId, state, stamp)
-  } finally {
-    endIndexWindow(pageId)
-  }
+async function runIndex(pageId: string, pass: Pass): Promise<void> {
+  if (await runIndexPass(pageId, pass)) forgetRetry(pageId)
+  else if (!pass.isRetry) retryLater(pageId, pass.edits)
 }
 
-async function runIndexPass(pageId: string, state: Uint8Array, stamp: string | null): Promise<void> {
+/** A pass that failed is run once more after this time (docs/adr/2933-*); tests shorten it. */
+export const docIndexRetry = { ms: 3 * 60_000 }
+const retries = new Map<string, NodeJS.Timeout>()
+
+function forgetRetry(pageId: string): void {
+  clearTimeout(retries.get(pageId))
+  retries.delete(pageId)
+}
+
+/** Once: after that the next edit or the next boot indexes the page. */
+function retryLater(pageId: string, edits: Edits): void {
+  if (!retries.has(pageId)) armRetry(pageId, edits)
+}
+
+function armRetry(pageId: string, edits: Edits, isSecond = false): void {
+  const timer = setTimeout(() => {
+    retries.delete(pageId)
+    void indexAgain(pageId, edits).catch((err) => {
+      console.error('[inkling] index retry failed', pageId, err)
+      // the state could not even be read: the database is away still, or again
+      if (!isSecond && !retries.has(pageId)) armRetry(pageId, edits, true)
+    })
+  }, docIndexRetry.ms * (1 + Math.random() / 2))
+  timer.unref?.()
+  retries.set(pageId, timer)
+}
+
+/** The stored state again, as the edit of who made it, unless a pass for something newer is due anyway. */
+async function indexAgain(pageId: string, edits: Edits): Promise<void> {
+  const [row] = (await db.execute(sql`SELECT state, updated_at::text AS stamp FROM page_docs WHERE page_id = ${pageId}`)) as unknown as { state: Buffer; stamp: string }[]
+  if (!row || lifecycle.shuttingDown || !docIndexIdle(pageId) || hasPendingEdits(liveDoc(pageId))) return
+  indexedStamps.delete(pageId)
+  await runSerial(pageId, [{ state: row.state, edits }], row.stamp, true)
+}
+
+/** False: a step could not be written. */
+async function runIndexPass(pageId: string, { state, stamp, edits }: Pass): Promise<boolean> {
   docIndexStats.runs++
   // One decode per pass (docs/adr/1102-*): the mention walk reads the Yjs tree first, then BlockNote
   // reads the same throwaway doc (its read deletes nodes the server schema lacks, mention chips among
@@ -118,8 +156,6 @@ async function runIndexPass(pageId: string, state: Uint8Array, stamp: string | n
   const tags = extractTags(tagText)
   const tasks = extractTasks(blocks)
   const chunks = chunkBlocks(blocks)
-  // Captured before any await: the REST/MCP request that caused this pass is still in flight.
-  const actor = indexActor(pageId)
   const next: Signature = {
     links: linkSections.length ? `${links.join(',')}|${JSON.stringify(linkSections)}` : links.join(','),
     text: digest(text),
@@ -131,36 +167,43 @@ async function runIndexPass(pageId: string, state: Uint8Array, stamp: string | n
   }
   const prev = signatures.get(pageId)
   const fresh = prev && next.at - prev.at < SIGNATURE_TTL_MS ? prev : undefined
+  // A step that fails must not be remembered as done (docs/adr/2933-*): its signature is one no page has, so
+  // the next pass writes it again, and without the stamp the page counts as stale at the next boot.
+  let ok = true
+  const failed = (step: 'links' | 'text' | 'tags' | 'tasks' | 'chunks' | 'mentions') => {
+    next[step] = FAILED
+    ok = false
+  }
   if (!fresh || fresh.links !== next.links) {
     docIndexStats.links++
-    await reindexPageLinks(pageId, blocks)
+    if (!(await reindexPageLinks(pageId, blocks))) failed('links')
   }
   if (!fresh || fresh.text !== next.text) {
     docIndexStats.text++
-    await reindexPageText(pageId, blocks, text)
+    if (!(await reindexPageText(pageId, blocks, text))) failed('text')
   }
   if (!fresh || fresh.tags !== next.tags) {
     docIndexStats.tags++
-    await reindexPageTags(pageId, blocks, tagText)
+    if (!(await reindexPageTags(pageId, blocks, tagText))) failed('tags')
   }
   if (!fresh || fresh.tasks !== next.tasks) {
     docIndexStats.tasks++
-    await reindexPageTasks(pageId, blocks)
+    if (!(await reindexPageTasks(pageId, blocks))) failed('tasks')
   }
-  let chunksOk = true
   if (!fresh || fresh.chunks !== next.chunks) {
     // Section index for agent retrieval + change feed (docs/adr/0926-*, 0932-*); diffed per row inside.
     docIndexStats.chunks++
-    chunksOk = await reindexPageChunks(pageId, blocks, { chunks })
-    // A failed write must not be remembered as done: the next pass retries it.
-    if (!chunksOk) next.chunks = ''
+    const sections = new Map(splitSections(blocks).map((s) => [s.anchor, blocks.slice(s.start, s.end).flatMap((b) => b.id ?? [])]))
+    if (!(await indexingAs(pageId, edits, sections, () => reindexPageChunks(pageId, blocks, { chunks })))) failed('chunks')
   }
   if (!fresh || fresh.mentions !== next.mentions) {
     // @mentions in the body → notifications for people newly mentioned (docs/adr/1002-*).
     docIndexStats.mentions++
-    await syncDocMentions(pageId, blocks, mention.mentions, actor).catch((err) =>
-      console.error('[inkling] mention sync failed', pageId, err),
-    )
+    const actorAt = (top: number) => actorOfBlock(pageId, blocks[top]?.id)
+    await indexingAs(pageId, edits, new Map(), () => syncDocMentions(pageId, blocks, mention.mentions, actorAt)).catch((err) => {
+      console.error('[inkling] mention sync failed', pageId, err)
+      failed('mentions')
+    })
   }
   // Keep the signature's age from the last full rewrite so the TTL really forces one.
   if (fresh) next.at = fresh.at
@@ -170,18 +213,21 @@ async function runIndexPass(pageId: string, state: Uint8Array, stamp: string | n
     const oldest = signatures.keys().next().value
     if (oldest !== undefined) signatures.delete(oldest)
   }
-  rememberStamp(pageId, chunksOk ? stamp : null)
-  // The pass is complete (chunks written last): record which stored state the indexes reflect, so
+  rememberStamp(pageId, ok ? stamp : null)
+  // The pass is complete: record which stored state the indexes reflect, so
   // a boot after a crash can tell the pages whose queued pass was lost (docs/adr/1924-*).
-  if (chunksOk && stamp !== null) {
+  // One that is not leaves a mark older than any state: the index of a new page has none, which reads as current.
+  if (stamp !== null) {
     await db
-      .execute(sql`UPDATE page_chunk_index SET doc_updated_at = ${stamp}::timestamptz
-                    WHERE page_id = ${pageId} AND (doc_updated_at IS NULL OR doc_updated_at < ${stamp}::timestamptz)`)
+      .execute(ok
+        ? sql`UPDATE page_chunk_index SET doc_updated_at = ${stamp}::timestamptz
+               WHERE page_id = ${pageId} AND (doc_updated_at IS NULL OR doc_updated_at < ${stamp}::timestamptz)`
+        : sql`UPDATE page_chunk_index SET doc_updated_at = 'epoch' WHERE page_id = ${pageId} AND doc_updated_at IS NULL`)
       .catch((err: unknown) => console.error('[inkling] index stamp write failed', pageId, err))
   }
+  return ok
 }
 
-/** Runs one index pass for the page, chained after any pass already in flight for it. */
 /**
  * Index passes are numbered when their state is chosen (0.22.1, docs/adr/2548-*): the storage limit's
  * estimate of a store's index rows (quota/storage.ts) stands until a pass numbered after that store has
@@ -193,43 +239,84 @@ export function indexPassSeq(): number {
   return passSeq
 }
 
-function runSerial(pageId: string, state: Uint8Array, stamp: string | null): Promise<void> {
-  const before = running.get(pageId) ?? Promise.resolve()
-  const seq = ++passSeq
-  const job = before
-    .catch(() => {})
-    .then(async () => {
-      await runIndex(pageId, state, stamp)
-      noteIndexPassDone(pageId, seq)
-    })
-    .catch((err) => console.error('[inkling] store indexing failed', pageId, err))
-  running.set(pageId, job)
-  void job.finally(() => {
-    if (running.get(pageId) === job) running.delete(pageId)
+interface Pass extends Step {
+  stamp: string | null
+  /** The state is newer than the body with `stamp`: one that has no stamp took the place of a store. */
+  ahead: boolean
+  /** The last one of its call, for the state that was stored. */
+  final: boolean
+  isRetry: boolean
+  seq: number
+  waiters: (() => void)[]
+}
+const joinPasses = (older: Pass, newer: Pass): Pass => ({
+  ...newer,
+  stamp: newer.stamp ?? older.stamp,
+  ahead: newer.stamp === null ? older.stamp !== null : newer.ahead,
+  final: older.final || newer.final,
+  isRetry: older.isRetry && newer.isRetry,
+  waiters: [...older.waiters, ...newer.waiters],
+})
+/** The passes of a page that wait for the one that runs. */
+const waiting = new Map<string, Pass[]>()
+
+/**
+ * Runs index passes for the page after those in flight. Of one author's writes at most one waits: a newer state
+ * takes its place, number included, and everyone who waited for it waits for that. Twenty quick writes to a
+ * large page would else decode and index it twenty times, and keep as many copies of it in memory
+ * (docs/adr/2933-*). States with changes of different authors each get their pass, up to a number (docs/adr/2935-*).
+ */
+function runSerial(pageId: string, steps: Step[], stamp: string | null, isRetry = false): Promise<void> {
+  const line = waiting.get(pageId) ?? []
+  waiting.set(pageId, line)
+  return new Promise<void>((done) => {
+    for (const [i, step] of steps.entries()) {
+      const final = i === steps.length - 1
+      addStep(line, { ...step, stamp: final ? stamp : null, ahead: false, final, isRetry, seq: ++passSeq, waiters: final ? [done] : [] }, joinPasses)
+    }
+    if (!running.has(pageId)) running.set(pageId, Promise.resolve().then(() => runLine(pageId, line)))
   })
-  return job
+}
+
+async function runLine(pageId: string, line: Pass[]): Promise<void> {
+  for (let pass = line.shift(); pass; pass = line.shift()) {
+    try {
+      await runIndex(pageId, pass)
+      if (pass.ahead) indexedStamps.delete(pageId)
+      if (pass.final) noteIndexPassDone(pageId, pass.seq)
+    } catch (err) {
+      console.error('[inkling] store indexing failed', pageId, err)
+    }
+    for (const done of pass.waiters) done()
+  }
+  waiting.delete(pageId)
+  running.delete(pageId)
 }
 
 /**
  * Schedules (or, with immediate=true, runs and awaits) derived-index maintenance for a page.
  * The newest state always wins; an immediate run supersedes a pending debounced one.
- * `stamp` identifies the stored state (page_docs.updated_at as text) for the freshness record.
+ * `stamp` identifies the stored state (page_docs.updated_at as text) for the freshness record. `edits`: whose
+ * changes the state has, after the bodies in `before` (context/attribution.ts); else the caller's.
  */
 export function scheduleDocIndex(
   pageId: string,
   state: Uint8Array,
   immediate: boolean,
   stamp: string | null = null,
+  edits: { before: Step[]; now: Edits } = { before: [], now: editsBy(currentEditActor(pageId)) },
 ): Promise<void> {
   const p = pending.get(pageId)
   // Until a pass for this state completes, the section index may trail the document.
   indexedStamps.delete(pageId)
+  const steps = p?.steps ?? []
+  for (const step of [...edits.before, { state, edits: edits.now }]) addStep(steps, step, (_older, newer) => newer)
   if (immediate) {
     if (p) {
       clearTimeout(p.timer)
       pending.delete(pageId)
     }
-    return runSerial(pageId, state, stamp)
+    return runSerial(pageId, steps, stamp)
   }
   const now = Date.now()
   const firstAt = p?.firstAt ?? now
@@ -242,17 +329,17 @@ export function scheduleDocIndex(
       const o = pending.get(oldest)!
       clearTimeout(o.timer)
       pending.delete(oldest)
-      void runSerial(oldest, o.state, o.stamp)
+      void runSerial(oldest, o.steps, o.stamp)
     }
   }
   const timer = setTimeout(() => {
     const cur = pending.get(pageId)
     if (!cur) return
     pending.delete(pageId)
-    void runSerial(pageId, cur.state, cur.stamp)
+    void runSerial(pageId, cur.steps, cur.stamp)
   }, wait)
   timer.unref?.()
-  pending.set(pageId, { state, stamp, firstAt, timer })
+  pending.set(pageId, { steps, stamp, firstAt, timer })
   return Promise.resolve()
 }
 
@@ -265,7 +352,7 @@ export function flushDocIndex(pageId: string): Promise<void> {
   if (p) {
     clearTimeout(p.timer)
     pending.delete(pageId)
-    return runSerial(pageId, p.state, p.stamp)
+    return runSerial(pageId, p.steps, p.stamp)
   }
   return running.get(pageId) ?? Promise.resolve()
 }
@@ -304,7 +391,7 @@ export async function flushDocIndexes(): Promise<void> {
   for (const [pageId, p] of [...pending]) {
     clearTimeout(p.timer)
     pending.delete(pageId)
-    void runSerial(pageId, p.state, p.stamp)
+    void runSerial(pageId, p.steps, p.stamp)
   }
   await Promise.all([...running.values()])
 }

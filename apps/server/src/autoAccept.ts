@@ -154,6 +154,30 @@ export function agentChangeRefused(policy: EffectivePolicy | null, what: string)
   )
 }
 
+/**
+ * The same rule for the page itself (docs/adr/2765-*): trashing, restoring, moving and renaming change what
+ * is there and have no suggestion form, so where agent edits wait for a person an agent does none of
+ * them. New pages and rows are still its own to add. No-op for people. An edit lock or an instruction page that
+ * refuses as well says so itself.
+ */
+export async function assertAgentMayRearrange(page: { id: string; workspaceId: string }, what: string): Promise<void> {
+  const policy = await agentPolicyOf(page)
+  if (!policy || policy.level === 'direct') return
+  await assertPageEditable(page.id, currentAgent()!.userId).catch((err: unknown) => {
+    // (a page in the trash is not found here; what applies to it is said below)
+    if (!(err instanceof AppError) || err.status !== 404) throw err
+  })
+  throw new AppError(
+    403,
+    'PAGE_LOCKED',
+    `Not done: this page follows the agent edit policy (${policy.level === 'auto' ? 'auto-accept' : 'review'}, ${ruleText(policy.label)}): ` +
+      `what is already there changes only with a person, and ${what} cannot be left as a suggestion. Agents may still add pages. ` +
+      'Tell the user which change is needed, or leave it as a comment (add_comment); a person makes it in the web app',
+    undefined,
+    { lockedPageId: policy.source === 'lock' ? policy.label.replace(/^page:/, '') : null, editors: [] },
+  )
+}
+
 /** The effective policy when an agent connection is asking, null for people (docs/adr/2610-*). */
 export async function agentPolicyOf(page: { id: string; workspaceId: string }): Promise<EffectivePolicy | null> {
   return currentAgent() ? effectivePolicy(page) : null

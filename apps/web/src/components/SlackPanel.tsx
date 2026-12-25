@@ -16,7 +16,7 @@ import {
   useTestSlack,
 } from '../slackApi'
 import { CheckIcon, CopyIcon, PlugIcon, TrashIcon } from './Icons'
-import { Group, Row, Toggle } from './SettingsRows'
+import { Group, Row, ROW_BUTTON, Toggle } from './SettingsRows'
 import { Spinner } from './Spinner'
 import { fmtDateTime, fmtRelative, useT, type TKey } from '../i18n'
 import { askConfirm } from '../lib/confirm'
@@ -37,8 +37,7 @@ const EVENT_LABEL: Record<SlackEventKind, { label: TKey; desc: TKey }> = {
 /** Default selection for a new connection: everything but the daily digest. */
 const DEFAULT_EVENTS: SlackEventKind[] = ['mention', 'assigned', 'suggestion', 'reply']
 
-const btn =
-  'flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-ink transition duration-150 hover:bg-hover active:scale-[.98] disabled:opacity-60'
+const btn = ROW_BUTTON
 const input =
   'w-full rounded-md border border-line bg-app px-2.5 py-1.5 font-mono text-sm text-ink outline-none focus:border-accent disabled:opacity-60 sm:w-72'
 const warnBox =
@@ -124,7 +123,7 @@ function SetupGroup({ setup }: { setup: SlackSetupInfo }) {
         desc={
           <span className="mt-1 flex flex-wrap gap-1">
             {setup.scopes.map((s) => (
-              <code key={s} className="rounded bg-hover px-1.5 py-0.5 font-mono text-[11px] text-ink">
+              <code key={s} className="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-ink">
                 {s}
               </code>
             ))}
@@ -140,7 +139,7 @@ function SetupGroup({ setup }: { setup: SlackSetupInfo }) {
           <CopyButton text={manifest} />
         </div>
         <pre
-          className="max-h-72 overflow-auto rounded-md border border-line bg-hover/40 p-2 font-mono text-[11px] leading-snug text-ink"
+          className="max-h-72 overflow-auto rounded-md border border-line bg-hover/40 p-2 font-mono text-xs leading-snug text-ink"
           data-testid="slack-manifest"
         >
           {manifest}

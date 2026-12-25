@@ -10,7 +10,7 @@ import { Readable } from 'node:stream'
 import { formatFormulaNumber, formatUniqueId, formulaErrorText, isPersonLikeType, subItemsField, treeRows, viaPropKey } from '@inkling/shared'
 import type { CollectionField, ViewConfig, ViewType } from '@inkling/shared'
 import { computeFormulas } from '../collectionRelations'
-import { autoSourceColumns, fillRowsAuto } from '../collectionQuery/autoValues'
+import { autoSourceColumns, fillAuto } from '../collectionQuery/autoValues'
 import { db } from '../db/index'
 import { env } from '../env'
 import { AppError } from '../errors'
@@ -24,6 +24,7 @@ import { chartsToTables, exportFor, hasChartBlocks } from '../charts/render'
 import type { NotationMode } from './notation'
 import type { AnyBlock } from './convert'
 import { extForMime, sanitizeName } from './mime'
+import { visibleLinkTitles } from './linkTitles'
 import { applyViewRows, viewFields } from './viewRows'
 import { fileExportBlocks } from './fileExport'
 
@@ -125,6 +126,7 @@ function cellString(
     }
     case 'uniqueId':
       return formatUniqueId(field, value)
+    case 'votes': // the count; names are for the app
     case 'number':
     case 'date':
     case 'text':
@@ -200,7 +202,12 @@ async function collectionTableMdCore(
   //  - authenticated export: visibleTo(userId) (H4 defense-in-depth)
   //  - public share:         scope='shared' (unauthenticated)
   const fetched = await db
-    .select({ id: pages.id, title: pages.title, props: pages.props, ...autoSourceColumns })
+    .select({
+      id: pages.id,
+      title: pages.title,
+      props: pages.props,
+      ...autoSourceColumns,
+    })
     .from(pages)
     .where(and(eq(pages.parentId, pageId), isNull(pages.deletedAt), rowFilter))
     .orderBy(asc(pages.sortOrder), asc(pages.createdAt))
@@ -210,7 +217,8 @@ async function collectionTableMdCore(
   }))
   // automatic values (created / edited time and by, ID) come from the page row, never from props
   // (docs/adr/2140-*); filled before formulas and filters, which read them like stored values
-  fillRowsAuto(fields, rows)
+  // a file is read by others than the person who makes it: counts only, a filter "my vote" finds none (docs/adr/2902-*)
+  await fillAuto(fields, rows, rows, { in: pageId })
 
   // Look up names of userIds referenced by person field values (created / edited by included)
   const personFieldIds = fields.filter((f) => isPersonLikeType(f.type)).map((f) => f.id)
@@ -329,16 +337,19 @@ export async function exportPageMd(
     title: string
     updatedAt: Date
     kind?: string
+    workspaceId: string
   },
   userId: string,
   notation: NotationMode = 'plain',
 ): Promise<ExportedMd> {
-  const markdown =
-    page.kind === 'collection'
-      ? await collectionTableMd(page.id, userId)
-      : (
-          await blocksToMarkdown(await exportBlocks(page.id, userId, notation), { assetMode: 'absolute', notation })
-        ).markdown
+  let markdown: string
+  if (page.kind === 'collection') markdown = await collectionTableMd(page.id, userId)
+  else {
+    const blocks = await exportBlocks(page.id, userId, notation)
+    // a download names its links by the target's title now, so they are found again (docs/adr/2741-*)
+    const linkTitles = notation === 'file' ? await visibleLinkTitles(blocks, page.workspaceId, userId) : undefined
+    markdown = (await blocksToMarkdown(blocks, { assetMode: 'absolute', notation, linkTitles })).markdown
+  }
   const body = frontmatter(page.id, page.updatedAt) + markdown
   return { filename: `${sanitizeName(page.title)}.md`, body }
 }
@@ -455,6 +466,8 @@ interface ZipContext {
   userId: string
   /** 'file' (default): tokens + snapshots for charts, database views and queries (docs/adr/2122-*) */
   notation: 'plain' | 'file'
+  /** 'file': what a link to each visible page is written as (docs/adr/2741-*) */
+  linkTitles?: Map<string, string>
 }
 
 export async function exportZip(opts: {
@@ -574,8 +587,13 @@ async function buildZip(
   // Page count guard (mirrors the import guard) — counts the exported subtree, not the whole workspace:
   // a 20-page folder in a 15k-page workspace used to be refused with 413.
   let exported = 0
+  // A page in the zip goes by its file name, which is its title after an import ("Plan (2)", no "/");
+  // the other visible pages by their title.
+  const linkTitles = new Map<string, string>()
+  for (const p of byId.values()) linkTitles.set(p.id.toLowerCase(), p.title)
   const countTree = (page: TreePage): void => {
     exported++
+    linkTitles.set(page.id.toLowerCase(), nameMap.get(page.id) ?? page.title)
     for (const child of childrenMap.get(page.id) ?? []) countTree(child)
   }
   for (const root of roots) countTree(root)
@@ -624,6 +642,7 @@ async function buildZip(
     canvasOpts,
     userId,
     notation: opts.notation ?? 'file',
+    ...(opts.notation === 'plain' ? {} : { linkTitles }),
   }
 
   try {
@@ -714,6 +733,7 @@ async function walk(
     const blocks = await exportBlocks(page.id, ctx.userId, ctx.notation)
     const { markdown, assetIds } = await blocksToMarkdown(blocks, {
       notation: ctx.notation,
+      linkTitles: ctx.linkTitles,
       assetMode: 'relative',
       resolveAssetPath: (fileId) =>
         `assets/${fileId}${extForMime(ctx.fileMimeMap.get(fileId) ?? '')}`,

@@ -9,10 +9,13 @@ import {
 } from '../../lib/optionColors'
 import type { OptionColor } from '../../lib/optionColors'
 import { askConfirm } from '../../lib/confirm'
+import { fieldConflicts, rebase } from '../../lib/fieldConflicts'
+import { useFieldsCheck } from '../../lib/fieldsCheck'
 import { useDismiss } from '../../lib/useDismiss'
 import { ConfirmPopover } from '../ConfirmPopover'
-import { ChevronDownIcon, ChevronRightIcon, PlusIcon, TrashIcon, XIcon } from '../Icons'
-import { FormulaEditor, RelationEditor, RollupEditor, UniqueIdEditor, uniqueIdPrefixValid } from './FieldConfigEditors'
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, TrashIcon, XIcon } from '../Icons'
+import { FieldChangeNote } from './FieldChangeNote'
+import { FormulaEditor, RelationEditor, RollupEditor, UniqueIdEditor, uniqueIdPrefixValid, VotesEditor } from './FieldConfigEditors'
 import { FIELD_TYPE_LABEL as TYPE_LABEL } from './strings'
 
 const TYPE_ORDER: FieldType[] = [
@@ -23,6 +26,7 @@ const TYPE_ORDER: FieldType[] = [
   'date',
   'checkbox',
   'person',
+  'votes',
   'url',
   'email',
   'phone',
@@ -81,7 +85,7 @@ function OptionEditor({
 
   return (
     <div className="mt-2 rounded-md border border-line p-2">
-      <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
+      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-sub">
         {t('fields.options')}
       </div>
       <div className="flex flex-col gap-1">
@@ -151,17 +155,21 @@ export function FieldsModal({
   wsId,
   pageId,
   error,
+  votedIn,
 }: {
   open: boolean
   onClose: () => void
   fields: CollectionField[]
-  onSave: (fields: CollectionField[]) => void
+  /** `base`: the list the draft started from, so what others saved meanwhile stays (docs/adr/2720-*) */
+  onSave: (fields: CollectionField[], base: CollectionField[]) => void
   saving?: boolean
   /** needed by the relation/rollup editors */
   wsId: string
   pageId: string
-  /** server validation message (e.g. invalid relation target) */
-  error?: string | null
+  /** why the last save failed: a server validation message, or properties someone else changed too */
+  error?: Error | null
+  /** votes properties somebody has voted in */
+  votedIn?: string[]
 }) {
   const t = useT()
   // One line per property; its options and settings open on request, or when a type that needs them is
@@ -182,12 +190,18 @@ export function FieldsModal({
 
   // Reset to the server state every time it opens
   const opened = useRef(fields)
+  const base = useRef(fields)
+  const conflicts = fieldConflicts(error)
   useEffect(() => {
     if (!open) return
     opened.current = fields
+    base.current = fields
     setDraft(fields)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+
+  const { data: check, checking } = useFieldsCheck(pageId, open, opened.current, draft)
+  const empties = !!check && (check.removedOptions.length > 0 || check.changes.some((c) => c.misfits > 0))
 
   // Escape, a press outside and the ✕ close it at once when nothing was changed, and ask otherwise
   const boxRef = useRef<HTMLDivElement>(null)
@@ -208,15 +222,19 @@ export function FieldsModal({
     if (hasDetails(type)) setUnfolded((prev) => new Set(prev).add(id))
     setDraft((d) => {
       const firstRel = d.find((x) => x.type === 'relation' && x.relation?.targetPageId && x.id !== id)
+      // back to the type it had: with the options and settings it had, or saving would take them away
+      const was = opened.current.find((x) => x.id === id)
+      if (was?.type === type) return d.map((f) => (f.id === id ? { ...was, name: f.name } : f))
       return d.map((f) =>
         f.id === id
           ? {
               ...f,
               type,
-              options: needsOptions ? f.options ?? [] : undefined,
+              options: needsOptions ? f.options ?? was?.options ?? [] : undefined,
               relation: type === 'relation' ? f.relation : undefined,
               formula: type === 'formula' ? f.formula ?? { expression: '' } : undefined,
               uniqueId: type === 'uniqueId' ? f.uniqueId ?? {} : undefined,
+              votes: type === 'votes' ? f.votes ?? was?.votes ?? {} : undefined,
               rollup:
                 type === 'rollup'
                   ? f.rollup ??
@@ -251,14 +269,16 @@ export function FieldsModal({
   const incomplete = draft.some(isIncomplete)
 
   const save = () => {
-    if (incomplete) return
+    if (incomplete || checking) return
     // Guard against empty names: fall back to the localized 'Property' after trimming
     const cleaned = draft.map((f) => ({
       ...f,
       name: f.name.trim() || t('fields.fallbackName'),
       ...(f.type === 'uniqueId' ? { uniqueId: f.uniqueId?.prefix?.trim() ? { prefix: f.uniqueId.prefix.trim() } : {} } : {}),
     }))
-    onSave(cleaned)
+    // saved again after a conflict: mine, on top of what is stored now
+    if (conflicts) base.current = rebase(base.current, conflicts)
+    onSave(cleaned, base.current)
   }
 
   return (
@@ -298,18 +318,18 @@ export function FieldsModal({
                         onClick={() => move(idx, -1)}
                         disabled={idx === 0}
                         aria-label={t('fields.moveUp')}
-                        className="px-1 text-xs leading-4 text-sub hover:text-ink disabled:opacity-30"
+                        className="px-1 py-0.5 text-sub hover:text-ink disabled:opacity-30"
                       >
-                        ↑
+                        <ArrowUpIcon size={12} />
                       </button>
                       <button
                         type="button"
                         onClick={() => move(idx, 1)}
                         disabled={idx === draft.length - 1}
                         aria-label={t('fields.moveDown')}
-                        className="px-1 text-xs leading-4 text-sub hover:text-ink disabled:opacity-30"
+                        className="px-1 py-0.5 text-sub hover:text-ink disabled:opacity-30"
                       >
-                        ↓
+                        <ArrowDownIcon size={12} />
                       </button>
                     </div>
                     {hasDetails(f.type) ? (
@@ -335,7 +355,7 @@ export function FieldsModal({
                     <select
                       value={f.type}
                       onChange={(e) => changeType(f.id, e.target.value as FieldType)}
-                      className="rounded border border-line bg-app px-1.5 py-1 text-sm text-ink outline-none focus-visible:border-accent"
+                      className="shrink-0 rounded border border-line bg-app px-1.5 py-1 text-sm text-ink outline-none focus-visible:border-accent sm:w-36"
                     >
                       {TYPE_ORDER.filter(
                         // one ID property per collection: the option stays on the field that is it
@@ -346,7 +366,7 @@ export function FieldsModal({
                         </option>
                       ))}
                     </select>
-                    <div className="relative">
+                    <div className="relative flex">
                       <ConfirmPopover
                         open={confirmId === f.id}
                         onCancel={() => setConfirmId(null)}
@@ -364,6 +384,11 @@ export function FieldsModal({
                       </ConfirmPopover>
                     </div>
                   </div>
+                  <FieldChangeNote
+                    fieldId={f.id}
+                    check={check}
+                    onKeep={() => changeType(f.id, opened.current.find((x) => x.id === f.id)?.type ?? f.type)}
+                  />
                   {showDetails && (
                     <>
                       {(f.type === 'select' || f.type === 'multiSelect') && (
@@ -387,7 +412,14 @@ export function FieldsModal({
                         <FormulaEditor field={f} draft={draft} onChange={(p) => update(f.id, p)} />
                       )}
                       {f.type === 'uniqueId' && <UniqueIdEditor field={f} onChange={(p) => update(f.id, p)} />}
-                      {isAutoFieldType(f.type) && f.type !== 'uniqueId' && (
+                      {f.type === 'votes' && (
+                        <VotesEditor
+                          field={f}
+                          kept={!!votedIn?.includes(f.id) && opened.current.some((x) => x.id === f.id && x.votes?.anonymous)}
+                          onChange={(p) => update(f.id, p)}
+                        />
+                      )}
+                      {isAutoFieldType(f.type) && f.type !== 'uniqueId' && f.type !== 'votes' && (
                         <p className="mt-2 text-xs text-sub">{t('fields.automatic')}</p>
                       )}
                       {f.type === 'rollup' && (
@@ -415,8 +447,23 @@ export function FieldsModal({
           </button>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-3">
-          {error && <p className="mr-auto text-xs text-red-600">{error}</p>}
+        {conflicts && (
+          <div role="alert" className="flex flex-col gap-1 border-t border-line px-4 pt-3 text-xs leading-relaxed text-sub">
+            <p className="text-sm font-medium text-ink">{t('fields.conflict')}</p>
+            {/* both names: in the list above the property has the name given here */}
+            <p>
+              {conflicts
+                .map((c) => {
+                  const mine = draft.find((f) => f.id === c.id)?.name
+                  return mine && mine !== c.name ? t('fields.conflictRenamed', { name: c.name, mine }) : c.name
+                })
+                .join(', ')}
+            </p>
+            <p>{t('fields.conflictChoice')}</p>
+          </div>
+        )}
+        <div className={`flex items-center justify-end gap-2 px-4 py-3 ${conflicts ? '' : 'border-t border-line'}`}>
+          {error && !conflicts && <p className="mr-auto text-xs text-red-600">{error.message}</p>}
           <button
             type="button"
             onClick={onClose}
@@ -427,10 +474,10 @@ export function FieldsModal({
           <button
             type="button"
             onClick={save}
-            disabled={saving || incomplete}
+            disabled={saving || incomplete || checking}
             className="rounded-md bg-accent px-3 py-1.5 text-sm text-white hover:opacity-90 disabled:opacity-60"
           >
-            {saving ? t('common.saving') : t('common.save')}
+            {saving ? t('common.saving') : conflicts ? t('fields.saveMine') : empties ? t('fields.saveAnyway') : t('common.save')}
           </button>
         </div>
       </div>

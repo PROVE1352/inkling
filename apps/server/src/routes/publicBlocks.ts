@@ -29,6 +29,7 @@ import { peekLinkPreview } from '../linkPreview'
 import { markdownToBlocks, rewriteAssetUrlsForPublic, stateToBlocks } from '../md/convert'
 import type { AnyBlock, Inline } from '../md/convert'
 import { loadEmbedView, mdCell, queryBlockSource, queryResultMarkdown, viewTableMarkdown } from '../md/customTables'
+import { queryDay } from '../serverDay'
 import { runInRange } from '../tokenRange'
 import { runWorkspaceQuery } from './query'
 
@@ -91,9 +92,11 @@ async function docBlocks(pageId: string): Promise<AnyBlock[]> {
 
 async function queryTable(source: string, ctx: PublicBlocksCtx): Promise<AnyBlock[]> {
   let result: QueryResultDTO
+  // the page is made for anyone with the link: the server's day (docs/adr/2740-*)
+  const { today, tz } = queryDay()
   try {
     result = await runInRange({ userId: PUBLIC_READER_ID, kind: 'subtree', workspaceIds: [ctx.workspaceId], rootPageId: ctx.rootId }, () =>
-      runWorkspaceQuery(PUBLIC_READER_ID, ctx.workspaceId, source, new Date().toISOString().slice(0, 10), 0),
+      runWorkspaceQuery(PUBLIC_READER_ID, ctx.workspaceId, source, today, tz),
     )
   } catch {
     return [note('unavailable')]

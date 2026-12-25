@@ -22,11 +22,15 @@ The tool descriptions say what each tool does. This is the order to use them in.
 4. A page marked `stale` or `verified, changed since` may be out of date: say so when you rely on it.
 
 ## Writing
-- Edit one section: `patch_section(pageId, section, markdown, mode, baseVersion=<v you read>)`. `replace` and
+- Change a few words: `patch_section(pageId, section, mode="replace", find="old text", markdown="new text")`. The old text must
+  be in the section once, as `read_page` prints it.
+- Rewrite one section: `patch_section(pageId, section, markdown, mode, baseVersion=<v you read>)`. `replace` and
   `delete` require `baseVersion`. On `Conflict:` merge your change into the current text the answer gives and retry
   once; never overwrite blindly. Several sections of one page: `patch_sections`.
 - Before a long rewrite while others may be working: `claim_section(pageId, section, minutes)`, then
   `release_section` when done. On `SECTION_CLAIMED`, work elsewhere or come back later.
+- Take a task from a shared board: `query_rows(filter="Status = Todo", limit=1)`, then `update_row` with its `baseVersion`, the
+  new status and your name. Refused means another agent was faster: query again.
 - An answer starting with `Not written` means your edit became a suggestion for a person. Do not resend it as a
   direct edit. Use `suggest=true` yourself when a person should decide. `list_suggestions()` shows what happened.
 - `PAGE_LOCKED` or `PAGE_ACCESS`: do not retry, copy or move the page. Tell the user, or `add_comment` if `can:`

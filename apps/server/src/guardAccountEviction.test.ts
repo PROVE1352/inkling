@@ -10,10 +10,15 @@
 // typed at the sign-in form must neither evict nor raise a two-step backoff.
 // Run: cd apps/server && node ../../scripts/run-tests.mjs --test-name-pattern=TOTP
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import type { FastifyRequest } from 'fastify'
 
 describe('guard: TOTP backoff under sign-in failure churn', () => {
+  // The backoff after five failures is one second, and 20,000 failures take longer than that on a busy
+  // machine: it would have ended by itself. The clock stands still, so only an eviction can end it.
+  beforeEach(() => mock.timers.enable({ apis: ['Date'], now: Date.now() }))
+  afterEach(() => mock.timers.reset())
+
   it('20,000 failed sign-ins with made-up emails from many /64s do not clear a TOTP backoff', async () => {
     const guard = await import('./guard')
     const { totpAccountKey } = await import('./twoFactor')

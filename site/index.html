@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Inkling: team notes that AI agents read and edit over MCP</title>
-  <meta name="description" content="Inkling is a self-hosted notes app with a built-in MCP server. People and their AI agents work on the same notes: agents find sections within a token budget, edit one section against the version they read, and can leave suggestions for people to accept.">
+  <title>Inkling: notes your team and its AI agents write together</title>
+  <meta name="description" content="Inkling is a self-hosted notes app with a built-in MCP server. People and their AI agents work on the same notes, and for each page you choose what AI may do: not see it, read, add at the end, suggest or edit.">
   <link rel="canonical" href="https://prove1352.github.io/inkling/index.html">
   <link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/index.html">
   <link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/ko/index.html">
@@ -15,10 +15,10 @@
   <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Inkling">
-  <meta property="og:title" content="Inkling: team notes that AI agents read and edit over MCP">
-  <meta property="og:description" content="A self-hosted notes app with a built-in MCP server. Each person connects their own agent; agents read sections within a token budget and edit one section at a time.">
+  <meta property="og:title" content="Inkling: notes your team and its AI agents write together">
+  <meta property="og:description" content="A self-hosted notes app with a built-in MCP server. Each person connects their own agent, and for each page you choose what AI may see and change.">
   <meta property="og:url" content="https://prove1352.github.io/inkling/index.html">
-  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/en/review-light.png">
+  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="ko_KR">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -59,13 +59,13 @@
     <div class="wrap hero-grid">
       <div class="hero-text">
       <p class="eyebrow"><b>{{VERSION}}</b> self-hosted</p>
-      <h1 id="hero-title">AI agents read and edit the notes your team writes</h1>
+      <h1 id="hero-title">Notes your team and its AI agents write together</h1>
       <p class="lede">
-        A notes app a team writes in together: pages, wiki links, databases. Each person connects their own AI (Claude,
-        Cursor, …). The AI reads only the part it needs and suggests edits. A person decides whether to accept them, and
-        whatever an AI changed is on record and can be reverted.
+        Pages, wiki links and databases, edited together in the browser. Each person connects their own AI (Claude,
+        Cursor, …), and for each page you choose what AI may do: not see it, read, add at the end, suggest or edit.
+        Whatever an AI changed is on record and can be reverted.
       </p>
-      <p class="fine dev-line">You run it on your own server with Docker. The MCP server is built in.</p>
+      <p class="fine dev-line">You run it on your own server with Docker. The MCP server is built in. Made by one person.</p>
       <div class="cta">{{#DEMO}}
         <a class="btn primary" href="{{#DEMO_TRIAL}}{{DEMO_ROOT}}{{/DEMO_TRIAL}}{{^DEMO_TRIAL}}{{DEMO_URL}}{{/DEMO_TRIAL}}">Try the demo</a>{{/DEMO}}{{^DEMO}}
         <a class="btn primary" href="tour/index.html">Take the tour</a>{{/DEMO}}
@@ -84,43 +84,43 @@
     <div class="wrap">{{FIG:stats}}</div>
   </section>
 
-  <section class="block promo band-dark" id="watch" aria-labelledby="watch-title">
+  <section class="block" id="access" aria-labelledby="access-title">
     <div class="wrap">
       <div class="section-head">
-        <p class="kicker">Video</p>
-        <h2 id="watch-title">Watch it work</h2>
-        <p>The video has no sound. What it shows is written out below it, scene by scene.</p>
+        <p class="kicker">AI access</p>
+        <h2 id="access-title">For each page, you choose what AI may do</h2>
+        <p>Open a page's <b>⋯</b> menu, choose <b>AI access</b> and pick one of five. It holds for every AI connection, on that page and everything under it. People are not affected, and AI can still edit pages you have not set.</p>
       </div>
-      <figure class="shot promo-shot">
-        <video src="assets/promo.mp4" poster="assets/promo-poster.png" width="1920" height="1080" controls preload="none" playsinline muted aria-describedby="watch-scenes"></video>
-      </figure>
-      <ol class="scenes" id="watch-scenes">
-        <li class="scene"><b>Notes you write together.</b> Two people edit the same page with live cursors, a <code>[[link]]</code> connects two pages, and a database inside a page shows as a board.</li>
-        <li class="scene"><b>Your AI agents read the notes.</b> Someone asks the agent when the launch is and who sends the email. <code>find_context</code> lights up only the two sections that answer it, one in each of two pages, <code>read_page</code> reads them, and the answer cites both. The screen shows "48 MCP tools" and "−72% tokens", the numbers under <a href="#connect">Connect</a> and <a href="#find">Find</a>.</li>
-        <li class="scene"><b>Agents edit, you decide.</b> <code>patch_section</code> leaves a suggested edit on the page; a person opens Review and accepts it, and the version line offers Revert for the accepted edit. Then <code>update_row</code> moves a card on the database board from To do to In progress.</li>
-        <li class="scene"><b>On your own server.</b> A laptop and a phone stay connected to your server; the laptop goes offline, still shows its page, and syncs again when it reconnects.</li>
-      </ol>
-    </div>
-  </section>
+      <div class="access">
+        <div>
+          <ul class="points">
+        <li><b>Several pages at once.</b> Press the <b>+</b> between two pages in the sidebar to draw a line, and set the AI access of the pages below it.</li>
+        <li><b>Moving a page does not open it.</b> It keeps its limit in the new place, and Inkling asks whether to follow the place instead.</li>
+        <li><b>An agent can ask, a person answers.</b> An agent can narrow its own access. When it asks for more, the request waits above the page list.</li>
+          </ul>
+          <div class="callout honest">
+            <strong>What a limit does not cover</strong>
+            <ul>
+            <li>What an AI has already read.</li>
+            <li>A title typed into another page, public links, templates made before the page was hidden, and files that are on no page.</li>
+            <li>An AI that controls your own browser sees what you see.</li>
+            <li>An AI may guess from a refusal that something hidden is there.</li>
+            </ul>
+            <p class="after">The <a href="{{DOC:GUIDE}}#what-the-ai-can-see">user guide</a> has the details.</p>
+          </div>
+        </div>
+        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/side-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/side-light.webp" width="260" height="404" loading="lazy" alt="The page list. Small signs mark pages with a limit, and a line named Not for AI hides the three pages below it"></picture></div><figcaption>A line in the sidebar can limit all the pages below it.</figcaption></figure>
+        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/access-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/access-light.webp" width="440" height="660" loading="lazy" alt="The AI access dialog of a page: Hidden, Read only, Add at the end, Suggest and Edit, with Suggest chosen"></picture></div><figcaption>AI access of one page.</figcaption></figure>
+      </div>
+      <p class="quick-label">What an agent gets when it looks for a hidden page, and when it adds a line to a page set to Suggest. Real output from a test workspace on 0.29; long ids are cut off.</p>
+      <div class="term">
+<pre class="wraps"><code><span class="k">› search</span>(query: "Hiring")
+No pages match "Hiring". Try find_context or fewer words.
 
-  <section class="block" id="notes" aria-labelledby="notes-title">
-    <div class="wrap">
-      <div class="section-head">
-        <p class="kicker">The notes app</p>
-        <h2 id="notes-title">What people write in</h2>
-        <p>The pages agents read are ordinary team notes, edited in real time in the browser.</p>
-      </div>
-      <div class="grid">
-        <div class="card has-icon">{{ICON:table}}<h3>Databases</h3><p>Table, board, calendar, gallery, timeline, chart, form and list views, with relations, rollups, formulas and automations.</p></div>
-        <div class="card has-icon">{{ICON:link}}<h3>Links, graph and canvas</h3><p><code>[[wikilinks]]</code>, backlinks, a workspace and local graph, and a canvas compatible with JSON Canvas.</p></div>
-        <div class="card has-icon">{{ICON:check}}<h3>Tasks and calendar</h3><p>A checklist item with a date is a task, listed in the Due view and on the workspace calendar.</p></div>
-        <div class="card has-icon">{{ICON:people}}<h3>Real-time editing</h3><p>Co-editing with Yjs, comments on pages and sections, version history and the trash.</p></div>
-        <div class="card has-icon">{{ICON:share}}<h3>Sharing</h3><p>Roles, per-page levels and guests; public links with expiry, password and a scheduled start.</p></div>
-        <div class="card has-icon">{{ICON:globe}}<h3>English and Korean</h3><p>The interface comes in both languages, installs as a PWA and has light and dark themes.</p></div>
-      </div>
-      <div class="pair" style="margin-top:32px">
-        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/doc-dark.png" media="(prefers-color-scheme: dark)"><img src="assets/en/doc-light.png" width="1440" height="900" loading="lazy" alt="A meeting-notes page with wiki links and tasks; the right panel shows the outline, backlinks, outgoing links and tags"></picture></div><figcaption>A page with its backlinks and outgoing links in the right panel.</figcaption></figure>
-        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/board-dark.png" media="(prefers-color-scheme: dark)"><img src="assets/en/board-light.png" width="1440" height="900" loading="lazy" alt="A roadmap database shown as a board grouped by status"></picture></div><figcaption>A database as a board, grouped by status.</figcaption></figure>
+<span class="k">› patch_section</span>(pageId: "bab6d172", section: "open-questions", mode: "append",
+                markdown: "- Who answers support mail in the launch week?")
+<span class="o">Not written: kept as suggestion 313b992b-…</span> for §open-questions of page bab6d172-… (append), because this page is locked to "agents: suggestions only".
+A person with edit access accepts or rejects it in the web app; the result arrives in inbox as approval_result.</code></pre>
       </div>
     </div>
   </section>
@@ -134,17 +134,12 @@
 
       {{FIG:flow}}
 
-      <figure class="shot wide-shot">
-        <picture>
-          <source srcset="assets/en/review-dark.png" media="(prefers-color-scheme: dark)">
-          <img src="assets/en/review-light.png" width="1440" height="900" loading="lazy" alt="The review dialog for a section an agent suggested to change: the suggestion as a diff, with Reject and Accept">
-        </picture>
-      </figure>
+      <figure class="review-shot"><div class="shot crop"><picture><source srcset="assets/en/review-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/review-light.webp" width="824" height="452" loading="lazy" alt="Suggested edits for the Risks section by Jordan Lee via Claude Code. Change 1 is ticked, change 2 is not, and the button reads Apply selected (1)"></picture></div></figure>
       <div class="grid two">
         <div class="card">
           <h3>Suggestions</h3>
           <p>
-            <code>suggest=true</code>, a workspace setting or a page's lock turns agent edits into suggestions. A person
+            <code>suggest=true</code>, a page's AI access, a workspace setting or a lock turns agent edits into suggestions. A person
             sees each one as a diff and accepts it, rejects it or takes only some of its changes. The agent finds the
             answer in its inbox. No tool lets an agent accept.
           </p>
@@ -173,9 +168,54 @@
       </div>
 
       <div class="pair" style="margin-top:32px">
-        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/lock-dark.png" media="(prefers-color-scheme: dark)"><img src="assets/en/lock-light.png" width="1440" height="900" loading="lazy" alt="The edit lock dialog with a separate setting for AI agents"></picture></div><figcaption>The edit lock dialog: people and agents get separate settings.</figcaption></figure>
-        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/activity-dark.png" media="(prefers-color-scheme: dark)"><img src="assets/en/activity-light.png" width="1440" height="900" loading="lazy" alt="The Activity screen listing recent changes by people and by agents"></picture></div><figcaption>Activity: changes by people and through agents, newest first.</figcaption></figure>
+        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/app-dark.webp" media="(prefers-color-scheme: dark)"><source srcset="assets/en/app-light.webp" type="image/webp"><img src="assets/en/app-light.png" width="1440" height="900" style="--x:42%" loading="lazy" alt="A launch plan with one edit suggested by an agent waiting for review, a mark on the section it changed, and a line named Not for AI in the sidebar"></picture></div><figcaption>A page with a suggestion waiting for a person.</figcaption></figure>
+        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/activity-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/activity-light.webp" width="1440" height="900" style="--x:68%" loading="lazy" alt="The Activity screen listing recent changes by people and by agents, with Show changes and Revert"></picture></div><figcaption>Activity: changes by people and through agents, newest first.</figcaption></figure>
       </div>
+    </div>
+  </section>
+
+  <section class="block" id="notes" aria-labelledby="notes-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="kicker">The notes app</p>
+        <h2 id="notes-title">What people write in</h2>
+        <p>The pages agents read are ordinary team notes, edited in real time in the browser.</p>
+      </div>
+      <div class="grid">
+        <div class="card has-icon">{{ICON:table}}<h3>Databases</h3><p>Table, board, calendar, gallery, timeline, chart, form and list views, with relations, rollups, formulas, votes and automations.</p></div>
+        <div class="card has-icon">{{ICON:link}}<h3>Links, graph and canvas</h3><p><code>[[wikilinks]]</code>, backlinks, a workspace and local graph, and a canvas compatible with JSON Canvas.</p></div>
+        <div class="card has-icon">{{ICON:check}}<h3>Tasks and calendar</h3><p>A checklist item with a date is a task, listed in the Due view and on the workspace calendar.</p></div>
+        <div class="card has-icon">{{ICON:people}}<h3>Real-time editing</h3><p>Co-editing with Yjs, comments on pages and sections, version history and the trash.</p></div>
+        <div class="card has-icon">{{ICON:share}}<h3>Sharing</h3><p>Roles, per-page levels and guests; public links with expiry, password and a scheduled start.</p></div>
+        <div class="card has-icon">{{ICON:globe}}<h3>English and Korean</h3><p>The interface comes in both languages, installs as a PWA and has light and dark themes.</p></div>
+      </div>
+      <div class="pair" style="margin-top:32px">
+        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/doc-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/doc-light.webp" width="1440" height="900" style="--x:92%" loading="lazy" alt="Meeting notes with links to other pages. The panel beside them lists the outline, backlinks, outgoing links, tags and history"></picture></div><figcaption>A page with its backlinks and outgoing links in the right panel.</figcaption></figure>
+        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/board-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/board-light.webp" width="1440" height="900" style="--x:46%" loading="lazy" alt="A roadmap database as a board with the columns Next, In progress and Done"></picture></div><figcaption>A database as a board, grouped by status.</figcaption></figure>
+      </div>
+      <div class="pair" style="margin-top:24px;align-items:center">
+        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/newdb-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/newdb-light.webp" width="976" height="805" loading="lazy" alt="New database: cells pasted from a spreadsheet are shown as a table with a type for each column"></picture></div><figcaption>A new database starts from a use, column names or cells pasted from a spreadsheet, and shows the table before it is made.</figcaption></figure>
+        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/votes-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/votes-light.webp" width="1040" height="392" loading="lazy" alt="A table of four places for a team dinner with a votes column that shows the count and who voted"></picture></div><figcaption>A votes column: press a cell to vote, press again to take it back. AI and API tokens cannot vote.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="block promo band-dark" id="watch" aria-labelledby="watch-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="kicker">Video</p>
+        <h2 id="watch-title">Watch it work</h2>
+        <p>Made with 0.20, so AI access is not in it and some screens look different now. It has no sound; what it shows is written out below, scene by scene.</p>
+      </div>
+      <figure class="shot promo-shot">
+        <video src="assets/promo.mp4" poster="assets/promo-poster.png" width="1920" height="1080" controls preload="none" playsinline muted aria-describedby="watch-scenes"></video>
+      </figure>
+      <ol class="scenes" id="watch-scenes">
+        <li class="scene"><b>Notes you write together.</b> Two people edit the same page with live cursors, a <code>[[link]]</code> connects two pages, and a database inside a page shows as a board.</li>
+        <li class="scene"><b>Your AI agents read the notes.</b> Someone asks the agent when the launch is and who sends the email. <code>find_context</code> lights up only the two sections that answer it, one in each of two pages, <code>read_page</code> reads them, and the answer cites both. The screen shows "48 MCP tools", which is 50 today, and "−72% tokens", explained under <a href="#find">Find</a>.</li>
+        <li class="scene"><b>Agents edit, you decide.</b> <code>patch_section</code> leaves a suggested edit on the page; a person opens Review and accepts it, and the version line offers Revert for the accepted edit. Then <code>update_row</code> moves a card on the database board from To do to In progress.</li>
+        <li class="scene"><b>On your own server.</b> A laptop and a phone stay connected to your server; the laptop goes offline, still shows its page, and syncs again when it reconnects.</li>
+      </ol>
     </div>
   </section>
 
@@ -286,6 +326,7 @@ Current §checklist (v=96198f73e6eb):
       <ul class="points">
         <li><b>Read only, or read and write.</b> Chosen per connection on the consent screen; a read-only connection's write tools refuse.</li>
         <li><b>A range.</b> Everything the person can see, only some workspaces, or one page and the pages under it. It can be changed later without reconnecting.</li>
+        <li><b>AI access of a page.</b> Hidden, read only, add at the end, suggest or edit, for every connection at once. See <a href="#access">AI access</a>.</li>
         <li><b>Suggestions a person accepts.</b> A workspace set to review everything, or a lock set to suggestions only, holds every agent edit until a person accepts or rejects it. No tool lets an agent accept.</li>
         <li><b>Edit locks and agent blocks.</b> A locked page tree can hold agents to comments or reading; owners and admins can block an agent in their workspace. Agents cannot change locks.</li>
         <li><b>No permanent delete.</b> There is no tool for it; <code>trash_page</code> can be undone for 30 days.</li>
@@ -320,7 +361,7 @@ Current §checklist (v=96198f73e6eb):
             <li><code>changes_since(cursor)</code> returns what changed, with per-section diffs, so a local copy stays in sync.</li>
           </ul>
         </div>
-        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/team-dark.png" media="(prefers-color-scheme: dark)"><img src="assets/en/team-light.png" width="1440" height="900" loading="lazy" alt="The Team agents board listing each person's agent connections with claimed sections, waiting suggestions and today's work"></picture></div><figcaption>Team agents: what each person's agent is working on.</figcaption></figure>
+        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/team-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/team-light.webp" width="1440" height="900" style="--x:68%" loading="lazy" alt="The Team agents board listing each person's agent connections with claimed sections, waiting suggestions and today's work"></picture></div><figcaption>Team agents: what each person's agent is working on.</figcaption></figure>
       </div>
     </div>
   </section>
@@ -410,7 +451,7 @@ Current §checklist (v=96198f73e6eb):
         <h2 id="connect-title">One address, signed in as each person</h2>
         <p>
           The MCP server is part of the app, at <code>https://&lt;your domain&gt;/mcp</code>. Each person connects their
-          own client with OAuth 2.1, and the agent sees only what that person can see in the web app. There are 49 tools.
+          own client with OAuth 2.1, and the agent sees only what that person can see in the web app. There are 50 tools.
         </p>
       </div>
       {{FIG:connect}}
@@ -434,7 +475,7 @@ Current §checklist (v=96198f73e6eb):
         </div></li>
         <li class="step"><div>
           <h3>Optional: list fewer tools</h3>
-          <p>Connects with the core profile: 32 tools instead of 48, about 7,900 tokens of tool list per session instead of 13,200. The other tools stay one <code>more_tools</code> call away.</p>
+          <p>Connects with the core profile: 32 tools instead of 50, which makes the tool list about 40% shorter in tokens. The other tools stay one <code>more_tools</code> call away.</p>
           <div class="term" data-copy><pre><code><span class="k">claude</span> mcp add --transport http inkling "https://notes.example.com/mcp?profile=core"</code></pre></div>
         </div></li>
       </ol>
@@ -452,8 +493,8 @@ Current §checklist (v=96198f73e6eb):
     </div>
     <div class="wrap">
       <h3 class="table-title">Tools agents use most</h3>
-      <div class="table-scroll"><table class="tools"><thead><tr><th>Tool</th><th>Kind</th><th>What it does</th></tr></thead><tbody><tr><td><code>find_context</code></td><td>read</td><td>Ranked sections across your workspaces, packed into a token budget, each with page id, §anchor and version. Start here.</td></tr><tr><td><code>read_page</code></td><td>read</td><td>A page as Markdown; <code>outline=true</code> lists sections, <code>section=…</code> reads one.</td></tr><tr><td><code>patch_section</code></td><td>write</td><td>Change one section with <code>baseVersion</code>; a stale version returns a conflict with the current text.</td></tr><tr><td><code>claim_section</code></td><td>write</td><td>"Working on this section" for this connection, up to 30 minutes.</td></tr><tr><td><code>list_suggestions</code></td><td>read</td><td>Suggested edits and their outcome.</td></tr><tr><td><code>inbox</code></td><td>read</td><td>Mentions, replies, assignments and answers to suggestions, not yet acknowledged.</td></tr><tr><td><code>catch_up</code></td><td>read</td><td>What happened while the agent was away, most important first.</td></tr><tr><td><code>changes_since</code></td><td>read</td><td>What changed since a cursor, with per-section diffs.</td></tr><tr><td><code>get_instructions</code></td><td>read</td><td>The workspace's rules for agents from locked instruction pages.</td></tr><tr><td><code>trash_page</code></td><td>write</td><td>Move to trash, restorable for 30 days. There is no permanent-delete tool.</td></tr></tbody></table></div>
-      <p class="method">49 tools in all; 32 with <code>?profile=core</code>. The full list with arguments: <a href="{{DOC:MCP}}#what-it-can-do-tools">MCP connector</a> (<a href="{{MD:MCP}}">Markdown</a>).</p>
+      <div class="table-scroll"><table class="tools"><thead><tr><th>Tool</th><th>Kind</th><th>What it does</th></tr></thead><tbody><tr><td><code>find_context</code></td><td>read</td><td>Ranked sections across your workspaces, packed into a token budget, each with page id, §anchor and version. Start here.</td></tr><tr><td><code>read_page</code></td><td>read</td><td>A page as Markdown; a long one answers with its outline first, and <code>section=…</code> reads the parts you name.</td></tr><tr><td><code>patch_section</code></td><td>write</td><td>Change one section with <code>baseVersion</code>; a stale version returns a conflict with the current text.</td></tr><tr><td><code>claim_section</code></td><td>write</td><td>"Working on this section" for this connection, up to 30 minutes.</td></tr><tr><td><code>list_suggestions</code></td><td>read</td><td>Suggested edits and their outcome.</td></tr><tr><td><code>inbox</code></td><td>read</td><td>Mentions, replies, assignments and answers to suggestions, not yet acknowledged.</td></tr><tr><td><code>catch_up</code></td><td>read</td><td>What happened while the agent was away, most important first.</td></tr><tr><td><code>changes_since</code></td><td>read</td><td>What changed since a cursor, with per-section diffs.</td></tr><tr><td><code>get_instructions</code></td><td>read</td><td>The workspace's rules for agents from locked instruction pages.</td></tr><tr><td><code>trash_page</code></td><td>write</td><td>Move to trash, restorable for 30 days. There is no permanent-delete tool.</td></tr></tbody></table></div>
+      <p class="method">50 tools in all; 32 with <code>?profile=core</code>. The full list with arguments: <a href="{{DOC:MCP}}#what-it-can-do-tools">MCP connector</a> (<a href="{{MD:MCP}}">Markdown</a>).</p>
     </div>
   </section>
 
@@ -490,7 +531,7 @@ Current §checklist (v=96198f73e6eb):
           <li>There are no native desktop or mobile apps; the web app installs as a PWA.</li>
           <li>Without semantic search, which is off by default, <code>find_context</code> matches words: an English question does not find a note written only in Korean unless the agent passes <code>queries=[question, translation]</code>.</li>
           <li>It was tested mostly in Chrome.</li>
-          <li>It is a young project with a small user base, written with heavy use of AI coding agents and then reviewed for concurrency, resource use and security. Open problems: <a href="{{DOC:KNOWN-ISSUES}}">Known issues</a>.</li>
+          <li>It is a young project by one person, with a small user base, written with heavy use of AI coding agents and then reviewed for concurrency, resource use and security. Open problems: <a href="{{DOC:KNOWN-ISSUES}}">Known issues</a>.</li>
         </ul>
       </div>
       </div>

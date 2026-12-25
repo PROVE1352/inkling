@@ -16,7 +16,7 @@ import { arrangeWorkspaces, moveId } from '../lib/workspaceListing'
 import { useWorkspaceGroups, useWorkspaceListingChange } from '../workspaceListingApi'
 import { useT } from '../i18n'
 import { ChevronDownIcon, EditIcon, GripIcon, RestoreIcon, TrashIcon } from './Icons'
-import { Group } from './SettingsRows'
+import { Group, ROW_BUTTON } from './SettingsRows'
 import { WorkspaceAvatar } from './WorkspaceAvatar'
 import { GuestBadge } from './GuestBadge'
 
@@ -27,8 +27,7 @@ import { GuestBadge } from './GuestBadge'
 
 const iconBtn =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-sub transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 disabled:hover:bg-transparent pointer-coarse:h-9 pointer-coarse:w-9'
-const smallBtn =
-  'shrink-0 rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-40'
+const smallBtn = ROW_BUTTON
 
 /** A box with a lid: "archive". Drawn here (one use) rather than added to the shared icon set. */
 function ArchiveIcon({ size = 15 }: { size?: number }) {
@@ -65,9 +64,9 @@ export function WorkspaceOrganizer() {
         ))}
         {a.archived.length > 0 && (
           <section className="mt-3" aria-label={t('wsGroups.archived')} data-testid="ws-organizer-archived">
-            <h4 className="mb-1 flex items-baseline gap-2 text-[11px] font-semibold uppercase tracking-wide text-sub">
+            <h4 className="mb-1 flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wide text-sub">
               {t('wsGroups.archived')}
-              <span className="font-normal normal-case text-sub/80">{t('wsGroups.archivedHint')}</span>
+              <span className="font-normal normal-case text-sub">{t('wsGroups.archivedHint')}</span>
             </h4>
             <ul className="divide-y divide-line rounded-md border border-line">
               {a.archived.map((w) => (
@@ -75,7 +74,7 @@ export function WorkspaceOrganizer() {
                   <WorkspaceAvatar name={w.name} icon={w.icon} size={18} />
                   <span className="min-w-0 flex-1 truncate text-sm text-sub">{w.name}</span>
                   {w.role === 'guest' && <GuestBadge />}
-                  {w.listing?.group && <span className="hidden max-w-[8rem] truncate text-xs text-sub/80 sm:inline">{w.listing.group}</span>}
+                  {w.listing?.group && <span className="hidden max-w-[8rem] truncate text-xs text-sub sm:inline">{w.listing.group}</span>}
                   <button
                     type="button"
                     className={smallBtn}
@@ -254,7 +253,7 @@ function WorkspaceSection({
   if (label !== null && items.length === 0 && groupId === null) return null
   return (
     <section className="mt-2" aria-label={label ?? t('wsGroups.workspaces')} data-section={groupId ?? 'ungrouped'}>
-      {label !== null && <h4 className="mb-1 truncate text-[11px] font-semibold uppercase tracking-wide text-sub">{label}</h4>}
+      {label !== null && <h4 className="mb-1 truncate text-xs font-semibold uppercase tracking-wide text-sub">{label}</h4>}
       {items.length === 0 ? (
         <p className="rounded-md border border-dashed border-line px-2 py-1.5 text-xs text-sub">{t('wsGroups.empty')}</p>
       ) : (

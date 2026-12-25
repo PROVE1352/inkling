@@ -25,6 +25,7 @@ describe('[db] public pages: charts', { skip: !HAS_DB }, async () => {
   const schema = await import('../db/schema')
   const { and, eq, sql } = await import('drizzle-orm')
   const { AppError } = await import('../errors')
+  const { publicRenderStats } = await import('../routes/public')
   const { canonicalChartJson } = await import('@inkling/shared')
   const { ZodError } = await import('zod')
   const Fastify = (await import('fastify')).default
@@ -437,6 +438,139 @@ describe('[db] public pages: charts', { skip: !HAS_DB }, async () => {
     await ok(alice, 'DELETE', `/pages/${page2.id}/share`)
     const [gone] = await db.select({ src: schema.pages.shareChartSources, by: schema.pages.shareChartsBy }).from(schema.pages).where(eq(schema.pages.id, page2.id))
     assert.deepEqual(gone, { src: null, by: null })
+  })
+
+  it('a database made private or trashed takes its charts off a warm page at once (docs/adr/2791-*)', async () => {
+    // Bob publishes; Alice then hides her databases from him without touching the page itself
+    const eve = await h.makeUser(`Eve${W}`)
+    await db.insert(schema.workspaceMembers).values({ workspaceId: ws.id, userId: eve.id, role: 'admin' })
+    const client = await newCollection(ws.id, `ClientTitle${W}`, [[`ClientRow${W}`, 'todo', 1, 'hi']])
+    const plan = await newCollection(ws.id, `PlanTitle${W}`, [[`PlanRow${W}`, 'done', 6, 'lo']])
+    const own = await newCollection(ws.id, `OwnTitle${W}`, [])
+    const rel = `frel${W}`
+    await ok(alice, 'PUT', `/pages/${own.id}/collection/fields`, {
+      fields: [
+        { id: F.st, name: 'Status', type: 'select', options: [{ id: opt.todo, name: `Todo${W}`, color: 'gray' }] },
+        { id: rel, name: 'Client', type: 'relation', relation: { targetPageId: client.id } },
+      ],
+    })
+    await ok(alice, 'POST', `/pages/${own.id}/collection/rows`, { title: `OwnRow${W}`, props: { [F.st]: opt.todo, [rel]: [client.rowIds[0]] }, template: null })
+    const col = (id: string, title: string, field: string = F.st) => chart({ source: { type: 'collection', collectionId: id }, kind: 'bar', groupBy: { field }, title })
+    const host = await h.makeDocPage(ws.id, alice.id, `Warm${W}`, [
+      para('WarmIntro'),
+      col(own.id, `OwnChart${W}`),
+      col(own.id, `ByClient${W}`, rel),
+      col(plan.id, `PlanChart${W}`),
+      chart({ source: { type: 'query', query: `LIST FROM "PlanTitle${W}"` }, kind: 'pie', groupBy: { field: 'title' }, title: `PlanQuery${W}` }),
+    ] as never)
+    const link = (await ok(eve, 'POST', `/pages/${host.id}/share`)) as ShareStatusDTO
+    await ok(eve, 'PATCH', `/pages/${host.id}/share`, { includeCharts: true })
+    const get = async () => {
+      const res = await visit(`/api/public/${link.token}`)
+      assert.equal(res.statusCode, 200, res.body)
+      return { body: res.body, dto: res.json() as PublicPageDTO }
+    }
+    const warm = async () => {
+      await get()
+      const hits = publicRenderStats.htmlHits
+      const r = await get()
+      assert.equal(publicRenderStats.htmlHits, hits + 1, 'the page is served from the cache')
+      return r
+    }
+    const first = await warm()
+    assert.equal(first.dto.charts?.length, 4)
+    for (const w of [`PlanRow${W}`, `ClientRow${W}`]) assert.ok(first.body.includes(w), w)
+
+    // the linked database: its row title was a group label
+    await ok(alice, 'PATCH', `/pages/${client.id}`, { scope: 'private' })
+    assertNone((await get()).body, [`ClientRow${W}`], 'after the linked database went private')
+    await warm()
+
+    // private: its chart and the query's rows go; the page's own text and the other charts stay
+    await ok(alice, 'PATCH', `/pages/${plan.id}`, { scope: 'private' })
+    const second = await get()
+    assertNone(second.body, [`PlanChart${W}`, `PlanRow${W}`], 'after private')
+    assert.match(second.dto.html, /WarmIntro/)
+    assert.ok(second.dto.charts?.some((c) => c.title === `OwnChart${W}`))
+    await warm()
+
+    // trashed
+    await ok(alice, 'DELETE', `/pages/${own.id}`)
+    const third = await get()
+    assertNone(third.body, [`OwnChart${W}`, `ByClient${W}`], 'after trash')
+    assert.match(third.dto.html, /WarmIntro/)
+    await warm()
+
+    // the same inside a folder link, for a database outside the folder
+    const [folder] = await db.insert(schema.pages).values({ workspaceId: ws.id, title: `WarmFolder${W}`, kind: 'folder', createdBy: alice.id }).returning()
+    const other = await newCollection(ws.id, `OtherTitle${W}`, [[`OtherRow${W}`, 'todo', 1, 'hi']])
+    await h.makeDocPage(ws.id, alice.id, `WarmChild${W}`, [col(other.id, `OtherChart${W}`)] as never, { parentId: folder.id })
+    const fs = (await ok(eve, 'POST', `/pages/${folder.id}/share`)) as ShareStatusDTO
+    await ok(eve, 'PATCH', `/pages/${folder.id}/share`, { includeCharts: true })
+    const tree = (await visit(`/api/public/${fs.token}`)).json() as { tree: { ref: string; title: string }[] }
+    const child = `/api/public/${fs.token}/p/${tree.tree[0].ref}`
+    assert.ok((await visit(child)).body.includes(`OtherChart${W}`))
+    await ok(alice, 'PATCH', `/pages/${other.id}`, { scope: 'private' })
+    assertNone((await visit(child)).body, [`OtherChart${W}`], 'folder child after private')
+  })
+
+  it('values that reach a chart from a linked database go with it: rollups, formulas over them, view filters (docs/adr/2791-*)', async () => {
+    const eve = await h.makeUser(`Eva${W}`)
+    await db.insert(schema.workspaceMembers).values({ workspaceId: ws.id, userId: eve.id, role: 'admin' })
+    const [rel, prio, sum, label] = [`frl${W}`, `frp${W}`, `frs${W}`, `frf${W}`]
+    /** A database whose row takes its priority (High) and 41 points from a linked one, and a public page of `make`. */
+    const setup = async (name: string, make: (own: string, viewId: string) => unknown[]) => {
+      const client = await newCollection(ws.id, `Rc${name}${W}`, [[`RcRow${name}${W}`, 'todo', 41, 'hi']])
+      const own = await newCollection(ws.id, `Ro${name}${W}`, [])
+      await ok(alice, 'PUT', `/pages/${own.id}/collection/fields`, {
+        fields: [
+          { id: F.st, name: 'Status', type: 'select', options: [{ id: opt.todo, name: `Todo${W}`, color: 'gray' }] },
+          { id: rel, name: 'Client', type: 'relation', relation: { targetPageId: client.id } },
+          { id: prio, name: 'Prio', type: 'rollup', rollup: { relationFieldId: rel, targetFieldId: F.pri, fn: 'showUnique' } },
+          { id: sum, name: 'Sum', type: 'rollup', rollup: { relationFieldId: rel, targetFieldId: F.pts, fn: 'sum' } },
+          { id: label, name: 'Label', type: 'formula', formula: { expression: 'concat("P:", prop("Prio"))' } },
+        ],
+      })
+      await ok(alice, 'POST', `/pages/${own.id}/collection/rows`, { title: `RoRow${name}${W}`, props: { [F.st]: opt.todo, [rel]: [client.rowIds[0]] }, template: null })
+      const view = (await ok(alice, 'POST', `/pages/${own.id}/collection/views`, { name: 'Big', type: 'table', config: { filters: [{ fieldId: sum, op: 'gt', value: 40 }] } })).view as { id: string }
+      const host = await h.makeDocPage(ws.id, alice.id, `Rh${name}${W}`, make(own.id, view.id) as never)
+      const link = (await ok(eve, 'POST', `/pages/${host.id}/share`)) as ShareStatusDTO
+      await ok(eve, 'PATCH', `/pages/${host.id}/share`, { includeCharts: true })
+      const get = async () => (await visit(`/api/public/${link.token}`)).json() as PublicPageDTO
+      await get()
+      const hits = publicRenderStats.htmlHits
+      const before = await get()
+      assert.equal(publicRenderStats.htmlHits, hits + 1, `${name}: warm`)
+      await ok(alice, 'PATCH', `/pages/${client.id}`, { scope: 'private' })
+      const after = await get()
+      const again = publicRenderStats.htmlHits
+      await get()
+      assert.equal(publicRenderStats.htmlHits, again + 1, `${name}: a hidden database does not keep the page out of the cache`)
+      return { before: before.charts ?? [], after: after.charts ?? [] }
+    }
+    const src = (id: string, viewId?: string) => ({ type: 'collection', collectionId: id, ...(viewId ? { viewId } : {}) })
+
+    /** What a chart shows, without its random ids (any two digits may be in those). */
+    const shown = (charts: NonNullable<PublicPageDTO['charts']>) =>
+      JSON.stringify(charts.map((c) => [c.values, c.groups.map((g) => g.label.replaceAll(W, '')), c.seriesKeys?.map((k) => k.label.replaceAll(W, ''))]))
+
+    // (a rollup cannot group a chart by itself, only through a formula)
+    const formula = await setup('Formula', (own) => [chart({ source: src(own), kind: 'bar', groupBy: { field: label } })])
+    assert.ok(JSON.stringify(formula.before).includes(`P:High${W}`))
+    assert.ok(!JSON.stringify(formula.after).includes(`High${W}`), 'a formula over a rollup')
+
+    const total = await setup('Sum', (own) => [chart({ source: src(own), kind: 'bar', groupBy: { field: F.st }, measure: { fn: 'sum', field: sum } })])
+    assert.deepEqual(total.before[0].values, [41])
+    assert.ok(!shown(total.after).includes('41'), `a rollup as the measure: ${shown(total.after)}`)
+
+    const filtered = await setup('View', (own, viewId) => [chart({ source: src(own, viewId), kind: 'bar', groupBy: { field: F.st } })])
+    assert.deepEqual(filtered.before[0].values, [1])
+    assert.ok(filtered.after.every((c) => c.values.length === 0), 'a view that filters on a rollup')
+
+    // a query has no rollup values at all (they are never stored), hidden or not
+    const query = await setup('Query', () => [chart({ source: { type: 'query', query: `TABLE Prio, Sum FROM "RoQuery${W}"` }, kind: 'bar', groupBy: { field: 'Prio' }, measure: { fn: 'sum', field: 'Sum' } })])
+    assert.equal(query.before.length, 1)
+    assert.ok(!/High|41/.test(shown([...query.before, ...query.after])))
   })
 
   it('charts inside columns (docs/adr/2420-*): counted, approved and drawn in their column; a waiting one stays out', async () => {

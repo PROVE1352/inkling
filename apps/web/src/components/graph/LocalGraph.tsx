@@ -14,13 +14,13 @@ function LocalOptions() {
   const t = useT()
   const { localGraph: lp } = usePrefs()
   const chip = (on: boolean) =>
-    `rounded px-1.5 py-0.5 text-[11px] transition-colors duration-150 ${
+    `rounded px-1.5 py-0.5 text-xs transition-colors duration-150 ${
       on ? 'bg-accent-soft text-accent' : 'text-sub hover:bg-hover hover:text-ink'
     }`
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="flex items-center gap-0.5" role="group" aria-label={t('localGraph.depth')}>
-        <span className="mr-0.5 text-[11px] text-sub">{t('localGraph.depth')}</span>
+        <span className="mr-0.5 text-xs text-sub">{t('localGraph.depth')}</span>
         {([1, 2, 3] as const).map((d) => (
           <button
             key={d}
@@ -127,7 +127,7 @@ export function LocalGraph({ wsId, focusId }: { wsId: string; focusId: string })
             model={model}
             settings={settings}
             focusId={focusId}
-            fontSize={11}
+            fontSize={12}
             active={!expanded}
             onOpen={onOpen}
           />
@@ -145,7 +145,7 @@ export function LocalGraph({ wsId, focusId }: { wsId: string; focusId: string })
       <button
         type="button"
         onClick={openGlobal}
-        className="flex items-center gap-1 text-[11px] text-sub hover:text-ink"
+        className="flex items-center gap-1 text-xs text-sub hover:text-ink"
       >
         <GraphIcon size={12} /> {t('localGraph.openInGraph')}
       </button>

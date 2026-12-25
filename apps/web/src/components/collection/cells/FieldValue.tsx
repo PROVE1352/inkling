@@ -5,6 +5,7 @@ import { formatTimestamp } from '../../../lib/collection'
 import { OPTION_BADGE_CLASS } from '../../../lib/optionColors'
 import { CheckIcon } from '../../Icons'
 import { RelationChips, RollupValue } from './RelationCell'
+import { VoteCell } from './VoteCell'
 import { formulaErrorOf, formulaText } from '../../../lib/formulas'
 import type { MessageKey } from '../../../i18n/en'
 
@@ -57,7 +58,7 @@ function PersonChip({ id, members, via }: { id: string; members?: MemberDTO[]; v
   const initial = name.slice(0, 1).toUpperCase()
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-ink">
-      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[10px] font-medium text-accent">
+      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-medium text-accent">
         {initial}
       </span>
       <span className="truncate">{via ? t('history.byVia', { name, client: via }) : name}</span>
@@ -125,6 +126,9 @@ export function FieldValue({
         </span>
       ) : null
     }
+
+    case 'votes':
+      return <VoteCell field={field} props={rowProps ?? { [field.id]: value }} members={members} place="line" />
 
     case 'uniqueId': {
       const text = formatUniqueId(field, value)

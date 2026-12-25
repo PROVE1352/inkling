@@ -5,11 +5,12 @@ import { parseQuery, QUERY_LIMITS, queryErrorInfo, QuerySyntaxError } from '@ink
 import type { QueryResultDTO, QueryRowDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import { readTransaction } from '../db/index'
-import { indexEpoch, workspaceVersion } from '../versions'
+import { indexEpoch, voteEpoch, workspaceVersion } from '../versions'
 import { AppError } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { compileQuery, QueryCompileError, takeLimit } from '../query/compile'
 import { resolveCellRefs } from '../query/cellRefs'
+import { queryDay } from '../serverDay'
 import { rangeCacheKey } from '../tokenRange'
 
 /**
@@ -66,10 +67,6 @@ function cachePut(key: string, version: string, result: QueryResultDTO): void {
   }
 }
 
-function utcToday(): string {
-  return new Date().toISOString().slice(0, 10)
-}
-
 export async function registerQueryRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/workspaces/:id/query',
@@ -83,7 +80,8 @@ export async function registerQueryRoutes(app: FastifyInstance): Promise<void> {
       const workspaceId = idParam(req.params)
       const body = bodySchema.parse(req.body)
       await requireMembership(workspaceId, user.id)
-      return runWorkspaceQuery(user.id, workspaceId, body.source, body.today ?? utcToday(), body.tzOffsetMinutes ?? 0)
+      const { today, tz } = queryDay(body)
+      return runWorkspaceQuery(user.id, workspaceId, body.source, today, tz)
     },
   )
 }
@@ -117,7 +115,7 @@ export async function runWorkspaceQuery(
   }
 
   // Index epoch: derived indexes trail pages.updated_at by the docIndexer debounce.
-  const version = `${await workspaceVersion(workspaceId)}|${indexEpoch()}`
+  const version = `${await workspaceVersion(workspaceId)}|${indexEpoch()}|${voteEpoch(workspaceId)}`
   // The connection range is part of the key (docs/adr/1200-*): a browser result must never
   // answer a range-limited token of the same user, nor the other way round.
   const key = `${userId}|${rangeCacheKey(userId)}|${workspaceId}|${today}|${tz}|${source}`

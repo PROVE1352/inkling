@@ -13,7 +13,7 @@ import {
 import { useNavigate, useParams } from 'react-router'
 import { useDndMonitor, useDroppable } from '@dnd-kit/core'
 import type { PageMetaDTO, PageScope } from '@inkling/shared'
-import { orderPageTree } from '@inkling/shared'
+import { aiMarksShown, orderPageTree } from '@inkling/shared'
 import { useDeletePage, useDeletePages, useRestorePage, useRestorePages, useWorkspaces } from '../api'
 import { confirmTrash } from '../lib/confirm'
 import { setTreeExpandHandler } from '../lib/treeExpand'
@@ -363,6 +363,7 @@ function TreeSection({
   const headDrop = useDroppable({ id: sectionRootDropId(scope, 'head') })
   const emptyDrop = useDroppable({ id: sectionRootDropId(scope, 'empty') })
   const isEmpty = roots.length === 0
+  const marks = useMemo(() => aiMarksShown(roots.map((n) => n.page)), [roots])
 
   return (
     <div className="flex flex-col">
@@ -389,7 +390,7 @@ function TreeSection({
         <button
           type="button"
           onClick={onToggleCollapsed}
-          className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-sub hover:text-ink pointer-coarse:min-h-11"
+          className="flex min-w-0 flex-1 items-center gap-1 text-xs font-semibold uppercase tracking-wide text-sub hover:text-ink pointer-coarse:min-h-11"
         >
           {locked ? <LockIcon size={11} /> : <UsersIcon size={11} />}
           <span className="truncate">{label}</span>
@@ -438,6 +439,7 @@ function TreeSection({
               <PageTreeItem
                 key={node.page.id}
                 node={node}
+                aiMark={marks.get(node.page.id)}
                 depth={0}
                 wsId={wsId}
                 toggleExpanded={toggle}

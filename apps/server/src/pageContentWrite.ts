@@ -1,8 +1,10 @@
+import { CAP_EDIT } from './editLock'
 import type { AuthUser } from './auth'
 import type { CheckedAccess } from './aclVersion'
 import { actorOf, withEditActor } from './context/attribution'
 import { buildEchoIndex } from './context/sectionPatch'
 import type { EchoIndex } from './context/sectionPatch'
+import { withPageLinks } from './context/pageLinks'
 import { currentBlocks, pageMentionKeys } from './context/sectionSource'
 import { pageEditGate } from './docWriteGate'
 import type { Locale } from './i18n'
@@ -40,7 +42,7 @@ export async function writePageContentAs(
   locale: () => Promise<Locale>,
 ): Promise<void> {
   const id = page.id
-  const resolveTitle = await buildTitleResolver(page.workspaceId, new Map(), user.id)
+  const resolveTitle = await withPageLinks(await buildTitleResolver(page.workspaceId, new Map(), user.id), body.markdown, () => currentBlocks(id))
   // Notation from read_page (callouts, embeds, files) comes back as those blocks; mention chips
   // already in the page may be kept, not created (docs/adr/1500-*).
   const notation = { mentions: await pageMentionKeys(id, body.markdown) }
@@ -75,7 +77,7 @@ export async function writePageContentAs(
   // The change feed reads the actor (user + OAuth client) while the store hook indexes this edit.
   // Under the write gate (docs/adr/1150-*): a lock change or agent block that commits after the
   // check above is seen before the edit, or waits until the edit is in the document.
-  const gate = pageEditGate(id, page.workspaceId, user.id, access)
+  const gate = pageEditGate(id, page.workspaceId, user.id, access, CAP_EDIT, body.mode === 'append')
   await asAgentStep(id, user, locale, async () => {
     await withEditActor([id], actorOf(user), () => writeBlocksToDoc(id, incoming, body.mode, gate, echo))
     if (!agent) return { result: undefined, step: null }

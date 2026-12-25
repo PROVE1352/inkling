@@ -104,7 +104,7 @@ describe('[db] notifications, inbox, comment tools and activity', { skip: !HAS_D
   const Y = await import('yjs')
   const { blocksToStateBuffer } = await import('../md/convert')
   const { scheduleDocIndex, flushDocIndexes } = await import('../docIndexer')
-  const { noteLiveEdit, withEditActor } = await import('../context/attribution')
+  const { editsTypedBy, withEditActor } = await import('../context/attribution')
   const engine = await import('./engine')
   const mailer = await import('./mailer')
   const digest = await import('./digest')
@@ -162,9 +162,9 @@ describe('[db] notifications, inbox, comment tools and activity', { skip: !HAS_D
     doc.destroy()
     return out
   }
-  async function storeAndIndex(pageId: string, state: Buffer): Promise<void> {
+  async function storeAndIndex(pageId: string, state: Buffer, typist?: string): Promise<void> {
     await db.update(schema.pageDocs).set({ state }).where(eq(schema.pageDocs.pageId, pageId))
-    await scheduleDocIndex(pageId, state, true)
+    await scheduleDocIndex(pageId, state, true, null, typist ? { before: [], now: editsTypedBy(typist) } : undefined)
     await settle()
   }
 
@@ -185,8 +185,7 @@ describe('[db] notifications, inbox, comment tools and activity', { skip: !HAS_D
     it('a person typing a mention chip notifies the person mentioned, right away', async () => {
       const P = await h.makeDocPage(ws.id, O.id, 'Plan', baseBlocks as never)
       await storeAndIndex(P.id, blocksToStateBuffer(baseBlocks as never))
-      noteLiveEdit(P.id, A.id)
-      await storeAndIndex(P.id, withChips(baseBlocks, 1, [{ id: B.id, label: 'Bob' }]))
+      await storeAndIndex(P.id, withChips(baseBlocks, 1, [{ id: B.id, label: 'Bob' }]), A.id)
       const [n] = await notifs(B)
       assert.equal(n.type, 'doc_mention')
       assert.equal(n.delivery, 'now')
@@ -249,8 +248,7 @@ describe('[db] notifications, inbox, comment tools and activity', { skip: !HAS_D
     it('nobody hears about a page they cannot see (private page, outsider)', async () => {
       const P = await h.makeDocPage(ws.id, O.id, 'Secret', baseBlocks as never, { scope: 'private' })
       await storeAndIndex(P.id, blocksToStateBuffer(baseBlocks as never))
-      noteLiveEdit(P.id, O.id)
-      await storeAndIndex(P.id, withChips(baseBlocks, 1, [{ id: B.id, label: 'Bob' }, { id: X.id, label: 'Xavier' }]))
+      await storeAndIndex(P.id, withChips(baseBlocks, 1, [{ id: B.id, label: 'Bob' }, { id: X.id, label: 'Xavier' }]), O.id)
       assert.equal((await notifs(B)).filter((x) => x.pageId === P.id).length, 0)
       assert.equal((await notifs(X)).length, 0)
     })
@@ -400,8 +398,7 @@ describe('[db] notifications, inbox, comment tools and activity', { skip: !HAS_D
     it('a body mention of a non-member never names them in the channel', async () => {
       const P = await h.makeDocPage(ws.id, O.id, 'Hook mention', baseBlocks as never)
       await storeAndIndex(P.id, blocksToStateBuffer(baseBlocks as never))
-      noteLiveEdit(P.id, O.id)
-      await storeAndIndex(P.id, withChips(baseBlocks, 1, [{ id: X.id, label: 'Xavier' }, { id: A.id, label: 'Alice' }]))
+      await storeAndIndex(P.id, withChips(baseBlocks, 1, [{ id: X.id, label: 'Xavier' }, { id: A.id, label: 'Alice' }]), O.id)
       const msg = await waitHook(/mentioned .*Hook mention/)
       assert.match(msg, /mentioned Alice/)
       assert.doesNotMatch(msg, /Xavier/)
@@ -463,6 +460,27 @@ describe('[db] notifications, inbox, comment tools and activity', { skip: !HAS_D
       const rows = await notifs(member)
       assert.equal(rows.length, 3)
       assert.deepEqual(rows.map((r) => r.mailState), [null, null, null])
+    })
+
+    it('an item cleared in the bell is not mailed; a comment mail opens its thread (docs/adr/2700-*)', async () => {
+      const owner = await h.makeUser('mail-clear-owner')
+      const member = await h.makeUser('mail-clear-member')
+      const ws2 = await h.makeWorkspace(owner, [member])
+      const page = await h.makeDocPage(ws2.id, owner.id, 'Cleared mail title', [para('x')])
+      const c = (await req(owner, 'POST', `/pages/${page.id}/comments`, { blockId: 'b', body: 'hello' })).json().comment
+      await engine.flushNotifications()
+      const base = { userId: member.id, pageId: page.id, workspaceId: ws2.id, actorId: owner.id }
+      const [cleared] = await db
+        .insert(schema.notifications)
+        .values([{ ...base, type: 'comment', mailState: 'digest' }, { ...base, type: 'comment_mention', mailState: 'instant', commentId: c.id }] as never)
+        .returning({ id: schema.notifications.id })
+      assert.deepEqual((await req(member, 'POST', '/notifications/clear', { ids: [cleared.id] })).json().cleared, [cleared.id])
+      const before = smtp.mails.length
+      assert.equal(await mailer.sendInstantMails(member.id), 1)
+      await mailer.runMailDigests(new Date(), { force: true })
+      const toMember = smtp.mails.slice(before).map(qp).filter((m) => m.includes(`To: ${member.email}`))
+      assert.equal(toMember.length, 1, 'the mention only, no digest')
+      assert.ok(toMember[0].includes(`/w/${ws2.id}/p/${page.id}?thread=${c.threadId}`), toMember[0])
     })
 
     it('AI summaries: a daily in-app item for subscribed folders', async () => {

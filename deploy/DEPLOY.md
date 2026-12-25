@@ -157,7 +157,12 @@ and chooses an email, name and password.
 - Login screen "Forgot your password?" → `/reset`.
   - *I have a code*: email + code + new password. The code is a single-use reset code issued by an
     admin (valid 24 hours), or the **single-person (1-use) signup key** that person signed up with.
-    A signup key shared by several people cannot be used for a reset.
+    A signup key shared by several people cannot be used for a reset. The key works for 30 days
+    after sign-up, and stops earlier once the email is verified and mail is on. The key
+    of the only admin has no end, also with mail on: revoke it in the admin screen if someone else
+    may have seen it (docs/adr/2840-*).
+  - A reset, a temporary password and `reset-password.sh` also disconnect sign-in services (3-G); the person
+    connects them again in Settings › Account (docs/adr/2845-*).
   - *I don't have a code*: a reset request to the admins (with a note). If the account's email is
     verified and mail is on, a reset email goes out automatically without involving an admin. The
     response is the same whether or not the account exists.
@@ -259,8 +264,8 @@ docker compose restart app   # to clear the in-memory ban list as well
 
 - Tuning: `AUTH_GUARD_WINDOW_MINUTES`, `AUTH_GUARD_MAX_FAILURES`, `AUTH_GUARD_BAN_MINUTES`,
   `AUTH_GUARD_BAN_MAX_HOURS`, `AUTH_GUARD_ACCOUNT_FAILURES`.
-- Request rate limiting (@fastify/rate-limit: 300/min globally, 10/min for auth, etc.) keeps working
-  separately and uses the same 429 `RATE_LIMITED` format.
+- Request limits (a minute: 600 for a person, 300 for a token, a connection or an address without a sign-in, 10 for
+  signing in, and so on; docs/OPERATIONS.md, section 19) work separately and use the same 429 `RATE_LIMITED` format.
 
 ## 3-G. OpenID Connect sign-in (optional)
 
@@ -300,7 +305,7 @@ Issuer examples:
 
 How accounts are matched (docs/adr/1161-*): by the provider's issuer and subject, never by email
 alone. Someone who already has an Inkling account connects the provider in Settings › Account
-(the safe way). With `OIDC_LINK_EXISTING=1` the first sign-in also connects to an account with the
+(the safe way; the password is asked for again) and can disconnect it there. With `OIDC_LINK_EXISTING=1` the first sign-in also connects to an account with the
 same email if the provider marks that email verified. People with no account get one only with
 `OIDC_AUTO_CREATE=1`; signup keys are not asked for, so set `OIDC_ALLOWED_DOMAINS` (the server
 warns at boot when it is empty). On an empty instance the first account becomes admin, as with any
@@ -427,7 +432,8 @@ latest release must wait for the next release or keep building from source, beca
 does not know the newer schema). Then follow the steps above. Every release is tested for an upgrade
 from each earlier release (`.github/workflows/upgrade.yml`). Downgrading is not supported: to go
 back, restore the backup taken before the upgrade (docs/BACKUP.md) and set `INKLING_VERSION` to
-the old release.
+the old release. Going from 0.29 to 0.28 with the database as it is shows the pages you hid from AI to every AI connection again,
+and Votes properties must be changed to Number first (docs/OPERATIONS.md, "Upgrades").
 
 ### Upgrading to 0.19: the nodian → inkling names
 

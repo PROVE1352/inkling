@@ -12,6 +12,8 @@
 
 import { formulaResultType, isFormulaErrorCell } from './formula'
 import { matchesViewFilter, viewFilterOf } from './collectionFields'
+import { localDay } from './zoneDay'
+import type { DayOf } from './zoneDay'
 import { z } from 'zod'
 import type { CollectionField, FilterOp } from './index'
 
@@ -183,6 +185,8 @@ export const chartAggregateSchema = z.strictObject({
   /** the viewer's date, for relative dates of a query source (as POST /query) */
   today: z.iso.date().optional(),
   tzOffsetMinutes: z.number().int().min(-840).max(840).optional(),
+  /** the viewer's IANA zone: the day of created / edited time in a collection source (docs/adr/2740-*); unknown or missing = the server's */
+  tz: z.string().max(64).optional(),
 })
 export type ChartAggregateInput = z.infer<typeof chartAggregateSchema>
 
@@ -282,16 +286,20 @@ export interface ChartResolvers {
   memberName(id: string): string | undefined
   /** visible linked row's title; undefined when hidden */
   refTitle(id: string): string | undefined
+  /** day of a created / edited time; default the zone this runs in (docs/adr/2740-*) */
+  dayOf?: DayOf
 }
 
 /** Fields a chart can group by. */
 export const CHART_GROUP_TYPES = new Set<CollectionField['type']>([
   'select', 'multiSelect', 'person', 'date', 'checkbox', 'relation', 'text', 'url', 'number',
-  // 0.17 (docs/adr/2140-*): email / phone like text, created / edited time like dates (UTC day), created / edited by like people
+  // 0.17 (docs/adr/2140-*): email / phone like text, created / edited time like dates (by their day), created / edited by like people
   'email', 'phone', 'createdTime', 'editedTime', 'createdBy', 'editedBy',
+  // by the number of votes (docs/adr/2900-*)
+  'votes',
 ])
 /** Fields a chart can sum / average. */
-export const CHART_MEASURE_TYPES = new Set<CollectionField['type']>(['number', 'rollup'])
+export const CHART_MEASURE_TYPES = new Set<CollectionField['type']>(['number', 'rollup', 'votes'])
 
 /** A property can group a chart: the group types, and formulas (by what they yield, docs/adr/1827-*). */
 export function chartCanGroup(f: CollectionField): boolean {
@@ -365,7 +373,8 @@ export function collectionKeys(
     case 'date':
     case 'createdTime':
     case 'editedTime': {
-      const s = dateValue(value)
+      const v = dateValue(value)
+      const s = v && field.type !== 'date' ? (r.dayOf ?? localDay)(v) : v
       const k = s ? dateBucket(s, bucket) : null
       return k ? [{ key: k, label: k, order: k }] : empty
     }
@@ -374,6 +383,7 @@ export function collectionKeys(
         ? [{ key: 'true', label: 'Checked', special: 'checked', order: 0 }]
         : [{ key: 'false', label: 'Unchecked', special: 'unchecked', order: 1 }]
     case 'number':
+    case 'votes':
       return typeof value === 'number' && Number.isFinite(value) ? [{ key: String(value), label: String(value), order: value }] : empty
     case 'text':
     case 'url':
@@ -561,7 +571,7 @@ export function aggregateItems(items: ChartItem[], o: AggregateOptions): Aggrega
 
 /** Dimensions whose values have an order of their own ('auto' sort keeps it). */
 export function naturalOrder(type: string): boolean {
-  return type === 'select' || type === 'date' || type === 'checkbox' || type === 'number' || type === 'createdTime' || type === 'editedTime'
+  return type === 'select' || type === 'date' || type === 'checkbox' || type === 'number' || type === 'votes' || type === 'createdTime' || type === 'editedTime'
 }
 
 // ---------------------------------------------------------------------------

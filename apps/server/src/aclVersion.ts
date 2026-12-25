@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { WorkspaceAccessRole, WorkspaceRole } from '@inkling/shared'
 import { db } from './db/index'
+import { notAwaited } from './db/txGuard'
 import { forbidden } from './errors'
 import { isGuestIn } from './pageGrants'
 
@@ -213,8 +214,9 @@ export async function underWriteGate<T>(
       if (!gate.role) throw forbidden()
       await recheck({ role: gate.role, acl: gate.acl }, tx)
     }
-    // Boxed: a promise returned from here would be awaited before the commit.
-    return { value: apply() }
+    // Boxed: a promise returned from here would be awaited before the commit. The edit can start the
+    // store of the open document, which takes its own connections; nothing here waits for it.
+    return { value: notAwaited(apply) }
   })
   return box.value
 }

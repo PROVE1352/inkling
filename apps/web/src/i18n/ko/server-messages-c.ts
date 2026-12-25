@@ -18,7 +18,7 @@ export default {
   "You can't ban the IP you are connected from": '지금 접속 중인 내 IP 는 차단할 수 없습니다',
   // Specific codes whose message is more precise than errors.<CODE> (SOLE_OWNER, REQUEST_NOT_FOUND)
   'This user is the only owner of some shared workspaces. An owner of each must use "Transfer ownership" in the workspace menu, or delete the workspace, first.':
-    '이 사용자가 유일한 소유자인 워크스페이스가 있습니다. 각 워크스페이스의 소유자가 먼저 워크스페이스 메뉴의 "소유권 넘기기"를 하거나 워크스페이스를 삭제해야 합니다.',
+    '이 사용자가 유일한 소유자인 워크스페이스가 있습니다. 각 워크스페이스의 소유자가 먼저 워크스페이스 설정의 "소유권 넘기기"를 하거나 워크스페이스를 삭제해야 합니다.',
   'Request not found or already handled': '없거나 이미 처리된 요청입니다',
   // routes/files.ts
   'No file to upload': '업로드할 파일이 없습니다',

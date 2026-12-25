@@ -8,7 +8,7 @@ import { useT } from '../../i18n'
 import { LocalDocEditor } from '../CollabEditor'
 import { EmojiPicker } from '../EmojiPicker'
 import { Spinner } from '../Spinner'
-import { TemplateIcon, XIcon } from '../Icons'
+import { PlusIcon, TemplateIcon, XIcon } from '../Icons'
 import { fetchRowTemplate, fromBase64, qkRowTemplates, toBase64, updateRowTemplate } from '../../lib/rowTemplatesApi'
 import { DefaultValueEditor } from './RowTemplateDefaults'
 
@@ -242,7 +242,11 @@ export function RowTemplateEditor({
                 className="mb-1 rounded-md px-1 text-4xl leading-tight hover:bg-hover disabled:hover:bg-transparent"
                 aria-label="Icon"
               >
-                {tpl.icon || <span className="text-base text-sub">＋ 🙂</span>}
+                {tpl.icon || (
+                  <span className="flex items-center gap-1 text-xs text-sub">
+                    <PlusIcon size={13} /> {t('page.addIcon')}
+                  </span>
+                )}
               </button>
               {iconOpen && (
                 <EmojiPicker
@@ -265,7 +269,7 @@ export function RowTemplateEditor({
                 disabled={readOnly}
                 maxLength={300}
                 placeholder={t('rowTpl.titlePlaceholder')}
-                className="w-full bg-transparent text-3xl font-bold text-ink outline-none placeholder:text-sub/50"
+                className="w-full bg-transparent text-3xl font-bold text-ink outline-none placeholder:text-sub/70"
               />
               <p className="mt-1 text-xs text-sub">
                 {t('rowTpl.variablesHint')}{' '}

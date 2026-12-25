@@ -97,8 +97,36 @@ describe('[db] query block compares people by name and relations by title', { sk
     assert.deepEqual(await titles(lo, 'WHERE Owner != "Adam Ant" AND Owner'), ['Alpha'])
     assert.deepEqual(await titles(lo, 'WHERE Owner >= "B"'), ['Alpha'])
     assert.deepEqual(await titles(lo, 'WHERE contains(Owner, "Ant")'), ['Bravo'])
-    // case-sensitive like select labels
-    assert.deepEqual(await titles(lo, 'WHERE Owner = "adam ant"'), [])
+  })
+
+  // docs/adr/2803-*: as in the table view's filter and query_rows
+  it('names, e-mail addresses and titles match without case', async () => {
+    assert.deepEqual(await titles(lo, 'WHERE Owner = "adam ant"'), ['Bravo'])
+    assert.deepEqual(await titles(lo, 'WHERE Owner != "ADAM ant" AND Owner'), ['Alpha'])
+    assert.deepEqual(await titles(lo, 'WHERE contains(Owner, "aNt")'), ['Bravo'])
+    assert.deepEqual(await titles(lo, `WHERE Owner = "${hi.email.toUpperCase()}"`), ['Bravo'])
+    assert.deepEqual(await titles(lo, `WHERE contains(Owner, "${hi.email}")`), ['Bravo'])
+    assert.deepEqual(await titles(lo, `WHERE contains(Owner, "${hi.email.split('@')[1]}")`), [], 'a part of an address is not a name')
+    assert.deepEqual(await titles(lo, 'WHERE `Blocked by` = "bravo"'), ['Charlie'])
+    assert.deepEqual(await titles(lo, 'WHERE contains(`Blocked by`, "ALPHA")'), ['Delta'])
+    assert.deepEqual(await titles(lo, 'WHERE file.name = "alpha"'), ['Alpha'])
+    assert.deepEqual(await titles(lo, 'WHERE contains(file.name, "LPH")'), ['Alpha'])
+    assert.ok(!(await titles(lo, 'WHERE file.name != "alpha"')).includes('Alpha'))
+  })
+
+  it('an address of someone who is not a member matches nothing, and a hidden title in any case neither', async () => {
+    assert.deepEqual(await titles(lo, `WHERE Owner = "${outsider.email}"`), [])
+    assert.deepEqual(await titles(lo, `WHERE contains(Owner, "${outsider.email}")`), [])
+    assert.deepEqual(await titles(lo, 'WHERE Notes = "aaa SECRET plan"'), [])
+    assert.deepEqual(await titles(lo, 'WHERE contains(Notes, "aaa secret plan")'), [])
+  })
+
+  it('other texts and select labels stay exact', async () => {
+    await page({ parentId: coll.id, title: 'Echo', sortOrder: 7, props: {}, properties: [{ id: 'team', name: 'Team', type: 'text', value: 'Blue' }] as never })
+    assert.deepEqual(await titles(lo, 'WHERE Team = "Blue"'), ['Echo'])
+    assert.deepEqual(await titles(lo, 'WHERE Team = "blue"'), [])
+    assert.deepEqual(await titles(lo, 'WHERE contains(Team, "lu")'), ['Echo'])
+    assert.deepEqual(await titles(lo, 'WHERE contains(Team, "LU")'), [])
   })
 
   it('a non-member is neither a name nor a match', async () => {

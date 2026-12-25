@@ -13,6 +13,7 @@ import type { InklingEditor } from './CollabEditor'
 import { RevertDialog, type RevertSource } from './RevertDialog'
 import { ProvenanceMark, ProvenancePopover } from './SectionProvenance'
 import { OPEN_SUGGESTIONS_EVENT } from './SuggestionsPanel'
+import { EditIcon } from './Icons'
 
 interface Marker {
   blockId: string
@@ -209,18 +210,18 @@ export function SectionMarkers({
                     type="button"
                     onClick={() => window.dispatchEvent(new CustomEvent(OPEN_SUGGESTIONS_EVENT, { detail: { blockId: m.blockId } }))}
                     title={t('suggestions.badgeTitle')}
-                    className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap rounded-full border border-accent/40 bg-app px-2 py-0.5 text-[11px] leading-none text-accent shadow-sm transition-colors hover:bg-accent/10"
+                    className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap rounded-full border border-accent/40 bg-app px-2 py-0.5 text-xs leading-none text-accent shadow-sm transition-colors hover:bg-accent/10"
                   >
-                    <span aria-hidden className="shrink-0">✎</span>
+                    <EditIcon size={12} className="shrink-0" />
                     <span className="min-w-0 truncate">{t('suggestions.badge', { count: m.suggestions })}</span>
                   </button>
                 )}
                 {m.claim && (
                   <span
                     title={t('claims.until', { time: new Date(m.claim.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}
-                    className="flex min-w-0 shrink-[50] items-center gap-1 overflow-hidden whitespace-nowrap rounded-full border border-line bg-app px-2 py-0.5 text-[11px] leading-none text-sub shadow-sm"
+                    className="flex min-w-0 shrink-[50] items-center gap-1 overflow-hidden whitespace-nowrap rounded-full border border-line bg-app px-2 py-0.5 text-xs leading-none text-sub shadow-sm"
                   >
-                    <span aria-hidden className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-amber-500" />
+                    <span aria-hidden className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
                     <span className="min-w-0 truncate">{t('claims.working', { name: m.claim.by })}</span>
                   </span>
                 )}

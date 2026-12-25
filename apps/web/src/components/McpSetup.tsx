@@ -141,7 +141,7 @@ export function McpSetup({
         {config.where.length > 0 && (
           <ul className="flex min-w-0 flex-col gap-0.5" data-testid="mcp-where">
             {config.where.map((w) => (
-              <li key={w} className="min-w-0 break-all font-mono text-[11px] text-ink">
+              <li key={w} className="min-w-0 break-all font-mono text-xs text-ink">
                 {w}
               </li>
             ))}
@@ -150,7 +150,7 @@ export function McpSetup({
         {/* the button sits beside the box, never over the command; long lines wrap inside it */}
         <div className="flex min-w-0 items-start gap-2">
           <pre
-            className="max-h-64 min-w-0 flex-1 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-side p-2 font-mono text-[11px] leading-snug text-ink"
+            className="max-h-64 min-w-0 flex-1 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-side p-2 font-mono text-xs leading-snug text-ink"
             data-testid="mcp-config"
           >
             {config.text}
@@ -167,8 +167,8 @@ export function McpSetup({
           <div className="flex min-w-0 flex-col gap-1" data-testid="mcp-header">
             <p className="text-xs leading-relaxed text-sub">{t('mcpSetup.claudeAiHeader')}</p>
             <div className="flex min-w-0 items-center gap-2">
-              <code className="shrink-0 rounded bg-side px-1.5 py-1 font-mono text-[11px] text-ink">authorization</code>
-              <code className="min-w-0 flex-1 break-all rounded bg-side px-1.5 py-1 font-mono text-[11px] text-ink">{config.headerValue}</code>
+              <code className="shrink-0 rounded bg-side px-1.5 py-1 font-mono text-xs text-ink">authorization</code>
+              <code className="min-w-0 flex-1 break-all rounded bg-side px-1.5 py-1 font-mono text-xs text-ink">{config.headerValue}</code>
               <button
                 type="button"
                 onClick={() => copy(config.headerValue ?? '', 'header')}

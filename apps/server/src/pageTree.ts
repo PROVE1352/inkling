@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm'
 import type { WorkspaceAccessRole, WorkspaceRole } from '@inkling/shared'
 import { db } from './db/index'
-import { badRequest, forbidden } from './errors'
+import { AppError, badRequest, forbidden } from './errors'
 import { isManagerRole } from './workspaceAdmin'
 import { actorFor, assertCan } from './editLock'
 import { bumpAcl } from './aclVersion'
+import { hiddenTreeSql } from './aiScope'
 import { assertPlacementInRange } from './tokenRange'
 
 /**
@@ -134,6 +135,11 @@ export async function assertPlacement(
     height?: number
     /** false for copies placed next to their original (they expose nothing new). */
     publicRule?: boolean
+    /**
+     * A new page or row whose form the caller checks (aiFormat.ts assertAiAddition): enough where AI
+     * connections may only add (docs/adr/2762-*). Without it such a parent refuses, as every other edit.
+     */
+    append?: boolean
   },
 ): Promise<ChainRow[]> {
   const chain = await ancestorChain(tx, opts.parentId)
@@ -162,7 +168,7 @@ export async function assertPlacement(
   // Edit lock: nothing may be created under, or moved into, a page the actor cannot edit; a move
   // also needs the whole moved subtree (docs/adr/0970-*).
   const actor = actorFor(opts.userId, opts.role)
-  await assertCan(tx, opts.parentId, actor)
+  await assertCan(tx, opts.parentId, actor, { append: opts.append && !opts.movingId })
   if (opts.movingId) await assertCan(tx, opts.movingId, actor, { subtree: true })
 
   // A new row in a collection is an edit of that collection's content (like typing into a public
@@ -185,6 +191,19 @@ export async function assertPlacement(
     }
   }
   return chain
+}
+
+/**
+ * A copy under `chain` (assertPlacement's answer) would be readable on the web while its original is not
+ * inside the same published folder. For connections, whatever their person's role (docs/adr/2913-*).
+ */
+export async function assertNotIntoPublicFolder(tx: Exec, originalId: string, chain: ChainRow[]): Promise<void> {
+  const target = publicAncestors(chain)
+  if (target.size === 0) return
+  const already = publicAncestors(await ancestorChain(tx, originalId))
+  if ([...target].some((id) => !already.has(id))) {
+    throw new AppError(403, 'PUBLISHED_FOLDER', 'That page is in a folder published to the web: a connection does not put a copy there, a person can')
+  }
 }
 
 /** Postgres uuid[] literal for ids we generated or validated (uuid charset only). */
@@ -261,6 +280,15 @@ export async function purgeDeletedSubtrees(
   // In this transaction: a file row that outlived its page would be readable by every member
   // (page_id is ON DELETE SET NULL).
   if (files.remove.length) await tx.execute(sql`DELETE FROM files WHERE id = ANY(${uuidArray(files.remove)}::uuid[])`)
+  // Rows of the change log outlive the page: what AI connections did not see stays unseen (docs/adr/2761-*).
+  await tx.execute(sql`
+    ${cte}
+    INSERT INTO page_role_hidden_gone (page_id, role, workspace_id)
+    SELECT p.id, 'ai', p.workspace_id FROM pages p
+     WHERE p.id IN (SELECT id FROM descendants)
+       AND p.id IN ${hiddenTreeSql(sql`(SELECT q.workspace_id FROM pages q WHERE q.id IN (SELECT id FROM descendants))`)}
+    ON CONFLICT DO NOTHING
+  `)
   const deleted = (await tx.execute(sql`
     ${cte}
     DELETE FROM pages WHERE id IN (SELECT id FROM descendants) RETURNING id

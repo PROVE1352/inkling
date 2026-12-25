@@ -12,6 +12,7 @@ import {
 import { useDailyNote } from '../lib/dailyNote'
 import { useDismiss } from '../lib/useDismiss'
 import { useNewPage } from '../lib/newPage'
+import { openNewDatabase } from '../lib/newDatabase'
 import { PageIconGlyph } from './PageIconGlyph'
 import { useShortcutKeys, withShortcut } from '../lib/shortcuts'
 import { MenuShortcut } from './MenuShortcut'
@@ -38,6 +39,7 @@ import { InstanceBadge } from './InstanceBadge'
 import { TrialBadge } from './TrialBadge'
 import { AccountExpiry } from './AccountExpiry'
 import { LegalSidebarLinks } from './legal/LegalLinks'
+import { AiRequestsNotice } from './AiAccessModal'
 import { PageTree } from './PageTree'
 import { TrashModal } from './TrashModal'
 import { Spinner } from './Spinner'
@@ -64,6 +66,7 @@ import {
   MoreHorizontalIcon,
   PlusIcon,
   SearchIcon,
+  StarIcon,
   SettingsIcon,
   TrashIcon,
 } from './Icons'
@@ -158,10 +161,7 @@ export function Sidebar({
 
   const newDatabase = () => {
     setNewMenuOpen(false)
-    createPage.mutate(
-      { workspaceId: wsId, kind: 'collection' },
-      { onSuccess: (page) => navigate(`/w/${wsId}/p/${page.id}`) },
-    )
+    openNewDatabase({ wsId })
   }
 
   const newCanvas = () => {
@@ -375,7 +375,7 @@ export function Sidebar({
         <ClockIcon size={16} />
         <span className="flex-1 text-left">{t('sidebar.later')}</span>
         {laterDue > 0 && (
-          <span data-testid="later-badge" className="min-w-5 rounded-full bg-red-500/15 px-1.5 text-center text-[11px] font-medium text-red-500">
+          <span data-testid="later-badge" className="min-w-5 rounded-full bg-red-500/10 px-1.5 text-center text-xs font-medium text-red-800 dark:bg-red-500/15 dark:text-red-300">
             {laterDue}
           </span>
         )}
@@ -396,7 +396,7 @@ export function Sidebar({
         <MessageIcon size={16} />
         <span className={`flex-1 text-left ${threadsUnread > 0 ? 'font-medium text-ink' : ''}`}>{t('sidebar.threads')}</span>
         {threadsUnread > 0 && (
-          <span data-testid="threads-badge" className="min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] font-medium text-white">
+          <span data-testid="threads-badge" className="min-w-5 rounded-full bg-accent px-1.5 text-center text-xs font-medium text-white">
             {threadsUnread}
           </span>
         )}
@@ -484,8 +484,8 @@ export function Sidebar({
                 ? t('sidebar.dueBadgeOverdue', { overdue: dueOverdue, today: dueBadge - dueOverdue })
                 : t('sidebar.dueBadgeToday', { today: dueBadge })
             }
-            className={`min-w-5 rounded-full px-1.5 text-center text-[11px] font-medium ${
-              dueOverdue > 0 ? 'bg-red-500/15 text-red-700 dark:text-red-400' : 'bg-hover text-sub'
+            className={`min-w-5 rounded-full px-1.5 text-center text-xs font-medium ${
+              dueOverdue > 0 ? 'bg-red-500/10 text-red-800 dark:bg-red-500/15 dark:text-red-300' : 'bg-hover text-sub'
             }`}
           >
             {dueBadge}
@@ -549,7 +549,7 @@ export function Sidebar({
   }
 
   return (
-    <aside ref={asideRef} className="flex h-full flex-col bg-side transition-colors duration-200">
+    <aside ref={asideRef} className="nd-bars flex h-full flex-col bg-side transition-colors duration-200">
       <div className="p-2">
         {workspaces.data && <WorkspaceSwitcher wsId={wsId} workspaces={workspaces.data} />}
         {/* restricted mode (docs/adr/2500-*): instance label and account expiry, nothing when not set */}
@@ -584,7 +584,7 @@ export function Sidebar({
                   type="button"
                   data-testid="sidebar-menus-below"
                   onClick={scrollOpenMenus}
-                  className={`flex h-6 w-full items-center gap-1 rounded-md border-t border-line/60 px-2 text-xs transition-colors duration-150 hover:bg-hover hover:text-ink ${
+                  className={`flex h-6 w-full items-center gap-1 rounded-md px-2 text-xs transition-colors duration-150 hover:bg-hover hover:text-ink ${
                     hiddenOpenMenus.some((id) => menuActive[id]) ? 'font-medium text-ink' : 'text-sub'
                   }`}
                 >
@@ -697,7 +697,7 @@ export function Sidebar({
             >
               <CanvasIcon size={15} /> {t('palette.newCanvas')}
             </button>
-            <div className="my-1 border-t border-line" />
+            <div role="separator" className="nd-menu-sep" />
             <button
               type="button"
               onClick={() => {
@@ -713,15 +713,15 @@ export function Sidebar({
       </div>
       )}
 
-      <nav ref={navRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-1" style={{ minHeight: navMin || undefined }} data-testid="sidebar-tree">
+      <nav ref={navRef} className="nd-over-foot min-h-0 flex-1 overflow-y-auto px-2 py-1" style={{ minHeight: navMin || undefined }} data-testid="sidebar-tree">
         <TitleHints rootRef={navRef} />
-        {/* ⭐ Favorites — above the Shared/Private sections. Hidden when empty. */}
+        {/* Favorites — above the Shared/Private sections. Hidden when empty. */}
         {(bookmarks.data?.length ?? 0) > 0 && (
           <div className="mb-1 flex flex-col">
             <button
               type="button"
               onClick={toggleFav}
-              className="flex items-center gap-1 rounded px-1 pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-sub hover:text-ink"
+              className="flex items-center gap-1 rounded px-1 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wide text-sub hover:text-ink"
             >
               <span
                 className={`inline-flex transition-transform duration-200 ease-out ${
@@ -730,7 +730,7 @@ export function Sidebar({
               >
                 <ChevronRightIcon size={12} />
               </span>
-              <span className="leading-none">⭐</span>
+              <StarIcon size={12} className="shrink-0" />
               <span className="truncate">{t('sidebar.favorites')}</span>
             </button>
             {!favCollapsed && (
@@ -767,7 +767,10 @@ export function Sidebar({
             <Spinner size={18} />
           </div>
         ) : (
-          <PageTree wsId={wsId} pages={pages.data ?? []} onNewPage={newPageInScope} guest={guest} />
+          <>
+            <AiRequestsNotice wsId={wsId} guest={guest} />
+            <PageTree wsId={wsId} pages={pages.data ?? []} onNewPage={newPageInScope} guest={guest} />
+          </>
         )}
       </nav>
 
@@ -775,7 +778,7 @@ export function Sidebar({
       {compactFooter ? (
         // Short sidebar (a tablet in landscape with the browser's bars, an in-app browser): the footer is
         // one row of icons so the page tree keeps its room (docs/adr/1640-*).
-        <div className="flex flex-wrap items-center justify-between gap-0.5 border-t border-line px-2 py-1" data-testid="sidebar-footer-compact">
+        <div className="nd-foot flex flex-wrap items-center justify-between gap-0.5 px-2 py-1" data-testid="sidebar-footer-compact">
           {!guest && (
             <button
               type="button"
@@ -801,7 +804,7 @@ export function Sidebar({
         </div>
       ) : (
         // Trash and settings; what is needed less often opens from the name (AccountMenu)
-        <div className="border-t border-line px-2 py-1">
+        <div className="nd-foot px-2 py-1">
           {!guest && (
             <button
               type="button"

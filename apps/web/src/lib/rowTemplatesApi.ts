@@ -12,7 +12,8 @@ import type {
   RowTemplateListDTO,
   UpdateRowTemplateInput,
 } from '@inkling/shared'
-import { api, qk, useMemberScope } from '../api'
+import { api, qk } from '../api'
+import { sayHiddenFromAi } from './aiAsk'
 
 export const qkRowTemplates = (collectionId: string) => ['rowTemplates', collectionId] as const
 
@@ -25,11 +26,10 @@ function browserTimeZone(): string | undefined {
 }
 
 export function useRowTemplates(collectionId: string) {
-  const member = useMemberScope()
+  // guests too: they add rows with the database's templates (docs/adr/2146-*)
   return useQuery({
     queryKey: qkRowTemplates(collectionId),
     queryFn: () => api<RowTemplateListDTO>(`/api/pages/${collectionId}/collection/row-templates`),
-    enabled: member,
     staleTime: 30_000,
   })
 }
@@ -88,6 +88,7 @@ export function useCreateRow(wsId: string, collectionId: string) {
         body: JSON.stringify({ ...input, tz: browserTimeZone() }),
       }),
     onSuccess: (r) => {
+      if (r.aiHidden) sayHiddenFromAi(qc, wsId, [r.row.id])
       // Seed the page list so opening the new row right away works (like useCreatePage).
       const { props: _props, ...meta } = r.row
       void _props

@@ -17,6 +17,8 @@ import {
   localDateStamp,
   mimeForPath,
   moveFile,
+  pathKey,
+  PathSet,
   posixDir,
   readBytes,
   readText,
@@ -35,12 +37,13 @@ import {
 import type { LocalFile } from '../sync/vault'
 
 /**
- * inklingctl sync <vaultDir> [--workspace <name|id>] [--server <url>] [--dry-run]
+ * inklingctl sync <vaultDir> [--workspace <name|id>] [--server <url>] [--server-moved] [--dry-run]
  *
  * Two-way sync between an Obsidian vault folder and an Inkling workspace (experimental
  * `vault-sync`; the server must list it in EXPERIMENTAL_FEATURES). Design and edge cases:
  * docs/adr/0200-vault-sync-protocol.md, 0202-vault-sync-merge-and-deletes.md; retries, directories,
- * kept frontmatter and refusals, block tokens: docs/adr/2166–2169.
+ * kept frontmatter and refusals, block tokens: docs/adr/2166–2169; pages out of sight, another server,
+ * notes edited during a run: docs/adr/2853-*.
  *
  * State lives in <vault>/.inkling/: sync-state.json (per page: path, last local file hash,
  * last server content hash, server revision) and base/<pageId>.md (last synced text, the
@@ -59,7 +62,14 @@ interface FileState {
   conflict?: string
   /** frontmatter keys the server does not store; kept in the note when it is rewritten (docs/adr/2168-*) */
   keep?: string[]
+  /** the server put the page in the trash, the note could not follow yet */
+  trashed?: boolean
+  /** this login did not see the page in the last run (docs/adr/2853-*); fetched when it is back */
+  hidden?: boolean
 }
+
+/** A directory that belongs to a page this login cannot see: nothing is created in it (docs/adr/2853-*). */
+class OutOfSight extends Error {}
 
 interface SyncState {
   version: 1
@@ -116,7 +126,7 @@ export async function cmdSync(flags: Record<string, string | boolean>, positiona
   if (!auth) throw new Error('Not logged in — run `inklingctl login` first, or set INKLING_TOKEN')
   const server = strFlag(flags, 'server') ?? config.server
   const ws = selectWorkspace(await listWorkspaces(server, auth), strFlag(flags, 'workspace'))
-  const run = new SyncRun(root, new SyncApi(server, auth, ws.id), server, ws.id, boolFlag(flags, 'dry-run'))
+  const run = new SyncRun(root, new SyncApi(server, auth, ws.id), server, ws.id, boolFlag(flags, 'dry-run'), boolFlag(flags, 'server-moved'))
   await run.run()
 }
 
@@ -128,7 +138,9 @@ class SyncRun {
   private notices: string[] = []
   private attachments: Map<string, string> | null = null
   /** vault paths taken by notes in this run (for collision checks) */
-  private taken = new Set<string>()
+  private taken = new PathSet()
+  /** vault directories of pages this login cannot see (docs/adr/2853-*) */
+  private hiddenDirs = new Set<string>()
   /** vault dir → page id (folders, docs with children, collections) */
   private dirIndex = new Map<string, string>()
 
@@ -138,6 +150,7 @@ class SyncRun {
     private server: string,
     private workspaceId: string,
     private dry: boolean,
+    private serverMoved: boolean,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -159,6 +172,18 @@ class SyncRun {
       const s = JSON.parse(raw) as SyncState
       if (s.workspaceId !== this.workspaceId) {
         throw new Error(`This vault is linked to workspace ${s.workspaceId}; refusing to sync it with ${this.workspaceId}`)
+      }
+      // A copy of the server (a restored backup, a test server) has the same workspace id but not the
+      // same pages: compared with it, notes would be overwritten with older text or look deleted.
+      if (s.server && serverKey(s.server) !== serverKey(this.server)) {
+        if (!this.serverMoved) {
+          throw new Error(
+            `This vault was last synced with ${s.server}, not ${this.server}; nothing was changed. ` +
+              'If it is the same Inkling at a new address, run the command once with --server-moved',
+          )
+        }
+        s.server = this.server
+        s.cursor = null // compare every page once
       }
       this.state = { ...s, folders: s.folders ?? {}, assets: s.assets ?? {}, files: s.files ?? {} }
     } else {
@@ -189,6 +214,10 @@ class SyncRun {
 
   /** A write the server refused for this account (edit lock, read-only token, range): skip, report, go on. */
   private refused(err: unknown, rel: string): boolean {
+    if (err instanceof OutOfSight) {
+      this.note('skip', rel, err.message)
+      return true
+    }
     if (!(err instanceof ApiError) || err.status !== 403) return false
     this.note('skip', rel, `refused by the server: ${err.message}`)
     return true
@@ -309,20 +338,30 @@ class SyncRun {
   // server tree → vault paths (same naming rule as the zip export)
   // ---------------------------------------------------------------------------
 
-  private computeServerPaths(pages: SyncPage[]): Map<string, string> {
+  private computeServerPaths(pages: SyncPage[], prevDirs: Record<string, string>): Map<string, string> {
     const byId = new Map(pages.map((p) => [p.id, p]))
     const children = new Map<string | null, SyncPage[]>()
+    // A page whose parent this login cannot see: it stays in the directory it had, if it had one
+    // (otherwise a token with a smaller range would move every note it still sees to the top).
+    const under = new Map<string, SyncPage[]>()
     for (const p of pages) {
       const key = p.parentId && byId.has(p.parentId) ? p.parentId : null
+      if (!key && p.parentId) {
+        const dir = posixDir(this.state.files[p.id]?.path ?? prevDirs[p.id] ?? '')
+        if (dir) {
+          under.set(dir, [...(under.get(dir) ?? []), p])
+          continue
+        }
+      }
       const arr = children.get(key) ?? []
       arr.push(p)
       children.set(key, arr)
     }
     const filePaths = new Map<string, string>()
-    const walk = (parent: string | null, dir: string, depth: number) => {
+    const walk = (list: SyncPage[], dir: string, depth: number) => {
       if (depth > 64) return
       const used = new Set<string>()
-      for (const p of children.get(parent) ?? []) {
+      for (const p of list) {
         const raw = sanitizeName(p.title)
         let name = raw
         let n = 2
@@ -335,10 +374,11 @@ class SyncRun {
           this.dirIndex.set(childDir, p.id)
           if (p.kind === 'folder') this.state.folders[p.id] = childDir
         }
-        walk(p.id, childDir, depth + 1)
+        walk(children.get(p.id) ?? [], childDir, depth + 1)
       }
     }
-    walk(null, '', 0)
+    walk(children.get(null) ?? [], '', 0)
+    for (const [dir, list] of under) walk(list, dir, 1)
     return filePaths
   }
 
@@ -347,6 +387,7 @@ class SyncRun {
     if (!dir) return null
     const known = this.dirIndex.get(dir)
     if (known) return known
+    if (this.hiddenDirs.has(dir)) throw new OutOfSight(`${dir}/ belongs to a page this login cannot see`)
     // `Page.md` next to `Page/`: the directory holds the note's sub-pages (the layout sync itself
     // writes), not a folder page of the same name
     const note = Object.entries(this.state.files).find(([, st]) => st.path === `${dir}.md`)
@@ -390,15 +431,51 @@ class SyncRun {
   }
 
   /**
-   * Writes the server version to the vault and records it as the new base. Frontmatter the server
-   * does not store (docs/adr/2168-*) is carried over from the note on disk.
+   * Writes a note unless the file is no longer what this run read (`expected`; null: there was none).
+   * A run over many pages takes minutes, and what someone typed meanwhile is nowhere else
+   * (docs/adr/2853-*). False: left alone; the next run sees an edited note and merges.
    */
-  private async download(pid: string, rel: string, server: PageMarkdown): Promise<void> {
+  private async writeNote(rel: string, expected: string | null, text: string): Promise<boolean> {
+    if (this.dry) return true
+    const now = await readText(this.root, rel)
+    if (now !== null && now !== expected && now !== text) {
+      this.note('skip', rel, 'edited during the sync; run sync again')
+      return false
+    }
+    await writeAtomic(this.root, rel, text)
+    return true
+  }
+
+  /** Moves a note to .inkling/trash (never over an earlier one). False: edited since the run read it. */
+  private async trashNote(local: LocalFile): Promise<boolean> {
+    if (this.dry) return true
+    const now = await readText(this.root, local.rel)
+    if (now === null) return true // gone by itself
+    if (now !== local.text) return false
+    const to = `${STATE_DIR}/trash/${localDateStamp()}/${local.rel}`
+    await moveFile(this.root, local.rel, uniquePath((p) => existsSync(vaultPath(this.root, p)), posixDir(to), baseTitle(to)))
+    return true
+  }
+
+  /** `rel`, or the next free name when another file is there. */
+  private freePath(rel: string): string {
+    const used = (p: string) => this.taken.has(p) || existsSync(vaultPath(this.root, p))
+    const free = used(rel) ? uniquePath(used, posixDir(rel), baseTitle(rel)) : rel
+    this.taken.add(free)
+    return free
+  }
+
+  /**
+   * Writes the server version to the vault and records it as the new base; `expected` is the note as
+   * this run read it (null: none). Frontmatter the server does not store (docs/adr/2168-*) is carried
+   * over from it. False: the note changed meanwhile, nothing was written or recorded.
+   */
+  private async download(pid: string, rel: string, server: PageMarkdown, expected: string | null): Promise<boolean> {
     const keep = this.state.files[pid]?.keep
-    const onDisk = keep?.length ? await readText(this.root, rel) : null
-    const local = keepFrontmatterKeys(await this.toLocal(server.markdown, rel), onDisk ?? '', keep)
-    if (!this.dry) await writeAtomic(this.root, rel, local)
+    const local = keepFrontmatterKeys(await this.toLocal(server.markdown, rel), expected ?? '', keep)
+    if (!(await this.writeNote(rel, expected, local))) return false
     await this.record(pid, rel, local, server, keep)
+    return true
   }
 
   /** Reports frontmatter the server did not store; it stays in the note (docs/adr/2168-*). */
@@ -411,16 +488,17 @@ class SyncRun {
 
   /**
    * Uploads `localText` (already merged if needed). After a successful write the vault file is
-   * replaced by the server's canonical rendering — unless the user edited it meanwhile.
+   * replaced by the server's canonical rendering — unless the user edited it meanwhile. `asRead` is
+   * the file as this run read it, when `localText` is not it (a copied note without its foreign id).
    */
-  private async upload(pid: string, rel: string, localText: string, expectedRevision: string): Promise<PageMarkdown> {
+  private async upload(pid: string, rel: string, localText: string, expectedRevision: string, asRead = localText): Promise<PageMarkdown> {
     const serverMd = await this.toServer(localText, rel, pid)
     if (this.dry) return { revision: expectedRevision, contentHash: '', markdown: serverMd }
     const result = await this.api.write(pid, serverMd, expectedRevision)
     const keep = this.keptKeys(rel, result)
     const canonical = keepFrontmatterKeys(await this.toLocal(result.markdown, rel), localText, keep)
     const onDisk = await readText(this.root, rel)
-    if (onDisk === localText || onDisk === null) {
+    if (onDisk === localText || onDisk === asRead || onDisk === null) {
       await writeAtomic(this.root, rel, canonical)
       await this.record(pid, rel, canonical, result, keep)
     } else {
@@ -430,7 +508,7 @@ class SyncRun {
     return result
   }
 
-  private async mergeBoth(pid: string, rel: string, localText: string, server: PageMarkdown): Promise<void> {
+  private async mergeBoth(pid: string, rel: string, localText: string, server: PageMarkdown, asRead = localText): Promise<void> {
     const serverLocal = keepFrontmatterKeys(await this.toLocal(server.markdown, rel), localText, this.state.files[pid]?.keep)
     if (serverLocal === localText) {
       await this.record(pid, rel, localText, server)
@@ -441,7 +519,7 @@ class SyncRun {
     const m = merge3(base, localText, serverLocal)
     if (m.conflicts.length === 0) {
       const merged = joinLines(m.lines)
-      if (!this.dry) await writeAtomic(this.root, rel, merged)
+      if (!(await this.writeNote(rel, asRead, merged))) return
       try {
         await this.upload(pid, rel, merged, server.revision)
         this.note('merge', rel)
@@ -506,7 +584,10 @@ class SyncRun {
   }
 
   private async syncAll(): Promise<void> {
-    const changes = await this.api.changes(this.state.cursor)
+    // Without a cursor the feed names no trashed pages; notes from a cut-off first run may need them.
+    const since = this.state.cursor ?? (Object.keys(this.state.files).length ? new Date(0).toISOString() : null)
+    const changes = await this.api.changes(since)
+    const trashedNow = new Set(changes.trashed.map((t) => t.id))
     const serverById = new Map(changes.pages.map((p) => [p.id, p]))
     // Directories as the last completed run left them (docs/adr/2167-*); a state from before 0.17
     // has only the folder pages. Kept as they are in saves made during this run.
@@ -517,7 +598,7 @@ class SyncRun {
     const prevFilled = new Set(this.state.filled ?? [])
     this.state.dirs = { ...prevDirs }
     this.state.folders = {}
-    const serverPaths = this.computeServerPaths(changes.pages)
+    const serverPaths = this.computeServerPaths(changes.pages, prevDirs)
     const { notes, dirs: localDirs, canvases } = await scanVault(this.root)
     if (canvases.length) {
       const more = canvases.length > 5 ? `, … (${canvases.length} in all)` : ''
@@ -553,6 +634,37 @@ class SyncRun {
         claimed.add(f.rel)
       }
     }
+    // --- pages this login does not see any more (docs/adr/2853-*) -----------------
+    // Only the trash takes a note along. A page that is missing without being in the trash may be
+    // private now, outside the token's range or in a server copy: its note stays as it is and is not
+    // sent anywhere. (A page deleted for good before a run saw it in the trash looks the same.)
+    // A note whose `inkling-id` line was taken out is synced as a new one.
+    const hidden = new Set<string>()
+    for (const pid of tracked) {
+      const st = this.state.files[pid]
+      const sp = serverById.get(pid)
+      if (sp) delete st.trashed
+      else if (trashedNow.has(pid)) st.trashed = true
+      const local = matched.get(pid)
+      if (sp?.kind === 'doc' || st.trashed || !local || (!local.id && local.hash !== st.localHash)) continue
+      hidden.add(pid)
+      st.hidden = true
+      const own = st.path.replace(/\.md$/i, '')
+      for (let d = own; d; d = posixDir(d)) this.hiddenDirs.add(d)
+    }
+    // The server says that it left pages out (hidden from AI connections, server docs/adr/2761-*): a directory whose
+    // page is missing is one of them, also without a note in it; a new note there must not go up beside it.
+    if (changes.complete === false) {
+      for (const [pid, dir] of Object.entries(prevDirs)) if (!serverById.has(pid) && !trashedNow.has(pid)) this.hiddenDirs.add(dir)
+    }
+    if (hidden.size) {
+      const names = [...hidden].map((pid) => `${matched.get(pid)!.rel}${matched.get(pid)!.hash === this.state.files[pid].localHash ? '' : ' (edited)'}`).sort()
+      const more = names.length > 10 ? `, … (${names.length} in all)` : ''
+      this.notice(
+        `kept as they are, not synced: ${names.slice(0, 10).join(', ')}${more}. This login no longer sees their pages (another token or range, ` +
+          'made private, or deleted for good). Delete the notes you do not need; to sync one as a new page, remove its inkling-id line',
+      )
+    }
     // untracked notes carrying the id of a live server page (e.g. a vault made by `inklingctl pull`)
     const adopted = new Map<string, LocalFile>()
     const newLocal: LocalFile[] = []
@@ -585,7 +697,8 @@ class SyncRun {
       const st = this.state.files[pid]
       const sp = serverById.get(pid)
       if (!sp || sp.kind !== 'doc') continue
-      if (sp.revision && sp.revision !== st.revision) {
+      if (st.hidden) need.add(pid) // changed while out of sight? the feed only knows since the last run
+      else if (sp.revision && sp.revision !== st.revision) {
         if (sp.contentHash && sp.contentHash === st.serverHash) st.revision = sp.revision
         else need.add(pid)
       }
@@ -599,6 +712,7 @@ class SyncRun {
       const st = this.state.files[pid]
       if (st && got.contentHash === st.serverHash) {
         st.revision = got.revision
+        delete st.hidden
         return null
       }
       return got
@@ -630,7 +744,13 @@ class SyncRun {
       }
       if (!consistent || newDir === undefined || this.dirIndex.has(newDir) || !localDirs.has(newDir)) continue
       if (sp.kind === 'folder') {
-        const parentId = await this.ensureDir(posixDir(newDir))
+        let parentId: string | null
+        try {
+          parentId = await this.ensureDir(posixDir(newDir))
+        } catch (err) {
+          if (this.refused(err, `${newDir}/`)) continue
+          throw err
+        }
         const title = newDir.slice(newDir.lastIndexOf('/') + 1)
         const body: { title?: string; parentId?: string | null } = {}
         if (title !== oldDir.slice(oldDir.lastIndexOf('/') + 1)) body.title = title
@@ -676,7 +796,8 @@ class SyncRun {
         this.note('rename-server', local.rel, `was ${st.path}`)
         st.path = local.rel
       } else if (serverPath !== st.path) {
-        if (this.taken.has(serverPath)) {
+        // (its own path in another spelling — letter case, Unicode form — is not taken)
+        if (pathKey(serverPath) !== pathKey(st.path) && (this.taken.has(serverPath) || existsSync(vaultPath(this.root, serverPath)))) {
           this.note('keep', st.path, `renamed on server to ${serverPath}, but that path is taken`)
         } else {
           // (the merge base is keyed by page id, so only the note itself moves)
@@ -707,17 +828,20 @@ class SyncRun {
         delete st.conflict // resolved: the local file wins against the recorded server base
       }
 
-      // server side gone (trashed, purged or no longer visible)
+      if (hidden.has(pid)) continue // out of sight, not deleted: the note stays (reported above)
+
+      // server side gone
       if (!sp || sp.kind !== 'doc') {
         if (!local) {
           delete this.state.files[pid]
           continue
         }
         if (local.hash === st.localHash) {
-          if (!this.dry) {
-            await moveFile(this.root, local.rel, `${STATE_DIR}/trash/${localDateStamp()}/${local.rel}`)
-            await removeFile(this.root, this.baseRel(pid))
+          if (!(await this.trashNote(local))) {
+            this.note('skip', local.rel, 'deleted on server, but edited during the sync; run sync again')
+            continue
           }
+          if (!this.dry) await removeFile(this.root, this.baseRel(pid))
           delete this.state.files[pid]
           this.note('trash-local', local.rel, 'deleted on server; moved to .inkling/trash')
         } else {
@@ -732,8 +856,9 @@ class SyncRun {
       // local side gone
       if (!local) {
         if (remote) {
-          await this.download(pid, serverPaths.get(pid) ?? st.path, remote)
-          this.note('download', st.path, 'deleted locally but changed on server — restored')
+          if (await this.download(pid, this.freePath(serverPaths.get(pid) ?? st.path), remote, null)) {
+            this.note('download', this.state.files[pid].path, 'deleted locally but changed on server — restored')
+          }
           continue
         }
         toTrash.push(pid) // below, sub-pages before their page
@@ -762,8 +887,7 @@ class SyncRun {
             await this.mergeBoth(pid, rel, local.text, err.current)
           }
         } else if (remote) {
-          await this.download(pid, rel, remote)
-          this.note('download', rel)
+          if (await this.download(pid, rel, remote, local.text)) this.note('download', rel)
         }
       } catch (err) {
         if (!this.refused(err, rel)) throw err
@@ -787,8 +911,8 @@ class SyncRun {
         this.note('trash-server', st.path)
       } else {
         const cur = (await this.api.read([pid])).get(pid)
-        if (cur) await this.download(pid, st.path, cur)
-        this.note('download', st.path, res === 'has-children' ? 'has sub-pages on server — restored' : 'changed on server — restored')
+        if (cur && !(await this.download(pid, this.freePath(st.path), cur, null))) continue
+        this.note('download', this.state.files[pid].path, res === 'has-children' ? 'has sub-pages on server — restored' : 'changed on server — restored')
       }
     }
 
@@ -798,7 +922,7 @@ class SyncRun {
       if (!remote) continue
       const serverLocal = await this.toLocal(remote.markdown, f.rel)
       if (serverLocal === f.text || stripFm(serverLocal) === stripFm(f.text)) {
-        if (serverLocal !== f.text && !this.dry) await writeAtomic(this.root, f.rel, serverLocal)
+        if (!(await this.writeNote(f.rel, f.text, serverLocal))) continue
         await this.record(pid, f.rel, serverLocal, remote)
         this.note('keep', f.rel, 'linked to existing page')
       } else {
@@ -828,16 +952,14 @@ class SyncRun {
           claimed.add(existing.rel)
           const idx = newLocal.indexOf(existing)
           if (idx >= 0) newLocal.splice(idx, 1)
-          if (!this.dry) await writeAtomic(this.root, rel, serverLocal)
+          if (!(await this.writeNote(rel, existing.text, serverLocal))) continue
           await this.record(p.id, rel, serverLocal, remote)
           this.note('keep', rel, 'same note on both sides — linked')
           continue
         }
       }
-      if (this.taken.has(rel)) rel = uniquePath((x) => this.taken.has(x), posixDir(rel), baseTitle(rel))
-      this.taken.add(rel)
-      await this.download(p.id, rel, remote)
-      this.note('create-local', rel)
+      rel = this.freePath(rel)
+      if (await this.download(p.id, rel, remote, null)) this.note('create-local', rel)
     }
 
     // --- new local notes --------------------------------------------------------
@@ -845,11 +967,11 @@ class SyncRun {
     // phase: uploads need the page id, and links must resolve to notes created in this run.
     // Every create carries a retry key saved beforehand, so a run cut off after the server made
     // the page finds that page again instead of making a second one (docs/adr/2166-*).
-    const deferred: { f: LocalFile; pid: string; revision: string }[] = []
+    const deferred: { f: LocalFile; pid: string; revision: string; asRead: string }[] = []
     for (const [pid, f] of resumed) {
       const revision = fetched.get(pid)?.revision ?? ''
       this.state.files[pid] = { path: f.rel, localHash: '', serverHash: '', revision }
-      deferred.push({ f: { ...f, text: stripForeignId(f.text) }, pid, revision })
+      deferred.push({ f: { ...f, text: stripForeignId(f.text) }, pid, revision, asRead: f.text })
       for (const [k, v] of Object.entries(this.state.pending ?? {})) if (syncCreateId(this.workspaceId, v) === pid) delete this.state.pending![k]
     }
     const creating = [...newLocal, ...orphaned]
@@ -880,13 +1002,14 @@ class SyncRun {
         if (twoPhase || r.replayed) {
           // recorded now, filled below: a run cut off before the fill uploads the note next time
           this.state.files[r.page.id] = { path: f.rel, localHash: '', serverHash: r.contentHash ?? '', revision: r.revision ?? '' }
-          deferred.push({ f: { ...f, text }, pid: r.page.id, revision: r.revision ?? '' })
+          deferred.push({ f: { ...f, text }, pid: r.page.id, revision: r.revision ?? '', asRead: f.text })
         } else {
           const result = r as unknown as PageMarkdown
           const keep = this.keptKeys(f.rel, result)
           const canonical = keepFrontmatterKeys(await this.toLocal(result.markdown, f.rel), text, keep)
-          await writeAtomic(this.root, f.rel, canonical)
-          await this.record(r.page.id, f.rel, canonical, result, keep)
+          // edited since: keep the user's bytes; the next run uploads them
+          const written = await this.writeNote(f.rel, f.text, canonical)
+          await this.record(r.page.id, f.rel, written ? canonical : text, result, keep)
         }
       } catch (err) {
         if (this.refused(err, f.rel)) continue
@@ -897,9 +1020,9 @@ class SyncRun {
     }
     for (const d of deferred) {
       try {
-        await this.upload(d.pid, d.f.rel, d.f.text, d.revision)
+        await this.upload(d.pid, d.f.rel, d.f.text, d.revision, d.asRead)
       } catch (err) {
-        if (err instanceof RevisionMismatch) await this.mergeBoth(d.pid, d.f.rel, d.f.text, err.current)
+        if (err instanceof RevisionMismatch) await this.mergeBoth(d.pid, d.f.rel, d.f.text, err.current, d.asRead)
         else if (!this.refused(err, d.f.rel)) throw err
       }
     }
@@ -974,6 +1097,16 @@ class SyncRun {
       for (const c of this.conflicts) process.stdout.write(`  ${c}\n`)
     }
     for (const n of this.notices) process.stdout.write(`note: ${n}\n`)
+  }
+}
+
+/** A server address without differences that do not matter (letter case, trailing slash). */
+function serverKey(url: string): string {
+  try {
+    const u = new URL(url)
+    return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, '')}`
+  } catch {
+    return url
   }
 }
 

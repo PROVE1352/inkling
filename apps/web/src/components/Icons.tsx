@@ -30,6 +30,12 @@ export const PlusIcon = (p: IconProps) => (
   </Svg>
 )
 
+export const MinusIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 12h14" />
+  </Svg>
+)
+
 export const ChevronRightIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="m9 6 6 6-6 6" />
@@ -39,6 +45,12 @@ export const ChevronRightIcon = (p: IconProps) => (
 export const ChevronDownIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="m6 9 6 6 6-6" />
+  </Svg>
+)
+
+export const StarIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8L3.5 9.7l5.9-.9z" />
   </Svg>
 )
 
@@ -271,11 +283,61 @@ export const ClockIcon = (p: IconProps) => (
 export function PenIcon(props: IconProps) {
   return (
     <Svg {...props}>
-      <path d="M12 19l7-7a2.8 2.8 0 0 0-4-4l-7 7-1 5 5-1z" />
-      <path d="M15 6l3 3" />
+      <path d="m4 20 1.2-4.8L15.8 4.6a2 2 0 0 1 2.8 0l.8.8a2 2 0 0 1 0 2.8L8.8 18.8z" />
+      <path d="m13.8 6.6 3.6 3.6" />
     </Svg>
   )
 }
+
+/** Highlighter — a slanted marker over the line it leaves */
+export const HighlighterIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m14 4 6 6-7.5 7.5h-4L6.5 15.5v-4z" />
+    <path d="m7 16-3 3h4l1-1M14 20h6" />
+  </Svg>
+)
+
+/** Eraser — a slanted block on a line */
+export const EraserIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8.5 19 4 14.5a1.7 1.7 0 0 1 0-2.4L12.1 4a1.7 1.7 0 0 1 2.4 0l5 5a1.7 1.7 0 0 1 0 2.4L12 19z" />
+    <path d="m8.5 7.6 7.4 7.4M6 19h14" />
+  </Svg>
+)
+
+/** Undo — an arrow that turns back */
+export const UndoIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+  </Svg>
+)
+
+export const ArrowUpIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 19V5M5 12l7-7 7 7" />
+  </Svg>
+)
+
+export const ArrowDownIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 5v14M19 12l-7 7-7-7" />
+  </Svg>
+)
+
+export const HomeIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m4 11 8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z" />
+    <path d="M9.5 20.5V14h5v6.5" />
+  </Svg>
+)
+
+export const WarningIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M10.4 4.5 3 17.5A1.8 1.8 0 0 0 4.6 20h14.8a1.8 1.8 0 0 0 1.6-2.5l-7.4-13a1.8 1.8 0 0 0-3.2 0z" />
+    <path d="M12 9.5v4M12 16.7v.1" />
+  </Svg>
+)
 
 /** Settings — gear */
 export const SettingsIcon = (p: IconProps) => (
@@ -474,6 +536,14 @@ export const PropertiesIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M9 6h11M9 12h11M9 18h11" />
     <path d="M4 6h.01M4 12h.01M4 18h.01" strokeWidth={2.6} />
+  </Svg>
+)
+
+/** Colour — painter's palette */
+export const PaletteIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.9-.8 1.9-1.8 0-.5-.2-.9-.5-1.3-.3-.3-.4-.7-.4-1.1 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z" />
+    <path d="M7.5 12h.01M9.5 8h.01M14 7.5h.01" strokeWidth={2.4} />
   </Svg>
 )
 

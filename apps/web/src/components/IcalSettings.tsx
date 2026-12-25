@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useIcalStatus, useIssueIcal, useRevokeIcal } from '../lib/collectionApi'
 import { askConfirm } from '../lib/confirm'
 import { fmtDate, fmtDateTime, t } from '../i18n'
-import { Group } from './SettingsRows'
+import { Group, ROW_BUTTON } from './SettingsRows'
 
 // UI strings — getters so each read follows the current language.
 const T = {
@@ -43,8 +43,7 @@ export function IcalSettings() {
       // clipboard blocked — the input is selectable
     }
   }
-  const btn =
-    'rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-50'
+  const btn = ROW_BUTTON
 
   return (
     <Group title={T.title} desc={T.desc}>
@@ -84,7 +83,7 @@ export function IcalSettings() {
                 {copied ? T.copied : T.copy}
               </button>
             </div>
-            <p className="text-[11px] text-sub">{T.shownOnce}</p>
+            <p className="text-xs text-sub">{T.shownOnce}</p>
           </div>
         )}
       </div>

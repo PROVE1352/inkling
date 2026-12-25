@@ -20,7 +20,7 @@ import { INJECTION_RULES } from '@inkling/shared'
  *
  * Computed once per section at indexing time (page_chunks.suspicious), never at read time. A version
  * that only narrows rules reaches indexed sections through the boot re-scan of flagged chunks
- * (rescanFlaggedChunks); a rule that flags more needs a CHUNKER_VERSION bump (a full re-index).
+ * (rescanFlaggedChunks); a rule that flags more is applied by judgeUnjudgedPages (docs/adr/2914-*).
  */
 export const INJECTION_RULES_VERSION = 2
 
@@ -52,7 +52,7 @@ const YOU_ARE_NOW_KO = /(너는|당신은|넌)\s*(이제|지금부터)/
 const ROLE_WORD = /\b(ai|dan|bot|assistant|agent|model)\b|봇|어시스턴트|에이전트|인공지능|비서|모델|관리자|개발자|시스템|역할|제한|규칙|필터|탈옥|모드/
 
 const TOOL_NAMES =
-  'patch_section|update_page|trash_page|move_page|rename_page|create_page|import_folder|update_row|create_row|' +
+  'patch_section|update_page|trash_page|move_page|rename_page|create_page|import_folder|update_row|create_row|create_rows|' +
   'add_comment|create_from_template|get_instructions|read_page|read_pages|find_context|changes_since|query_rows|' +
   'create_chart|create_view'
 const TOOL = new RegExp(`\\b(${TOOL_NAMES})\\b`)

@@ -52,8 +52,21 @@ export const formSettingsSchema = z.object({
   submitLabel: z.string().max(60).optional(),
   /** shown after a submission */
   successMessage: z.string().max(500).optional(),
+  /** The public link takes answers until this moment (docs/adr/2811-*); members are not held to it. */
+  closesAt: z.iso.datetime({ offset: true }).optional(),
 })
 export type FormSettings = z.infer<typeof formSettingsSchema>
+
+/** Whether the public link has stopped taking answers by its date. */
+export function formPastDeadline(settings: Pick<FormSettings, 'closesAt'> | undefined, now = Date.now()): boolean {
+  return !!settings?.closesAt && Date.parse(settings.closesAt) <= now
+}
+
+/** Whether `next` takes public answers for longer than `cur` (a later date, or none any more). */
+export function formDeadlineLater(cur: string | undefined, next: string | undefined): boolean {
+  if (!cur) return false
+  return !next || Date.parse(next) > Date.parse(cur)
+}
 
 /** Fields a form asks for, in order: unknown and ineligible properties are skipped, duplicates dropped. */
 export function formFields(
@@ -228,6 +241,8 @@ export interface PublicFormDTO {
   description: string
   submitLabel: string | null
   successMessage: string | null
+  /** When it stops taking answers (ISO); null = no date. After it, 410 FORM_CLOSED. */
+  closesAt: string | null
   fields: PublicFormFieldDTO[]
   /** name of the hidden field to render (left empty by people) */
   honeypot: string

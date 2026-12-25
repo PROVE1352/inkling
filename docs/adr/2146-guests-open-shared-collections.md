@@ -32,6 +32,21 @@ read.
 - The web loads collections for guests (`useCollection` no longer waits for membership), merges `people`
   into the names it shows, and hides person pickers.
 
+## Update 2026-12-25 (0.29)
+Until 0.29 none of this was reached in the web app: `PageView` kept the branch from before this decision and showed guests
+"Databases are not available to guests yet." It is gone, and `apps/web/src/pages/guestDatabase.test.ts` draws the page as a
+guest, so it cannot come back unnoticed. Opening the page showed what else was missing, fixed with it:
+- Row templates, the row picker of a relation and gallery covers were never asked for a guest, although the server answers.
+- Everything a guest is refused is left out: view tabs' menu and [+], sorting from the header, new options, moving cards within a
+  column, deleting rows, export, templates' management, the vote's summary, person questions of a form. A chart says it is for members
+  instead of asking for data. The properties under a row's title are shown to guests.
+- `GET …/collection?rows=0` named the collection behind a hidden relation; view filters on such a relation named the row they ask for;
+  row templates carried the ids of the people they assign. All three are cut for guests.
+- The `ETag` of a collection did not change with what is shared with the guest, so rows of a linked database stayed on their
+  screen after it was taken back, until something in the workspace changed. The guest's scope is part of it now.
+- `people` also has the guest's own name: the rows they add are theirs.
+- Values of removed properties and of a row's earlier database were in every answer: [2905](2905-values-nobody-sees-stay-on-the-server.md).
+
 ## Alternatives considered
 - **Hide person values from guests**: the shared page shows who owns a task; comments already show
   authors' names to guests.

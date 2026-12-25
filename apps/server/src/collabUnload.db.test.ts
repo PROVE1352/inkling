@@ -1,5 +1,6 @@
 // A page has one document in memory, however people come and go while it is stored and unloaded
 // (collabUnload.ts). Two documents of one page write over each other's text.
+// run-tests: db-exclusive (locks tables)
 // Run: cd apps/server && DATABASE_URL=postgres://… node ../../scripts/run-tests.mjs --db collabUnload
 process.env.PUBLIC_URL ||= 'https://notes.example.com/'
 
@@ -8,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { after, before, beforeEach, describe, it } from 'node:test'
-import type { Document } from '@hocuspocus/server'
+import { Document } from '@hocuspocus/server'
 import postgres from 'postgres'
 
 it('Hocuspocus is the version collabUnload.ts was written for', () => {
@@ -152,5 +153,46 @@ describe('[db] one document in memory per page', { skip: !HAS_DB }, async () => 
     assert.deepEqual([...again.getMap('test').keys()].sort(), ['first', 'second'])
     leave(again)
     await until('nothing is left in memory', () => !live())
+  })
+
+  it('who opens the page as soon as its load has failed gets the text, not the empty document of that load', async () => {
+    const persistence = hocuspocus.configuration.extensions.find((e) => e.onLoadDocument && e.beforeUnloadDocument)!
+    const load = persistence.onLoadDocument!
+    let fails = 1
+    persistence.onLoadDocument = async (data) => {
+      if (fails-- <= 0) return load.call(persistence, data)
+      await sleep(5)
+      throw new Error('injected: load failed')
+    }
+    try {
+      let d: Document | null = null
+      while (!d) d = await come().catch(() => null)
+      assert.match(d.getXmlFragment('document').toString(), /v1/)
+      assert.equal(await come(), d)
+      write(d, 'one')
+      leave(d)
+      leave(d)
+      await until('unloaded', () => !live())
+      assert.deepEqual(await stored(), ['one'])
+    } finally {
+      persistence.onLoadDocument = load
+    }
+  })
+
+  it('a document that was never loaded is not stored; a new page without a body is', async () => {
+    const empty = new Document(page)
+    const store = (socketId: string) =>
+      hocuspocus.hooks('onStoreDocument', { documentName: page, document: empty, socketId, instance: hocuspocus, clientsCount: 0, context: {}, requestHeaders: {}, requestParameters: new URLSearchParams() })
+    empty.getMap('test').set('nothing', true)
+    await store('socket')
+    await assert.rejects(store('server'), /not loaded/, 'who writes through the server hears of it')
+    assert.deepEqual(await stored(), [])
+    empty.destroy() // ends its timer
+
+    await db.execute(sql`DELETE FROM page_docs WHERE page_id = ${page}`)
+    const c = await hocuspocus.openDirectConnection(page, {})
+    await c.transact((d) => void d.getMap('test').set('first', true))
+    await c.disconnect()
+    assert.deepEqual(await stored(), ['first'])
   })
 })

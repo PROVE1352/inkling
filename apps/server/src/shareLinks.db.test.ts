@@ -132,6 +132,21 @@ describe('[db] public link expiry and password', { skip: !HAS_DB }, async () => 
     }
   }
 
+  it('setting a link password: ten a minute per person; everything else about the link has no such limit', async () => {
+    const s = await setup()
+    await publish(s.owner, s.doc.id, { password: 'secret no 0' })
+    for (let i = 1; i < 10; i++) {
+      assert.equal((await member(s.owner, 'PATCH', `/pages/${s.doc.id}/share`, { password: `secret no ${i}` })).statusCode, 200)
+    }
+    assert.equal((await member(s.owner, 'PATCH', `/pages/${s.doc.id}/share`, { password: 'one too many' })).statusCode, 429)
+    assert.equal((await member(s.owner, 'POST', `/pages/${s.folder.id}/share`, { password: 'one too many' })).statusCode, 429, 'all links count together')
+    for (const body of [{ expiresAt: null }, { password: null }]) {
+      assert.equal((await member(s.owner, 'PATCH', `/pages/${s.doc.id}/share`, body)).statusCode, 200)
+    }
+    const t = await setup()
+    await publish(t.owner, t.doc.id, { password: 'someone else' })
+  })
+
   it('open links behave as before; a password closes every JSON route and the shell says nothing', async () => {
     const s = await setup()
     const d = await publish(s.owner, s.doc.id)

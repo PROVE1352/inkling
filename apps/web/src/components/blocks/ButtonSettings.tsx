@@ -11,7 +11,7 @@ import { useRowTemplates } from '../../lib/rowTemplatesApi'
 import { useWebhookTargets } from '../../lib/automationsApi'
 import { useFeatureOff } from '../quota/features'
 import { ActionValuesEditor } from '../collection/ActionValuesEditor'
-import { PlusIcon, TrashIcon } from '../Icons'
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from '../Icons'
 
 export type ButtonActionType = ButtonAction['type']
 /** An action (of a button or an automation) while it is being set up: any of its keys may be missing. */
@@ -21,7 +21,7 @@ export const BUTTON_ACTION_TYPES: ButtonActionType[] = ['addRow', 'setFields', '
 
 const INPUT =
   'w-full rounded-md border border-line bg-app px-2 py-1 text-sm text-ink outline-none focus:border-accent disabled:opacity-70'
-const LABEL = 'mb-0.5 block text-[11px] font-medium text-sub'
+const LABEL = 'mb-0.5 block text-xs font-medium text-sub'
 
 /** Swatch classes of the button colors (BlockNote's color names). */
 export const BUTTON_COLOR_CLASS: Record<ButtonColor, string> = {
@@ -280,7 +280,7 @@ function OpenEditor({ wsId, draft, onChange }: { wsId: string; draft: ActionDraf
             placeholder="https://"
             onChange={(e) => onChange({ type: 'open', url: e.target.value })}
           />
-          {url.trim() !== '' && !isOpenableUrl(url) && <p className="text-[11px] text-red-600">{t('button.badUrl')}</p>}
+          {url.trim() !== '' && !isOpenableUrl(url) && <p className="text-xs text-red-600">{t('button.badUrl')}</p>}
         </>
       )}
     </div>
@@ -429,9 +429,9 @@ export function ButtonSettingsForm({
                     onClick={() => move(i, -1)}
                     aria-label={t('button.moveUp')}
                     title={t('button.moveUp')}
-                    className="rounded px-1.5 text-sub hover:bg-hover hover:text-ink disabled:opacity-30"
+                    className="rounded p-1 text-sub hover:bg-hover hover:text-ink disabled:opacity-30"
                   >
-                    ↑
+                    <ArrowUpIcon size={13} />
                   </button>
                   <button
                     type="button"
@@ -439,9 +439,9 @@ export function ButtonSettingsForm({
                     onClick={() => move(i, 1)}
                     aria-label={t('button.moveDown')}
                     title={t('button.moveDown')}
-                    className="rounded px-1.5 text-sub hover:bg-hover hover:text-ink disabled:opacity-30"
+                    className="rounded p-1 text-sub hover:bg-hover hover:text-ink disabled:opacity-30"
                   >
-                    ↓
+                    <ArrowDownIcon size={13} />
                   </button>
                   <button
                     type="button"
@@ -477,7 +477,7 @@ export function ButtonSettingsForm({
               type="button"
               data-button-add-action
               onClick={() => setDrafts((list) => [...list, newDraft(addType)])}
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
             >
               <PlusIcon size={12} /> {t('button.addAction')}
             </button>

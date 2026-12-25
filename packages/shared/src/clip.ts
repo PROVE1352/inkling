@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { PageMetaDTO } from './index'
+import { isTagName } from './tags'
 
 // Web clipper (docs/adr/2260-* .. 2263-*): POST /api/clip saves what a person saw on the web as a page,
 // GET /api/clip/lookup finds the pages already saved from a URL. The /clip screen, the bookmarklet and
@@ -11,9 +12,6 @@ export const CLIP_MAX_TEXT = 20_000
 export const CLIP_MAX_URL = 2048
 export const CLIP_MAX_TAGS = 10
 export const CLIP_MAX_TAG_LEN = 40
-
-/** One tag as the body's `#tag` index reads it (md/tagIndex.ts): letters, digits, _ / -. */
-export const CLIP_TAG_RE = /^[\p{L}\p{N}_/-]+$/u
 
 export const clipModeSchema = z.enum(['link', 'article'])
 export type ClipMode = z.infer<typeof clipModeSchema>
@@ -32,7 +30,7 @@ export const clipRequestSchema = z.object({
         .trim()
         .max(CLIP_MAX_TAG_LEN + 1)
         .transform((s) => s.replace(/^#/, ''))
-        .pipe(z.string().min(1).max(CLIP_MAX_TAG_LEN).regex(CLIP_TAG_RE)),
+        .pipe(z.string().min(1).max(CLIP_MAX_TAG_LEN).refine(isTagName)),
     )
     .max(CLIP_MAX_TAGS)
     .optional(),

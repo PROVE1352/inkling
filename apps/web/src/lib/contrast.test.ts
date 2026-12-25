@@ -36,11 +36,15 @@ for (const mode of ['light', 'dark'] as const) {
   describe(`contrast, ${mode}`, () => {
     const app = on(mode, 'app', WHITE)
     const side = on(mode, 'side', WHITE)
+    const pop = on(mode, 'pop', WHITE)
     const surfaces: Record<string, Rgb> = {
       page: app,
       sidebar: side,
       'hovered sidebar row': on(mode, 'hover', side),
       'active sidebar row': on(mode, 'active', side),
+      menu: pop,
+      'hovered menu row': on(mode, 'hover', pop),
+      'chosen menu row': on(mode, 'active', pop),
     }
     for (const [name, bg] of Object.entries(surfaces))
       it(`secondary text on the ${name}`, () => {
@@ -52,7 +56,7 @@ for (const mode of ['light', 'dark'] as const) {
       assert.ok(r >= 4.5, r.toFixed(2))
     })
     it('accent text on the page and on its soft background', () => {
-      for (const bg of [app, on(mode, 'accent-soft', app)]) {
+      for (const bg of [app, pop, on(mode, 'accent-soft', app)]) {
         const r = ratio(on(mode, 'accent', bg), bg)
         assert.ok(r >= 4.5, r.toFixed(2))
       }
@@ -66,4 +70,28 @@ it('delete and error text on light, hovered rows included', () => {
     const r = ratio(on('light', 'red-600', bg), bg)
     assert.ok(r >= 4.5, r.toFixed(2))
   }
+})
+
+it('"careful" and "done" text on light, also on their own tint', () => {
+  const side = on('light', 'side', WHITE)
+  for (const [name, tint] of [['amber-600', [254, 154, 0]], ['emerald-600', [0, 188, 125]]] as [string, Rgb][])
+    for (const bg of [WHITE, side, tint.map((x) => x * 0.1 + 255 * 0.9) as Rgb]) {
+      const r = ratio(on('light', name, bg), bg)
+      assert.ok(r >= 4.5, `${name} ${r.toFixed(2)}`)
+    }
+})
+
+it('white letters on every workspace avatar (oklch 0.54 0.12, any hue)', () => {
+  assert.match(readFileSync(new URL('../components/WorkspaceAvatar.tsx', import.meta.url), 'utf8'), /oklch\(0\.54 0\.12 /)
+  const toRgb = (L: number, C: number, H: number): Rgb => {
+    const [a, b] = [C * Math.cos((H * Math.PI) / 180), C * Math.sin((H * Math.PI) / 180)]
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+    return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map((x) => {
+      const v = Math.min(1, Math.max(0, x))
+      return 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
+    }) as Rgb
+  }
+  for (let h = 0; h < 360; h++) assert.ok(ratio(WHITE, toRgb(0.54, 0.12, h)) >= 4.5, `hue ${h}: ${ratio(WHITE, toRgb(0.54, 0.12, h)).toFixed(2)}`)
 })

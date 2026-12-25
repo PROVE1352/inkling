@@ -19,3 +19,19 @@
   letter-spacing: normal;
   text-transform: none;
 }
+/* A row is one height; a long page title in the @ and [[ menus ends in "…" instead of running into the next row. */
+.bn-mantine.bn-mantine .bn-suggestion-menu {
+  max-width: min(36rem, calc(100vw - 2rem));
+}
+.bn-mantine.bn-mantine .bn-mt-suggestion-menu-item-body {
+  min-width: 0;
+}
+.bn-mantine.bn-mantine .bn-mt-suggestion-menu-item-subtitle {
+  color: var(--color-sub);
+  font-size: 0.75rem; /* BlockNote: 10px */
+}
+.bn-mantine.bn-mantine :is(.bn-mt-suggestion-menu-item-title, .bn-mt-suggestion-menu-item-subtitle) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

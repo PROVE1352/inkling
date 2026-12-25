@@ -43,6 +43,7 @@ inside `/mcp` (`MCP_INTERNAL_HEADER`, 0935) and expire after an hour.
   Housekeeping deletes expired tokens hourly.
 - **Rate limit**: the global limiter keys requests with an API token by a hash prefix of the token
   (`rateLimitKey`), others by IP, so a script and its owner's browser behind one NAT do not share a budget.
+  Since 0.29 a token counts by itself only after it was checked, and people count by person (ADR 2660).
 
 ## Alternatives considered
 - **Let OAuth access tokens work on REST**: they expire hourly and need a refresh flow; scripts want a

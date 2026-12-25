@@ -69,6 +69,34 @@ describe('[db] storage, file and version limits', { skip: !process.env.DATABASE_
     assert.equal((await upload(u, ws.id, 5000)).statusCode, 200)
   })
 
+  it('a copy of a page counts everything it copies: a view, a row template and cells, not only the body', async () => {
+    const u = await h.makeUser('st-copy')
+    const noise = (n: number) => sql`(SELECT string_agg(md5(random()::text), '') FROM generate_series(1, ${n / 32}))`
+    const fill: Record<string, (id: string) => ReturnType<typeof sql>> = {
+      view: (id) => sql`UPDATE collection_views SET config = jsonb_build_object('form', jsonb_build_object('description', ${noise(700_000)})) WHERE page_id = ${id}`,
+      template: (id) => sql`INSERT INTO collection_row_templates (collection_id, name, state) VALUES (${id}, 'T', convert_to(${noise(700_000)}, 'UTF8'))`,
+      fields: (id) => sql`UPDATE collections SET fields = jsonb_build_array(jsonb_build_object('id', 'a', 'name', 'A', 'type', 'text', 'description', ${noise(700_000)})) WHERE page_id = ${id}`,
+      properties: (id) => sql`UPDATE pages SET props = jsonb_build_object('x', ${noise(700_000)}) WHERE id = ${id}`,
+    }
+    for (const [what, q] of Object.entries(fill)) {
+      const ws = await h.makeWorkspace(u)
+      const page = (await call(u, 'POST', '/api/pages', { workspaceId: ws.id, title: 'db', kind: 'collection' })).json().page as { id: string }
+      await db.execute(q(page.id))
+      const { total } = await S.countWorkspaceStorage(db, ws.id)
+      assert.ok(total > 690_000, `${what}: ${total}`)
+      const restore = L.setLimitsForTests({ workspaceStorageMb: 1 })
+      try {
+        await S.recountWorkspaceStorage(ws.id)
+        const r = await call(u, 'POST', `/api/pages/${page.id}/duplicate`)
+        assert.equal(r.statusCode, 413, `${what}: ${r.body.slice(0, 200)}`)
+        assert.equal(r.json().error.code, 'LIMIT_STORAGE')
+      } finally {
+        restore()
+      }
+      assert.equal((await call(u, 'POST', `/api/pages/${page.id}/duplicate`)).statusCode, 200, what)
+    }
+  })
+
   it('storage: uploads reserve their bytes; concurrent uploads pass only as many as fit', async () => {
     const u = await h.makeUser('st-race')
     const ws = await h.makeWorkspace(u)

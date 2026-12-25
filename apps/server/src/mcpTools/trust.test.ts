@@ -11,6 +11,17 @@ import { CAP_COMMENT, CAP_EDIT, effectiveCaps, nodePresets } from '../editLock'
 import type { LockNode } from '../editLock'
 import { matchRank } from '../agentInstructions'
 
+/** CPU time of the best of three runs: wall time also counts the test files that run next to this one. */
+const cpuMs = (fn: () => void): number =>
+  Math.min(
+    ...Array.from({ length: 3 }, () => {
+      const from = process.cpuUsage()
+      fn()
+      const used = process.cpuUsage(from)
+      return (used.user + used.system) / 1000
+    }),
+  )
+
 describe('invisible characters', () => {
   it('strips bidi controls and tag characters, shows zero-width ones, keeps emoji joiners', () => {
     const tag = String.fromCodePoint(0xe0041) + String.fromCodePoint(0xe0042)
@@ -111,9 +122,7 @@ describe('injection heuristics', () => {
     // 20 KB of these took 2.6–19.5 s each with the old regexes; 180 KB must stay well under a second.
     for (const unit of ['http://?', 'http://a?b', 'https://x.example/p?a=&', '![x](http://a?', '![']) {
       const text = unit.repeat(Math.ceil(180_000 / unit.length))
-      const t = performance.now()
-      scanInjection(text)
-      const ms = performance.now() - t
+      const ms = cpuMs(() => scanInjection(text))
       assert.ok(ms < 1000, `${unit}: ${ms.toFixed(0)} ms`)
     }
   })

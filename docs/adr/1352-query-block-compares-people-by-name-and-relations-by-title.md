@@ -1,6 +1,6 @@
 # 1352. Query blocks compare people by name and relations by title
 
-- Status: Accepted
+- Status: Accepted; case-sensitive matching is superseded by [ADR 2803](2803-query-blocks-find-names-in-any-case.md)
 - Date: 2026-11-09
 
 ## Context

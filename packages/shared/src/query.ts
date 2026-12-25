@@ -24,6 +24,8 @@
  *   sortItem:= expr [ASC | DESC]
  */
 
+import { isTagName, TAG_CHAR_RE } from './tags'
+
 export const QUERY_LIMITS = {
   /** Max characters in a query source. */
   maxLength: 2000,
@@ -145,7 +147,6 @@ interface Token {
 // Single-character class tests. Each regex is applied to exactly one character,
 // so evaluation is O(1) and cannot backtrack.
 const LETTER_RE = /[\p{L}\p{N}_]/u
-const TAG_CHAR_RE = /[\p{L}\p{N}_/-]/u
 
 function isIdentStart(ch: string): boolean {
   return LETTER_RE.test(ch)
@@ -241,6 +242,7 @@ function tokenize(src: string): Token[] {
       let s = ''
       while (i < n && TAG_CHAR_RE.test(src[i])) s += src[i++]
       if (!s) throw new QuerySyntaxError('Expected a tag name after #', start)
+      if (!isTagName(s)) throw new QuerySyntaxError(`#${s.slice(0, 80)} is not a tag: a tag has at least one character that is not a digit`, start)
       push({ kind: 'tag', text: s.slice(0, 80), pos: start })
       continue
     }
@@ -743,9 +745,9 @@ export function tryParseQuery(
 
 export interface QueryRequest {
   source: string
-  /** Viewer's local date (YYYY-MM-DD) used for date(today). Defaults to server UTC date. */
+  /** Viewer's local date (YYYY-MM-DD) used for date(today). Default: the day at tzOffsetMinutes, else in the server's time zone. */
   today?: string
-  /** Viewer's UTC offset in minutes (e.g. 540 for UTC+9) — used to compare file.ctime/mtime. */
+  /** Viewer's UTC offset in minutes (e.g. 540 for UTC+9) — used to compare file.ctime/mtime. Default: the server's. */
   tzOffsetMinutes?: number
 }
 

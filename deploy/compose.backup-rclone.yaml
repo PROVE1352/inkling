@@ -6,9 +6,17 @@
 #
 # The official rclone image is only used to copy its static binary into a small volume that the
 # backup sidecar mounts read-only; no extra long-running container.
+# Same log rotation as compose.yaml (a YAML anchor does not reach over from another file).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   backup-rclone-bin:
     image: rclone/rclone:1.68.2
+    logging: *default-logging
     restart: "no"
     entrypoint: ["sh", "-c", "cp /usr/local/bin/rclone /out/rclone && chmod 0755 /out/rclone"]
     volumes:

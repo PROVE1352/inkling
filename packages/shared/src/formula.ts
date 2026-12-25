@@ -566,6 +566,7 @@ function fieldResultType(f: CollectionField | undefined, compiled: CompiledFormu
     case 'editedTime':
       return 'date'
     case 'uniqueId':
+    case 'votes':
       return 'number'
     case 'rollup':
       if (!f.rollup) return null
@@ -886,7 +887,8 @@ function fromProp(f: CollectionField | undefined, raw: unknown): V {
     case 'editedTime':
       return typeof raw === 'string' ? parseFormulaDate(raw) : null
     case 'uniqueId':
-      // the number (12 of TASK-12); docs/adr/2140-*
+    case 'votes':
+      // the number (12 of TASK-12; how many voted); docs/adr/2140-*, 2900-*
       return typeof raw === 'number' && Number.isFinite(raw) ? raw : null
     case 'date': {
       const s = typeof raw === 'string' ? raw : typeof raw === 'object' && typeof (raw as { start?: unknown }).start === 'string' ? (raw as { start: string }).start : null

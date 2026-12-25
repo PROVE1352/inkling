@@ -16,7 +16,7 @@ import { useSidebarDefaultHidden } from '../onboarding/api'
 import { moveEntry, resolveSidebarMenu, setEntryHidden, toSidebarPrefs, type SidebarEntry } from '../lib/sidebarMenu'
 import { useT } from '../i18n'
 import { ChevronDownIcon, GripIcon } from './Icons'
-import { Group, Toggle } from './SettingsRows'
+import { Group, ROW_BUTTON, Toggle } from './SettingsRows'
 import { SIDEBAR_MENU_META, isSidebarMenuId } from './sidebarMenus'
 
 // Settings → Sidebar (docs/adr/1020-*): show/hide each top-of-sidebar menu and reorder them by
@@ -113,7 +113,7 @@ export function SidebarSettings() {
               }}
               disabled={isDefault}
               data-testid="sidebar-settings-reset"
-              className="rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-40"
+              className={ROW_BUTTON}
             >
               {t('sidebarSettings.reset')}
             </button>

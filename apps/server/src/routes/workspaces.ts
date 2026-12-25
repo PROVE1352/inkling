@@ -1,3 +1,4 @@
+import { pageInRangeSql } from '../tokenRange'
 import { assertUserRoom, assertWorkspaceRoom, assertWorkspacesTotalRoom } from '../quota/room'
 import { randomUUID } from 'node:crypto'
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
@@ -29,7 +30,9 @@ import type {
 } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import { db, withSsdPlanCosts } from '../db/index'
+import { peopleInReach } from '../memberReach'
 import { statusesFor } from '../memberStatus'
+import { refreshUserAccess } from '../liveAccess'
 import { closeUserWorkspaceConnections, closeWorkspaceConnections } from '../liveConnections'
 import { precheckEtag } from '../httpCache'
 import { indexEpoch, workspaceVersion } from '../versions'
@@ -74,6 +77,7 @@ import {
 import type { AuditActor } from '../workspaceAdmin'
 import { collectDateItems } from '../md/dateItems'
 import { broadcastToUser } from '../collab'
+import { addressKey } from '../rateLimitKey'
 import { registerAgentInclusionRoutes } from './agentInclusion'
 import { invalidateWebhookCache } from '../webhooks'
 import {
@@ -197,7 +201,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
         // sidebar order (docs/adr/2591-*, 2592-*): the shared top level, the caller's private one, the agents' default place
         rootChildSort: workspaces.rootChildSort,
         privateChildSort: workspaceMembers.privateChildSort,
-        agentDefaultParentId: sql<string | null>`(SELECT p.id FROM pages p WHERE p.id = ${workspaces.agentDefaultParentId} AND p.deleted_at IS NULL)`,
+        agentDefaultParentId: sql<string | null>`(SELECT p.id FROM pages p WHERE p.id = ${workspaces.agentDefaultParentId} AND p.deleted_at IS NULL AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, user.id)})`,
       })
       .from(workspaceMembers)
       .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
@@ -299,7 +303,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
     {
       preHandler: requireUser,
       // Throttle invite-code brute force — 10/min per IP
-      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+      config: { rateLimit: { max: 10, timeWindow: '1 minute', keyGenerator: addressKey('invite-code') } },
     },
     async (req) => {
     const user = getUser(req)
@@ -354,6 +358,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
       const role = (await memberRoleTx(tx, ws.id, user.id)) ?? 'member'
       return { ws, role }
     })
+    await refreshUserAccess(user.id, ws.id) // a guest until now may have pages open (docs/adr/2721-*)
 
     const satisfied = ws.twoFactorRequiredAt ? await userSatisfiesTwoFactor(user.id) : true
     const dto: WorkspaceDTO = toWorkspaceDTO(
@@ -371,7 +376,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
     '/workspaces/invite-preview',
     {
       preHandler: requireUser,
-      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      config: { rateLimit: { max: 30, timeWindow: '1 minute', keyGenerator: addressKey('invite-code') } },
     },
     async (req) => {
       const { code } = invitePreviewQuerySchema.parse(req.query)
@@ -418,12 +423,17 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
       .where(eq(workspaceMembers.workspaceId, id))
       .orderBy(asc(workspaceMembers.createdAt))
 
+    // Tokens get names, not addresses, and one limited to a page tree only the people in it (docs/adr/2766-*).
+    const bearer = req.authVia !== 'cookie'
+    const reach = bearer ? await peopleInReach(id, user.id) : null
+    const shown = reach ? rows.filter((r) => reach.has(r.id)) : rows
+
     // status message of each member, null when none or cleared (docs/adr/1845-*)
-    const statuses = await statusesFor(rows.map((r) => r.id))
-    const members: MemberDTO[] = rows.map((r) => ({
+    const statuses = await statusesFor(shown.map((r) => r.id))
+    const members: MemberDTO[] = shown.map((r) => ({
       id: r.id,
       name: r.name,
-      email: r.email,
+      email: bearer && r.id !== user.id ? '' : r.email,
       role: r.role,
       status: statuses.get(r.id) ?? null,
     }))
@@ -508,6 +518,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
       return true
     })
     if (!inserted) throw badRequest('Already a member')
+    await refreshUserAccess(userId, id) // a guest until now may have pages open (docs/adr/2721-*)
     broadcastToUser(userId, { t: 'notifications' })
 
     const member: MemberDTO = { ...target, role: 'member' }
@@ -522,6 +533,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
 
     await requireMembership(id, user.id)
     await changeMemberRole(user, id, userId, body.role)
+    await refreshUserAccess(userId, id) // pages open right now follow the new role (docs/adr/2721-*)
 
     const row = (
       await db
@@ -691,6 +703,9 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
     await requireMembership(id, user.id)
     // the new owner's LIMIT_WORKSPACES: checked inside transferOwnership's transaction (docs/adr/2505-*)
     await transferOwnership(user, id, userId)
+    // both roles changed (docs/adr/2721-*)
+    await refreshUserAccess(user.id, id)
+    await refreshUserAccess(userId, id)
     broadcastToUser(userId, { t: 'notifications' })
     const rows = await db
       .select({ id: users.id, name: users.name, email: users.email, role: workspaceMembers.role })
@@ -832,7 +847,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
     '/workspaces/:id/graph',
     {
       preHandler: requireUser,
-      // Hardening H5: throttle full-graph amplification — 60/min per authenticated member IP.
+      // Hardening H5: throttle full-graph amplification — 60/min per member.
       config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
     },
     async (req, reply) => {

@@ -154,7 +154,7 @@ export function ActionValuesEditor({
               ) : (
                 <span className="text-xs text-sub">{t('automation.value.deletedHint')}</span>
               )}
-              {f?.type === 'date' && <p className="mt-0.5 text-[11px] text-sub">{t('automation.value.dateHint')}</p>}
+              {f?.type === 'date' && <p className="mt-0.5 text-xs text-sub">{t('automation.value.dateHint')}</p>}
             </div>
             {!readOnly && (
               <button

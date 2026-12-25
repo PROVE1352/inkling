@@ -9,6 +9,8 @@ export default {
   'publicView.wideHint': '창 너비를 모두 써서 보기',
   'publicView.pdf': 'PDF로 저장',
   'publicView.markdown': 'Markdown 내려받기',
+  'publicView.toggle': '접고 펼치기',
+  'publicView.download': '내려받기',
   'shareLink.download': '내려받기',
   'shareLink.allowDownload': '방문자가 Markdown으로 내려받을 수 있게',
   'shareLink.downloadOn': '방문자가 Markdown을 내려받을 수 있음',

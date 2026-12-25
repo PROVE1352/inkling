@@ -3,7 +3,7 @@
 // missing select options are added first (one fields PUT).
 import type { CollectionField, MemberDTO, RowDTO, SelectOption } from '@inkling/shared'
 import { coerceCellValue } from '@inkling/shared'
-import { api } from '../api'
+import { saveFields } from '../api'
 import { batchCreateRows, batchUpdateRows } from './collectionApi'
 import { OPTION_COLORS } from './optionColors'
 
@@ -76,10 +76,7 @@ export async function applyGridPaste(opts: {
   })
 
   if (fieldsChanged) {
-    await api(`/api/pages/${pageId}/collection/fields`, {
-      method: 'PUT',
-      body: JSON.stringify({ fields }),
-    })
+    await saveFields(pageId, fields, opts.fields)
   }
   const updated = updates.length ? await batchUpdateRows(pageId, updates) : 0
   const created = creates.length ? (await batchCreateRows(pageId, creates)).length : 0

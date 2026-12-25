@@ -1,3 +1,4 @@
+import { pageInRangeSql } from './tokenRange'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { FastifyRequest } from 'fastify'
 import type { PageScope } from '@inkling/shared'
@@ -51,7 +52,8 @@ export async function storedDefaultParent(exec: Pick<typeof db, 'select'>, works
     .select({ id: pages.id, title: pages.title })
     .from(workspaces)
     .innerJoin(pages, and(eq(pages.id, workspaces.agentDefaultParentId), isNull(pages.deletedAt)))
-    .where(eq(workspaces.id, workspaceId))
+    // a connection learns neither its id nor its title when it does not see it (docs/adr/2761-*)
+    .where(and(eq(workspaces.id, workspaceId), pageInRangeSql(pages.id, pages.workspaceId)))
     .limit(1)
   return row ?? null
 }

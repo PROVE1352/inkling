@@ -1,5 +1,5 @@
 import { and, inArray, isNull } from 'drizzle-orm'
-import { suggestOrCheck } from '../suggestions'
+import { suggestionMode, suggestOrCheck } from '../suggestions'
 import { claimOf, pageClaims } from '../leases'
 import type { SectionClaimDTO } from '@inkling/shared'
 import type { AuthUser } from '../auth'
@@ -9,7 +9,12 @@ import { z } from 'zod'
 import { getUser, requireUser } from '../auth'
 import { joinPath } from '../context/chunker'
 import type { Section } from '../context/chunker'
-import { readOutline, readSection } from '../context/sectionSource'
+import { readOutline, readSection, readSectionList } from '../context/sectionSource'
+import { FIND_MODE, findModeOk, foldFinds } from '../context/findReplace'
+import { parseSectionList } from '../context/sectionList'
+import { MIN_SHARE, planShares, READ_PAGES_MAX_BUDGET } from '../context/readShare'
+import type { SharePage, SharePlan } from '../context/readShare'
+import { outlineCost, READ_PAGES_OUTLINE_TOKENS } from '../context/outlineFirst'
 import { movedOrThrow, patchSectionAs, sectionNotFound } from '../context/sectionWrite'
 import { resolveSectionWriteRef } from '../context/sectionMoves'
 import type { OutlineSection } from '../context/sectionSource'
@@ -60,20 +65,23 @@ const contextQuerySchema = z.object({
 })
 
 const sectionQuerySchema = z.object({
-  ref: z.string().trim().min(1).max(500),
+  // one section, or a list: "§a §b", "§a/*" (docs/adr/2641-*)
+  ref: z.string().trim().min(1).max(4_000),
   maxChars: z.coerce.number().int().min(100).max(400_000).optional(),
 })
 
 export const READ_PAGES_MAX = 20
 export const READ_PAGES_DEFAULT_BUDGET = 8_000
-export const READ_PAGES_MAX_BUDGET = 30_000
 
 const readQuerySchema = z.object({
   ids: z
     .string()
     .transform((s) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))])
     .pipe(z.array(z.uuid()).min(1).max(READ_PAGES_MAX)),
-  budget: z.coerce.number().int().min(200).max(READ_PAGES_MAX_BUDGET).optional(),
+  // 30,000 was the limit until 0.29: still taken from older clients, and answered with what fits the new one
+  budget: z.coerce.number().int().min(200).max(30_000).optional().transform((b) => b && Math.min(b, READ_PAGES_MAX_BUDGET)),
+  // 1: a page too long for its share of the budget comes as its outline (docs/adr/2640-*)
+  outline: z.enum(['0', '1']).optional(),
   // "id:version,…" the caller already has (docs/adr/1540-*): such pages come back as `unchanged`
   known: z
     .string()
@@ -90,7 +98,9 @@ const patchBodySchema = z.object({
   baseVersion: z.string().trim().max(64).optional().transform(versionArg),
   /** Leave the change as a suggestion for a person to accept (docs/adr/1531-*). */
   suggest: z.boolean().optional(),
-})
+  /** Change only this text, which stands in the section once; `markdown` is the new text (docs/adr/2881-*). */
+  find: z.string().min(1).max(100_000).optional(),
+}).refine(findModeOk, FIND_MODE)
 
 /** The visible + member page, or 404 (same guard as export). */
 async function guardPage(id: string, userId: string): Promise<PageRow> {
@@ -185,6 +195,31 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
     const page = await guardPage(idParam(req.params), user.id)
     const { ref, maxChars } = sectionQuerySchema.parse(req.query)
     if (page.kind !== 'doc') throw badRequest('Only document pages have sections; use read_page')
+    const list = parseSectionList(ref)
+    if (list) {
+      const found = await readSectionList(page.id, list)
+      if (found) {
+        await recordTokenRead(user.tokenId, [page.id], found.sections.map((s) => ({ pageId: page.id, anchor: s.section.anchor })))
+        const claims = await pageClaims(page.id, user)
+        return {
+          page: { id: page.id, title: page.title, workspaceId: page.workspaceId },
+          sections: found.sections.map(({ section: s, markdown }) => {
+            const claim = claims.length ? claimOf(claims, s) : null
+            const cut = maxChars !== undefined && markdown.length > maxChars
+            return {
+              section: { anchor: s.anchor, headingPath: joinPath(s.headingPath), level: s.level, version: s.version },
+              ...(claim ? { claim } : {}),
+              markdown: cut ? markdown.slice(0, maxChars) : markdown,
+              truncated: cut,
+              totalChars: markdown.length,
+            }
+          }),
+          missing: found.missing,
+          ...(found.moved.length ? { moved: found.moved } : {}),
+        }
+      }
+    }
+    if (ref.length > 500) throw sectionNotFound(`${ref.slice(0, 100)}…`, await readOutline(page.id))
     let r = await readSection(page.id, ref)
     // An anchor from before a heading rename reads the section under its new anchor (docs/adr/1501-*).
     let movedFrom: string | undefined
@@ -214,7 +249,7 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
 
   app.get('/pages/read', { preHandler: requireUser }, async (req) => {
     const user = getUser(req)
-    const { ids, budget: b, known } = readQuerySchema.parse(req.query)
+    const { ids, budget: b, known, outline } = readQuerySchema.parse(req.query)
     const budget = b ?? READ_PAGES_DEFAULT_BUDGET
     // One query: visible, live, in a live workspace the user belongs to.
     const rows = await db
@@ -246,6 +281,7 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
       markdown: string
       tokens: number
       truncated: boolean
+      totalTokens?: number
       version: string
     }[] = []
     const omitted: { id: string; title: string; reason: string }[] = []
@@ -262,31 +298,76 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
       // agent notation as read_page's export (docs/adr/1500-*), so both print the same page version (1540)
       return stripFrontmatter((await exportPageMd(page, user.id, 'agent')).body)
     }
+    const header = 30
+    // Known pages first: an unchanged one costs nothing, wherever it is in the list.
+    const bodies = new Map<string, { body: string; version: string }>()
+    const load = async (page: (typeof rows)[number]) => {
+      let r = bodies.get(page.id)
+      if (!r) {
+        const body = await readBody(page)
+        r = { body, version: pageVersion({ kind: page.kind, title: page.title, properties: agentProperties(page.properties), body }) }
+        bodies.set(page.id, r)
+      }
+      return r
+    }
+    const todo: (typeof rows)[number][] = []
     for (const id of ids) {
       const page = byId.get(id)
       if (!page) {
         missing.push(id)
         continue
       }
-      // A known page is read first: when it is unchanged it costs nothing, wherever it is in the list.
-      let body: string | null = null
-      let version: string | null = null
       if (known.has(id)) {
-        body = await readBody(page)
-        version = pageVersion({ kind: page.kind, title: page.title, properties: agentProperties(page.properties), body })
+        const { version } = await load(page)
         if (version === known.get(id)) {
           unchanged.push({ id, title: page.title, kind: page.kind, updatedAt: page.updatedAt.toISOString(), version })
           continue
         }
       }
-      if (left < 120) {
+      todo.push(page)
+    }
+    // With outline=1 a long page gives way to the others (docs/adr/2640-*): sizes come from the outline,
+    // so a page that will not be shown whole is not converted.
+    const outlines: { id: string; title: string; workspaceId: string; kind: string; updatedAt: string; tokens: number; sections: ReturnType<typeof outlineOf> }[] = []
+    const sections = new Map<string, OutlineSection[]>()
+    let plan: Map<string, SharePlan> | null = null
+    if (outline === '1') {
+      const sizes: SharePage[] = []
+      for (const p of todo) {
+        if (p.kind !== 'doc') {
+          sizes.push({ id: p.id, tokens: estimateTokens((await load(p)).body) + header, outline: null })
+          continue
+        }
+        const secs = await readOutline(p.id)
+        sections.set(p.id, secs)
+        const total = secs.reduce((n, s) => n + s.tokens + 8, 0)
+        sizes.push({ id: p.id, tokens: total + header, outline: secs.length > 1 ? Math.min(outlineCost(secs), READ_PAGES_OUTLINE_TOKENS) : null })
+      }
+      plan = planShares(sizes, budget)
+    }
+    for (const page of todo) {
+      const id = page.id
+      const how = plan ? plan.get(id) : undefined
+      if (plan ? !how : left < MIN_SHARE) {
         omitted.push({ id, title: page.title, reason: 'budget' })
         continue
       }
-      body ??= await readBody(page)
-      version ??= pageVersion({ kind: page.kind, title: page.title, properties: agentProperties(page.properties), body })
-      const header = 30
-      const { text, truncated } = truncateToTokens(body.trim(), left - header)
+      if (how?.how === 'outline') {
+        const secs = sections.get(id) ?? []
+        left -= Math.min(outlineCost(secs), READ_PAGES_OUTLINE_TOKENS)
+        outlines.push({
+          id,
+          title: page.title,
+          workspaceId: page.workspaceId,
+          kind: page.kind,
+          updatedAt: page.updatedAt.toISOString(),
+          tokens: secs.reduce((n, s) => n + s.tokens, 0),
+          sections: outlineOf(secs),
+        })
+        continue
+      }
+      const { body, version } = await load(page)
+      const { text, truncated } = truncateToTokens(body.trim(), Math.max(0, Math.min(left, how?.how === 'cut' ? how.max : left) - header))
       const tokens = estimateTokens(text) + header
       left -= tokens
       out.push({
@@ -298,11 +379,12 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
         markdown: text,
         tokens,
         truncated,
+        ...(truncated ? { totalTokens: estimateTokens(body.trim()) } : {}),
         version,
       })
     }
-    await recordTokenRead(user.tokenId, out.map((o) => o.id))
-    return { pages: out, ...(known.size ? { unchanged } : {}), omitted, missing, budget, usedTokens: budget - left }
+    await recordTokenRead(user.tokenId, [...out, ...outlines].map((o) => o.id))
+    return { pages: out, ...(outlines.length ? { outlines } : {}), ...(known.size ? { unchanged } : {}), omitted, missing, budget, usedTokens: budget - left }
   })
 
   app.post(
@@ -320,6 +402,19 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
       // since it was printed (docs/adr/1960-*); claims, suggestions and the patch then use that anchor.
       if (page.kind === 'doc') {
         body.ref = await resolveSectionWriteRef(page.id, body.ref, await readOutline(page.id), { baseVersion: body.baseVersion, exactHistory: true })
+      }
+      if (body.find !== undefined && page.kind === 'doc') {
+        // the refusal of a page that may not be edited comes before anything about its text
+        const how = await suggestionMode(user, page, access, body.suggest)
+        const { edits, seen, misses } = await foldFinds(page.id, [body], [body.ref])
+        if (misses.length) {
+          await recordTokenRead(user.tokenId, [page.id], [{ pageId: page.id, anchor: misses[0].anchor }])
+          const { index: _, message, ...near } = misses[0]
+          return reply.code(409).send({ error: { code: 'FIND_CONFLICT', message: `Nothing was written: ${message}.`, near } })
+        }
+        Object.assign(body, edits[0])
+        // a suggestion was made from the section as it is now, whatever version was named
+        if (how && seen[0]) body.baseVersion = seen[0]
       }
       // The edit check, or a suggestion instead (suggest=true, or a "suggestions only" lock for
       // agents), and other connections' section claims (docs/adr/1531-*, 1532-*, 1536-*).

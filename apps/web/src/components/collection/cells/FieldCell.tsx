@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { CollectionField, MemberDTO } from '@inkling/shared'
-import { isPersonLikeType, isReadOnlyFieldType, phoneHref } from '@inkling/shared'
+import { HIDDEN_RELATION_TARGET, isPersonLikeType, isReadOnlyFieldType, phoneHref } from '@inkling/shared'
 import { useT } from '../../../i18n'
 import { useIsGuest } from '../../../lib/useGuest'
 import { CheckIcon, ExternalLinkIcon } from '../../Icons'
@@ -10,6 +10,7 @@ import { useCellTabIndex } from '../gridContext'
 import { CellPopup } from './CellPopup'
 import { EmptyMark } from './EmptyMark'
 import { RelationCell, RollupValue } from './RelationCell'
+import { VoteCell } from './VoteCell'
 import { useParams } from 'react-router'
 import { agentPropKey, cellAgent, connectionLabel, useAgentConnections } from '../../../teamAgentsApi'
 
@@ -35,6 +36,10 @@ export type FieldCellProps = {
   onCommitPatch?: (patch: Record<string, unknown>) => void
   /** The row's id: the "Parent item" (sub-items) cell leaves the row itself out of its picker. */
   rowId?: string
+  /** The row's title, for the name of a votes button. */
+  rowTitle?: string
+  /** A votes cell on the row's own page names everybody who voted. */
+  onRowPage?: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -239,7 +244,7 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
               {t('cell.clear')}
             </button>
           )}
-          <div className="max-h-52 overflow-y-auto">
+          <div className="nd-scroll max-h-52">
             {options.map((o) => (
               <button
                 key={o.id}
@@ -326,7 +331,7 @@ function MultiSelectCell({ field, value, onCommit, onAddOption }: FieldCellProps
       </button>
       {open && (
         <CellPopup anchorRef={ref} onClose={() => setOpen(false)} className="w-56">
-          <div className="max-h-52 overflow-y-auto">
+          <div className="nd-scroll max-h-52">
             {options.map((o) => (
               <button
                 key={o.id}
@@ -419,7 +424,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
               {t('cell.clear')}
             </button>
           )}
-          <div className="max-h-52 overflow-y-auto">
+          <div className="nd-scroll max-h-52">
             {list.map((m) => (
               <button
                 key={m.id}
@@ -428,7 +433,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
                 className="nd-menu-row flex w-full items-center justify-between gap-2 py-1 text-left text-sm hover:bg-hover"
               >
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent-soft text-[10px] font-medium text-accent">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent-soft text-xs font-medium text-accent">
                     {m.name.slice(0, 1).toUpperCase()}
                   </span>
                   <span className="truncate text-ink">{m.name}</span>
@@ -498,6 +503,12 @@ function PersonOrDisplayCell(props: FieldCellProps) {
 export function FieldCell(props: FieldCellProps) {
   const ctxReadOnly = useCollectionReadOnly()
   const type = props.field.type
+  // a vote is not an edit: also in a locked database (docs/adr/2901-*)
+  if (type === 'votes') {
+    return (
+      <VoteCell field={props.field} rowId={props.rowId} rowTitle={props.rowTitle} props={props.rowProps} members={props.members} place={props.onRowPage ? 'page' : 'cell'} />
+    )
+  }
   // automatic values (created/edited time and by, ID) are never written: display only, no editor
   if (props.readOnly || ctxReadOnly || (isReadOnlyFieldType(type) && type !== 'formula' && type !== 'rollup')) {
     return <DisplayCell {...props} />
@@ -514,6 +525,8 @@ export function FieldCell(props: FieldCellProps) {
     case 'date':
       return <DateCell {...props} />
     case 'relation':
+      // a guest has nothing to pick from a database they cannot open
+      if (props.field.relation?.targetPageId === HIDDEN_RELATION_TARGET) return <DisplayCell {...props} />
       return <RelationCell field={props.field} value={props.value} onCommit={props.onCommit} rowId={props.rowId} />
     case 'formula':
       // computed (server and web, docs/adr/1823-*) — read-only

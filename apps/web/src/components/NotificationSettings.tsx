@@ -9,7 +9,7 @@ import {
   useUpdateNotificationSettings,
 } from '../notificationsApi'
 import { useT } from '../i18n'
-import { Group, Row, Select, Toggle } from './SettingsRows'
+import { Group, Row, ROW_BUTTON, Select, Toggle } from './SettingsRows'
 import { levelDesc, levelLabel, levelOptions } from './notifLevel'
 import { Spinner } from './Spinner'
 
@@ -179,7 +179,7 @@ function SubscriptionRow({ sub, onError }: { sub: SubscriptionDTO; onError: (err
         type="button"
         onClick={remove}
         disabled={busy || (isWorkspace && sub.level === 'mentions' && !sub.agentDigest)}
-        className="rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-40"
+        className={ROW_BUTTON}
       >
         {isWorkspace ? t('notifSettings.resetDefault') : t('common.remove')}
       </button>

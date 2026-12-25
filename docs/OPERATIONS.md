@@ -85,7 +85,7 @@ also imports compose files, but how it handles a file with two services and vari
 - [ ] Container memory: `APP_MEM_LIMIT` / `NODE_OPTIONS` and `PG_MEM_LIMIT` / `PG_SHM_SIZE` (see sections 1 and 2); backup sidecar 256m.
 - [ ] Base `compose.yaml` services share the `x-logging` anchor; overlay files (Caddy, rclone) cannot reuse it, so give their services their own `logging:` block.
 - [ ] Import limits: folder depth 32, pages created per import capped by `IMPORT_MAX_PAGES` (default 5000), zip entries measured by actual decompressed bytes. Size caps are env-configurable: `IMPORT_MAX_UPLOAD_MB` (25), `IMPORT_MAX_UNPACKED_MB` (50), `IMPORT_MAX_ENTRY_MB` (25), `IMPORT_MAX_FILES` (300). Raising them for Notion exports raises peak memory by about the upload size (twice for nested part archives); see docs/adr/0961-*.
-- [ ] Heavy-job cap (docs/adr/1240-*): imports (Markdown, zip, Notion, folder), zip exports and subtree duplicates take one of `HEAVY_JOBS_MAX` slots (default 2; set `1` on containers under 768 MB or when the `IMPORT_MAX_*` caps are raised). Others wait in a fair queue of `HEAVY_JOBS_QUEUE_MAX` (16) for at most `HEAVY_JOBS_WAIT_MS` (60000) and then get `503 HEAVY_JOBS_BUSY` with `Retry-After`; one person may have `HEAVY_JOBS_PER_USER` (2) running or waiting, one more gets `429 HEAVY_JOBS_PER_USER`. A zip export holds its slot until the download ends or the client disconnects. The limits are per process.
+- [ ] Heavy-job cap (docs/adr/1240-*): imports (Markdown, zip, Notion, folder, template files), zip exports and subtree duplicates take one of `HEAVY_JOBS_MAX` slots (default 2; set `1` on containers under 768 MB or when the `IMPORT_MAX_*` caps are raised). Others wait in a fair queue of `HEAVY_JOBS_QUEUE_MAX` (16) for at most `HEAVY_JOBS_WAIT_MS` (60000) and then get `503 HEAVY_JOBS_BUSY` with `Retry-After`; one person may have `HEAVY_JOBS_PER_USER` (2) running or waiting, one more gets `429 HEAVY_JOBS_PER_USER`. A zip export holds its slot until the download ends or the client disconnects. The limits are per process.
 
 ### Measured resource use
 
@@ -108,18 +108,18 @@ taken while the instances were idle.
   agent rewrites a large page (section 17, "Memory of large pages"); other machines, such as amd64 servers, a
   Raspberry Pi or a small VPS.
 - The limits are ceilings, not memory set aside, and the defaults add up to more than 1 GB. With the published image
-  the server builds nothing (README), so a source build's memory is not needed; how small a server the running app
+  the server builds nothing ([DEPLOY.md](../deploy/DEPLOY.md#image-or-source-build)), so a source build's memory is not needed; how small a server the running app
   fits on was not measured.
 
 ### Database timeouts
 
-The app sets these on every pool connection: `statement_timeout` 15 s, `idle_in_transaction_session_timeout` 60 s, `lock_timeout` 10 s, and a 10 s `connect_timeout`. Do **not** set them at role or database level: the backup sidecar's `pg_dump` uses the same role. The backup scripts export `PGOPTIONS` with `statement_timeout=0`.
+The app sets these on every pool connection: `statement_timeout` 15 s, `idle_in_transaction_session_timeout` 60 s, `lock_timeout` 10 s, and a 10 s `connect_timeout`. A request that waits out `lock_timeout` (another large move, import or delete holds the workspace) changes nothing and gets `503 WORKSPACE_BUSY` with `Retry-After`. Do **not** set them at role or database level: the backup sidecar's `pg_dump` uses the same role. The backup scripts export `PGOPTIONS` with `statement_timeout=0`.
 
 The app holds up to 16 connections (a pool of 14 since 0.28.3, 10 before, and two of its own) and a backup takes one more. The bundled Postgres allows 100. For a Postgres of your own, keep `max_connections` at 20 or more, plus what other programs use.
 
 ### Shutdown and crashes
 
-- `stop_grace_period: 30s` is set on `app` in `compose.yaml`. On SIGTERM the app stops accepting collaboration upgrades, flushes open documents (10 s cap), closes HTTP (bounded), stops the optional semantic indexer (2 s; an embedding request in flight is abandoned), then closes the database pool. A 25 s watchdog forces exit.
+- `stop_grace_period: 30s` is set on `app` in `compose.yaml`. On SIGTERM the app stops accepting collaboration upgrades, flushes open documents (10 s cap), lets the automation run in progress finish (13 s after the signal at most; waiting runs continue after the start), closes HTTP (bounded), stops the optional semantic indexer (2 s; an embedding request in flight is abandoned), then closes the database pool. A 25 s watchdog forces exit.
 - `unhandledRejection` is logged and the process keeps running. `uncaughtException` is logged and triggers the graceful shutdown above; the container restart policy brings the app back.
 - Since 0.15.1 a document save that failed after its retries is retried in the background (5 s, doubling up to 60 s), and a page with unsaved changes stays in memory until a save succeeds, also after its last editor left. The single-instance lock is released last, after open documents are saved (section 9, docs/adr/1921-*, 1925-*).
 - A crash or kill (OOM, power loss, `docker kill`) still loses what was typed in the last 2–10 s (the store is debounced); a graceful stop saves everything first. Pages whose index pass was lost in a crash are re-indexed at the next boot (section 9).
@@ -153,7 +153,7 @@ app when something needs attention (docs/adr/1230-*, 1233-*). The same data is
 |---|---|---|
 | Backups · Backup service | The sidecar's heartbeat (every 60 s). Red after 10 minutes of silence. | `docker compose ps backup`, `docker compose logs backup` (BACKUP.md "Troubleshooting"). |
 | Backups · Last backup | Amber when one scheduled run was missed (older than 2 × the schedule interval + 1 h), red when the last run failed or the newest set is over 7 days old. | Admin › Backups shows the failure message; fix it, then **Back up now**. |
-| Backups · Verification / Restore test | Red when the last check failed; the restore test is amber when older than 2 × `BACKUP_RESTORE_TEST_DAYS`. | `./deploy/backup.sh restore-test`, BACKUP.md "What a backup set contains" (**Restore test**). |
+| Backups · Verification / Restore test | Red when the last check failed; the restore test is amber when older than 2 × `BACKUP_RESTORE_TEST_DAYS`, or skipped for lack of disk space. | `./deploy/backup.sh restore-test`, BACKUP.md "What a backup set contains" (**Restore test**). |
 | Backups · Off-site copy / Encryption | Grey when no `BACKUP_RCLONE_REMOTE` (still worth fixing: 3-2-1 rule). Encryption is amber only when unencrypted sets are copied off-site. The passphrase itself is never shown. | BACKUP.md "Off-site copies with rclone", "Encryption". |
 | Storage · Data disk | Free space on the `DATA_DIR` volume. Amber below 2 × (database + uploads) or 10 %, red below 512 MB or 3 %. | Free space or grow the disk before the database runs out (section "Incidents"). |
 | Storage · Backup disk | Amber below 2 × the last set + `BACKUP_MIN_FREE_MB`, red when the next run would not fit. "Same disk as the data" means one disk holds both. | Lower `BACKUP_KEEP_*`, move the backup volume, add an off-site copy. |
@@ -191,6 +191,15 @@ docker compose logs --tail 50 app  #    check the migration result and "Server l
   signup keys are kept as hashes, which 0.4.x cannot read. If newer edits must survive a rollback, stop
   the server, run `apps/server/scripts/states-to-v1.ts` (try `--dry-run` first) and accept that existing
   share links, invite codes and signup keys stop working (docs/adr/1101-*, 1110-*).
+  From 0.29 to 0.28 AI connections stay: 0.28 renews them by its own rule, so a retry after a lost answer ends the
+  connection again and only the refresh token right before the current one counts as stolen (docs/adr/2790-*).
+  **0.28 does not know the AI access of pages: every page hidden from AI in 0.29 is visible to AI connections again**, and
+  read-only pages can be edited (docs/adr/2768-*). Before going back, disconnect the connections and revoke the API tokens that
+  must not see them (Settings › Connections), or move those pages to a workspace of their own that is closed to agents.
+  0.28 does not know the property type Votes: saving the properties of a database that has one answers 400. Change it to
+  Number first (it keeps the counts) or delete it, before going back.
+  Nor does 0.28 know the closing date of a public form: a form that closed on its date takes answers again. Turn off its
+  public link before going back.
 - Every release is tested for an upgrade from each earlier release, with data, before its image is
   published (`.github/workflows/upgrade.yml`, docs/adr/1052-*).
 - 0.14 → 0.15 applies 4 migrations (43 → 47 rows in `drizzle.__drizzle_migrations`): `0043_v015_slack`,
@@ -329,7 +338,7 @@ the web build wrote to `WEB_DIST/build.json`; docs/adr/0990-*). What they do is 
 
 | Env | Values | Default | Effect |
 |---|---|---|---|
-| `UPDATE_MODE` | `prompt`, `force` | `prompt` | `prompt`: a "A new version is available · Reload" banner on every screen. `force`: the tab reloads by itself once its document edits are acknowledged by the server, no request is in flight and the user has been idle 3 s; a freshly opened tab on an old bundle reloads at once; after 2 minutes without a safe moment, or right after an automatic reload, it shows the banner instead (docs/adr/0991-*, 0992-*). |
+| `UPDATE_MODE` | `prompt`, `force` | `prompt` | `prompt`: a "A new version is available · Reload" banner on every screen, once the new version has been downloaded. `force`: the tab reloads by itself once its document edits are acknowledged by the server, no request is in flight and the user has been idle 3 s; a freshly opened tab on an old bundle reloads at once; after 2 minutes without a safe moment, or right after an automatic reload, it shows the banner instead (docs/adr/0991-*, 0992-*). |
 | `UPDATE_CHECK` | `github` or empty | empty (off) | Once a day (on the first admin visit), compare the server version with the latest GitHub release and show "Inkling X.Y.Z is available" in the Admin screen. Only the repository path is requested; nothing about the instance is sent (docs/adr/0994-*). |
 | `UPDATE_CHECK_REPO` | `owner/name` | `PROVE1352/inkling` | Repository for `UPDATE_CHECK=github`. |
 | `INKLING_BUILD` | build-time arg / env | build-time hash | Docker: `docker build --build-arg INKLING_BUILD=$(git rev-parse --short HEAD) .` tags the build. At runtime it is only a fallback when `WEB_DIST` has no `build.json`. |
@@ -548,7 +557,7 @@ setting in `.env`; a workspace owner creates the app in their Slack workspace an
 
 1. Set `PUBLIC_URL` (needed for link unfurls and for the `/inkling link` URL) and `APP_SECRET_KEY` (otherwise the token
    and secret are stored unencrypted; the settings page warns).
-2. In Inkling: Workspace settings → Slack (owners). Copy the manifest (JSON).
+2. In Inkling: Workspace settings → Integrations → Slack (owners). Copy the manifest (JSON).
 3. https://api.slack.com/apps → Create New App → From an app manifest → choose the Slack workspace → paste the
    manifest → Create. If Slack rejects a field, create the app by hand with the values listed on the page: slash
    command `/inkling` with the command URL, Event Subscriptions request URL with the bot events `link_shared`,
@@ -847,8 +856,9 @@ only route where a visitor without an account writes data.
   approval, reminder; `updates` is off by default) and the page's visibility are checked again when it is sent.
   Automation notices (a rule's "notify" action, and "turned off after five failures") push as mentions, written
   `Alice via automation: Ping reviewer mentioned you in "Draft 3"` (a failing-rule notice has no person:
-  `automation: <rule> mentioned you in "<database>"`). System notices (`workspace_added`, `workspace_deleted`,
-  `webhook_disabled`, `backup_failed`, `large_page`) only show in the bell. Archiving a workspace in one's own switcher
+  `automation: <rule> mentioned you in "<database>"`). A failed backup (`backup_failed`) is pushed to every
+  administrator who has push on, whatever kinds they chose. The other system notices (`workspace_added`,
+  `workspace_deleted`, `webhook_disabled`, `large_page`) only show in the bell. Archiving a workspace in one's own switcher
   does not stop its pushes.
 
 ### Database automations and buttons (docs/adr/2240-* .. 2244-*)
@@ -860,7 +870,7 @@ only route where a visitor without an account writes data.
   date. A rule turned on after the day passed does not catch up.
 - Limits per process: 30 runs per rule per minute, 120 per workspace per minute, loop depth 3, 50 runs kept per
   rule, five failures in a row turn a rule off. At most 20 rules per database, 5 actions per rule or button.
-- Outbound actions go only to webhooks a workspace owner registered (Workspace settings › Webhooks), through the
+- Outbound actions go only to webhooks a workspace owner registered (Workspace settings › Integrations › Webhooks), through the
   existing webhook queue.
 - Nothing to configure. To stop all automations in an emergency: `UPDATE collection_automations SET enabled =
   false;` (authors turn their rules on again in the database menu › Automations).
@@ -1000,8 +1010,8 @@ use. A link that showed charts and is published again while 0.19 runs keeps its 
 ### Charts on public links (docs/adr/2440-* .. 2444-*)
 - Public links can show chart aggregates (per link, off by default), computed with the access of the owner/admin
   who turned it on (`pages.share_charts_by`) while they are a workspace member. The public page answer is cached
-  per page revision for up to 10 minutes; chart numbers can be that old. Membership and the switch are read on every
-  request.
+  per page revision for up to 10 minutes; chart numbers can be that old. Membership, the switch and
+  whether the databases are still visible to that person are read on every request.
 - Only charts of sources approved by a manager (an owner or admin of the workspace; `pages.share_chart_sources`) are aggregated with that manager's
   access; turning charts on and "Publish these charts too" also read the link's documents (as the count below).
   Charts inside columns count and are approved like any other.
@@ -1033,9 +1043,10 @@ to reload tabs they left open: a tab still running 0.20 shows PDFs as a file nam
 - A reverse proxy must pass `/assets/lazy/` unchanged. One that blocks or rewrites those paths stops the preview:
   it shows "The preview could not be loaded." with a download link. A proxy that serves `.mjs` with a type other
   than JavaScript also stops it, with an error message and the download link.
-- Page 1 needs the whole file, because `/files/:id` sends no byte ranges. Files up to 10 MB load when the block
-  comes near the screen; larger ones load when the reader presses "Load preview" (docs/adr/2482-*). At 20 Mbit/s a
-  10 MB file takes about 4 s and a 25 MB file about 10 s ([PERFORMANCE.md](PERFORMANCE.md)).
+- Since 0.29 `/files/:id` answers byte ranges, and a preview fetches only the parts it shows, at most four at a time
+  (docs/adr/2801-*). Files up to 25 MB load when the block comes near the screen; larger ones load when the reader presses
+  "Load preview". At 20 Mbit/s page 1 of a 25 MB file took 2.6 s in our test ([PERFORMANCE.md](PERFORMANCE.md)). A reverse
+  proxy has to pass the `Range` header on.
 - pdf.js and its files are not in the PWA precache: they are fetched the first time a preview loads a file, and the
   service worker keeps what was used in a cache of their own, `inkling-pdfjs` (60 entries, 30 days), next to
   `inkling-lazy-assets` (Shiki, exceljs). Pages without a PDF fetch none of it. Offline, the preview cannot ask the
@@ -1050,7 +1061,7 @@ to reload tabs they left open: a tab still running 0.20 shows PDFs as a file nam
   error inside one preview stays in its block.
 - No preview on a page with ink strokes or in pen mode (docs/adr/2481-*). A page with a PDF therefore asks for its
   strokes, `GET /api/pages/:id/ink`, when it opens, every 60 s while it is open with pen mode off, and when the tab
-  comes back to the front: the server does not announce ink changes.
+  comes back to the front. Since 0.29 the server also tells open pages about new ink (docs/adr/2813-*).
 - No other server cost beyond the file downloads themselves and one `GET /api/files/:id/meta` per preview (kept in
   the tab for a minute).
 
@@ -1513,3 +1524,31 @@ This applies to every server, with or without limits (docs/adr/2550-*, 2551-*).
 - **Rate limits**: routes without sign-in that have a limit of their own count by address (IPv6 by /64). A script that
   called public links with a personal API token no longer gets a bucket of its own there.
 - On a host with IPv6, read "IPv6 and Docker's userland proxy" in section 17.
+
+## 19. Request limits (0.29)
+
+Requests a minute, counted in memory by the app and answered with 429 `RATE_LIMITED` and `Retry-After` past the number
+(docs/adr/2660-*). They are fixed; there is no setting, and 0.29 needs no change of yours.
+
+| Counted for | A minute | Notes |
+|---|---|---|
+| One person in the browser | 600 | All sessions and devices together. Opening a page is about 10 requests, a reload about 30 |
+| The same person's pictures and files (`GET /files/:id`) | 3,000 | Counted apart, so a page of pictures or a PDF cannot use up what the app needs (docs/adr/2805-*) |
+| One API token, one AI connection | 300 | A tool call is one request, a JSON-RPC batch one for each message |
+| All API tokens and AI connections of one account | 1,200 | The requests its tool calls make inside the server have a ceiling of their own, 2,400 |
+| The database automations of one person | 300 | |
+| One address without a valid credential | 300 | IPv6 by /64. Requests with a wrong or expired cookie or token count here too |
+
+- People behind one address (an office, a classroom, a VPN) no longer share a limit, and an AI service that connects
+  many people from its own addresses does not either.
+- Sign-in, sign-up, invite codes, public links, forms and OAuth keep their own, stricter limits per address, and the IP bans after
+  repeated failures (`AUTH_GUARD_*`, `ALLOWLIST_IPS`) are unchanged. `ALLOWLIST_IPS` does not lift these limits.
+- Behind a proxy the address is right only if `TRUST_PROXY` is. If it is wrong, everyone without a session shares the
+  proxy's address, so sign-ins and public links reach their limits early.
+- The log says once a minute who reached a limit: `[limit] user:<id> reached 600 requests a minute`. `user:<id> files` is that
+  person's files, `grant:` an AI connection, `token:` an API token, `connections:` and `work:` an account's connections together, `automation:` a
+  person's automations, `address:` an address. The ids are those of the database.
+- The collaboration socket takes 30 connection attempts in 10 seconds from one address, IPv6 now by /64 as well.
+- Someone who uses up an address on purpose can delay sign-ins from it, and people there who have not used the app
+  for 15 minutes, until the minute is over. Those at work are not affected, unless they send more than 100 requests in that
+  minute to addresses that need no sign-in, such as `/api/auth/mode`; a reload sends about three.

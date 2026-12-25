@@ -7,6 +7,8 @@ export default {
   'publicView.wideHint': 'Use the full width of the window',
   'publicView.pdf': 'Save as PDF',
   'publicView.markdown': 'Download Markdown',
+  'publicView.toggle': 'Toggle',
+  'publicView.download': 'Download',
   'shareLink.download': 'Download',
   'shareLink.allowDownload': 'Let visitors download it as Markdown',
   'shareLink.downloadOn': 'Visitors can download Markdown',

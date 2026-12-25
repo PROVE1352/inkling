@@ -8,7 +8,7 @@ import {
 import { useT } from '../../i18n'
 import { useGraphIslands } from '../../api'
 import { SearchIcon, XIcon } from '../Icons'
-import { colorOf, G_NEUTRAL, G_ORPHAN, G_TAG, type GraphColors, type ModelGroup } from './graphModel'
+import { colorOf, G_NEUTRAL, G_ORPHAN, G_TAG, type GraphColors, type GraphModel, type ModelGroup } from './graphModel'
 
 // Mimics Obsidian's graph settings panel: filters / groups / display / forces. Values are stored in per-device prefs.
 
@@ -80,7 +80,7 @@ function Slider({
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="border-t border-line px-3 py-2 first:border-t-0">
-      <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-sub">{title}</div>
+      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-sub">{title}</div>
       {children}
     </div>
   )
@@ -93,14 +93,14 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 function UnlinkedPages({ wsId, onOpen }: { wsId: string; onOpen: (id: string) => void }) {
   const t = useT()
   const q = useGraphIslands(wsId)
-  if (!q.data) return <p className="py-1 text-[11px] text-sub">{q.isError ? t('localGraph.loadFailed') : '…'}</p>
+  if (!q.data) return <p className="py-1 text-xs text-sub">{q.isError ? t('localGraph.loadFailed') : '…'}</p>
   const { unlinked, unlinkedTotal } = q.data
-  if (unlinkedTotal === 0) return <p className="py-1 text-[11px] text-sub">{t('graph.unlinkedNone')}</p>
+  if (unlinkedTotal === 0) return <p className="py-1 text-xs text-sub">{t('graph.unlinkedNone')}</p>
   const shown = unlinked.slice(0, 30)
   return (
     <>
-      <p className="pb-1 text-[11px] text-sub">{t('graph.unlinkedCount', { count: unlinkedTotal })}</p>
-      <ul className="max-h-48 space-y-0.5 overflow-y-auto text-xs">
+      <p className="pb-1 text-xs text-sub">{t('graph.unlinkedCount', { count: unlinkedTotal })}</p>
+      <ul className="nd-scroll max-h-48 space-y-0.5 text-xs">
         {shown.map((p) => (
           <li key={p.id}>
             <button
@@ -115,7 +115,7 @@ function UnlinkedPages({ wsId, onOpen }: { wsId: string; onOpen: (id: string) =>
         ))}
       </ul>
       {unlinkedTotal > shown.length && (
-        <p className="pt-1 text-[11px] text-sub">{t('graph.moreUnlinked', { count: unlinkedTotal - shown.length })}</p>
+        <p className="pt-1 text-xs text-sub">{t('graph.moreUnlinked', { count: unlinkedTotal - shown.length })}</p>
       )}
     </>
   )
@@ -129,6 +129,8 @@ export function GraphControls({
   hasTags,
   groups,
   islandCount,
+  hubs,
+  onCenter,
   island,
   onIsland,
   wsId,
@@ -142,8 +144,11 @@ export function GraphControls({
   matchCount: number | null
   hasTags: boolean
   groups: ModelGroup[]
-  /** Link islands of 2+ pages in the current view */
+  /** Groups of 2+ connected pages in the current view */
   islandCount: number
+  /** Most linked pages of the current view */
+  hubs: GraphModel['hubs']
+  onCenter: (pageId: string) => void
   /** Hub page id of the island shown alone, or null */
   island: string | null
   onIsland: (hubId: string | null) => void
@@ -188,9 +193,11 @@ export function GraphControls({
           />
         </div>
         {matchCount !== null && (
-          <p className="mt-1 text-[11px] text-sub">{t('graph.matchCount', { count: matchCount })}</p>
+          <p className="mt-1 text-xs text-sub">{t('graph.matchCount', { count: matchCount })}</p>
         )}
         <Toggle label={t('graph.showOrphans')} checked={prefs.showOrphans} onChange={(v) => setGraphPref('showOrphans', v)} />
+        <Toggle label={t('graph.showMentions')} checked={prefs.showMentions} onChange={(v) => setGraphPref('showMentions', v)} />
+        {prefs.showMentions && <p className="pb-1 text-xs text-sub">{t('graph.mentionsHint')}</p>}
         {hasTags && (
           <Toggle label={t('graph.showTags')} checked={prefs.showTags} onChange={(v) => setGraphPref('showTags', v)} />
         )}
@@ -214,7 +221,7 @@ export function GraphControls({
           }}
         />
         {prefs.colorIslands && (
-          <p className="pb-1 text-[11px] text-sub">
+          <p className="pb-1 text-xs text-sub">
             {island ? t('graph.islandShown') : t('graph.islandCount', { count: islandCount })}
           </p>
         )}
@@ -232,19 +239,19 @@ export function GraphControls({
                   >
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: swatch(i) }} />
                     <span className="min-w-0 flex-1 truncate">{g.label}</span>
-                    <span className="text-[11px] text-sub">{g.count}</span>
+                    <span className="text-xs text-sub">{g.count}</span>
                   </button>
                 </li>
               ) : (
                 <li key={g.key} className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: swatch(i) }} />
                   <span className="min-w-0 flex-1 truncate">{g.label}</span>
-                  <span className="text-[11px] text-sub">{g.count}</span>
+                  <span className="text-xs text-sub">{g.count}</span>
                 </li>
               ),
             )}
           {colored && rest > 0 && (
-            <li className="pl-4.5 text-[11px] text-sub">
+            <li className="pl-4.5 text-xs text-sub">
               {t(prefs.colorIslands ? 'graph.moreIslands' : 'graph.moreGroups', { count: rest })}
             </li>
           )}
@@ -253,7 +260,7 @@ export function GraphControls({
               <button
                 type="button"
                 onClick={() => onIsland(null)}
-                className="text-[11px] text-sub underline-offset-2 hover:text-ink hover:underline"
+                className="text-xs text-sub underline-offset-2 hover:text-ink hover:underline"
               >
                 {t('graph.allIslands')}
               </button>
@@ -278,6 +285,26 @@ export function GraphControls({
         </ul>
       </Group>
 
+      {hubs.length > 0 && (
+        <Group title={t('graph.hubs')}>
+          <ul className="space-y-0.5 text-xs">
+            {hubs.map((h) => (
+              <li key={h.id}>
+                <button
+                  type="button"
+                  onClick={() => onCenter(h.id)}
+                  title={t('graph.centerOn')}
+                  className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-hover"
+                >
+                  <span className="min-w-0 flex-1 truncate">{h.label}</span>
+                  <span className="text-xs tabular-nums text-sub">{h.degree}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Group>
+      )}
+
       <Group title={t('graph.unlinked')}>
         <UnlinkedPages wsId={wsId} onOpen={onOpen} />
       </Group>
@@ -295,7 +322,7 @@ export function GraphControls({
         <button
           type="button"
           onClick={() => setPref('graph', { ...DEFAULT_GRAPH_PREFS, panelOpen: prefs.panelOpen })}
-          className="mt-1 text-[11px] text-sub underline-offset-2 hover:text-ink hover:underline"
+          className="mt-1 text-xs text-sub underline-offset-2 hover:text-ink hover:underline"
         >
           {t('graph.resetDefaults')}
         </button>

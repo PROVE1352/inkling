@@ -45,6 +45,8 @@ export async function apiFetch(
 ): Promise<Response> {
   const headers = new Headers(opts.headers)
   if (opts.auth?.startsWith(API_TOKEN_PREFIX)) headers.set('Authorization', `Bearer ${opts.auth}`)
+  // an agent connection token works at /mcp only (docs/adr/2620-*); as a cookie it would only leak
+  else if (opts.auth?.startsWith('ink_')) throw new ApiError(401, 'An agent connection token cannot be used for this command; it needs a person\u2019s login')
   else if (opts.auth) headers.set('Cookie', opts.auth)
   try {
     return await fetch(joinUrl(server, pathname), {

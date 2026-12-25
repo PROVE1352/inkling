@@ -142,19 +142,20 @@ describe('[db] Notion import', { skip: !HAS_DB }, async () => {
     // Getting Started: block types and resolved links
     const gs = (await blocksOf(byTitle.get('Getting Started')!.id))!
     const types = gs.map((b) => b.type)
-    // 12 blocks: callout→quote, toggle, table, 2 checklist items, equation (math block),
+    // 12 blocks: callout, toggle, table, 2 checklist items, equation (math block),
     // inline-math paragraph, image, file (promoted from a lone attachment link), link paragraphs
     // and the fenced code
     assert.deepEqual(types, [
-      'quote', 'toggleListItem', 'table', 'checkListItem', 'checkListItem', 'math',
+      'callout', 'toggleListItem', 'table', 'checkListItem', 'checkListItem', 'math',
       'paragraph', 'image', 'file', 'paragraph', 'paragraph', 'codeBlock',
     ])
-    for (const t of ['quote', 'toggleListItem', 'table', 'checkListItem', 'math', 'codeBlock', 'image', 'file']) {
+    for (const t of ['callout', 'toggleListItem', 'table', 'checkListItem', 'math', 'codeBlock', 'image', 'file']) {
       assert.ok(types.includes(t), `missing ${t} in ${types.join(',')}`)
     }
     assert.notEqual(types[0], 'heading', 'the title heading is stripped')
-    const quote = gs.find((b) => b.type === 'quote')!
-    assert.match(JSON.stringify(quote.content), /💡 Read this first/)
+    const callout = gs.find((b) => b.type === 'callout')!
+    assert.equal(callout.props?.type, 'note')
+    assert.deepEqual((callout.content as { text?: string }[]).map((c) => c.text), ['💡 Read this first.'])
     const toggle = gs.find((b) => b.type === 'toggleListItem')!
     assert.equal(toggle.children?.length, 1)
     const equation = gs.find((b) => b.type === 'math')

@@ -82,11 +82,11 @@ describe('which file blocks get a preview', () => {
 
 describe('auto-load limit', () => {
   it('loads up to the limit without a press, and an unknown size waits', () => {
-    assert.equal(AUTO_LOAD_MAX_BYTES, 10 * 1024 * 1024)
+    assert.equal(AUTO_LOAD_MAX_BYTES, 25 * 1024 * 1024)
     assert.equal(autoLoads(0), true)
     assert.equal(autoLoads(AUTO_LOAD_MAX_BYTES), true)
     assert.equal(autoLoads(AUTO_LOAD_MAX_BYTES + 1), false)
-    assert.equal(autoLoads(25 * 1024 * 1024), false)
+    assert.equal(autoLoads(60 * 1024 * 1024), false)
     assert.equal(autoLoads(null), false)
     assert.equal(autoLoads(undefined), false)
     assert.equal(autoLoads(Number.NaN), false)

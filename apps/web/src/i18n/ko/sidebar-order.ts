@@ -5,6 +5,8 @@ export default {
   'rowMenu.pin': '맨 위에 고정',
   'rowMenu.unpin': '고정 해제',
   'rowMenu.sortByTitle': '하위 페이지 제목순 정렬',
+  'rowMenu.agentDefaultOn': '에이전트가 만드는 새 페이지는 이제 "{title}" 아래로 들어갑니다.',
+  'rowMenu.agentDefaultOff': '에이전트가 만드는 새 페이지는 이제 맨 위에 놓입니다.',
   'rowMenu.agentDefault': '에이전트 새 페이지를 여기에',
   'tree.pinned': '고정됨',
   'tree.orderFailed': '순서를 바꾸지 못했습니다',
@@ -30,5 +32,5 @@ export default {
   'agentDefault.clear': '해제',
 
 
-  'notifications.agentWorkspace': '에이전트가 워크스페이스 "{workspace}"를 만들었습니다',
+  'notifications.agentWorkspace': '에이전트가 만든 워크스페이스입니다',
 } satisfies Record<keyof typeof en, string>

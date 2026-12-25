@@ -14,9 +14,10 @@ import { todayISODate } from '../lib/time'
 import { toast } from '../lib/toast'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
-import { DownloadIcon, SearchIcon, TrashIcon, UploadIcon } from './Icons'
+import { CheckIcon, DownloadIcon, FileTextIcon, SearchIcon, TrashIcon, UploadIcon } from './Icons'
 import { useT } from '../i18n'
 import type { TKey } from '../i18n'
+import { KindIcon } from './PageIconGlyph'
 
 // Template gallery (docs/adr/0925-*): category tabs, search, built-in / workspace / mine filter
 // and a rendered preview of the first blocks plus the page outline. "Use template" opens the
@@ -62,8 +63,16 @@ function PreviewBlock({ b }: { b: TemplatePreviewBlockDTO }) {
       return <div style={pad} className="text-[13px] text-ink">1. {withVars(b.text)}</div>
     case 'check':
       return (
-        <div style={pad} className="text-[13px] text-ink">
-          {b.checked ? '☑' : '☐'} {withVars(b.text)}
+        <div style={pad} className="flex items-start gap-1.5 text-[13px] text-ink">
+          <span
+            aria-hidden
+            className={`mt-[3px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border ${
+              b.checked ? 'border-accent bg-accent text-white' : 'border-sub/60'
+            }`}
+          >
+            {b.checked && <CheckIcon size={10} strokeWidth={3} />}
+          </span>
+          <span className="min-w-0">{withVars(b.text)}</span>
         </div>
       )
     case 'quote':
@@ -72,7 +81,7 @@ function PreviewBlock({ b }: { b: TemplatePreviewBlockDTO }) {
       return <pre style={pad} className="whitespace-pre-wrap rounded bg-hover px-2 py-1 font-mono text-[12px] text-ink">{b.text}</pre>
     case 'table':
       return (
-        <pre style={pad} className="whitespace-pre-wrap rounded border border-line px-2 py-1 font-mono text-[11px] text-sub">
+        <pre style={pad} className="whitespace-pre-wrap rounded border border-line px-2 py-1 font-mono text-xs text-sub">
           {b.text}
         </pre>
       )
@@ -96,19 +105,19 @@ function Preview({ preview }: { preview: TemplatePreviewDTO }) {
           {preview.blocks.map((b, i) => (
             <PreviewBlock key={i} b={b} />
           ))}
-          {preview.truncated && <div className="pt-1 text-[11px] text-sub">{tr('tpl.previewMore')}</div>}
+          {preview.truncated && <div className="pt-1 text-xs text-sub">{tr('tpl.previewMore')}</div>}
         </div>
       )}
       {preview.outline.length > 1 && (
         <div className="flex flex-col gap-0.5 border-t border-line pt-2">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-sub">{tr('tpl.outline')}</div>
+          <div className="text-xs font-semibold uppercase tracking-wide text-sub">{tr('tpl.outline')}</div>
           {preview.outline.map((n, i) => (
             <div key={i} style={{ paddingLeft: `${n.depth * 14}px` }} className="flex items-baseline gap-1.5 text-[12px] text-ink">
-              <span className="shrink-0">{n.icon || (n.kind === 'folder' ? '📁' : n.kind === 'collection' ? '🗃️' : n.kind === 'canvas' ? '🧭' : '📄')}</span>
+              <span className="flex shrink-0 self-center">{n.icon || <KindIcon kind={n.kind} size={13} className="text-sub" />}</span>
               <span className="truncate">{withVars(n.title)}</span>
-              <span className="shrink-0 text-[10px] text-sub">{tr(kindLabel[n.kind])}</span>
+              <span className="shrink-0 text-xs text-sub">{tr(kindLabel[n.kind])}</span>
               {n.kind === 'collection' && (
-                <span className="shrink-0 text-[10px] text-sub">
+                <span className="shrink-0 text-xs text-sub">
                   {tr('tpl.collectionInfo', { fields: n.fields ?? 0, views: (n.views ?? []).join(', ') || '—', rows: n.rows ?? 0 })}
                 </span>
               )}
@@ -261,17 +270,17 @@ export function TemplateGalleryModal({
           data-template-id={t.id}
           className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
         >
-          <span className="mt-0.5 shrink-0 text-[17px] leading-none">{t.icon || '📄'}</span>
+          <span className="mt-0.5 shrink-0 text-[17px] leading-none">{t.icon || <FileTextIcon size={17} className="text-sub" />}</span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
               <span className="truncate text-sm text-ink">{t.name}</span>
               {t.kind === 'structure' && (
-                <span className="shrink-0 rounded bg-hover px-1 text-[10px] text-sub">
+                <span className="shrink-0 rounded bg-hover px-1 text-xs text-sub">
                   {tr('tpl.pages', { count: t.pageCount })}
                 </span>
               )}
             </span>
-            <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-sub">
+            <span className="mt-0.5 flex items-center gap-1.5 text-xs text-sub">
               <span className="shrink-0">{badge(t)}</span>
               {t.description && <span className="truncate">· {t.description}</span>}
             </span>
@@ -284,14 +293,14 @@ export function TemplateGalleryModal({
                 type="button"
                 onClick={() => removeCustom(t.id)}
                 disabled={del.isPending}
-                className="rounded px-1.5 py-0.5 text-[11px] font-medium text-red-600 hover:bg-hover disabled:opacity-50"
+                className="rounded px-1.5 py-0.5 text-xs font-medium text-red-600 hover:bg-hover disabled:opacity-50"
               >
                 {tr('common.delete')}
               </button>
               <button
                 type="button"
                 onClick={() => setPendingDelete(null)}
-                className="rounded px-1.5 py-0.5 text-[11px] text-sub hover:bg-hover"
+                className="rounded px-1.5 py-0.5 text-xs text-sub hover:bg-hover"
               >
                 {tr('common.cancel')}
               </button>
@@ -319,11 +328,11 @@ export function TemplateGalleryModal({
   const fillStep = selected && (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <span className="text-[19px] leading-none">{selected.icon || '📄'}</span>
+        <span className="text-[19px] leading-none">{selected.icon || <FileTextIcon size={19} className="text-sub" />}</span>
         <span className="text-sm font-medium text-ink">{tr('tpl.fillTitle', { name: selected.name })}</span>
       </div>
       <div className="flex flex-col gap-1">
-        <label className="text-[11px] font-medium text-sub" htmlFor="tpl-title">
+        <label className="text-xs font-medium text-sub" htmlFor="tpl-title">
           {tr('tpl.titleLabel')}
         </label>
         <input
@@ -338,12 +347,12 @@ export function TemplateGalleryModal({
             }
           }}
           placeholder={tr('tpl.titlePlaceholder')}
-          className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+          className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
         />
       </div>
       {selected.withDate && (
         <div className="flex items-center gap-2">
-          <label className="text-[11px] font-medium text-sub" htmlFor="tpl-date">
+          <label className="text-xs font-medium text-sub" htmlFor="tpl-date">
             {tr('templates.date')}
           </label>
           <input
@@ -357,7 +366,7 @@ export function TemplateGalleryModal({
       )}
       {selected.inputs.length > 0 && (
         <div className="flex flex-col gap-2 rounded-md border border-line p-3">
-          <p className="text-[11px] text-sub">{tr('tpl.inputsHint')}</p>
+          <p className="text-xs text-sub">{tr('tpl.inputsHint')}</p>
           {selected.inputs.map((inp, i) => (
             <div key={inp.name} className="flex flex-col gap-1">
               <label className="text-[12px] font-medium text-ink" htmlFor={`tpl-input-${i}`}>
@@ -374,7 +383,7 @@ export function TemplateGalleryModal({
                   }
                 }}
                 placeholder={inp.default}
-                className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
               />
             </div>
           ))}
@@ -402,7 +411,7 @@ export function TemplateGalleryModal({
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={tr('tpl.search')}
                   aria-label={tr('tpl.search')}
-                  className="w-full bg-transparent text-sm text-ink placeholder:text-sub/60 focus:outline-none"
+                  className="w-full bg-transparent text-sm text-ink placeholder:text-sub focus:outline-none"
                 />
               </div>
               <select
@@ -452,7 +461,7 @@ export function TemplateGalleryModal({
               ))}
             </div>
             <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-              <div className="flex max-h-[22rem] flex-col gap-0.5 overflow-y-auto">
+              <div className="nd-scroll flex max-h-[22rem] flex-col gap-0.5">
                 {filtered.length === 0 ? (
                   <p className="px-2.5 py-3 text-[12px] text-sub">
                     {list.some((t) => !t.builtin) || source !== 'mine' ? tr('tpl.empty') : tr('templates.mineEmpty')}

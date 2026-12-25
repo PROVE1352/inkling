@@ -1,3 +1,4 @@
+import { settleCreated } from '../aiAccess'
 import { assertWorkspaceWritable } from '../quota/room'
 import { assertWorkspaceRoom } from '../quota/room'
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
@@ -84,6 +85,7 @@ async function findOrCreateTodoDoc(workspaceId: string, userId: string, locale: 
         createdBy: userId,
       })
       .returning({ id: pages.id })
+    await settleCreated(tx, created.id) // docs/adr/2762-*
     return created.id
   })
 }

@@ -22,7 +22,7 @@ export const OPTION_BADGE_CLASS: Record<OptionColor, string> = {
   red: 'bg-red-100 text-red-700 dark:bg-red-500/25 dark:text-red-200',
   orange: 'bg-orange-100 text-orange-700 dark:bg-orange-500/25 dark:text-orange-200',
   yellow: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-500/25 dark:text-yellow-100',
-  green: 'bg-green-100 text-green-700 dark:bg-green-500/25 dark:text-green-200',
+  green: 'bg-green-100 text-green-800 dark:bg-green-500/25 dark:text-green-200',
   blue: 'bg-blue-100 text-blue-700 dark:bg-blue-500/25 dark:text-blue-200',
   purple: 'bg-purple-100 text-purple-700 dark:bg-purple-500/25 dark:text-purple-200',
   pink: 'bg-pink-100 text-pink-700 dark:bg-pink-500/25 dark:text-pink-200',

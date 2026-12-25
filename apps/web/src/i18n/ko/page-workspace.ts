@@ -43,7 +43,7 @@ export default {
   'present.previous': '이전 슬라이드',
   'present.next': '다음 슬라이드',
   'present.position': '{current} / {total}',
-  'present.keysHint': '← → 로 넘기기, Esc 로 나가기',
+  'present.keysHint': '←/→ 넘기기 · Esc 나가기',
   // 멤버 상태
   'status.title': '상태',
   'status.none': '워크스페이스 사람들에게 지금 상황을 알려 주세요. 예: "시험 기간, 금요일까지"',

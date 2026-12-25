@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { markdownToBlocks } from './convert'
-import { hoistInlineImages } from './syncMd'
+import { hoistInlineImages, renderSyncMarkdown, unescapeLinkTargets } from './syncMd'
 
 describe('hoistInlineImages', () => {
   it('moves an inline image after its line, keeping list and quote structure', () => {
@@ -14,9 +14,59 @@ describe('hoistInlineImages', () => {
     assert.equal(hoistInlineImages('two ![a](a.png) and ![b](b.png)'), 'two and\n\n![a](a.png)\n\n![b](b.png)')
   })
 
-  it('leaves images alone on their line, table rows and code fences', () => {
-    for (const md of ['![a](b.png)', '- ![a](b.png)', '| a | ![x](a.png) |', '```\ncode ![x](a.png)\n```', '~~~md\n![x](a.png) text\n~~~', 'no image here']) {
+  it('leaves images alone on their line and code fences', () => {
+    for (const md of ['![a](b.png)', '- ![a](b.png)', '```\ncode ![x](a.png)\n```', '~~~md\n![x](a.png) text\n~~~', 'no image here']) {
       assert.equal(hoistInlineImages(md), md)
+    }
+  })
+
+  it('turns an image in a table row into a marked link in its cell (docs/adr/2852-*)', () => {
+    const table = (row: string, pre = '') => [`${pre}| a | b |`, `${pre}| --- | :-: |`, `${pre}${row}`].join('\n')
+    const one = (row: string, want: string, pre = '') => assert.equal(hoistInlineImages(table(row, pre)), table(want, pre))
+    one('| x | ![pic](a.png) |', '| x | [pic](a.png#inkling-image) |')
+    one('| x | ![pic](a.png) |', '| x | [pic](a.png#inkling-image) |', '> ')
+    one('| x | see ![](<my pic.png>) and ![p](https://e.com/a_(1).png "t") |', '| x | see [image](my%20pic.png#inkling-image) and [p](https://e.com/a_(1).png#inkling-image) |')
+    one('| x | `![no](a.png)` ![a\\|b](a.png) |', '| x | `![no](a.png)` [a\\|b](a.png#inkling-image) |')
+    one('| x | [![ci](b.svg)](https://ci) |', '| x | [ci](b.svg#inkling-image) [ci](https://ci) |')
+    // no outer pipes; the text after the table is ordinary again
+    assert.equal(hoistInlineImages('a | b\n- | -\nx | ![p](a.png)\n\nsee ![q](b.png)'), 'a | b\n- | -\nx | [p](a.png#inkling-image)\n\nsee\n\n![q](b.png)')
+    // a line with a pipe that is no table is a paragraph
+    assert.equal(hoistInlineImages('| a | ![x](a.png)'), '| a |\n\n![x](a.png)')
+  })
+
+  it('stays fast on long lines made to be slow', () => {
+    const t = Date.now()
+    const n = 100_000
+    for (const row of ['![a]('.repeat(n), '`'.repeat(n), '`a``b```c'.repeat(n / 8), '![' .repeat(n), `[a](${'('.repeat(n)}`]) hoistInlineImages(`| a |\n| - |\n${row}`)
+    hoistInlineImages(`a |\n${' '.repeat(n)}x`)
+    assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`)
+  })
+
+  it('a table with images comes back as it was written', async () => {
+    const md = '| a | b |\n| - | - |\n| x | ![pic](/files/00000000-0000-4000-8000-000000000000) |\n| y | ![p](https://e.com/a_\\(1\\).png) and [link](https://e.com/c.png) |\n'
+    const page = { id: '00000000-0000-4000-8000-000000000001', properties: [], aliases: [] }
+    const trip = async (text: string) => {
+      const blocks = await markdownToBlocks(hoistInlineImages(text), () => null)
+      unescapeLinkTargets(blocks)
+      return renderSyncMarkdown(page, blocks)
+    }
+    const once = await trip(md)
+    assert.match(once, /!\[pic\]\(\/files\/00000000-0000-4000-8000-000000000000\)/)
+    assert.match(once, /!\[p\]\(<?https:\/\/e\.com\/a_.*1.*\.png>?\) and \[link\]\(https:\/\/e\.com\/c\.png\)/)
+    assert.doesNotMatch(once, /inkling-image/)
+    const body = once.slice(once.indexOf('\n---\n') + 5)
+    assert.equal(await trip(body), once)
+  })
+
+  it('an address with parentheses does not collect backslashes', async () => {
+    const page = { id: '00000000-0000-4000-8000-000000000001', properties: [], aliases: [] }
+    let body = '[wiki](https://en.wikipedia.org/wiki/Note_(music)) and [win](https://e.com/a%5Cb)\n'
+    for (let i = 0; i < 3; i++) {
+      const blocks = await markdownToBlocks(body, () => null)
+      unescapeLinkTargets(blocks)
+      assert.match(JSON.stringify(blocks), /"href":"https:\/\/en\.wikipedia\.org\/wiki\/Note_\(music\)"/)
+      const md = await renderSyncMarkdown(page, blocks)
+      body = md.slice(md.indexOf('\n---\n') + 5)
     }
   })
 

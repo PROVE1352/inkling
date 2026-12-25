@@ -12,9 +12,16 @@ process.env.NOTIFY_MAIL_DELAY_MS = '3600000'
 
 import assert from 'node:assert/strict'
 import { createECDH } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
+
+/** Read once when backup/store.ts loads, so it is set before any import of the app. */
+const backupDir = mkdtempSync(path.join(tmpdir(), 'inkling-push-backups-'))
+process.env.BACKUP_DIR = backupDir
 
 const HAS_DB = !!process.env.DATABASE_URL
 
@@ -159,7 +166,7 @@ describe('[db] web push', { skip: !HAS_DB }, () => {
     const p = b.open(hit.body)
     assert.equal(p.title, 'Alice mentioned you in a comment on "Launch plan"')
     assert.equal(p.body, '@Bob numbers before Friday?')
-    assert.equal(p.url, `/w/${ws.id}/p/${page.id}`)
+    assert.equal(p.url, `/w/${ws.id}/p/${page.id}?thread=${c.json().comment.threadId}`, 'opens the thread (docs/adr/2700-*)')
     assert.equal(p.tag, `p:${page.id}`)
     // the actor's own devices are not pinged by their own comment
     const devs = (await req(bob, 'GET', '/push/settings')).json()
@@ -187,7 +194,7 @@ describe('[db] web push', { skip: !HAS_DB }, () => {
     for (let i = 0; i < 20 && hitsFor(flaky).length < 3; i++) {
       await deliver.flushPush()
       await new Promise((r) => setTimeout(r, 60))
-      await db.execute(sql`UPDATE outbox SET available_at = now() WHERE topic = 'push' AND state = 'pending'`)
+      await db.execute(sql`UPDATE outbox SET available_at = now() WHERE topic = 'push' AND state = 'pending' AND payload->>'u' = ${bob.id}`)
     }
     assert.equal(hitsFor(gone).length, 1)
     assert.equal(await subCount(goneId), 0, 'removed after 410')
@@ -403,6 +410,40 @@ describe('[db] web push', { skip: !HAS_DB }, () => {
     assert.equal(p.title, 'Due today: "Due today"')
     assert.equal(p.id, n.id)
     assert.equal(hitsFor(b)[0].headers['urgency'], 'high')
+  })
+
+  it('a failed backup is pushed to the administrators who have push on, whatever kinds they chose (docs/adr/2792-*)', async () => {
+    const { checkBackupAlerts } = await import('../backup/monitor')
+    const { BACKUP_DIR } = await import('../backup/store')
+    assert.equal(BACKUP_DIR, backupDir, 'the monitor reads the folder of this test')
+    const [boss, quiet, off, bob] = [await h.makeUser('Boss'), await h.makeUser('Quiet'), await h.makeUser('Off'), await h.makeUser('Bob')]
+    for (const u of [boss, quiet, off]) await db.execute(sql`UPDATE users SET is_admin = true WHERE id = ${u.id}`)
+    await db.execute(sql`UPDATE users SET locale = 'ko' WHERE id = ${quiet.id}`)
+    const [b, q, o, m] = [browser('boss'), browser('quiet'), browser('off-admin'), browser('member')]
+    await subscribe(boss, b)
+    await subscribe(quiet, q)
+    await subscribe(off, o)
+    await subscribe(bob, m)
+    await req(quiet, 'PATCH', '/push/settings', { kinds: [] })
+    await req(off, 'PATCH', '/push/settings', { enabled: false })
+    const fail = (at: number) =>
+      writeFileSync(`${backupDir}/status.json`, JSON.stringify({ heartbeatAt: new Date().toISOString(), lastFailure: { at: new Date(at).toISOString(), kind: 'scheduled', message: 'cannot connect to SECRET-HOST' } }))
+    try {
+      fail(Date.now() - 1000)
+      assert.equal(await checkBackupAlerts(() => {}), true)
+      assert.equal(await checkBackupAlerts(() => {}), false, 'the same failure is told once')
+      await deliver.flushPush()
+      assert.deepEqual([b, q, o, m].map((x) => hitsFor(x).length), [1, 1, 0, 0])
+      const p = b.open(hitsFor(b)[0].body)
+      assert.deepEqual([p.title, p.body, p.url], ['A backup failed', 'Open Admin › Backups for details.', '/'])
+      assert.ok(!JSON.stringify(p).includes('SECRET-HOST'))
+      assert.equal(hitsFor(b)[0].headers['urgency'], 'high')
+      assert.equal(q.open(hitsFor(q)[0].body).title, '백업이 실패했습니다')
+      assert.deepEqual((await req(quiet, 'GET', '/push/settings')).json().kinds, [], 'the saved choice is untouched')
+    } finally {
+      rmSync(backupDir, { recursive: true, force: true })
+      await db.execute(sql`UPDATE users SET is_admin = false WHERE id IN (${boss.id}, ${quiet.id}, ${off.id})`)
+    }
   })
 
   it('WEB_PUSH=off: nothing is queued or sent, the routes say unavailable', async () => {

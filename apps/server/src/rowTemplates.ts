@@ -12,11 +12,15 @@
  * cap like the batch route, webhooks and createdVia like POST /pages, assignments for person
  * defaults, indexing after commit like instantiateTree.
  */
+import { hideFromAi } from './aiAccess'
+import { assertAiAddition } from './aiFormat'
+import { currentAi } from './aiScope'
 import { assertWorkspaceRoom } from './quota/room'
 import { and, asc, eq, inArray, max, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import * as Y from 'yjs'
 import type { CollectionField, RowDTO, RowTemplateDTO, TemplateCursorDTO, TemplateInputDTO, WorkspaceAccessRole } from '@inkling/shared'
-import { AGENT_PROP_PREFIX, agentPropKey, COLLECTION_MAX_ROWS, fillAutoProps, ROW_TEMPLATE_BODY_MAX_BYTES, ROW_TEMPLATE_DATE_RE, ROW_TEMPLATES_MAX } from '@inkling/shared'
+import { AGENT_PROP_PREFIX, agentPropKey, COLLECTION_MAX_ROWS, ROW_TEMPLATE_BODY_MAX_BYTES, ROW_TEMPLATE_DATE_RE, ROW_TEMPLATES_MAX, WAS_PROP_PREFIX } from '@inkling/shared'
 import { db } from './db/index'
 import { collectionRowTemplates, collections, pageDocs, pages, workspaces } from './db/schema'
 import { AppError, badRequest, notFound } from './errors'
@@ -36,7 +40,7 @@ import { sanitizeBatchProps } from './routes/collectionsExt'
 import { connectionKey } from './leases'
 import { normalizeAgentProps } from './teamAgents'
 import { parseDateValue } from './collectionQuery/filter'
-import { autoSourceColumns } from './collectionQuery/autoValues'
+import { autoSourceColumns, fillAuto } from './collectionQuery/autoValues'
 import { enqueueAssignments, newAssignees, taskAssignments } from './notify/producers'
 import { enqueueWebhookEvent } from './webhooks'
 import { outboxCommitted } from './outbox'
@@ -161,7 +165,8 @@ export function toRowTemplateDTO(row: RowTemplateRow): RowTemplateDTO {
     name: row.name,
     icon: row.icon,
     title: row.title,
-    props: (row.props ?? {}) as Record<string, unknown>,
+    // values a type change could not write stay on the server (docs/adr/2731-*)
+    props: Object.fromEntries(Object.entries((row.props ?? {}) as Record<string, unknown>).filter(([k]) => !k.startsWith(WAS_PROP_PREFIX))),
     isDefault: row.isDefault,
     sortOrder: row.sortOrder,
     inputs: templateInputs(row),
@@ -170,11 +175,19 @@ export function toRowTemplateDTO(row: RowTemplateRow): RowTemplateDTO {
   }
 }
 
+/**
+ * SQL: the row templates the caller is told about. One made from a row AI connections do not see is left out for them, from
+ * the list, by its id and as the default of new rows (docs/adr/2761-*).
+ */
+export function rowTemplateSeen(): SQL | undefined {
+  return currentAi() ? eq(collectionRowTemplates.aiHidden, false) : undefined
+}
+
 export async function listRowTemplates(collectionId: string): Promise<RowTemplateRow[]> {
   return db
     .select()
     .from(collectionRowTemplates)
-    .where(eq(collectionRowTemplates.collectionId, collectionId))
+    .where(and(eq(collectionRowTemplates.collectionId, collectionId), rowTemplateSeen()))
     .orderBy(asc(collectionRowTemplates.sortOrder), asc(collectionRowTemplates.createdAt), asc(collectionRowTemplates.id))
 }
 
@@ -225,6 +238,10 @@ export interface CreateRowArgs {
 
 export interface CreateRowResult {
   row: RowDTO
+  /** its template was made from a row hidden from AI, so the new row is hidden too */
+  aiHidden?: true
+  /** the database's properties when the row was made */
+  fields: CollectionField[]
   templateId: string | null
   cursor?: TemplateCursorDTO
 }
@@ -235,82 +252,198 @@ async function pickTemplate(collectionId: string, template: string | null | unde
     template === undefined
       ? and(eq(collectionRowTemplates.collectionId, collectionId), eq(collectionRowTemplates.isDefault, true))
       : and(eq(collectionRowTemplates.collectionId, collectionId), eq(collectionRowTemplates.id, template))
-  const [row] = await db.select().from(collectionRowTemplates).where(cond).limit(1)
+  const [row] = await db.select().from(collectionRowTemplates).where(and(cond, rowTemplateSeen())).limit(1)
   if (!row && template !== undefined) throw notFound('TEMPLATE_NOT_FOUND', 'Row template not found in this collection')
   return row ?? null
 }
 
+/** One of the rows of createRows; `template` and `inputs` are the batch's. */
+export interface NewRow {
+  title?: string
+  props?: Record<string, unknown>
+}
+
+export interface CreateRowsArgs extends Omit<CreateRowArgs, 'title' | 'props'> {
+  rows: NewRow[]
+  /**
+   * Several rows from one call (docs/adr/2643-*): a value that would be dropped (not a fit for its
+   * property, a link to a row that is not there) is an error naming the row, and nothing is written.
+   */
+  strict?: boolean
+  /** Ids of the rows (rowIdsOfKey), in order; absent = the database makes them. */
+  ids?: string[]
+  /** Under the tree lock, before anything is written: rows this key already made end the call. */
+  already?: (tx: Exec) => Promise<boolean>
+}
+
+export interface CreateRowsResult {
+  rows: RowDTO[]
+  aiHidden?: true
+  fields: CollectionField[]
+  templateId: string | null
+  /** Where {{cursor}} was in the first row's body. */
+  cursor?: TemplateCursorDTO
+}
+
+type Exec = Parameters<Parameters<typeof withTreeLock>[1]>[0]
+
+/** What is wrong with which rows (1-based) of a batch; nothing was written. */
+export function rowsInvalid(errors: { row: number; message: string }[]): AppError {
+  const shown = errors.slice(0, 20).map((x) => `row ${x.row}: ${x.message}`)
+  return new AppError(
+    400,
+    'ROWS_INVALID',
+    `${shown.join('; ')}${errors.length > shown.length ? `; … ${errors.length - shown.length} more` : ''}. Nothing was written`,
+    undefined,
+    { rows: errors.slice(0, 200) },
+  )
+}
+
+/** Thrown inside the transaction when `already` says the rows are there. */
+class AlreadyMade extends Error {}
+
 export async function createRow(a: CreateRowArgs): Promise<CreateRowResult> {
+  const r = await createRows({ ...a, rows: [{ title: a.title, props: a.props }] })
+  return { row: r!.rows[0], fields: r!.fields, templateId: r!.templateId, ...(r!.aiHidden ? { aiHidden: true as const } : {}), ...(r!.cursor ? { cursor: r!.cursor } : {}) }
+}
+
+/** Template bodies indexed before a batch is answered; the rest follow one batch at a time. */
+const INDEXED_BEFORE_ANSWER = 10
+let indexQueue: Promise<void> = Promise.resolve()
+/** Waits for the bodies still being indexed (tests, shutdown). */
+export const rowIndexingIdle = (): Promise<void> => indexQueue
+
+async function indexBody(rowId: string, state: Buffer, user: CreateRowArgs['user']): Promise<void> {
+  try {
+    const blocks = stateToBlocks(state)
+    await reindexPageText(rowId, blocks)
+    // the template body's sections are the row creator's in the change feed (docs/adr/1650-*)
+    await withEditActor([rowId], actorOf(user), () => reindexPageChunks(rowId, blocks))
+    await reindexPageTags(rowId, blocks)
+    await reindexPageTasks(rowId, blocks)
+    await reindexPageLinks(rowId, blocks)
+  } catch (err) {
+    console.error('[inkling] row template: indexing failed', rowId, err)
+  }
+}
+
+interface PreparedRow {
+  title: string
+  props: Record<string, unknown>
+  given: Record<string, unknown>
+  state?: Buffer
+  agentAssigned: Awaited<ReturnType<typeof normalizeAgentProps>>
+}
+
+/**
+ * New rows of a collection, one or several, in one transaction: every row gets the template, its
+ * defaults, links, assignments, webhook events and change log entry exactly like a single one (the
+ * single create is this with one row). Null when `already` said the rows exist.
+ */
+export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | null> {
   const coll = a.collection
+  const many = a.rows.length > 1
   const tpl = await pickTemplate(coll.id, a.template)
   // Field definitions: to check the values and to answer with the row's automatic values (docs/adr/2140-*).
   const fields = (((
     await db.select({ fields: collections.fields }).from(collections).where(eq(collections.pageId, coll.id)).limit(1)
   )[0]?.fields ?? []) as CollectionField[])
+  const byId = new Map(fields.map((f) => [f.id, f]))
+  const relations = fields.filter((f) => f.type === 'relation' && f.relation?.targetPageId)
+  const errors: { row: number; message: string }[] = []
+  /** A refusal of one row: thrown as it is for a single row, collected with the row's number for several. */
+  const refuse = (i: number, err: unknown) => {
+    if (!a.strict || !(err instanceof AppError)) throw err
+    errors.push({ row: i + 1, message: err.message })
+  }
 
   // Explicit values: the batch rules, non-members → 400. Relation values are written below in the
-  // row's own transaction (docs/adr/1524-*), with the same rules as PATCH /pages/:id/props.
+  // rows' own transaction (docs/adr/1524-*), with the same rules as PATCH /pages/:id/props.
   // An agent connection next to a person cell (docs/adr/1864-*, 2612-*) is checked and stored with the
   // row, by the rules of PATCH /pages/:id/props; a refused one makes no row. The collection stands in for the
   // row in the range check: a new row is reached exactly when its collection is.
-  const given = { ...(a.props ?? {}) }
-  const withAgent = Object.keys(given).some((k) => k.startsWith(AGENT_PROP_PREFIX))
-  if (withAgent && a.role === 'guest') throw new AppError(403, 'GUEST_PERSON', 'Guests cannot assign people')
-  const agentAssigned = withAgent ? await normalizeAgentProps(db, coll.workspaceId, fields, {}, given, coll.id) : []
-  const explicit = sanitizeBatchProps(new Map(fields.map((f) => [f.id, f])), given).set
-  for (const x of agentAssigned) explicit[agentPropKey(x.fieldId)] = given[agentPropKey(x.fieldId)]
-  const relationWrites = fields.filter(
-    (f) => f.type === 'relation' && f.relation?.targetPageId && a.props?.[f.id] !== undefined && a.props[f.id] !== null,
-  )
-  if ((await nonMemberPersonIds(coll.workspaceId, fields, [explicit])).length) {
-    throw badRequest('Person cells may only reference members of this workspace')
+  const prepared: PreparedRow[] = []
+  for (const [i, r] of a.rows.entries()) {
+    const given = { ...(r.props ?? {}) }
+    const withAgent = Object.keys(given).some((k) => k.startsWith(AGENT_PROP_PREFIX))
+    if (withAgent && a.role === 'guest') throw new AppError(403, 'GUEST_PERSON', 'Guests cannot assign people')
+    let agentAssigned: PreparedRow['agentAssigned'] = []
+    if (withAgent) {
+      try {
+        agentAssigned = await normalizeAgentProps(db, coll.workspaceId, fields, {}, given, coll.id)
+      } catch (err) {
+        refuse(i, err)
+      }
+    }
+    const explicit = sanitizeBatchProps(byId, given).set
+    if (a.strict) {
+      for (const [k, v] of Object.entries(given)) {
+        if (v === null || k in explicit || k.startsWith(AGENT_PROP_PREFIX) || relations.some((f) => f.id === k)) continue
+        errors.push({ row: i + 1, message: byId.has(k) ? `the value of "${byId.get(k)!.name}" does not fit its type` : `there is no property ${k}` })
+      }
+    }
+    for (const x of agentAssigned) explicit[agentPropKey(x.fieldId)] = given[agentPropKey(x.fieldId)]
+    prepared.push({ title: (r.title ?? '').trim().slice(0, 300), props: explicit, given, agentAssigned })
   }
-  // a guest cannot see the member list, so it cannot assign people (docs/adr/2146-*)
-  if (a.role === 'guest' && fields.some((f) => f.type === 'person' && f.id in explicit)) {
+  // a guest cannot see the member list, so it cannot assign people (docs/adr/2146-*); before the answer below, which tells members apart
+  if (a.role === 'guest' && fields.some((f) => f.type === 'person' && prepared.some((r) => f.id in r.props))) {
     throw new AppError(403, 'GUEST_PERSON', 'Guests cannot assign people')
   }
+  const strangers = await nonMemberPersonIds(coll.workspaceId, fields, prepared.map((r) => r.props))
+  if (strangers.length) {
+    const gone = new Set(strangers)
+    prepared.forEach((r, i) => {
+      if (Object.values(r.props).some((v) => typeof v === 'string' && gone.has(v))) refuse(i, badRequest('Person cells may only reference members of this workspace'))
+    })
+    if (!errors.length) throw badRequest('Person cells may only reference members of this workspace')
+  }
+  if (errors.length) throw rowsInvalid(errors)
 
-  let title = (a.title ?? '').trim().slice(0, 300)
-  let props: Record<string, unknown> = explicit
-  let state: Buffer | undefined
   let cursor: { blockId: string; offset: number } | undefined
   if (tpl) {
     const ws = (await db.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, coll.workspaceId)).limit(1))[0]
     const now = wallClock(new Date(), a.tz)
-    const ctx: VarContext = {
-      title: '',
-      author: a.user.name,
-      workspace: ws?.name ?? '',
-      locale: a.locale,
-      now,
-      inputs: a.inputs ?? {},
-    }
-    // Title first, so {{title}} in the body and the defaults is the row's title.
-    if (!title) title = renderString(tpl.title, ctx).text.trim().slice(0, 300)
-    ctx.title = title
-    const defaults = resolveTemplateProps(fields, (tpl.props ?? {}) as Record<string, unknown>, {
-      today: formatDate(now, 'YYYY-MM-DD', a.locale),
-      userId: a.user.id,
-      render: (s) => renderString(s, ctx).text,
-    })
-    // A member removed since the template was saved: drop that default instead of failing.
-    const gone = new Set(await nonMemberPersonIds(coll.workspaceId, fields, [defaults]))
-    for (const [k, v] of Object.entries(defaults)) if (typeof v === 'string' && gone.has(v)) delete defaults[k]
-    props = { ...defaults, ...explicit }
-    if (tpl.state && tpl.state.length) {
-      const r = transformDocState(tpl.state, {
-        render: (s, allowCursor) => renderString(s, ctx, allowCursor),
-        // Internal links keep their targets: the template is not a tree of its own.
-        remapHref: () => null,
-        wantCursor: true,
+    // A member removed since the template was saved: drop that default instead of failing. Person
+    // defaults hold no variables, so they are the same for every row.
+    let gone: Set<string> | null = null
+    for (const [i, r] of prepared.entries()) {
+      const ctx: VarContext = {
+        title: '',
+        author: a.user.name,
+        workspace: ws?.name ?? '',
+        locale: a.locale,
+        now,
+        inputs: a.inputs ?? {},
+      }
+      // Title first, so {{title}} in the body and the defaults is the row's title.
+      if (!r.title) r.title = renderString(tpl.title, ctx).text.trim().slice(0, 300)
+      ctx.title = r.title
+      const defaults = resolveTemplateProps(fields, (tpl.props ?? {}) as Record<string, unknown>, {
+        today: formatDate(now, 'YYYY-MM-DD', a.locale),
+        userId: a.user.id,
+        render: (s) => renderString(s, ctx).text,
       })
-      state = r.state
-      cursor = r.cursor
+      gone ??= new Set(await nonMemberPersonIds(coll.workspaceId, fields, [defaults]))
+      for (const [k, v] of Object.entries(defaults)) if (typeof v === 'string' && gone.has(v)) delete defaults[k]
+      r.props = { ...defaults, ...r.props }
+      if (tpl.state && tpl.state.length) {
+        const t = transformDocState(tpl.state, {
+          render: (s, allowCursor) => renderString(s, ctx, allowCursor),
+          // Internal links keep their targets: the template is not a tree of its own.
+          remapHref: () => null,
+          wantCursor: i === 0,
+        })
+        r.state = t.state
+        if (i === 0) cursor = t.cursor
+        // bodies are rendered on the event loop: other requests get a turn between them
+        if (many) await new Promise((next) => setImmediate(next))
+      }
     }
   }
 
   let queued: OutboxTopic[] = []
-  const row = await withTreeLock(coll.workspaceId, async (tx) => {
+  const written = withTreeLock(coll.workspaceId, async (tx) => {
+    if (a.already && (await a.already(tx))) throw new AlreadyMade()
     // Placement re-checks the collection under the tree lock: live, editable for this person or
     // agent (edit lock, docs/adr/0970-*), within the depth cap. New rows add nothing public.
     const chain = await assertPlacement(tx, {
@@ -319,96 +452,131 @@ export async function createRow(a: CreateRowArgs): Promise<CreateRowResult> {
       role: a.role,
       userId: a.user.id,
       publicRule: false,
+      append: true,
     })
+    // where AI connections may only add, new rows may need a set form (docs/adr/2762-*)
+    for (const r of prepared) await assertAiAddition(tx, coll.id, { title: r.title, blocks: r.state ? stateToBlocks(r.state) : [] })
     // Row cap and next sort order in one pass over the collection's children.
     const [{ n, maxSort }] = await tx
       .select({ n: sql<number>`count(*) FILTER (WHERE ${pages.deletedAt} IS NULL)::int`, maxSort: max(pages.sortOrder) })
       .from(pages)
       .where(and(eq(pages.workspaceId, coll.workspaceId), eq(pages.parentId, coll.id)))
-    if (n + 1 > COLLECTION_MAX_ROWS) throw badRequest(`A collection can hold at most ${COLLECTION_MAX_ROWS} rows`)
+    if (n + prepared.length > COLLECTION_MAX_ROWS) throw badRequest(`A collection can hold at most ${COLLECTION_MAX_ROWS} rows`)
     // Relation links in the same transaction as the row: visible live rows of the target only
-    // (others dropped, as PATCH /props does); two-way targets must be editable, or no row is made.
-    const links: { field: CollectionField; ids: string[] }[] = []
-    for (const f of relationWrites) {
-      let ids = await normalizeRelationWrite(tx, f, undefined, a.props![f.id], a.user.id)
-      // a new row's parent (sub-items, docs/adr/2144-*): one row; a new row has no sub-items, so no cycle
-      if (f.relation?.subItems) ids = ids.slice(0, 1)
-      if (ids.length) {
-        props = { ...props, [f.id]: ids }
-        links.push({ field: f, ids })
+    // (others dropped, as PATCH /props does; an error for a batch); two-way targets must be editable,
+    // or no row is made. Rows of a batch often link the same rows: each distinct cell is looked up once.
+    const seen = new Map<string, string[]>()
+    const links: { field: CollectionField; ids: string[]; row: number }[] = []
+    for (const [i, r] of prepared.entries()) {
+      for (const f of relations) {
+        const v = r.given[f.id]
+        if (v === undefined || v === null) continue
+        const key = `${f.id} ${JSON.stringify(v)}`
+        let ids = seen.get(key)
+        if (!ids) seen.set(key, (ids = await normalizeRelationWrite(tx, f, undefined, v, a.user.id)))
+        if (a.strict && ids.length < new Set(Array.isArray(v) ? v : [v]).size) {
+          errors.push({ row: i + 1, message: `"${f.name}" links a row that is not in its target database (or not visible to you)` })
+        }
+        // a new row's parent (sub-items, docs/adr/2144-*): one row; a new row has no sub-items, so no cycle
+        if (f.relation?.subItems) ids = ids.slice(0, 1)
+        if (ids.length) {
+          r.props = { ...r.props, [f.id]: ids }
+          links.push({ field: f, ids, row: i })
+        }
       }
     }
-    const mirrored = links.flatMap((l) => (l.field.relation?.twoWay ? l.ids : []))
+    if (errors.length) throw rowsInvalid(errors)
+    const mirrored = [...new Set(links.flatMap((l) => (l.field.relation?.twoWay ? l.ids : [])))]
     if (mirrored.length) await assertAllEditable(tx, mirrored, actorFor(a.user.id, a.role))
-    await assertWorkspaceRoom(tx, coll.workspaceId, { pages: 1, bytes: state?.length ?? 0 }) // docs/adr/2505-*
-    const [created] = await tx
+    // all rows or none (docs/adr/2505-*)
+    await assertWorkspaceRoom(tx, coll.workspaceId, { pages: prepared.length, bytes: prepared.reduce((sum, r) => sum + (r.state?.length ?? 0), 0) })
+    const made = await tx
       .insert(pages)
-      .values({
-        workspaceId: coll.workspaceId,
-        parentId: coll.id,
-        kind: 'doc',
-        scope: chain[0].scope,
-        title,
-        // The template's icon becomes the row's icon, as a page made from a template keeps its icon.
-        icon: tpl?.icon ?? null,
-        props,
-        sortOrder: (maxSort ?? 0) + 1000,
-        createdBy: a.user.id,
-        createdVia: a.user.via ? a.user.via.slice(0, 100) : null,
-      })
+      .values(
+        prepared.map((r, i) => ({
+          ...(a.ids ? { id: a.ids[i] } : {}),
+          workspaceId: coll.workspaceId,
+          parentId: coll.id,
+          kind: 'doc' as const,
+          scope: chain[0].scope,
+          title: r.title,
+          // The template's icon becomes the row's icon, as a page made from a template keeps its icon.
+          icon: tpl?.icon ?? null,
+          props: r.props,
+          sortOrder: (maxSort ?? 0) + 1000 * (i + 1),
+          createdBy: a.user.id,
+          createdVia: a.user.via ? a.user.via.slice(0, 100) : null,
+        })),
+      )
       .returning({ ...pageColumns, props: pages.props, ...autoSourceColumns })
-    for (const l of links) await syncPairedLinks(tx, l.field, created.id, [], l.ids)
-    if (state) await tx.insert(pageDocs).values({ pageId: created.id, state })
+    // in the order given, whatever order the insert answers in
+    const created = [...made].sort((x, y) => x.sortOrder - y.sortOrder)
+    if (tpl?.aiHidden) await hideFromAi(tx, coll.workspaceId, created.map((r) => r.id), a.user.id) // docs/adr/2761-*
+    for (const l of links) await syncPairedLinks(tx, l.field, created[l.row].id, [], l.ids)
+    const docs = prepared.flatMap((r, i) => (r.state ? [{ pageId: created[i].id, state: r.state }] : []))
+    if (docs.length) await tx.insert(pageDocs).values(docs)
     // Person defaults and values are assignments (docs/adr/1000-*); webhooks like POST /pages.
-    // Both commit with the row (docs/adr/1150-*).
+    // Both commit with the rows (docs/adr/1150-*).
     // A person assigned together with their agent hears about it as the agent's person (docs/adr/1863-*).
-    queued = await enqueueAssignments(tx, [
-      ...taskAssignments({
-        workspaceId: coll.workspaceId,
-        rowId: created.id,
-        actorId: a.user.id,
-        via: a.user.via ?? null,
-        changes: newAssignees(fields, {}, props)
-          .map((c) => ({ ...c, userIds: c.userIds.filter((u) => !agentAssigned.some((x) => x.field === c.field && x.conn.userId === u)) }))
-          .filter((c) => c.userIds.length),
-      }),
-      ...agentAssigned
-        .filter((x) => x.conn.key !== connectionKey(a.user))
-        .map((x) => ({ workspaceId: coll.workspaceId, pageId: created.id, actorId: a.user.id, via: a.user.via ?? null, kind: 'task_assigned' as const, userIds: [x.conn.userId], field: x.field, connection: x.conn.key })),
-    ])
-    if (created.scope === 'shared') {
-      const n = await enqueueWebhookEvent(tx, { type: 'page_created', workspaceId: coll.workspaceId, pageId: created.id, actorId: a.user.id })
-      if (n > 0) queued = [...queued, 'webhook']
+    queued = await enqueueAssignments(
+      tx,
+      prepared.flatMap((r, i) => [
+        ...taskAssignments({
+          workspaceId: coll.workspaceId,
+          rowId: created[i].id,
+          actorId: a.user.id,
+          via: a.user.via ?? null,
+          changes: newAssignees(fields, {}, r.props)
+            .map((c) => ({ ...c, userIds: c.userIds.filter((u) => !r.agentAssigned.some((x) => x.field === c.field && x.conn.userId === u)) }))
+            .filter((c) => c.userIds.length),
+        }),
+        ...r.agentAssigned
+          .filter((x) => x.conn.key !== connectionKey(a.user))
+          .map((x) => ({ workspaceId: coll.workspaceId, pageId: created[i].id, actorId: a.user.id, via: a.user.via ?? null, kind: 'task_assigned' as const, userIds: [x.conn.userId], field: x.field, connection: x.conn.key })),
+      ]),
+    )
+    if (chain[0].scope === 'shared') {
+      let hooks = 0
+      for (const c of created) {
+        const sent = await enqueueWebhookEvent(tx, { type: 'page_created', workspaceId: coll.workspaceId, pageId: c.id, actorId: a.user.id })
+        hooks += sent
+      }
+      if (hooks > 0) queued = [...queued, 'webhook']
     }
-    // Change feed (docs/adr/1650-*): the row is logged as added with it; a template body indexed
-    // after the commit follows as added sections.
-    await recordPageEvents([{ pageId: created.id, kind: 'page_added' }], actorOf(a.user), tx)
+    // Change feed (docs/adr/1650-*): the row is logged as added with it (and starts the database's
+    // automations); a template body indexed after the commit follows as added sections.
+    await recordPageEvents(created.map((c) => ({ pageId: c.id, kind: 'page_added' as const })), actorOf(a.user), tx)
     queued = [...queued, 'change']
     return created
   })
+  let rows: Awaited<typeof written>
+  try {
+    rows = await written
+  } catch (err) {
+    if (err instanceof AlreadyMade) return null
+    throw err
+  }
   outboxCommitted(queued)
 
   // Indexing after commit (best-effort, like instantiateTree): search, chunks, tags, tasks, links.
-  if (state) {
-    try {
-      const blocks = stateToBlocks(state)
-      await reindexPageText(row.id, blocks)
-      // the template body's sections are the row creator's in the change feed (docs/adr/1650-*)
-      await withEditActor([row.id], actorOf(a.user), () => reindexPageChunks(row.id, blocks))
-      await reindexPageTags(row.id, blocks)
-      await reindexPageTasks(row.id, blocks)
-      await reindexPageLinks(row.id, blocks)
-    } catch (err) {
-      console.error('[inkling] row template: indexing failed', row.id, err)
-    }
+  // A body takes about 60 ms, so a large batch does not wait for all of them (docs/adr/2643-*).
+  const bodies = rows.flatMap((row, i) => (prepared[i].state ? [{ id: row.id, state: prepared[i].state! }] : []))
+  for (const b of bodies.slice(0, INDEXED_BEFORE_ANSWER)) await indexBody(b.id, b.state, a.user)
+  const later = bodies.slice(INDEXED_BEFORE_ANSWER)
+  if (later.length) {
+    indexQueue = indexQueue.then(async () => {
+      for (const b of later) await indexBody(b.id, b.state, a.user)
+    })
   }
-  const dto = toRowDTO(row, { ...((row.props ?? {}) as Record<string, unknown>) })
-  // automatic values of the new row (docs/adr/2140-*)
-  fillAutoProps(fields, dto.props, row)
+  const dtos = rows.map((row) => toRowDTO(row, { ...((row.props ?? {}) as Record<string, unknown>) }))
+  // automatic values of the new rows (docs/adr/2140-*)
+  await fillAuto(fields, dtos, rows, 'new')
   return {
-    row: dto,
+    rows: dtos,
+    fields,
     templateId: tpl?.id ?? null,
-    ...(cursor ? { cursor: { pageId: row.id, ...cursor } } : {}),
+    ...(tpl?.aiHidden ? { aiHidden: true as const } : {}),
+    ...(cursor ? { cursor: { pageId: rows[0].id, ...cursor } } : {}),
   }
 }
 
@@ -425,6 +593,8 @@ export interface TRowTemplate {
   /** base64 Yjs V1 update; missing = empty body */
   state?: string
   isDefault: boolean
+  /** made from a row AI connections do not see */
+  aiHidden?: true
 }
 
 /** Templates of these collections, for a snapshot. Person defaults other than 'me' are dropped. */
@@ -437,7 +607,7 @@ export async function snapshotRowTemplates(
   const rows = await db
     .select()
     .from(collectionRowTemplates)
-    .where(inArray(collectionRowTemplates.collectionId, collectionIds))
+    .where(and(inArray(collectionRowTemplates.collectionId, collectionIds), rowTemplateSeen()))
     .orderBy(asc(collectionRowTemplates.sortOrder), asc(collectionRowTemplates.createdAt), asc(collectionRowTemplates.id))
   for (const r of rows) {
     const fields = fieldsOf(r.collectionId)
@@ -452,6 +622,7 @@ export async function snapshotRowTemplates(
       props,
       ...(r.state && r.state.length ? { state: Buffer.from(toV1(r.state)).toString('base64') } : {}),
       isDefault: r.isDefault,
+      ...(r.aiHidden ? { aiHidden: true as const } : {}),
     })
     out.set(r.collectionId, list)
   }
@@ -481,6 +652,7 @@ export async function insertRowTemplates(
         props: t.props,
         state,
         isDefault,
+        aiHidden: t.aiHidden === true,
         sortOrder: (i + 1) * 1000,
         createdBy: e.userId,
       })
@@ -504,9 +676,10 @@ export async function copyRowTemplates(
   const map = JSON.stringify(Object.fromEntries(collectionIds.map((id) => [id, idMap.get(id)])))
   await tx.execute(sql`
     INSERT INTO collection_row_templates
-      (collection_id, name, icon, title, props, state, is_default, sort_order, created_by)
-    SELECT m.new_id::uuid, t.name, t.icon, t.title, t.props, t.state, t.is_default, t.sort_order, ${userId}
+      (collection_id, name, icon, title, props, state, is_default, ai_hidden, sort_order, created_by)
+    SELECT m.new_id::uuid, t.name, t.icon, t.title, t.props, t.state, t.is_default, t.ai_hidden, t.sort_order, ${userId}
       FROM collection_row_templates t
       JOIN jsonb_each_text(${map}::jsonb) AS m(old_id, new_id) ON t.collection_id = m.old_id::uuid
+     ${currentAi() ? sql`WHERE NOT t.ai_hidden` : sql``}
   `)
 }

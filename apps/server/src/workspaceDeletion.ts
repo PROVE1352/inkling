@@ -8,7 +8,7 @@ import { env } from './env'
 import { badRequest, forbidden, notFound } from './errors'
 import { lockWorkspaceMembers, memberRoleTx } from './helpers'
 import { lockTree, type Tx } from './pageTree'
-import { workspaceRestoreMs } from './workspaceLive'
+import { permanentDeleteFrom, sharedPurgeGraceDays, workspaceRestoreMs } from './workspaceLive'
 import { recordAudit } from './workspaceAdmin'
 import type { AuditActor } from './workspaceAdmin'
 import { isTwoFactorBlocked, twoFactorRequired } from './twoFactorPolicy'
@@ -160,6 +160,7 @@ export async function listRestorableWorkspaces(userId: string) {
       name: workspaces.name,
       icon: workspaces.icon,
       deletedAt: workspaces.deletedAt,
+      members: sql<number>`(SELECT count(*)::int FROM workspace_members a WHERE a.workspace_id = ${workspaces.id})`,
     })
     .from(workspaceMembers)
     .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
@@ -180,6 +181,7 @@ export async function listRestorableWorkspaces(userId: string) {
       icon: r.icon,
       deletedAt: deletedAt.toISOString(),
       purgeAt: new Date(deletedAt.getTime() + workspaceRestoreMs()).toISOString(),
+      permanentFrom: permanentDeleteFrom(deletedAt, Number(r.members) - 1)?.toISOString() ?? null,
     }
   })
 }
@@ -285,5 +287,6 @@ export async function workspaceDeletePreview(workspaceId: string) {
     publicLinks: Number(r?.publicLinks ?? 0),
     members: Number(r?.members ?? 0),
     restoreDays: workspaceRestoreMs() / 86_400_000,
+    graceDays: Number(r?.members ?? 0) > 1 ? sharedPurgeGraceDays() : 0,
   }
 }

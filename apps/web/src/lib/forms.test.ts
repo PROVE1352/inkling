@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { defaultFormSettings } from '@inkling/shared'
-import { addableQuestions, formProblems, memberQuestions, moveQuestion, publicFormModel, publicQuestions } from './forms'
+import { addableQuestions, deadlineIso, deadlineParts, deadlineText, formProblems, memberQuestions, moveQuestion, publicFormModel, publicQuestions } from './forms'
+import { setLocaleChoice, t } from '../i18n'
 import { formulaErrorOf, formulaText, withFormulas } from './formulas'
 import { applyView, formatValue } from './collection'
 
@@ -59,6 +60,22 @@ describe('form questions', () => {
     assert.deepEqual(formProblems(m.settings, m.fields, { title: 'a', st: 'Nope' }, true), { st: 'invalid', ok: 'required' })
     assert.deepEqual(formProblems(m.settings, m.fields, { title: 'a', st: 'done', ok: true }, true), {})
   })
+  it('the title question of a public form is named in the reader’s language, as the title column is', () => {
+    const dto = { title: 'x', description: '', submitLabel: null, successMessage: null, honeypot: 'website', fields: [
+      { key: 'title', name: 'Title', type: 'title', required: true, description: '' },
+      { key: 'st', name: 'Title', type: 'text', required: false, description: '' },
+    ] }
+    try {
+      setLocaleChoice('ko')
+      // a property somebody called "Title" keeps its name
+      assert.deepEqual(publicQuestions(dto).map((q) => q.name), [t('table.title'), 'Title'])
+      assert.equal(t('table.title'), '제목')
+      setLocaleChoice('en')
+      assert.deepEqual(publicQuestions(dto).map((q) => q.name), ['Title', 'Title'])
+    } finally {
+      setLocaleChoice(null)
+    }
+  })
   it('the editor offers what is not asked yet and moves questions', () => {
     const s = { fields: [{ fieldId: 'n' }, { fieldId: 'st' }] }
     assert.deepEqual(addableQuestions(s, fields, (t) => ['select', 'number', 'checkbox', 'person'].includes(t)), ['title', 'who', 'ok'])
@@ -92,5 +109,24 @@ describe('formula cells on the web', () => {
   it('rows are returned as they are when the collection has no formula', () => {
     const plain = fields.slice(0, 5)
     assert.equal(withFormulas(rows, plain), rows)
+  })
+})
+
+describe('closing date of a public form (docs/adr/2811-*)', () => {
+  it('the inputs and the stored moment go both ways, and the minute picked is still open', () => {
+    const iso = deadlineIso('2026-12-31', '23:59')
+    assert.deepEqual(deadlineParts(iso), { date: '2026-12-31', time: '23:59' })
+    assert.equal(new Date(iso).getTime() + 1, new Date(2027, 0, 1).getTime())
+    assert.equal(deadlineIso('2026-12-31', ''), iso, 'no time yet = the end of the day')
+    assert.deepEqual(deadlineParts(undefined), { date: '', time: '23:59' })
+    assert.deepEqual(deadlineParts('nonsense'), { date: '', time: '23:59' })
+  })
+  it('a date still being typed is not saved', () => {
+    for (const d of ['', '0002-12-31', '0202-12-31', '2026-12']) assert.equal(deadlineIso(d, '10:00'), null)
+  })
+  it('visitors read it with the time zone named', () => {
+    const iso = '2026-12-31T14:59:59.999Z'
+    const zone = new Date(iso).toLocaleString('en', { timeZoneName: 'short' }).split(' ').pop()
+    assert.ok(deadlineText(iso, 'en').includes('2026') && deadlineText(iso, 'en').endsWith(zone))
   })
 })

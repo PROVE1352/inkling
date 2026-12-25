@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { sayHiddenFromAi } from '../../lib/aiAsk'
 import { createReactBlockSpec } from '@blocknote/react'
 import type { SlashItem } from '../../lib/slashLayout'
 import type { BlockNoteEditor } from '@blocknote/core'
@@ -140,7 +141,12 @@ function ButtonBlockView({ editor, block }: { editor: AnyEditor; block: { id: st
             },
           },
           {
-            request: (path, init) => api(path, init),
+            request: async <T,>(path: string, init: { method: 'POST' | 'PATCH'; body: string }) => {
+              const res = await api<T>(path, init)
+              const made = res as { aiHidden?: boolean; row?: { id: string } } | null
+              if (made?.aiHidden && made.row) sayHiddenFromAi(qc, wsId, [made.row.id]) // docs/adr/2761-*
+              return res
+            },
             loadFields: fetchCollectionFields,
             openPage: (id) => navigate(`/w/${wsId}/p/${id}`),
             openUrl: (url) => {
@@ -235,7 +241,7 @@ function ButtonBlockView({ editor, block }: { editor: AnyEditor; block: { id: st
           </span>
         )}
       </div>
-      {!hostPageId && !editable && <p className="text-[11px] text-sub">{tt('button.onlyOnPage')}</p>}
+      {!hostPageId && !editable && <p className="text-xs text-sub">{tt('button.onlyOnPage')}</p>}
       {result?.kind === 'error' && (
         <p className="text-xs text-red-600" role="alert" data-button-error>
           {result.text}

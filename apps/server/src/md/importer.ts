@@ -1,3 +1,5 @@
+import { settleCreated } from '../aiAccess'
+import { assertAiAddition } from '../aiFormat'
 import { assertWorkspaceRoom, fileLimitBytes, fileStorageOverhead } from '../quota/room'
 import { dropFiles } from '../quota/files'
 import { and, asc, eq, isNull, max } from 'drizzle-orm'
@@ -196,8 +198,9 @@ export async function createMarkdownPage(args: {
 
   const page = await withTreeLock(workspaceId, async (tx) => {
     const scope = parentId
-      ? (await assertPlacement(tx, { workspaceId, parentId, role, userId }))[0].scope
+      ? (await assertPlacement(tx, { workspaceId, parentId, role, userId, append: true }))[0].scope
       : args.scope
+    await assertAiAddition(tx, parentId, { title, blocks })
     const sortOrder = await nextSortOrderBase(tx, workspaceId, parentId)
     await assertWorkspaceRoom(tx, workspaceId, { pages: 1, bytes: Buffer.byteLength(markdown) }) // docs/adr/2505-*
     const [row] = await tx
@@ -205,6 +208,7 @@ export async function createMarkdownPage(args: {
       .values({ id, workspaceId, parentId, kind: 'doc', scope, title, sortOrder, createdBy: userId, createdVia: args.via ? args.via.slice(0, 100) : null })
       .returning(pageColumns)
     await tx.insert(pageDocs).values({ pageId: id, state })
+    await settleCreated(tx, id) // the sidebar section it landed in (docs/adr/2762-*)
     return row
   })
 
@@ -609,6 +613,7 @@ export async function importEntries(
       createdIdByPath.set(node.nodePath, row.id)
       out.push(row)
     }
+    await settleCreated(tx, out.filter((row) => row.parentId === parentId).map((row) => row.id))
     return out
   }).catch(async (err: unknown) => {
     // no page was made: the attachments written above would be orphans (rows and blobs)

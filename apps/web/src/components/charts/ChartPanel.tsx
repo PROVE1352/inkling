@@ -6,7 +6,9 @@ import type { ChartBlockConfig, ChartDataDTO } from '@inkling/shared'
 import { ApiError } from '../../api'
 import { useChartData } from '../../chartApi'
 import { t, useLocale } from '../../i18n'
+import { usePrinting } from '../../lib/printing'
 import { useTheme } from '../../lib/theme'
+import { useIsGuest } from '../../lib/useGuest'
 import { toChartSpec } from './adapter'
 import type { AdapterLabels } from './adapter'
 
@@ -24,7 +26,7 @@ export function ChartGlyph({ size = 16 }: { size?: number }) {
   )
 }
 
-/** True once the element has been on screen (charts and their data load lazily). */
+/** True once the element has been on screen (charts and their data load lazily; printing loads them all). */
 export function useSeen(el: HTMLElement | null): boolean {
   const [seen, setSeen] = useState(false)
   useEffect(() => {
@@ -70,22 +72,29 @@ export function ChartPanel({
   const [host, setHost] = useState<HTMLElement | null>(null)
   const seen = useSeen(host)
   const input = useMemo(() => chartAggregateInput(config), [config])
-  const q = useChartData(wsId, input, seen, extraKey)
+  const printing = usePrinting()
+  // the aggregate is for members only (docs/adr/2146-*): not asked for a guest
+  const guest = useIsGuest(wsId)
+  const q = useChartData(wsId, input, !guest && (seen || printing), extraKey)
   const { resolved } = useTheme()
   const locale = useLocale() === 'ko' ? 'ko-KR' : 'en-US'
   const narrow = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 480px)').matches
   const h = narrow ? Math.min(height, 260) : height
 
   const data = q.data
-  const spec = useMemo(() => (data ? toChartSpec(config, data, adapterLabels(data), locale) : null), [config, data, locale])
+  // On paper there is nothing to scroll into view and no time to animate: the whole chart at once.
+  const spec = useMemo(() => {
+    const shown = printing ? { ...config, options: { ...config.options, animateOnView: false, animate: false } } : config
+    return data ? toChartSpec(shown, data, adapterLabels(data), locale) : null
+  }, [config, data, locale, printing])
 
   let body: React.ReactNode
   const err = q.error
-  if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+  if (guest || (err instanceof ApiError && (err.status === 404 || err.status === 403))) {
     body = (
       <div role="status" className="flex flex-col items-center justify-center gap-1 px-4 text-center" style={{ minHeight: h / 2 }}>
-        <p className="text-sm font-medium text-ink">{t('chart.noAccess')}</p>
-        <p className="max-w-sm text-xs text-sub">{t('chart.noAccessHint')}</p>
+        <p className="text-sm font-medium text-ink">{t(guest ? 'chart.guest' : 'chart.noAccess')}</p>
+        <p className="max-w-sm text-xs text-sub">{t(guest ? 'chart.guestHint' : 'chart.noAccessHint')}</p>
       </div>
     )
   } else if (err) {
@@ -95,7 +104,15 @@ export function ChartPanel({
       </p>
     )
   } else if (!data || !spec) {
-    body = <div aria-busy="true" className="animate-pulse rounded-md bg-hover/60" style={{ height: h }} aria-label={t('chart.loading')} />
+    body = (
+      <div
+        aria-busy="true"
+        data-print-pending={q.fetchStatus === 'paused' ? undefined : ''}
+        className="animate-pulse rounded-md bg-hover/60"
+        style={{ height: h }}
+        aria-label={t('chart.loading')}
+      />
+    )
   } else if (data.rowCount === 0 || data.groups.length === 0) {
     body = (
       <p role="status" className="px-1 py-10 text-center text-sm text-sub">
@@ -104,8 +121,9 @@ export function ChartPanel({
     )
   } else {
     body = (
-      <Suspense fallback={<div aria-busy="true" className="animate-pulse rounded-md bg-hover/60" style={{ height: h }} />}>
-        <ChartRender spec={spec} dark={resolved === 'dark'} locale={locale} height={h} />
+      <Suspense fallback={<div aria-busy="true" data-print-pending="" className="animate-pulse rounded-md bg-hover/60" style={{ height: h }} />}>
+        {/* print.css prints the light palette whatever the theme */}
+        <ChartRender key={printing ? 'print' : 'screen'} spec={spec} dark={resolved === 'dark' && !printing} locale={locale} height={h} />
       </Suspense>
     )
   }
@@ -131,7 +149,7 @@ export function ChartPanel({
       )}
       <div className="w-full min-w-0 overflow-hidden">{body}</div>
       {data && (
-        <div className="mt-1 truncate text-[11px] leading-4 text-sub" title={caption} data-chart-caption>
+        <div className="mt-1 truncate text-xs leading-4 text-sub" title={caption} data-chart-caption>
           {caption}
           {notes.length ? ` — ${notes.join(' · ')}` : ''}
         </div>

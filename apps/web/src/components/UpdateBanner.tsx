@@ -14,7 +14,7 @@ export function UpdateBanner() {
   if (!s.bannerVisible || typeof document === 'undefined') return null
 
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[70] flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+var(--nd-foot,0px))] z-[70] flex justify-center px-4">
       <div
         role="alert"
         data-testid="update-banner"

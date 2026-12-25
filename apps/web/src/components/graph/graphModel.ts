@@ -1,4 +1,4 @@
-import { components } from '@inkling/shared'
+import { communities } from '@inkling/shared'
 import type { GraphDTO } from '../../api'
 import { t } from '../../i18n'
 
@@ -20,17 +20,20 @@ export type ModelNode = {
   isTag: boolean
 }
 
-export type ModelLink = { source: string; target: string }
+/** `guess`: only the title stands in the text (docs/adr/2631-*); drawn dotted, and it counts for no degree. */
+export type ModelLink = { source: string; target: string; guess?: boolean }
 
 export type ModelGroup = { key: string; label: string; count: number }
 
 export type GraphModel = {
   nodes: ModelNode[]
   links: ModelLink[]
-  /** Colour groups: top-level folders, or link islands when `colorBy` is 'island' */
+  /** Colour groups: top-level folders, or groups of connected pages when `colorBy` is 'island' */
   groups: ModelGroup[]
-  /** Link islands of two or more pages among the shown pages (docs/adr/1123-*) */
+  /** Groups of two or more connected pages among the shown pages (docs/adr/1123-*) */
   islandCount: number
+  /** Most linked pages of the view, first the one with most links */
+  hubs: { id: string; label: string; degree: number }[]
   /** Whether the data has any tags at all (decides whether the tag toggle is shown) */
   hasTags: boolean
 }
@@ -38,14 +41,18 @@ export type GraphModel = {
 export type ModelOptions = {
   showOrphans: boolean
   showTags: boolean
-  /** Colour by top-level folder (default) or by link island */
+  /** Title mentions (GET /workspaces/:id/graph/mentions); none while it loads or when switched off */
+  mentions?: { source: string; target: string }[]
+  /** Colour by top-level folder (default) or by group of connected pages */
   colorBy?: 'folder' | 'island'
-  /** Show only the link island that contains this page id */
+  /** Show only the group that contains this page id */
   island?: string | null
   /** Local graph: `depth` hops from focus, with direction filters */
   local?: { focusId: string; depth: number; incoming: boolean; outgoing: boolean }
 }
 
+/** Most linked pages listed in the panel */
+const HUBS = 8
 const TAG_PREFIX = 'tag:'
 export const isTagId = (id: string) => id.startsWith(TAG_PREFIX)
 
@@ -62,6 +69,13 @@ export function buildModel(graph: GraphDTO, opt: ModelOptions): GraphModel {
     pageLinks.push({ source: e.source, target: e.target })
   }
 
+  const guesses: ModelLink[] = []
+  for (const e of opt.mentions ?? []) {
+    if (e.source === e.target || !byId.has(e.source) || !byId.has(e.target)) continue
+    if (seen.has(`${e.source}>${e.target}`) || seen.has(`${e.target}>${e.source}`)) continue
+    guesses.push({ source: e.source, target: e.target, guess: true })
+  }
+
   const tagRows = graph.tags ?? []
   const hasTags = tagRows.length > 0
 
@@ -75,17 +89,18 @@ export function buildModel(graph: GraphDTO, opt: ModelOptions): GraphModel {
 
   let links = pageLinks.filter((l) => keep.has(l.source) && keep.has(l.target))
 
-  // --- Link islands (docs/adr/1123-*) ------------------------------------------
-  // Connected components of the page links (direction ignored) by union-find: union every link,
-  // then group by find(). Rebuilt with the model on every graph fetch — a deleted link cannot be
-  // taken out of a union-find, and the rebuild is O((V + E) α(V)).
-  const keptIds = [...keep].filter((id) => byId.has(id))
-  let islands = components(keptIds, links.map((l) => [l.source, l.target] as const))
+  // --- Groups of connected pages (docs/adr/1123-*) --------------------------------
+  // Communities of the page links (direction ignored). Connected components, used before, put nearly
+  // every page of a well linked workspace into one group. Rebuilt with the model on every graph fetch.
+  const keptIds = [...keep].filter((id) => byId.has(id)).sort()
+  const group = (ids: string[], ls: ModelLink[]) => communities(ids, ls.map((l) => [l.source, l.target, 1] as const))
+  let islands = group(keptIds, links)
   if (opt.island && islands.indexOf.has(opt.island)) {
     const gi = islands.indexOf.get(opt.island)!
     keep = new Set(islands.groups[gi])
     links = links.filter((l) => keep.has(l.source) && keep.has(l.target))
-    islands = components(islands.groups[gi], links.map((l) => [l.source, l.target] as const))
+    // the chosen group stays one group, whatever its links would split into on their own
+    islands = { groups: [islands.groups[gi]], indexOf: new Map(islands.groups[gi].map((id) => [id, 0])) }
   }
   const islandCount = islands.groups.filter((g) => g.length > 1).length
 
@@ -159,7 +174,7 @@ export function buildModel(graph: GraphDTO, opt: ModelOptions): GraphModel {
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
   const gIndex = new Map(groups.map((g, i) => [g.key, i]))
 
-  // Island colouring: one group per island of 2+ pages, named after its most linked page.
+  // One colour per group of 2+ pages, named after its most linked page.
   const byIsland = opt.colorBy === 'island'
   const pageDegree = new Map<string, number>()
   for (const l of links) {
@@ -205,7 +220,15 @@ export function buildModel(graph: GraphDTO, opt: ModelOptions): GraphModel {
     nodes.push({ id: key, label, degree: degree.get(key) ?? 0, gi: G_TAG, isTag: true })
   }
 
-  return { nodes, links: [...links, ...tagLinks], groups: byIsland ? islandGroups : groups, islandCount, hasTags }
+  const hubs = nodes
+    .filter((n) => !n.isTag && (pageDegree.get(n.id) ?? 0) > 0)
+    .map((n) => ({ id: n.id, label: n.label, degree: pageDegree.get(n.id)! }))
+    .sort((a, b) => b.degree - a.degree || a.label.localeCompare(b.label))
+    .slice(0, HUBS)
+  // a page that is only mentioned keeps its look (and stays hidden with the unlinked pages)
+  const drawn = new Set(nodes.map((n) => n.id))
+  const dotted = guesses.filter((l) => drawn.has(l.source) && drawn.has(l.target))
+  return { nodes, links: [...links, ...tagLinks, ...dotted], groups: byIsland ? islandGroups : groups, islandCount, hubs, hasTags }
 }
 
 // N-hop neighbourhood of focus (with direction filters), via BFS.

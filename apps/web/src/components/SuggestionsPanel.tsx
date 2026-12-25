@@ -8,6 +8,7 @@ import { useDecideSuggestion, usePageSuggestionHistory, usePageSuggestions } fro
 import { DiffView } from './DiffView'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
+import { EditIcon } from './Icons'
 
 // Suggested edits from agents (docs/adr/1530-*, 1533-*): one quiet line above the document
 // ("N suggested edits from agents · Review") and a dialog with each suggestion's diff against the
@@ -52,7 +53,7 @@ export function SuggestionsNotice({ pageId }: { pageId: string }) {
           data-testid="suggestions-notice"
           className="mb-2 flex items-center gap-2 rounded-md border border-accent/30 bg-accent/5 px-2.5 py-1 text-xs text-ink"
         >
-          <span aria-hidden className="text-accent">✎</span>
+          <EditIcon size={14} className="shrink-0 text-accent" />
           <span className="min-w-0 flex-1">
             {list.length === 1 ? t('suggestions.noticeOne') : t('suggestions.notice', { count: list.length })}
           </span>
@@ -121,7 +122,7 @@ function SuggestionHistory({ pageId }: { pageId: string }) {
           >
             {statusText(t, s)}
           </span>
-          {s.decidedAt && <span className="w-full text-[11px] text-sub">{new Date(s.decidedAt).toLocaleString()}</span>}
+          {s.decidedAt && <span className="w-full text-xs text-sub">{new Date(s.decidedAt).toLocaleString()}</span>}
         </li>
       ))}
     </ul>
@@ -226,9 +227,9 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
           {new Date(s.createdAt).toLocaleString()}
         </span>
       </header>
-      {s.origin === 'lock' && !s.reviewReason && !s.autoAt && <p className="text-[11px] text-sub">{t('suggestions.origin.lock')}</p>}
+      {s.origin === 'lock' && !s.reviewReason && !s.autoAt && <p className="text-xs text-sub">{t('suggestions.origin.lock')}</p>}
       {s.origin === 'taint' && (
-        <p className="text-[11px] text-amber-700 dark:text-amber-400" data-testid="suggestion-origin-taint">
+        <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="suggestion-origin-taint">
           {t('suggestions.origin.taint')}
         </p>
       )}
@@ -237,7 +238,7 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
           {t('suggestions.autoAt', { time: new Date(s.autoAt).toLocaleString() })}
         </p>
       )}
-      {s.reviewReason && <p className="text-[11px] text-sub">{t('suggestions.needsReview', { reason: s.reviewReason })}</p>}
+      {s.reviewReason && <p className="text-xs text-sub">{t('suggestions.needsReview', { reason: s.reviewReason })}</p>}
       {p && !p.found && <p className="rounded bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">{t('suggestions.gone')}</p>}
       {p?.found && p.changed && (
         <p role="alert" data-testid="suggestion-changed" className="rounded bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
@@ -247,7 +248,7 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
       {merge ? (
         <>
           <HunkList merge={merge} chosen={chosen} canDecide={canDecide} onToggle={(id, on) => setChosen((c) => toggled(c, id, on))} />
-          <button type="button" onClick={() => setShowDiff((v) => !v)} className="self-start text-[11px] text-sub hover:text-ink hover:underline">
+          <button type="button" onClick={() => setShowDiff((v) => !v)} className="self-start text-xs text-sub hover:text-ink hover:underline">
             {showDiff ? t('suggestions.hideFullDiff') : t('suggestions.showFullDiff')}
           </button>
           {showDiff && p && <DiffView ops={p.ops} large={p.large} before={p.before} after={p.after} />}
@@ -258,7 +259,7 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
       {canDecide && merge && (
         <div className="flex flex-wrap items-center justify-end gap-2">
           {decide.isPending && <Spinner size={12} />}
-          <span className="mr-auto text-[11px] text-sub" data-testid="hunks-picked">
+          <span className="mr-auto text-xs text-sub" data-testid="hunks-picked">
             {t('suggestions.hunksPicked', { picked, total: effective.length })}
           </span>
           <button
@@ -424,7 +425,7 @@ function HunkItem({
       </div>
       {h.conflict && h.ours !== null && (
         <div className="border-t border-amber-500/30">
-          <div className="px-2 pt-1 text-[11px] text-amber-700 dark:text-amber-300">{t('suggestions.hunkNow')}</div>
+          <div className="px-2 pt-1 text-xs text-amber-700 dark:text-amber-300">{t('suggestions.hunkNow')}</div>
           <div className="font-mono leading-relaxed">{lines(h.ours, 'now')}</div>
         </div>
       )}

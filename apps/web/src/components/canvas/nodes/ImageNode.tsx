@@ -1,9 +1,7 @@
-import { NodeResizer, type NodeProps } from '@xyflow/react'
+import type { NodeProps } from '@xyflow/react'
 import { useT } from '../../../i18n'
 import type { RFNodeData } from '../types'
-import { borderColor } from '../canvasColors'
-import { useCanvasContext } from '../canvasContext'
-import { NodeHandles } from './NodeHandles'
+import { NodeFrame } from './NodeFrame'
 
 // Image dropped onto the canvas. src only accepts attachments uploaded by this app (/files/<uuid>) —
 // any collaborator can write node data, so this stops them from inserting an external URL to leak viewers' IPs
@@ -14,21 +12,10 @@ const FILE_URL_RE =
 export function ImageNode({ data, selected }: NodeProps) {
   const t = useT()
   const d = data as RFNodeData
-  const { readOnly } = useCanvasContext()
   const url = typeof d.url === 'string' && FILE_URL_RE.test(d.url) ? d.url : null
 
   return (
-    <div
-      className="group relative h-full w-full overflow-hidden rounded-lg border bg-app shadow-sm"
-      style={{ borderColor: borderColor(d.color) }}
-    >
-      <NodeResizer
-        isVisible={selected && !readOnly}
-        minWidth={60}
-        minHeight={60}
-        color="var(--color-accent)"
-      />
-      <NodeHandles />
+    <NodeFrame data={d} selected={selected} minWidth={60} minHeight={60} plain>
       {url ? (
         <img
           src={url}
@@ -41,6 +28,6 @@ export function ImageNode({ data, selected }: NodeProps) {
           {t('canvas.imageLoadFailed')}
         </div>
       )}
-    </div>
+    </NodeFrame>
   )
 }

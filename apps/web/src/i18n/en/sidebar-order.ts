@@ -4,6 +4,8 @@ export default {
   'rowMenu.pin': 'Pin to top',
   'rowMenu.unpin': 'Unpin',
   'rowMenu.sortByTitle': 'Sort subpages by title',
+  'rowMenu.agentDefaultOn': 'New agent pages now go under "{title}".',
+  'rowMenu.agentDefaultOff': 'New agent pages now go to the top level.',
   'rowMenu.agentDefault': 'New agent pages go here',
   'tree.pinned': 'Pinned',
   'tree.orderFailed': "Couldn't change the order",
@@ -29,5 +31,5 @@ export default {
   'agentDefault.clear': 'Clear',
 
 
-  'notifications.agentWorkspace': 'An agent created the workspace "{workspace}" for you',
+  'notifications.agentWorkspace': 'An agent created this workspace for you',
 }

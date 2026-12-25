@@ -106,18 +106,34 @@ describe('bearer route policy', async () => {
   })
 })
 
-describe('rate-limit key', async () => {
-  const { rateLimitKey } = await import('./rateLimitKey')
-  const r = (authorization?: string) => ({ headers: authorization ? { authorization } : {}, ip: '203.0.113.9' }) as unknown as FastifyRequest
+describe('whose a credential is, for the request limit', async () => {
+  const { forget, forgetAccount, forgetOwners, recall, remember, REMEMBER_MS } = await import('./rateLimitKey')
+  const pat = (x: string) => ({ kind: 'bearer' as const, value: `ink_pat_${x.repeat(43)}` })
+  const owner = { kind: 'token' as const, key: 'token:t1', userId: 'u1' }
 
-  it('API tokens get their own bucket, by hash; everything else by IP', () => {
-    const t = `ink_pat_${'a'.repeat(43)}`
-    const k = rateLimitKey(r(`Bearer ${t}`))
-    assert.match(k, /^pat:[A-Za-z0-9_-]{22}$/)
-    assert.ok(!k.includes('aaaa'), 'never the raw token')
-    assert.notEqual(k, rateLimitKey(r(`Bearer ink_pat_${'b'.repeat(43)}`)))
-    assert.equal(rateLimitKey(r()), '203.0.113.9')
-    assert.equal(rateLimitKey(r('Bearer ink_at_xyz')), '203.0.113.9')
+  it('nobody, until it was checked; for a quarter of an hour after the last check', () => {
+    assert.equal(recall(pat('a')), null)
+    remember(pat('a'), owner, 1000)
+    assert.equal(recall(pat('a'), 1000 + REMEMBER_MS - 1)?.key, 'token:t1')
+    assert.equal(recall(pat('b'), 1001), null)
+    assert.equal(recall(pat('a'), 1000 + REMEMBER_MS), null)
+  })
+  it('a refusal among other credentials (an API token at /mcp) does not forget it, one among its own does', () => {
+    remember(pat('a'), owner)
+    forget(pat('a'), 'grant')
+    assert.ok(recall(pat('a')))
+    forget(pat('a'), 'token')
+    assert.equal(recall(pat('a')), null)
+  })
+  it('a deleted token and a deleted account are forgotten', () => {
+    remember(pat('a'), owner)
+    forgetOwners(['token:other'])
+    assert.ok(recall(pat('a')))
+    forgetOwners(['token:t1'])
+    assert.equal(recall(pat('a')), null)
+    remember(pat('a'), owner)
+    forgetAccount('u1')
+    assert.equal(recall(pat('a')), null)
   })
 })
 

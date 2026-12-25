@@ -1,6 +1,8 @@
 // Webhooks tied to a page or a section (docs/adr/2600-*, 2601-*) against a real database: which events
 // pass a target, how body changes are collected into one delivery, and that a target which is gone or
 // private sends nothing.
+// run-tests: db-exclusive
+// (another file's process on the same database may apply this file's change-log rows, with its own `updateWindow`)
 // Run: cd apps/server && DATABASE_URL=postgres://… node ../../scripts/run-tests.mjs --db
 process.env.PUBLIC_URL ||= 'https://notes.example.com/'
 process.env.APP_URL ||= 'https://notes.example.com'
@@ -25,7 +27,7 @@ describe('[db] webhooks tied to a page or a section', { skip: !HAS_DB }, async (
   const { MAX_OPEN_BATCHES, updateWindow } = await import('./webhookUpdates')
   const { reindexPageChunks } = await import('./context/chunkIndex')
   const { drainChangeLog } = await import('./context/changeLog')
-  const { noteLiveEdit, beginIndexWindow, endIndexWindow, withEditActor } = await import('./context/attribution')
+  const { noteLiveEdit, withEditActor } = await import('./context/attribution')
   const { blocksToStateBuffer } = await import('./md/convert')
   const { AppError } = await import('./errors')
   const { ZodError } = await import('zod')
@@ -59,6 +61,7 @@ describe('[db] webhooks tied to a page or a section', { skip: !HAS_DB }, async (
 
   afterEach(() => {
     hold = null
+    hits.length = 0
     Object.assign(updateWindow, { quietMs: 60_000, maxMs: 5 * 60_000 })
   })
   after(async () => {
@@ -123,17 +126,19 @@ describe('[db] webhooks tied to a page or a section', { skip: !HAS_DB }, async (
              (extract(epoch from available_at - now()) * 1000)::float8 AS "dueMs", (extract(epoch from available_at - created_at) * 1000)::float8 AS "spanMs"
         FROM outbox WHERE topic = 'webhook' AND state = 'pending' AND workspace_id = ${wsId} ORDER BY id
     `)) as unknown as { id: string; key: string | null; state: string; pageId: string; dueMs: number; spanMs: number }[]
-  /** Send everything that waits, as if its time had come. Returns the hits. */
+  /**
+   * Send everything that waits, as if its time had come. Returns every hit since the last call: an event
+   * without a delay goes out as soon as it is queued, so its hit may be here before this is called.
+   */
   async function send(wsId: string): Promise<Hit[]> {
     await webhooks.flushWebhookEmits()
-    hits.length = 0
     await db.execute(sql`UPDATE outbox SET available_at = now() WHERE topic = 'webhook' AND state = 'pending' AND workspace_id = ${wsId}`)
     for (let i = 0; i < 300; i++) {
       await outbox.drainOutbox('webhook')
       if (webhooks._queueSize() === 0 && (await waiting(wsId)).length === 0) break
       await new Promise((r) => setTimeout(r, 20))
     }
-    return [...hits]
+    return hits.splice(0)
   }
   const names = (h: Hit) => h.body.sections.map((s: { heading: string; change: string }) => `${s.change} ${s.heading}`)
 
@@ -398,7 +403,7 @@ describe('[db] webhooks tied to a page or a section', { skip: !HAS_DB }, async (
     assert.equal(hits.length, 1, 'in flight')
     await edit(P, doc({ usage: 'a', setup: 'b' }))
     assert.equal((await waiting(ws.id)).length, 2, 'a second row while the first is out')
-    const first = hits[0]
+    const [first] = hits.splice(0)
     release()
     hold = null
     for (let i = 0; i < 200 && webhooks._queueSize() > 0; i++) await new Promise((r) => setTimeout(r, 10))
@@ -417,11 +422,10 @@ describe('[db] webhooks tied to a page or a section', { skip: !HAS_DB }, async (
     await edit(P, doc({ usage: 'a', setup: 'b' }))
     assert.equal((await waiting(ws.id)).length, 1)
     await db.execute(sql`UPDATE outbox SET origin = 'gone', available_at = now() - interval '11 seconds' WHERE topic = 'webhook' AND workspace_id = ${ws.id}`)
-    hits.length = 0
     // two consumers at once, as two processes would
     await Promise.all([webhooks.runWebhookPass(), webhooks.runWebhookPass()])
     for (let i = 0; i < 200 && (webhooks._queueSize() > 0 || hits.length === 0); i++) await new Promise((r) => setTimeout(r, 10))
-    assert.deepEqual(hits.map(names), [['modified Usage', 'modified Setup']])
+    assert.deepEqual(hits.splice(0).map(names), [['modified Usage', 'modified Setup']])
 
     // Died after leasing the row: the lease runs out and the same delivery goes out, not a merged one.
     await edit(P, doc({ usage: 'c', setup: 'b' }))
@@ -429,7 +433,8 @@ describe('[db] webhooks tied to a page or a section', { skip: !HAS_DB }, async (
       UPDATE outbox SET locked_until = now() - interval '1 second', attempts = attempts + 1, dedupe_key = NULL, available_at = now()
        WHERE topic = 'webhook' AND state = 'pending' AND workspace_id = ${ws.id}`)
     await edit(P, doc({ usage: 'c', setup: 'd' }))
-    assert.deepEqual((await send(ws.id)).map(names), [['modified Usage'], ['modified Setup']])
+    // Two deliveries in flight at once: they may arrive in either order (docs/WEBHOOKS.md, "no ordering").
+    assert.deepEqual((await send(ws.id)).map(names).sort(), [['modified Setup'], ['modified Usage']])
   })
 
   it("a new page's first body is its creation, unless the page itself is the target", async () => {
@@ -460,9 +465,7 @@ describe('[db] webhooks tied to a page or a section', { skip: !HAS_DB }, async (
     assert.match((await send(ws.id))[0].body.text, /^Someone updated "Usage" in "Typing"/)
     noteLiveEdit(P, owner.id)
     noteLiveEdit(P, member.id)
-    beginIndexWindow(P)
     await edit(P, doc({ usage: 'typed together' }), null)
-    endIndexWindow(P)
     assert.match((await send(ws.id))[0].body.text, /^Olivia, Mina updated "Usage" in "Typing"/)
   })
 

@@ -1,6 +1,6 @@
 # 2591. Sorting by title: one comparator on the server and in the web app
 
-- Status: Accepted
+- Status: Accepted; connections may set one page's title order since 0.29 ([ADR 2911](2911-connections-set-icon-pin-title-order-and-favorites.md))
 - Date: 2026-11-27
 
 ## Context

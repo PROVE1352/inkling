@@ -40,8 +40,12 @@ export function escapeLike(input: string): string {
 // Upper-case letters + digits, excluding confusable characters (0/O, 1/I/L etc.)
 const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
-/** Invite code: 10 characters from the alphabet above, crypto-random */
-export function newInviteCode(length = 10): string {
+/**
+ * Invite code: 16 characters from the alphabet above (about 79 bits), crypto-random. Its SHA-256 is all
+ * a leaked database holds, so it must be too long to guess offline (docs/adr/2843-*); codes made before
+ * have 10 and keep working. At most 20: installed web apps refuse longer ones.
+ */
+export function newInviteCode(length = 16): string {
   let code = ''
   for (let i = 0; i < length; i++) {
     code += INVITE_ALPHABET[randomInt(INVITE_ALPHABET.length)]

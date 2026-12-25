@@ -17,7 +17,8 @@ workspace data to any URL typed into a page.
 - **Failed or skipped**: the first action that cannot run stops the run. *Failed* is what the author can
   fix — a target database or field gone, rights lost (a REST refusal), a webhook removed or off, a full
   webhook queue. *Skipped* is nothing to do for this row (no one to notify or assign, values that did not
-  resolve) or a refusal by the trigger's cap (ADR 2241); skips never count.
+  resolve) or a refusal by the trigger's cap (ADR 2241); skips never count. Since 0.29 a run that the server
+  could not finish is *failed* too, is not repeated and does not count (ADR 2933).
 - **Failures**: five failed runs in a row
   (`AUTOMATION_DISABLE_AFTER`) turn the rule off (`auto_disabled_at`) and send its author one direct
   notification (`doc_mention` on the database page, like a mention). A success resets the streak; turning

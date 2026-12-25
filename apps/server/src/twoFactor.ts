@@ -105,7 +105,12 @@ async function replaceRecoveryCodes(
  * Confirm setup with a code from the app. On success 2FA is on, the code's step is recorded (it
  * cannot be used again to sign in) and ten recovery codes are returned once.
  */
-export async function confirmSetup(userId: string, code: string): Promise<string[] | null> {
+export async function confirmSetup(
+  userId: string,
+  code: string,
+  /** Run first in the transaction (assertSessionLives); it can refuse. */
+  first?: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<void>,
+): Promise<string[] | null> {
   const [row] = await db
     .select({ secretEnc: userTotp.secretEnc })
     .from(userTotp)
@@ -117,6 +122,7 @@ export async function confirmSetup(userId: string, code: string): Promise<string
   const step = verifyTotp(secret, code)
   if (step === null) return null
   return db.transaction(async (tx) => {
+    await first?.(tx)
     const done = await tx
       .update(userTotp)
       .set({ enabledAt: new Date(), lastUsedStep: step })

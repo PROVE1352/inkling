@@ -1,102 +1,91 @@
+import { warmPrecache } from './precacheWarm'
 import { noteServiceWorkerUpdate, setUpdateTransport } from './update'
 
-// Service worker registration + update hand-off (docs/adr/0706-*, 0993-*).
-// A deploy installs the new SW in the background; it waits until this tab reloads through the
-// update banner (components/UpdateBanner.tsx, store in lib/update.ts) or force mode does it, so
-// a running tab never mixes old code with a new precache.
+// Service worker registration + update hand-off (docs/adr/0706-*, 0993-*, 2680-*, 2681-*).
+// A deploy installs the new worker in the background, and it takes over at once: a tab keeps running its
+// own build, whose files the new worker still has (public/push-sw.js), and the next load is the new one.
+// Only then is the reload offered (components/UpdateBanner.tsx, store in lib/update.ts) or done by force
+// mode, so that it is a plain reload. Taking over after the click made people wait for it: Chrome holds
+// every request for a second while one worker replaces another that is running.
 // Hand-rolled instead of `virtual:pwa-register` — that needs workbox-window, which is not a
 // dependency of this package. The generated sw.js (registerType 'prompt') skips waiting on a
 // {type: 'SKIP_WAITING'} message.
-//
-// Fixed in 0993: the old toast captured the waiting worker when it was shown and latched
-// `prompted`. A second deploy before the click made that worker redundant, so "Reload" posted
-// SKIP_WAITING to a dead worker — nothing happened, the toast was gone and never came back while
-// the newer worker sat in `waiting`. The worker is now looked up when the user accepts, the
-// signal re-arms on every new worker, and a reload always happens (unregistering as a last resort).
 
 /** Long-lived SPA tabs never navigate, so ask the browser to look for a new sw.js hourly. */
 const UPDATE_CHECK_MS = 60 * 60 * 1000
 /** How long to wait for a new worker to finish installing (precache download) before giving up. */
 const INSTALL_WAIT_MS = 30_000
-/** How long to wait for the waiting worker to take control after SKIP_WAITING. */
-const ACTIVATE_WAIT_MS = 8_000
 
 let registration: ServiceWorkerRegistration | null = null
-/** Set while this tab itself asked a worker to activate: its controllerchange is ours. */
-let swapping = false
-/** Another tab activated a new worker: this tab's controller already serves the new build. */
-let controllerReplaced = false
+/** A newer worker is in charge: any reload brings its build. */
+let replaced = false
 
 const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
 
+/** Whether a worker is on its way in: downloading, or taking over from the one before. */
+const incoming = (reg: ServiceWorkerRegistration) => !!reg.installing || !!reg.waiting || reg.active?.state === 'activating'
+
 /**
- * The newest installed worker. Always asks for sw.js first: a worker that has been waiting since
- * an earlier deploy may already be outdated (two deploys before the click), and activating it
- * would only lead to another "new version" notice.
+ * Bring in the newest worker: its files first, several at once (lib/precacheWarm.ts), then the worker
+ * itself, until it is in charge. Returns at once when the server has nothing new.
  */
-async function newestWaiting(reg: ServiceWorkerRegistration, ms: number): Promise<ServiceWorker | null> {
+async function fetchNewest(reg: ServiceWorkerRegistration, ms: number): Promise<void> {
+  const deadline = Date.now() + ms
+  const before = reg.active
+  await Promise.race([warmPrecache(), sleep(ms)])
   try {
     await reg.update()
   } catch {
-    // offline / sw.js fetch failed — fall back to what is already waiting
+    // offline / sw.js fetch failed — what came in earlier is used
   }
-  const deadline = Date.now() + ms
-  // A newer worker still installing (precache download) replaces the waiting one when done.
-  while (reg.installing && Date.now() < deadline) await sleep(250)
-  return reg.waiting
+  takeOver(reg.waiting)
+  while (incoming(reg) && Date.now() < deadline) await sleep(100)
+  if (before && reg.active !== before) replaced = true // a page without a controller gets no controllerchange
 }
 
-function waitForControllerChange(ms: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const sw = navigator.serviceWorker
-    const done = (ok: boolean) => {
-      window.clearTimeout(timer)
-      sw.removeEventListener('controllerchange', onChange)
-      resolve(ok)
-    }
-    const onChange = () => done(true)
-    const timer = window.setTimeout(() => done(false), ms)
-    sw.addEventListener('controllerchange', onChange)
-  })
+/** Let an installed worker replace the one before it. */
+function takeOver(worker: ServiceWorker | null): void {
+  worker?.postMessage({ type: 'SKIP_WAITING' })
+}
+
+/** The registration, also before `load`, when an old build that has just opened hears of a new one. */
+async function currentRegistration(): Promise<ServiceWorkerRegistration | undefined> {
+  if (registration || !('serviceWorker' in navigator)) return registration ?? undefined
+  return navigator.serviceWorker.getRegistration('/').catch(() => undefined)
+}
+
+async function serverAnswers(): Promise<boolean> {
+  try {
+    await fetch('/api/version', { cache: 'no-store', credentials: 'same-origin' })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**
- * Reload into the newest build. With a controlling service worker a plain reload would be
- * answered from the old precache, so first activate the waiting (or freshly fetched) worker;
- * if none shows up, unregister so the reload goes to the network. Always ends in a reload.
+ * Reload into the newest build. Usually its worker is in charge already and a reload is all there is to do.
+ * With the old one still in control a plain reload would be answered from the old precache: bring the new
+ * one in first, and if none comes, unregister so the reload goes to the network. Always ends in a reload.
  */
 export async function reloadToLatest(): Promise<void> {
-  const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null
-  if (!sw?.controller || controllerReplaced) {
-    window.location.reload()
-    return
-  }
-  const reg = registration ?? (await sw.getRegistration('/').catch(() => undefined)) ?? null
-  if (!reg) {
-    window.location.reload()
-    return
-  }
-  const worker = await newestWaiting(reg, INSTALL_WAIT_MS)
-  let activated = false
-  if (worker) {
-    swapping = true
-    const changed = waitForControllerChange(ACTIVATE_WAIT_MS)
-    worker.postMessage({ type: 'SKIP_WAITING' })
-    activated = await changed
-  }
-  if (!activated) {
-    // No newer worker, or it never took over: drop the registration (it stays in use until this
-    // page unloads) so the reload fetches index.html from the server. The new page registers again.
-    await reg.unregister().catch(() => false)
+  const reg = replaced ? undefined : await currentRegistration()
+  if (reg) {
+    await fetchNewest(reg, INSTALL_WAIT_MS)
+    // The registration stays in use until this page unloads; the new page registers again. Offline it is
+    // kept: without it the reload would end on the browser's error page.
+    if (!replaced && (await serverAnswers())) await reg.unregister().catch(() => false)
   }
   window.location.reload()
 }
 
-/** Start downloading the new worker as soon as the server reports a new build. */
-function prefetchUpdate(): void {
-  const reg = registration
-  if (!reg || reg.installing) return
-  reg.update().catch(() => {})
+/**
+ * Download the new worker as soon as the server reports a new build. Settles when a reload would be quick:
+ * the worker is in charge, or there is none to wait for.
+ */
+async function prefetchUpdate(): Promise<void> {
+  const reg = await currentRegistration()
+  if (reg) await fetchNewest(reg, INSTALL_WAIT_MS)
 }
 
 export function initPwa(): void {
@@ -105,18 +94,22 @@ export function initPwa(): void {
   const sw = navigator.serviceWorker
 
   sw.addEventListener('controllerchange', () => {
-    if (swapping) return // reloadToLatest reloads
-    // Another tab accepted the update: this tab still runs the old build. Offer a reload rather
-    // than reloading under the user (lazy chunks fall back to reloadOnceForStaleChunk).
-    controllerReplaced = true
-    noteServiceWorkerUpdate()
+    replaced = true
+    // Requests wait until the worker is activated: offer the reload after that.
+    const worker = sw.controller
+    const onState = () => {
+      if (worker?.state === 'activating') return
+      worker?.removeEventListener('statechange', onState)
+      noteServiceWorkerUpdate()
+    }
+    worker?.addEventListener('statechange', onState)
+    onState()
   })
 
   const watchInstalling = (worker: ServiceWorker | null) => {
     if (!worker) return
     const onState = () => {
-      // Only when this page is controlled — the very first install has nothing to update.
-      if (worker.state === 'installed' && sw.controller) noteServiceWorkerUpdate()
+      if (worker.state === 'installed') takeOver(worker)
       if (worker.state !== 'installing') worker.removeEventListener('statechange', onState)
     }
     worker.addEventListener('statechange', onState)
@@ -129,12 +122,12 @@ export function initPwa(): void {
         registration = reg
         // An update already waiting from an earlier visit, or one the navigation's own update
         // check started before this (deferred) registration ran.
-        if (reg.waiting && sw.controller) noteServiceWorkerUpdate()
+        takeOver(reg.waiting)
         watchInstalling(reg.installing)
         reg.addEventListener('updatefound', () => watchInstalling(reg.installing))
         window.setInterval(() => {
           if (document.visibilityState === 'visible' && navigator.onLine) {
-            reg.update().catch(() => {})
+            void fetchNewest(reg, INSTALL_WAIT_MS)
           }
         }, UPDATE_CHECK_MS)
       })

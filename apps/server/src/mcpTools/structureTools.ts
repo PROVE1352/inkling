@@ -7,22 +7,20 @@
  * two-way pairing, the edit lock and the write gate). The tools only map agent-friendly field
  * specs (names, no ids) onto the shared `CollectionField` shape and check what they can before
  * the first write, so a bad spec writes nothing. Views are not created here (the default table
- * view comes with every collection).
+ * view comes with every collection; create_view adds and changes them, chartTools.ts).
  */
-import { DEFAULT_PLACE_NOTE, placedText } from './defaultPlace'
+import { placedText } from './defaultPlace'
 import type { DefaultParentDTO } from './defaultPlace'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import { fieldTypeSchema, rollupFnSchema, selectOptionSchema, UNIQUE_ID_PREFIX_RE, updateFieldsSchema } from '@inkling/shared'
-import type { CollectionField, PageMetaDTO, SelectOption } from '@inkling/shared'
-import { and, eq, isNull, sql } from 'drizzle-orm'
-import { db } from '../db/index'
-import { pages } from '../db/schema'
-import { visibleTo } from '../pageDto'
+import { cleanVotesConfig, fieldTypeSchema, rollupFnSchema, selectOptionSchema, UNIQUE_ID_PREFIX_RE, updateFieldsSchema, votesConfigSchema } from '@inkling/shared'
+import type { CollectionField, FieldTypeChangeDTO, PageMetaDTO, SelectOption, VotesConfig } from '@inkling/shared'
+import { votesText } from '../collectionQuery/values'
+import { rowsHoldingOptions } from '../fieldConvert'
 import { AfterWrite, call, text, ToolError, wrapWrite, idArg } from './core'
 import type { McpServer, ToolCtx } from './core'
 import { inferWorkspace, WORKSPACE_REQUIRED_IF_MANY } from './idArgs'
-import { resolvePageRef } from './shortIds'
+import { resolvePageRef, shortId } from './shortIds'
 import { contextAfterWrite, runAsConnection, withApplies } from './agentContext'
 import { cleanText, wrapUntrusted } from './trust'
 
@@ -33,6 +31,10 @@ const optionSpec = z.union([
   z.string().trim().min(1).max(60),
   z.object({ name: z.string().trim().min(1).max(60), color: selectOptionSchema.shape.color.optional() }),
 ])
+
+// Votes settings (docs/adr/2903-*): an object checked in the handler (voteSettings), its keys named once in the
+// tool list, on create_collection
+const votesArg = () => z.unknown().optional()
 
 export const fieldSpecSchema = z.object({
   name: z.string().trim().min(1).max(60).describe('Property name (unique in the collection)'),
@@ -49,6 +51,7 @@ export const fieldSpecSchema = z.object({
     .optional()
     .describe('formula: e.g. if(prop("Done"), 0, prop("Price") * prop("Qty")); functions: if, and, or, not, concat, length, round, min, max, abs, now, dateAdd, dateBetween, prop'),
   prefix: z.string().trim().max(12).optional().describe('uniqueId: prefix, e.g. TASK → TASK-12'),
+  votes: votesArg().meta({ type: 'object', description: '{ single, max, anonymous, closed }' }),
   subItems: z.boolean().optional().describe('relation: the Parent item of sub-items (target = this collection; update_fields only)'),
 })
 export type FieldSpec = z.infer<typeof fieldSpecSchema>
@@ -95,6 +98,18 @@ function toOptions(list: FieldSpec['options'], keep: SelectOption[] = []): Selec
   return out
 }
 
+/** Vote settings (docs/adr/2903-*): the ones given over the ones there; null or false takes one off. */
+function voteSettings(name: string, now: VotesConfig | undefined, given: unknown): VotesConfig {
+  const asked = given ?? {}
+  const p = votesConfigSchema
+    .strict()
+    .safeParse(typeof asked === 'object' && !Array.isArray(asked) ? Object.fromEntries(Object.entries({ ...now, ...asked }).filter(([, v]) => v !== null)) : asked)
+  if (!p.success) {
+    throw new ToolError(`"${cleanText(name)}": ${issueText(p.error, 'votes')}. Settings: single (one vote each), max (votes each, 1-1000), anonymous (names hidden for good), closed. Nothing was written.`)
+  }
+  return cleanVotesConfig(p.data)
+}
+
 /**
  * Field specs → CollectionField list. `existing` are the fields kept (for names and rollups over
  * an existing relation); `self` is the collection id (null before it exists: a relation to itself
@@ -127,6 +142,8 @@ export function mapSpecs(
       if (s.prefix && !UNIQUE_ID_PREFIX_RE.test(s.prefix)) throw new ToolError(`"${cleanText(s.name)}": prefix takes letters and digits only (max 12). Nothing was written.`)
       f.uniqueId = s.prefix ? { prefix: s.prefix } : {}
     } else if (s.prefix !== undefined) throw new ToolError(`"${cleanText(s.name)}": prefix is only for type uniqueId. Nothing was written.`)
+    if (s.type === 'votes') f.votes = voteSettings(s.name, {}, s.votes)
+    else if (s.votes) throw new ToolError(`"${cleanText(s.name)}": votes is only for type votes. Nothing was written.`)
     if (s.type === 'formula') {
       if (!s.expression?.trim()) throw new ToolError(`Formula "${cleanText(s.name)}" needs expression, e.g. prop("Price") * 2. Nothing was written.`)
       f.formula = { expression: s.expression }
@@ -160,6 +177,7 @@ export function fieldLines(fields: CollectionField[]): string[] {
     if (f.type === 'select' || f.type === 'multiSelect') return `- ${f.name} (${f.type}: ${(f.options ?? []).map((o) => o.name).join(', ') || 'no options'}) #${f.id}`
     if (f.type === 'relation' && f.relation?.subItems) return `- ${f.name} (parent item, sub-items) #${f.id}`
     if (f.type === 'relation') return `- ${f.name} (relation → ${f.relation?.targetPageId ?? '?'}${f.relation?.twoWay ? ', two-way' : ''}) #${f.id}`
+    if (f.type === 'votes') return `- ${f.name} (votes: ${votesText(f.votes)}) #${f.id}`
     if (f.type === 'uniqueId') return `- ${f.name} (ID ${f.uniqueId?.prefix ? `${f.uniqueId.prefix}-N` : 'N'}, automatic) #${f.id}`
     if (f.type === 'rollup') {
       const rel = fields.find((x) => x.id === f.rollup?.relationFieldId)
@@ -194,7 +212,7 @@ function findField(fields: CollectionField[], ref: string): CollectionField {
   throw new ToolError(`No property "${cleanText(r)}". Properties: ${fields.map((f) => cleanText(f.name)).join(', ') || '(none)'}. Nothing was written.`)
 }
 
-const SIMPLE = new Set(['text', 'number', 'select', 'multiSelect', 'date', 'checkbox', 'person', 'url', 'email', 'phone'])
+const SIMPLE = new Set(['text', 'number', 'select', 'multiSelect', 'date', 'checkbox', 'person', 'url', 'email', 'phone', 'votes'])
 
 const changeSpec = z.object({
   field: z.string().trim().min(1).max(60).describe('Property name or #id'),
@@ -206,6 +224,7 @@ const changeSpec = z.object({
   renameOptions: z.record(z.string(), z.string()).optional().describe('{ "old name": "new name" }; rows keep them'), // length: validate()
   removeOptions: z.array(z.string().trim().min(1).max(60)).max(50).optional().describe('select/multiSelect: option names to remove'),
   twoWay: z.boolean().optional().describe('relation: turn two-way on or off'),
+  votes: votesArg().meta({ type: 'object' }),
 })
 
 type ChangeOp = Omit<z.infer<typeof changeSpec>, 'options' | 'addOptions'> & {
@@ -259,12 +278,11 @@ function renamedOptions(f: CollectionField, names: Record<string, string>): Sele
   return out
 }
 
-/** What a change takes from cells, for the handler to count the rows it touches (docs/adr/2613-*). */
+/** Options a change takes from cells, for the handler to count the rows it touches (docs/adr/2613-*). A new type: the route's `changes`. */
 export interface Loss {
   field: CollectionField
-  /** The options that go; null = the property's type changes. */
-  options: SelectOption[] | null
-  /** The caller named what goes (removeOptions, a new type); false = left out of a full `options` list. */
+  options: SelectOption[]
+  /** The caller named what goes (removeOptions); false = left out of a full `options` list. */
   asked: boolean
 }
 
@@ -302,11 +320,17 @@ export function applyChanges(
       if (!SIMPLE.has(c.type) || !SIMPLE.has(f.type)) {
         throw new ToolError(`"${cleanText(f.name)}": relation and rollup types cannot be switched; remove the property and add a new one. Nothing was written.`)
       }
-      summary.push(`"${f.name}" type ${f.type} → ${c.type} (stored values stay; values that do not fit the new type are not shown)`)
-      losses.push({ field: { ...f }, options: null, asked: true })
+      summary.push(`"${f.name}" type ${f.type} → ${c.type}`)
       f.type = c.type
       if (c.type !== 'select' && c.type !== 'multiSelect') delete f.options
       else f.options ??= []
+      if (c.type === 'votes') f.votes = {}
+      else delete f.votes
+    }
+    if (c.votes) {
+      if (f.type !== 'votes') throw new ToolError(`"${cleanText(f.name)}" is not a votes property. Nothing was written.`)
+      f.votes = voteSettings(f.name, f.votes, c.votes)
+      summary.push(`"${f.name}": ${votesText(f.votes)}`)
     }
     const isSelect = f.type === 'select' || f.type === 'multiSelect'
     if ((c.options || c.addOptions || c.removeOptions || c.renameOptions) && !isSelect) {
@@ -365,19 +389,6 @@ export function applyChanges(
 
 const rowCount = (n: number) => `${n} row${n === 1 ? '' : 's'}`
 
-/** Live rows holding one of these options (or, for a type change, any value) in the property. */
-async function rowsHolding(ctx: ToolCtx, collectionId: string, l: Loss): Promise<number> {
-  const cell = sql`${pages.props} -> ${l.field.id}::text`
-  // `@>` matches a select cell ("id") and a multiSelect cell (["id", …]) alike
-  const holds = l.options
-    ? sql`EXISTS (SELECT 1 FROM jsonb_array_elements(${JSON.stringify(l.options.map((o) => o.id))}::jsonb) AS o(id) WHERE ${cell} @> o.id)`
-    : sql`${cell} IS NOT NULL AND ${cell} <> 'null'::jsonb`
-  const [r] = await runAsConnection(ctx, () =>
-    db.select({ n: sql<number>`count(*)::int` }).from(pages).where(and(eq(pages.parentId, collectionId), isNull(pages.deletedAt), visibleTo(ctx.user.id), holds)),
-  )
-  return r?.n ?? 0
-}
-
 /**
  * Cells a change would leave blank (docs/adr/2613-*). An `options` list that leaves out an option rows
  * still hold is refused — most often the caller meant to rename it; a removal it asked for by name goes
@@ -386,19 +397,33 @@ async function rowsHolding(ctx: ToolCtx, collectionId: string, l: Loss): Promise
 async function checkLosses(ctx: ToolCtx, collectionId: string, losses: Loss[]): Promise<string[]> {
   const notes: string[] = []
   for (const l of losses) {
-    const n = await rowsHolding(ctx, collectionId, l)
+    const n = await runAsConnection(ctx, () => rowsHoldingOptions(collectionId, ctx.user.id, l.field.id, l.options))
     if (!n) continue
     const name = cleanText(l.field.name)
-    const gone = (l.options ?? []).map((o) => `"${cleanText(o.name)}"`).join(', ')
+    const gone = l.options.map((o) => `"${cleanText(o.name)}"`).join(', ')
     if (!l.asked) {
       throw new ToolError(
         `"${name}": the options list leaves out ${gone}, which ${rowCount(n)} still ${n === 1 ? 'holds' : 'hold'}; those cells would turn blank. ` +
           'To rename an option use renameOptions { "old": "new" }; to drop it on purpose use removeOptions. Nothing was written.',
       )
     }
-    notes.push(l.options ? `Note: ${rowCount(n)} held ${gone} in "${name}"; those cells show nothing for it now.` : `Note: ${rowCount(n)} had a value in "${name}" before its type changed; values that do not fit are not shown.`)
+    notes.push(`Note: ${rowCount(n)} held ${gone} in "${name}"; those cells show nothing for it now.`)
   }
   return notes
+}
+
+/** What a type change did to the cells (docs/adr/2730-*); goes inside the untrusted part, the examples are cells. */
+function typeChangeLines(c: FieldTypeChangeDTO): string[] {
+  const out: string[] = []
+  if (c.newOptions.length) out.push(`"${c.name}": ${c.newOptions.length} option${c.newOptions.length === 1 ? '' : 's'} made from its values`)
+  if (c.misfits) {
+    out.push(
+      `"${c.name}": ${c.misfits} of ${c.values} value${c.values === 1 ? '' : 's'} do${c.misfits === 1 ? 'es' : ''} not fit ${c.to} and ${c.misfits === 1 ? 'is' : 'are'} blank now, ` +
+        `e.g. ${c.examples.map((e) => `"${e}"`).join(', ')} (type ${c.from} again brings them back)`,
+    )
+  }
+  if (c.computed) out.push(`"${c.name}": its values were calculated, not stored; the cells are empty`)
+  return out
 }
 
 /** How often update_fields starts over when someone else changes the properties at the same moment. */
@@ -414,13 +439,13 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
         '{"name": "Status", "type": "select", "options": ["Todo", "Doing", "Done"]}, {"name": "Due", "type": "date"}, ' +
         '{"name": "Owner", "type": "person"}, {"name": "Project", "type": "relation", "target": "<collection id>", "twoWay": true}, ' +
         '{"name": "Tasks done", "type": "rollup", "relation": "Project", "property": "Done", "fn": "percentChecked"}. ' +
-        'Rows always have a Title. Empty fields = the default Status/Assignee/Due properties. The collection gets a table view; ' +
-        'views are edited in the app. With parentId it goes under that page (inheriting its section).' + DEFAULT_PLACE_NOTE,
+        'Rows always have a Title. Empty fields = the default Status/Assignee/Due properties. The collection gets a table view. ' +
+        'With parentId it goes under that page (inheriting its section).',
       inputSchema: {
         workspaceId: idArg('workspace').optional().describe("Default: the parent's workspace, or your only one" + WORKSPACE_REQUIRED_IF_MANY),
-        title: z.string().trim().min(1).max(300).describe('Collection title'),
+        title: z.string().trim().min(1).max(300),
         fields: z.array(fieldSpecSchema).max(100).describe('Properties, in order (no Title: every row has one)'),
-        parentId: idArg('page').optional().describe('Parent page id'),
+        parentId: idArg('page').optional(),
         private: z.boolean().optional().describe('Top level of the private (🔒) section (no parentId)'),
       },
     },
@@ -469,8 +494,9 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
           [
             `Created collection ${id} (workspace ${created.page.workspaceId}${created.page.parentId ? `, under ${created.page.parentId}` : ''}) with ${stored ? `${stored.length} propert${stored.length === 1 ? 'y' : 'ies'}` : 'the default properties'} and a table view.`,
             ...(created.defaultParent ? [placedText(created.defaultParent)!] : []),
-            wrapUntrusted([`Collection "${created.page.title || 'Untitled'}"`, '- Title (title)', ...fieldLines(stored ?? [])].join('\n'), { source: 'rows', id }),
-            'Add rows with create_row; query_rows describe=true shows the schema.',
+            // the properties sent are not said back (docs/adr/2644-*); the default ones are news
+            ...(mapped || !stored ? [] : [wrapUntrusted(['- Title (title)', ...fieldLines(stored)].join('\n'), { source: 'rows', id: shortId(id) })]),
+            'Add rows with create_rows; query_rows describe=true shows the schema.',
             ...(missing ? [missing] : []),
           ].join('\n'),
         ),
@@ -488,7 +514,7 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
         'rows but are no longer shown), order (names to put first). Applied together in one write; on any error nothing is ' +
         'written. A new name in options is a new option; renameOptions renames.',
       inputSchema: {
-        collectionId: idArg('page').describe('Collection page id'),
+        collectionId: idArg('page'),
         // the create_collection spec, checked in the handler (docs/adr/1945-*: one copy in the tool list)
         add: z.array(z.record(z.string(), z.unknown())).max(100).optional().describe('New properties, each a create_collection fields spec'),
         change: z.array(changeSpec).max(100).optional().describe('Changes to existing properties'),
@@ -513,10 +539,12 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
       // The route replaces the whole list, so the change is applied to the list as it is now and written
       // only if it is still that one (docs/adr/2613-*); a person's edit in between is read and kept.
       let stored: CollectionField[] = []
+      let before = new Map<string, string>()
       let summary: string[] = []
       let notes: string[] = []
       for (let attempt = 1; ; attempt++) {
         const def = await loadDef(ctx, collectionId)
+        before = new Map(def.fields.map((f) => [f.id, JSON.stringify(f)]))
         const next = applyChanges(def.fields, { add, change, remove, order }, targets, collectionId)
         notes = await checkLosses(ctx, collectionId, next.losses)
         summary = next.summary
@@ -525,7 +553,9 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
           passStatuses: attempt < FIELDS_TRIES ? [409] : [],
         })
         if (res.statusCode === 409) continue
-        stored = (res.json() as { collection: CollectionDef }).collection.fields
+        const answer = res.json() as { collection: CollectionDef; changes?: FieldTypeChangeDTO[] }
+        stored = answer.collection.fields
+        summary.push(...(answer.changes ?? []).flatMap(typeChangeLines))
         break
       }
       const done = new AfterWrite()
@@ -536,7 +566,9 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
           ac,
           [
             `Updated the properties of collection ${collectionId}.`,
-            wrapUntrusted([`Changes: ${summary.join('; ')}`, '- Title (title)', ...fieldLines(stored)].join('\n'), { source: 'rows', id: collectionId }),
+            // only the properties that are different now (docs/adr/2644-*)
+            wrapUntrusted([`Changes: ${summary.join('; ')}`, ...fieldLines(stored.filter((f) => before.get(f.id) !== JSON.stringify(f)))].join('\n'), { source: 'rows', id: shortId(collectionId) }),
+            `${stored.length} properties in all (query_rows describe=true).`,
             ...notes,
             ...(missing ? [missing] : []),
           ].join('\n'),

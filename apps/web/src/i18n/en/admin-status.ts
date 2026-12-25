@@ -67,6 +67,7 @@ export default {
   'adminStatus.backup.restoreTest.pending': 'First test still to come (every {days} days)',
   'adminStatus.backup.restoreTest.failed': 'Failed {time}',
   'adminStatus.backup.restoreTest.old': 'Last passed {time}: overdue (every {days} days)',
+  'adminStatus.backup.restoreTest.skipped': 'Skipped {time}: not enough disk space',
   'adminStatus.backup.restoreTest.never': 'Has never run (every {days} days)',
   'adminStatus.backup.restoreTest.off': 'Off (BACKUP_RESTORE_TEST_DAYS=0)',
   'adminStatus.backup.next': 'Next backup',

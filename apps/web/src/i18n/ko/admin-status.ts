@@ -68,6 +68,7 @@ export default {
   'adminStatus.backup.restoreTest.pending': '첫 테스트 예정 ({days}일마다)',
   'adminStatus.backup.restoreTest.failed': '실패 {time}',
   'adminStatus.backup.restoreTest.old': '마지막 통과 {time}: 기한 지남 ({days}일마다)',
+  'adminStatus.backup.restoreTest.skipped': '건너뜀 {time}: 디스크 공간 부족',
   'adminStatus.backup.restoreTest.never': '한 번도 실행되지 않음 ({days}일마다)',
   'adminStatus.backup.restoreTest.off': '꺼짐 (BACKUP_RESTORE_TEST_DAYS=0)',
   'adminStatus.backup.next': '다음 백업',

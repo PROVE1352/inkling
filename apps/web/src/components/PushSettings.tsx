@@ -5,7 +5,7 @@ import { fmtRelative, useT } from '../i18n'
 import { deviceState, disablePush, enablePush, type PushDeviceState } from '../lib/push'
 import { useQueryClient } from '@tanstack/react-query'
 import { qkPush, usePushSettings, useRemovePushDevice, useTestPush, useUpdatePushSettings } from '../pushApi'
-import { Group, Row, SettingsFlat, Toggle, useSettingsFlat } from './SettingsRows'
+import { Group, Row, ROW_BUTTON, ROW_BUTTON_SIZE, SettingsFlat, Toggle, useSettingsFlat } from './SettingsRows'
 import { Spinner } from './Spinner'
 
 // Settings → Notifications → Push notifications (docs/adr/2220-* .. 2223-*). Permission is asked only
@@ -131,7 +131,7 @@ function PushSection() {
             type="button"
             data-testid="push-disable"
             onClick={() => void turnOff()}
-            className="rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover"
+            className={ROW_BUTTON}
           >
             {t('push.disable')}
           </button>
@@ -141,7 +141,7 @@ function PushSection() {
             data-testid="push-enable"
             onClick={() => void turnOn()}
             disabled={!me.data}
-            className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
+            className={`${ROW_BUTTON_SIZE} border-transparent bg-accent font-medium text-white hover:opacity-90`}
           >
             {t('push.enable')}
           </button>
@@ -175,6 +175,7 @@ function PushSection() {
                 </label>
               ))}
             </div>
+            {me.data?.isAdmin && <p className="mt-2 text-xs text-sub">{t('push.backupAlways')}</p>}
           </div>
           <Row id="pushHideContent" title={t('push.hideContent')} desc={t('push.hideContentDesc')}>
             <Toggle label={t('push.hideContent')} checked={data.hideContent} onChange={(v) => update.mutate({ hideContent: v })} />
@@ -188,7 +189,7 @@ function PushSection() {
                   data-testid="push-test"
                   onClick={() => sendTest()}
                   disabled={test.isPending}
-                  className="rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-50"
+                  className={ROW_BUTTON}
                 >
                   {t('push.test')}
                 </button>
@@ -235,7 +236,7 @@ function DeviceRow({ device, onRemoved }: { device: PushDeviceDTO; onRemoved: ()
         type="button"
         onClick={() => remove.mutate(device.id, { onSuccess: onRemoved })}
         disabled={remove.isPending}
-        className="rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-40"
+        className={ROW_BUTTON}
       >
         {t('push.remove')}
       </button>

@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 import { useAuthMode } from '../../api'
 import { getLocaleChoice, LOCALES, setLocaleChoice, useT, type Locale } from '../../i18n'
 import { LOCALE_NAMES } from '../../i18n/names'
-import { Row } from '../SettingsRows'
+import { Row, ROW_BUTTON } from '../SettingsRows'
 import { contactLink, contactLinkAttrs } from './contactLink'
 import { DOC_PATH, useLegalMode, type LegalDocName } from './legalApi'
 
@@ -55,7 +55,7 @@ export function LegalSidebarLinks() {
   return (
     <nav
       aria-label={t(docs.length > 0 ? 'legal.linksLabel' : 'legal.contactTitle')}
-      className="mt-1 flex flex-wrap gap-x-2 px-1 text-[11px]"
+      className="mt-1 flex flex-wrap gap-x-2 px-1 text-xs"
       data-testid="legal-sidebar-links"
     >
       {docs.map((d) => (
@@ -84,7 +84,7 @@ export function LegalSettingsRows() {
         <Row key={d} title={t(LABEL[d])} desc={t(d === 'terms' ? 'legal.settingsTermsDesc' : 'legal.settingsPrivacyDesc')}>
           <Link
             to={DOC_PATH[d]}
-            className="rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover"
+            className={ROW_BUTTON}
           >
             {t('common.open')}
           </Link>
@@ -94,7 +94,7 @@ export function LegalSettingsRows() {
         <Row title={t('legal.contactTitle')} desc={t('legal.contactDesc')}>
           <a
             {...contactLinkAttrs(contact)}
-            className="rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover"
+            className={ROW_BUTTON}
             data-testid="contact-settings-link"
           >
             {t('legal.contact')}

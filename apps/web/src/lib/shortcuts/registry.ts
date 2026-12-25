@@ -107,6 +107,11 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'app.due', scope: 'global', via: 'app', label: 'palette.due' },
   { id: 'app.tags', scope: 'global', via: 'app', label: 'palette.tags' },
   { id: 'app.webShares', scope: 'global', via: 'app', label: 'palette.webShares' },
+  // import and export live in the workspace settings (docs/adr/2692-*); these open them there
+  { id: 'app.exportAll', scope: 'global', via: 'app', label: 'workspace.exportAll' },
+  { id: 'app.importFiles', scope: 'global', via: 'app', label: 'palette.importFiles' },
+  { id: 'app.importFolder', scope: 'global', via: 'app', label: 'workspace.importFolder' },
+  { id: 'app.importNotion', scope: 'global', via: 'app', label: 'notionImport.menu' },
   { id: 'app.calendar', scope: 'global', via: 'app', label: 'palette.calendar' },
   { id: 'app.activity', scope: 'global', via: 'app', label: 'palette.activity' },
   { id: 'app.trash', scope: 'global', via: 'app', label: 'palette.openTrash' },
@@ -138,6 +143,11 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   // ⌘S would be the browser's "Save page as", ⌘⌥S is favorites: no default key (docs/adr/1410-*)
   { id: 'page.saveForLater', scope: 'page', via: 'app', label: 'cmd.saveForLater' },
   // The occasional page tools, folded behind "More" in the page's ⋯ menu: found here by name
+  // once in a while, so not in the menu of a row (docs/adr/2690-*)
+  { id: 'page.fullWidth', scope: 'page', via: 'app', label: 'rowMenu.fullWidth' },
+  { id: 'page.lock', scope: 'page', via: 'app', label: 'rowMenu.editLock' },
+  { id: 'page.expandCanvas', scope: 'page', via: 'app', label: 'rowMenu.expandToCanvas' },
+  { id: 'page.agentDefault', scope: 'page', via: 'app', label: 'rowMenu.agentDefault' },
   { id: 'page.split', scope: 'page', via: 'app', label: 'split.menu' },
   { id: 'page.present', scope: 'page', via: 'app', label: 'present.menu' },
   { id: 'page.agentView', scope: 'page', via: 'app', label: 'agentView.menu' },

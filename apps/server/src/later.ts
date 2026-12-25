@@ -1,3 +1,4 @@
+import { aiVisibleOr } from './aiScope'
 import { sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { LaterItemDTO, LaterKind, LaterListDTO, NotificationType } from '@inkling/shared'
@@ -98,7 +99,7 @@ function toDto(r: LaterRow): LaterItemDTO {
 /**
  * The person's items (newest first, open or done) with the target joined live. `where` narrows
  * further (one id, one target key). Items of a workspace outside an agent connection's range or
- * blocked for that agent are left out entirely, not just redacted.
+ * blocked for that agent are left out entirely, not just redacted, and so are pages hidden from AI (docs/adr/2761-*).
  */
 export async function readLater(
   userId: string,
@@ -106,7 +107,7 @@ export async function readLater(
 ): Promise<LaterListDTO> {
   const scope = sql`l.user_id = ${userId}
     ${q.workspaceId ? sql`AND l.workspace_id = ${q.workspaceId}` : sql``}
-    AND ${agentAllowedSql(sql`l.workspace_id`)}`
+    AND ${agentAllowedSql(sql`l.workspace_id`)} AND ${aiVisibleOr(sql`l.page_id`, userId)}`
   const state = q.state === undefined ? sql`` : q.state === 'done' ? sql`AND l.done_at IS NOT NULL` : sql`AND l.done_at IS NULL`
   const rows = (await db.execute(sql`
     SELECT l.id, l.kind, l.workspace_id AS "workspaceId", l.page_id AS "pageId", l.thread_id AS "threadId", l.anchor,

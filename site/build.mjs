@@ -130,6 +130,7 @@ const GROUPS = [
     ko: '프로젝트',
     docs: [
       ['ARCHITECTURE', 'Architecture', 'How the server, collaboration and web app fit together.', '구조', '서버, 동시 편집, 웹 앱이 어떻게 맞물리는지.'],
+      ['COMPARISON', 'Comparison', 'Inkling next to salt.md, Docmost, AFFiNE and Outline, with sources.', '비교', 'salt.md, Docmost, AFFiNE, Outline과 근거 링크를 달아 비교한 표.'],
       ['ROADMAP', 'Roadmap', 'Planned work and non-goals.', '로드맵', '앞으로 할 일과 하지 않을 일.'],
       ['PERFORMANCE', 'Performance log', 'Every performance change with numbers before and after, and how they were measured.', '성능 기록', '성능을 손본 변경마다 전후 수치와 잰 방법을 적은 기록.'],
     ],
@@ -454,7 +455,7 @@ function pngSize(file) {
   }
   return pngSizes.get(file)
 }
-/** "assets/en/review-light.png" -> the alt text the landing pages give that picture (kept as written there). */
+/** "assets/en/app-light.png" -> the alt text the landing pages give that picture (kept as written there). */
 const IMG_ALT = new Map()
 for (const f of ['index.html', 'ko/index.html'])
   for (const m of readFileSync(join(SITE, f), 'utf8').matchAll(/<img src="(?:\.\.\/)?(assets\/[^"]+)"[^>]*\salt="([^"]+)"/g)) if (!IMG_ALT.has(m[1])) IMG_ALT.set(m[1], m[2])
@@ -514,7 +515,7 @@ function page({ lang, name, title, description, body, toc, mdHref }) {
     description,
     canonical: url(name),
     alternates,
-    ogImage: `${BASE_URL}assets/${ko ? 'ko' : 'en'}/doc-light.png`,
+    ogImage: `${BASE_URL}assets/${ko ? 'ko' : 'en'}/app-light.png`,
     ogType: 'article',
     extra: mdHref ? `<link rel="alternate" type="text/markdown" href="${mdHref}" title="${ko ? '이 문서의 Markdown 원문' : 'This page as Markdown'}">` : '',
   })}
@@ -726,7 +727,7 @@ function tourPage(lang) {
     description: t.lede,
     canonical,
     alternates: { ko: `${BASE_URL}ko/tour/index.html`, en: `${BASE_URL}tour/index.html` },
-    ogImage: `${BASE_URL}assets/${ko ? 'ko' : 'en'}/review-light.png`,
+    ogImage: `${BASE_URL}assets/${ko ? 'ko' : 'en'}/app-light.png`,
     ogType: 'website',
     extra: `<link rel="alternate" type="text/markdown" href="index.md" title="${ko ? '이 쪽의 Markdown 원문' : 'This page as Markdown'}">`,
   })}
@@ -963,11 +964,11 @@ for (const m of readFileSync(join(OUT, 'llms.txt'), 'utf8').matchAll(/\]\(([^)]+
   if (!existsSync(target) || statSync(target).isDirectory()) warn(`llms.txt: missing ${raw}`)
 }
 
-const pngs = files.filter((f) => f.endsWith('.png'))
-const big = pngs.filter((f) => statSync(f).size > 500 * 1024)
+const pictures = files.filter((f) => /\.(png|webp)$/.test(f))
+const big = pictures.filter((f) => statSync(f).size > 500 * 1024)
 for (const f of big) warn(`large image ${relative(OUT, f)} (${Math.round(statSync(f).size / 1024)} KB)`)
 
-console.log(`built ${relative(REPO, OUT)} for v${VERSION}: ${htmlFiles.length} pages, ${pngs.length} images`)
+console.log(`built ${relative(REPO, OUT)} for v${VERSION}: ${htmlFiles.length} pages, ${pictures.length} images`)
 if (warnings.length) {
   console.log(`\n${warnings.length} warning(s):`)
   for (const w of warnings) console.log(`  - ${w}`)

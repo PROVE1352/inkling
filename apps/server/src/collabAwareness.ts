@@ -126,8 +126,9 @@ export function admitAwarenessFrame(
   context: object,
   socket: SocketAwareness | undefined,
   awareness: AwarenessLike | undefined,
+  readOnly = false,
 ): AwarenessRefusal | null {
-  const why = check(frame, context, socket, awareness)
+  const why = check(frame, context, socket, awareness, readOnly)
   if (why) awarenessStats.refused++
   return why
 }
@@ -144,7 +145,7 @@ function dropFrame(frame: Uint8Array, from: number, to: number): null {
   return null
 }
 
-function check(frame: Uint8Array, context: object, socket: SocketAwareness | undefined, awareness: AwarenessLike | undefined): AwarenessRefusal | null {
+function check(frame: Uint8Array, context: object, socket: SocketAwareness | undefined, awareness: AwarenessLike | undefined, readOnly: boolean): AwarenessRefusal | null {
   if (frame.length > AWARENESS_MAX_MESSAGE_BYTES) return 'message'
   const [nameLen, p1] = readVarUint(frame, 0)
   if (nameLen < 0) return 'malformed'
@@ -228,7 +229,7 @@ function check(frame: Uint8Array, context: object, socket: SocketAwareness | und
   for (const b of owned.values()) bytes += b
   if (socket && socket.bytes + (bytes - conn.bytes) > AWARENESS_MAX_SOCKET_BYTES) return 'socket'
   // what other people's editors draw from it (sec26 E-1): cleaned in place, or the whole message dropped
-  for (const [at, len] of toClean) if (!cleanAwarenessUser(frame, at, len)) return dropFrame(frame, p3, countEnd)
+  for (const [at, len] of toClean) if (!cleanAwarenessState(frame, at, len, readOnly)) return dropFrame(frame, p3, countEnd)
   // admitted: record it
   if (socket) socket.bytes = Math.max(0, socket.bytes + (bytes - conn.bytes))
   conn.owned = owned
@@ -264,6 +265,8 @@ function check(frame: Uint8Array, context: object, socket: SocketAwareness | und
  * it is a string, and `user` only when it is an object. Names are still what the client says (KNOWN-ISSUES
  * C-L9: the server does not set the identity).
  */
+/** Field with the cards someone moves on a canvas right now (web: components/canvas/liveMoves.ts, docs/adr/2710-*). */
+const CANVAS_MOVE_FIELD = 'canvasMove'
 export const AWARENESS_FALLBACK_COLOR = '#888888'
 export const AWARENESS_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 const stateDecoder = new TextDecoder()
@@ -276,20 +279,28 @@ export const awarenessCleaned = { rewritten: 0, dropped: 0 }
  * that length and JSON.parse skips trailing white space), so every length and offset in the frame stays. Returns
  * false when the cleaned state would not fit (the caller drops the message). A state that is not JSON is left as
  * is: y-protocols fails on it the same way and applies nothing from that message.
+ *
+ * `readOnly`: the connection may not write the document, so it may not move cards on other people's screens
+ * either (CANVAS_MOVE_FIELD). Other people's states it echoes never get here (`check` skips an echo).
  */
-function cleanAwarenessUser(frame: Uint8Array, start: number, len: number): boolean {
+function cleanAwarenessState(frame: Uint8Array, start: number, len: number, readOnly: boolean): boolean {
   let state: unknown
   try {
     state = JSON.parse(stateDecoder.decode(frame.subarray(start, start + len)))
   } catch {
     return true
   }
-  if (!state || typeof state !== 'object' || Array.isArray(state) || !Object.hasOwn(state, 'user')) return true
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return true
   const st = state as Record<string, unknown>
   const user = st.user
-  if (user === null || user === undefined) return true
   let changed = false
-  if (typeof user !== 'object' || Array.isArray(user)) {
+  if (readOnly && Object.hasOwn(st, CANVAS_MOVE_FIELD)) {
+    delete st[CANVAS_MOVE_FIELD]
+    changed = true
+  }
+  if (user === null || user === undefined) {
+    // nothing drawn from it
+  } else if (typeof user !== 'object' || Array.isArray(user)) {
     delete st.user
     changed = true
   } else {

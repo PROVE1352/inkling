@@ -13,7 +13,7 @@ import {
 } from '@inkling/shared/sectionLink'
 import { blocksToMarkdown, extractInternalLinks, extractLinkSections, markdownToBlocks, rewriteInternalLinksForPublic } from './convert'
 import type { AnyBlock, LinkInline } from './convert'
-import { fixAliasedLinkText, renderSyncMarkdown, wikiTitleResolver } from './syncMd'
+import { renderSyncMarkdown, wikiTitleResolver } from './syncMd'
 import { splitSections } from '../context/chunker'
 import { blocksToNotion } from '../notion/mapper'
 
@@ -157,7 +157,6 @@ describe('section links: indexes and other writers', () => {
     // the page link keeps its old shown-text rule ([[Current|shown]]); the section link follows the title
     assert.match(md, /\[\[Handbook#Setup\]\] and \[\[Handbook\|Guide\]\]\[\[C# notes#Setup\|go\]\]/)
     const back = await markdownToBlocks('[[Handbook#Setup]] [[Notes#Setup|go]]', wikiTitleResolver(resolver({ Handbook: GUIDE, Notes: CSHARP })))
-    fixAliasedLinkText(back)
     const ls = links(back)
     assert.equal(parseInternalHref(ls[0].href)?.section?.heading, 'Setup')
     assert.deepEqual(ls[1].content.map((c) => c.text), ['go'])
@@ -165,7 +164,6 @@ describe('section links: indexes and other writers', () => {
     // a title with `#` resolves as itself in sync too (integration, wave 16): never re-pointed to "C"
     const C = '55555555-5555-4555-8555-555555555555'
     const hash = await markdownToBlocks('[[C# notes]] [[C# notes#Setup|go]] [[C#Intro]]', wikiTitleResolver(resolver({ 'C# notes': CSHARP, C })))
-    fixAliasedLinkText(hash)
     assert.deepEqual(
       links(hash).map((l) => l.href),
       [pageUrl(CSHARP), `${pageUrl(CSHARP)}#h=Setup&p=C%23%20notes`, `${pageUrl(C)}#h=Intro&p=C`],

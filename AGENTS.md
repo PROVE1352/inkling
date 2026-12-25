@@ -30,6 +30,9 @@ migrations + `pnpm test:db` against Postgres 16, then a Docker build.
   pnpm override. Do not bump them outside the upgrade procedure in CONTRIBUTING.md.
 - **Dependencies**: no new dependency for something the platform or an existing dependency does;
   lockfile changes only together with a `package.json` change ([ADR 0882](docs/adr/0882-dependency-policy.md)).
+- **Transactions**: inside `db.transaction` every query uses `tx`, also in the helpers called from it (give them an
+  `exec` parameter); never await another server or a password hash there. Work that only reads uses `readTransaction`. `db/txGuard.ts` watches this when the server
+  runs from its sources: a test file that does it prints `[tx-guard] …` and fails ([ADR 2930](docs/adr/2930-a-transaction-never-asks-the-pool-for-a-second-connection.md)).
 - **Migrations**: edit `schema.ts`, run `pnpm db:generate`, commit SQL + `meta/`. Migrations run in a
   transaction at boot: no `CREATE INDEX CONCURRENTLY`, `VACUUM` or `REINDEX`. Never run
   `drizzle-kit push` against production — it drops hand-written indexes ([KNOWN-ISSUES](docs/KNOWN-ISSUES.md)).
@@ -42,6 +45,9 @@ migrations + `pnpm test:db` against Postgres 16, then a Docker build.
   are refused by `requireMembership` unless a route opts in with `{ guests: true }`; their visibility is the guest
   scope that `visibleTo`/`pageInRangeSql` add (`pageGrants.ts`). A route opened to guests needs a line in
   `guests.db.test.ts`. Levels (`page_grants`) are intersected with lock bits in `editLock.ts`.
+- **Request limit** ([ADR 2660](docs/adr/2660-requests-count-against-the-person-not-the-address.md)): code that turns a
+  credential into a user calls `credentialChecked` / `credentialRefused` (`requestLimit.ts`); a route with its own
+  `config.rateLimit` and no sign-in needs `addressKey` (`rateLimitByAddress.test.ts`).
 - **Derived indexes** (`page_texts`, `page_links`, `page_tags`, `page_tasks`, `page_chunks`) are
   rebuilt from `page_docs`; a new writer of documents must reindex ([ADR 0750](docs/adr/0750-collab-store-path-db-side-snapshot-debounced-diffed-indexing.md), [ADR 0926](docs/adr/0926-section-index-and-stable-anchors.md)).
 - **ADRs** for decisions with real alternatives: `docs/adr/NNNN-title.md`, next free number in the
@@ -72,6 +78,12 @@ migrations + `pnpm test:db` against Postgres 16, then a Docker build.
   ([ADR 1071](docs/adr/1071-workspace-access-version-and-write-gate.md)): any new code that changes `edit_locked`,
   `page_access_overrides`, `page_grants`, `agent_instructions`, `workspace_agent_blocks`, `pages.owner_id`, `pages.parent_id` or a
   member's role must call `bumpAcl(tx, workspaceId)` in its transaction, before touching page rows.
+- **AI access** ([ADR 2760](docs/adr/2760-what-ai-connections-may-do-on-a-page.md), [2761](docs/adr/2761-pages-hidden-from-ai-do-not-exist-for-it.md)):
+  a person can hide a page from every bearer request. Any SQL that reads pages, or rows that belong to a page, goes through
+  `visibleTo` or `pageInRangeSql`; rows of another table that carry a page id and are read without either need
+  `aiVisibleOr(pageIdColumn)` (`aiScope.ts`). A new route or MCP tool has to be added to `aiAccessLeaks.db.test.ts`, which
+  fails until it is. Anything that acts on a page with all that is under it calls `assertNothingHiddenBelow`, and a write
+  that only adds passes `append: true`. New code that changes `page_role_access` calls `bumpAcl` as above.
 - **Agent instructions** ([ADR 0975](docs/adr/0975-agent-instruction-pages.md)): designated pages must stay locked;
   `get_instructions` and the `applies:` line are the only way rules reach agents.
 - **Untrusted content** ([ADR 0976](docs/adr/0976-data-instruction-boundary-in-mcp-output.md), [0977](docs/adr/0977-injection-signals-and-taint-record.md)):

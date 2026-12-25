@@ -15,6 +15,7 @@ import { recordAudit } from './workspaceAdmin'
 import type { AuditActor } from './workspaceAdmin'
 import { suggestOnlyStates } from './agentTaint'
 import { handBackConnections } from './teamAgents'
+import { forgetOwners } from './rateLimitKey'
 
 /**
  * Agent connection tokens (docs/adr/2060-* .. 2063-*).
@@ -98,6 +99,8 @@ function rangeKindOf(r: StoredRange): string {
 export async function createAgentToken(
   actor: { id: string; name: string },
   input: CreateAgentTokenInput,
+  /** Run first in the transaction (assertSessionLives); it can refuse. */
+  first?: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<void>,
 ): Promise<{ id: string; secret: string }> {
   const name = await checkAgentTokenName(input.name, actor.id)
   await validateRange(actor.id, input.range)
@@ -106,6 +109,7 @@ export async function createAgentToken(
   const range = rangeToColumns(input.range)
   const access = input.access
   return db.transaction(async (tx) => {
+    await first?.(tx)
     // the cap counts live tokens; serialised per person so two tabs cannot both pass it
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('agent-tokens:' || ${actor.id}))`)
     const [{ n }] = (await tx.execute(sql`
@@ -162,7 +166,8 @@ type GrantRow = {
 const listColumns = {
   id: oauthGrants.id,
   name: oauthClients.name,
-  prefix: oauthGrants.tokenPrefix,
+  // only of a connection token: an OAuth connection keeps its signing key in this column (docs/adr/2790-*)
+  prefix: sql<string | null>`CASE WHEN ${oauthGrants.kind} = 'token' THEN ${oauthGrants.tokenPrefix} END`,
   scope: oauthGrants.scope,
   rangeKind: oauthGrants.rangeKind,
   rangeWorkspaceIds: oauthGrants.rangeWorkspaceIds,
@@ -250,6 +255,7 @@ export async function revokeConnection(actor: AuditActor, id: string): Promise<b
     return row
   })
   if (!deleted) return false
+  forgetOwners([`grant:${deleted.id}`]) // the request limit's memory (docs/adr/2660-*)
   // what was handed to this connection falls to its person (docs/adr/1863-*)
   await handBackConnections([`grant:${deleted.id}`])
   return true

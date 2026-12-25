@@ -1,4 +1,5 @@
-import type { CollectionField, RollupFn } from '@inkling/shared'
+import { useId } from 'react'
+import type { CollectionField, RollupFn, VotesConfig } from '@inkling/shared'
 import { UNIQUE_ID_PREFIX_RE, compileFormulas, formatUniqueId, formulaResultType, rollupFnSchema } from '@inkling/shared'
 import { useT } from '../../i18n'
 import type { MessageKey } from '../../i18n/en'
@@ -204,7 +205,7 @@ export function FormulaEditor({
       ) : type ? (
         <p className="text-xs text-sub">{t('formula.result', { type: t(`formula.type.${type}` as MessageKey) })}</p>
       ) : null}
-      <p className="text-[11px] leading-snug text-sub">{t('formula.help')}</p>
+      <p className="text-xs leading-snug text-sub">{t('formula.help')}</p>
     </div>
   )
 }
@@ -241,7 +242,70 @@ export function UniqueIdEditor({
       <p className={`text-xs ${ok ? 'text-sub' : 'text-red-600'}`}>
         {ok ? t('fields.uniqueIdPrefixHelp', { example: formatUniqueId({ uniqueId: { prefix: prefix.trim() } }, 12) }) : t('fields.uniqueIdPrefixInvalid')}
       </p>
-      <p className="text-[11px] text-sub">{t('fields.automatic')}</p>
+      <p className="text-xs text-sub">{t('fields.automatic')}</p>
+    </div>
+  )
+}
+
+/**
+ * Votes property (docs/adr/2902-*, 2903-*): how many choices a person has, hidden names, closed. `kept`: people
+ * voted while names were hidden, so they stay hidden.
+ */
+export function VotesEditor({
+  field,
+  kept,
+  onChange,
+}: {
+  field: CollectionField
+  kept: boolean
+  onChange: (patch: Partial<CollectionField>) => void
+}) {
+  const t = useT()
+  const help = useId()
+  const v = field.votes ?? {}
+  const set = (p: Partial<VotesConfig>) => onChange({ votes: { ...v, ...p } })
+  const check = 'flex items-start gap-2 text-[13px] text-ink pointer-coarse:min-h-11 pointer-coarse:items-center'
+  return (
+    <div className="mt-2 flex flex-col gap-2 rounded-md border border-line p-2.5">
+      <label className="flex items-center gap-2 text-[13px] text-sub">
+        <span className="w-36 shrink-0">{t('votes.set.choices')}</span>
+        <select value={v.single ? 'single' : 'several'} onChange={(e) => set({ single: e.target.value === 'single', ...(e.target.value === 'single' ? { max: undefined } : {}) })} className={SELECT}>
+          <option value="several">{t('votes.set.several')}</option>
+          <option value="single">{t('votes.set.single')}</option>
+        </select>
+      </label>
+      {!v.single && (
+        <label className="flex items-center gap-2 text-[13px] text-sub">
+          <span className="w-36 shrink-0">{t('votes.set.max')}</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={1000}
+            value={v.max ?? ''}
+            placeholder={t('votes.set.noLimit')}
+            onChange={(e) => {
+              const n = Math.floor(Number(e.target.value))
+              set({ max: n >= 1 ? Math.min(n, 1000) : undefined })
+            }}
+            className={SELECT}
+          />
+        </label>
+      )}
+      <label className={check}>
+        <input type="checkbox" checked={!!v.anonymous} disabled={kept} aria-describedby={help} onChange={(e) => set({ anonymous: e.target.checked })} />
+        {t('votes.set.anonymous')}
+      </label>
+      {(v.anonymous || kept) && (
+        <p id={help} className="break-keep text-xs leading-relaxed text-sub">
+          {kept ? t('votes.set.anonymousKept') : t('votes.set.anonymousHelp')}
+        </p>
+      )}
+      <label className={check}>
+        <input type="checkbox" checked={!!v.closed} onChange={(e) => set({ closed: e.target.checked })} />
+        {t('votes.set.closed')}
+      </label>
+      <p className="break-keep text-xs leading-relaxed text-sub">{t('votes.set.own')}</p>
     </div>
   )
 }

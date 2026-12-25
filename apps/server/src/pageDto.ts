@@ -1,5 +1,6 @@
 import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
+import { WAS_PROP_PREFIX } from '@inkling/shared'
 import type { PageKind, PageMetaDTO, PageScope, RowDTO } from '@inkling/shared'
 import { db } from './db/index'
 import { pages } from './db/schema'
@@ -91,6 +92,9 @@ export function toPageDTO(row: PageRow): PageMetaDTO {
  * pageColumns stays as is (keeps existing response sizes); props are added only in collection responses.
  */
 export function toRowDTO(row: PageRow, props: Record<string, unknown>): RowDTO {
+  // values a type change could not write stay on the server (docs/adr/2731-*)
+  const was = Object.keys(props ?? {}).filter((k) => k.startsWith(WAS_PROP_PREFIX))
+  if (was.length) props = Object.fromEntries(Object.entries(props).filter(([k]) => !k.startsWith(WAS_PROP_PREFIX)))
   return { ...toPageDTO(row), props: props ?? {} }
 }
 
@@ -140,8 +144,9 @@ export function visibleTo(userId: string): SQL {
 export async function findVisiblePage(
   id: string,
   userId: string,
+  exec: Pick<typeof db, 'select'> = db,
 ): Promise<PageRow | null> {
-  const rows = await db
+  const rows = await exec
     .select({
       ...pageColumns,
       // "Require two-step verification" (docs/adr/1112-*): 403, not 404, so the client can say why.

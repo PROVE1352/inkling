@@ -149,7 +149,7 @@ export function SidebarMenuPopup({
       style={{ left: pos?.left ?? ctx.x, top: pos?.top ?? ctx.y, visibility: pos ? 'visible' : 'hidden' }}
       className="nd-pop nd-menu fixed z-50 max-h-[calc(100dvh-1rem)] w-56 origin-top-left overflow-y-auto"
     >
-      <div className="truncate px-2 pb-1 pt-0.5 text-[11px] font-semibold text-sub">{label}</div>
+      <div className="truncate px-2 pb-1 pt-0.5 text-xs font-semibold text-sub">{label}</div>
       <button
         type="button"
         role="menuitem"

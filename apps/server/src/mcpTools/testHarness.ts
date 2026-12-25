@@ -15,13 +15,13 @@ import { createSession, SESSION_COOKIE } from '../auth'
 import type { AuthUser } from '../auth'
 import { db } from '../db/index'
 import * as schema from '../db/schema'
-import { AppError } from '../errors'
+import { AppError, lockTimeoutError } from '../errors'
 import { generateInviteCodeColumns } from '../helpers'
 import { blocksToStateBuffer } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
 import { buildMcpServer } from '../mcp'
 import { sha256 } from '../oauth'
-import { rateLimitKey } from '../rateLimitKey'
+import { registerRequestLimit } from '../requestLimit'
 import type { ToolCtx } from './core'
 
 /** `rateLimit`: the request limits of index.ts too (most suites run without them). */
@@ -29,16 +29,11 @@ export async function buildTestApp(opts: { rateLimit?: boolean } = {}): Promise<
   const app = Fastify()
   await app.register(import('@fastify/cookie'))
   if (opts.rateLimit) {
-    await app.register(import('@fastify/rate-limit'), {
-      global: true,
-      max: 300,
-      timeWindow: '1 minute',
-      errorResponseBuilder: () => new AppError(429, 'RATE_LIMITED', 'Too many requests. Try again in a minute.'),
-      keyGenerator: rateLimitKey,
-    })
+    await registerRequestLimit(app)
   }
   await app.register(import('@fastify/multipart'), { limits: { fileSize: 25 * 1024 * 1024, files: 300 } })
-  app.setErrorHandler((err, _req, reply) => {
+  app.setErrorHandler((thrown, _req, reply) => {
+    const err = lockTimeoutError(thrown) ?? thrown
     if (err instanceof AppError) {
       if (err.retryAfter) reply.header('Retry-After', String(err.retryAfter))
       return reply.code(err.status).send({ error: { ...(err.details ?? {}), code: err.code, message: err.message } })
@@ -57,6 +52,7 @@ export async function buildTestApp(opts: { rateLimit?: boolean } = {}): Promise<
   await app.register(
     async (api) => {
       await (await import('../routes/workspaces')).registerWorkspaceRoutes(api)
+      await (await import('../routes/graph')).registerGraphRoutes(api)
       await (await import('../routes/workspaceAdmin')).registerWorkspaceAdminRoutes(api)
       await (await import('../routes/pages')).registerPageRoutes(api)
       await (await import('../routes/pageContent')).registerPageContentRoutes(api)
@@ -93,7 +89,9 @@ export async function buildTestApp(opts: { rateLimit?: boolean } = {}): Promise<
       await (await import('../routes/memberStatus')).registerMemberStatusRoutes(api)
       await (await import('../routes/oauth')).registerOAuthApiRoutes(api)
       await (await import('../routes/sidebarPrefs')).registerSidebarPrefsRoutes(api)
+      await (await import('../routes/aiAccess')).registerAiAccessRoutes(api) // docs/adr/2760-*
       await (await import('../routes/sidebarOrder')).registerSidebarOrderRoutes(api) // docs/adr/2590-*..2592-*
+      await (await import('../routes/bookmarks')).registerBookmarkRoutes(api) // favorites (docs/adr/2911-*)
       await (await import('../routes/workspaceListing')).registerWorkspaceListingRoutes(api) // docs/adr/2300-*
       await (await import('../onboarding/routes')).registerOnboardingRoutes(api) // docs/adr/2380-*
       await (await import('../routes/files')).registerFileRoutes(api)

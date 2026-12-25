@@ -33,7 +33,7 @@ export async function expireAccounts(log: (msg: string) => void, del: DeleteFn =
   let n = 0
   for (const { id } of due) {
     if (limits.accountLifetimeDryRun) {
-      const plan = await planAccountDeletion(db, id)
+      const plan = await planAccountDeletion(db, id, 'expiry')
       log(`[inkling] account lifetime (dry run): would delete user ${id}, ${plan.purge.length} workspace(s) deleted, ${plan.transfer.length} handed over`)
       n++
       continue

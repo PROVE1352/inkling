@@ -33,6 +33,7 @@ import { lockTree } from '../pageTree'
 import { subtreeIds } from '../editLock'
 import { effectiveLevel, isManager, nearestGrants } from '../pageGrants'
 import { loadPolicy, recordAudit } from '../workspaceAdmin'
+import { refreshUserAccess } from '../liveAccess'
 import { closeUserPageConnections, closeUserWorkspaceConnections } from '../liveConnections'
 import { verificationEnforced } from '../accounts'
 import { mailEnabled } from '../env'
@@ -572,6 +573,7 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
           after: { person: user.name, personId: user.id, level: inv.level, guest: true, via: 'invitation' },
         })
       })
+      await refreshUserAccess(user.id, inv.workspaceId) // a guest whose level went up (docs/adr/2721-*)
       return { workspaceId: inv.workspaceId, pageId: inv.pageId }
     },
   )

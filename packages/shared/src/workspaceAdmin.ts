@@ -195,6 +195,12 @@ export const AUDIT_ACTIONS = [
   /** A page was marked verified (after.expiresAt) or its verification removed (docs/adr/1840-*). */
   'page.verified',
   'page.unverified',
+  /** What AI connections may do on a page or a sidebar section changed (docs/adr/2760-*): before / after = { target, level, format }. */
+  'page.ai_access',
+  /** A connection asked for more than it has (docs/adr/2763-*): after = { target, level, format }. */
+  'page.ai_access_requested',
+  /** A person answered such a request: after.accepted, with the level asked for. */
+  'page.ai_access_decided',
 ] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
 

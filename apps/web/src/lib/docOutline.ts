@@ -1,3 +1,4 @@
+import { tagPattern } from '@inkling/shared'
 import { t } from '../i18n'
 
 // Outline / outgoing links / tags for the right panel, read straight from the ProseMirror doc
@@ -35,7 +36,7 @@ type BlockSummary = { headings: Heading[]; links: string[]; tags: string[] }
 const EMPTY: BlockSummary = { headings: [], links: [], tags: [] }
 const cache = new WeakMap<PMNode, BlockSummary>()
 const PAGE_LINK = /\/w\/[^/]+\/p\/([^/?#]+)/
-const TAG = /(^|\s)#([\p{L}\p{N}_\-/]+)/gu
+const TAG = tagPattern()
 
 /** Inline text of a content node; `tagText` is the same text with inline `code` runs blanked. */
 function readInline(content: PMNode, links: string[]): { text: string; tagText: string } {

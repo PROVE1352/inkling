@@ -10,9 +10,9 @@ import {
 // Client/server version check and update handling (docs/adr/0990-0993).
 //
 // Two independent signals put the tab into "update available":
-//   1. build: an /api response carries X-Inkling-Build different from the id compiled into this
-//      bundle (noteServerBuild, called from api.ts). Works with or without a service worker.
-//   2. sw: a new service worker is waiting / another tab activated one (lib/pwa.ts).
+//   1. build: an /api response carries X-Inkling-Build different from the id in this tab's
+//      index.html (noteServerBuild, called from api.ts). Works with or without a service worker.
+//   2. sw: a new service worker took over this page (lib/pwa.ts).
 // Both feed this one store, rendered by components/UpdateBanner.tsx at the app root — so the
 // notice exists on every route (login, settings, public pages) and is shown once.
 //
@@ -23,14 +23,15 @@ import {
 //           back to the banner after FORCE_MAX_WAIT_MS or when an automatic reload just happened
 //           (loop guard, sessionStorage).
 
-declare const __INKLING_BUILD__: string
-declare const __INKLING_VERSION__: string
+// Both are written into index.html by vite.config.ts and not into the code (docs/adr/2682-*): there, a new
+// id renamed the entry file and with it every file that imports it, on each deploy.
+const shellMeta = (name: string): string | null =>
+  typeof document === 'undefined' ? null : document.querySelector(`meta[name="${name}"]`)?.getAttribute('content') || null
 
-/** Build id compiled into this bundle (vite.config.ts); 'dev' in the dev server and tests. */
-export const CLIENT_BUILD: string =
-  typeof __INKLING_BUILD__ === 'string' && !import.meta.env?.DEV ? __INKLING_BUILD__ : DEV_BUILD
-/** Release version of this bundle (apps/web/package.json); 'dev' under the Vite dev server. */
-export const CLIENT_VERSION: string = typeof __INKLING_VERSION__ === 'string' ? __INKLING_VERSION__ : 'dev'
+/** Build id of the index.html this tab runs; 'dev' in the dev server and tests. */
+export const CLIENT_BUILD: string = shellMeta('inkling-build') ?? DEV_BUILD
+/** Release version of this build (apps/web/package.json); 'dev' in the dev server and tests. */
+export const CLIENT_VERSION: string = shellMeta('inkling-version') ?? 'dev'
 
 export type UpdateSnapshot = {
   /** A newer build exists (server header or service worker). */
@@ -48,6 +49,10 @@ let available = false
 let applying = false
 let autoApplying = false
 let dismissed = false
+/** The new build is on this device (or as good as): "Reload" is quick from here on. */
+let ready = false
+/** Counts the builds being fetched: a wait that belongs to an older one says nothing. */
+let fetching = 0
 let forceGaveUp = false
 let lastServerBuild: string | null = null
 
@@ -59,7 +64,7 @@ function emit() {
     // Hidden until the mode is known (main.tsx sets 'prompt' if /api/version fails), so a
     // force-mode tab that reloads right away never flashes the banner.
     // A force-mode automatic reload stays silent (no flash of the banner during the SW swap).
-    available && !dismissed && modeKnown && (mode === 'prompt' || forceGaveUp || (applying && !autoApplying))
+    available && ready && !dismissed && modeKnown && (mode === 'prompt' || forceGaveUp || (applying && !autoApplying))
   const next: UpdateSnapshot = { available, bannerVisible, applying, mode }
   if (
     next.available === snapshot.available &&
@@ -92,11 +97,11 @@ type Reloader = () => Promise<void>
 let reloader: Reloader = async () => {
   window.location.reload()
 }
-let prefetcher: () => void = () => {}
+let prefetcher: () => Promise<void> = async () => {}
 const safetyChecks: Array<() => boolean> = []
 
 /** pwa.ts: how to reload into the new build (service worker swap) and how to start fetching it. */
-export function setUpdateTransport(reload: Reloader, prefetch: () => void): void {
+export function setUpdateTransport(reload: Reloader, prefetch: () => Promise<void>): void {
   reloader = reload
   prefetcher = prefetch
 }
@@ -116,14 +121,29 @@ export function setCollabPendingCheck(check: () => boolean): void {
 // Signals
 // ---------------------------------------------------------------------------
 
+const READY_WAIT_MS = 20_000
+
 /** Mark "update available". A new signal re-arms a dismissed banner. */
 function markAvailable(prefetch: boolean): void {
   available = true
   dismissed = false
-  // Start fetching the new service worker so "Reload" is quick (lib/pwa.ts).
-  if (prefetch) prefetcher()
+  // Fetch the new build first and offer the reload when it is here (lib/pwa.ts): shown at once, the notice
+  // made people wait for the download after their click. A second deploy takes the notice back until that
+  // one is here too. READY_WAIT_MS is for a line too slow for that.
+  const turn = ++fetching
+  if (prefetch) {
+    ready = false
+    const show = () => {
+      if (ready || turn !== fetching) return
+      ready = true
+      emit()
+      startForce()
+    }
+    window.setTimeout(show, READY_WAIT_MS)
+    prefetcher().then(show, show)
+  } else ready = true
   emit()
-  if (mode === 'force' && modeKnown) startForce()
+  startForce()
 }
 
 /** api.ts: every /api response. Cheap: one header read + string compare. */
@@ -135,7 +155,7 @@ export function noteServerBuild(headers: Headers): void {
   markAvailable(true)
 }
 
-/** pwa.ts: a new service worker is installed and waiting, or another tab activated one. */
+/** pwa.ts: a new service worker controls this page; a reload brings its build. */
 export function noteServiceWorkerUpdate(): void {
   markAvailable(false)
 }
@@ -145,7 +165,7 @@ export function setUpdateMode(value: unknown): void {
   mode = normalizeMode(value)
   modeKnown = true
   emit()
-  if (available && mode === 'force') startForce()
+  startForce()
 }
 
 /** Banner "Later": hide until the next signal (new deploy / new service worker) or 30 minutes. */
@@ -243,6 +263,7 @@ function stepForce(): void {
 }
 
 function startForce(): void {
+  if (mode !== 'force' || !modeKnown || !available || !ready) return
   if (forceTimer || applying || forceGaveUp) return
   // Loop guard: an automatic reload a moment ago did not bring the new build (stale cache/CDN,
   // a server mid-rollout) — stop reloading and let the user decide.

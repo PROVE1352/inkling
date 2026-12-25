@@ -9,7 +9,7 @@ import {
   defaultInlineContentSpecs,
 } from '@blocknote/core'
 import { en as bnEn, ko as bnKo } from '@blocknote/core/locales'
-import { codeBlockOptions } from '../../lib/codeBlockOptions'
+import { codeBlockOptions, withCodeColors } from '../../lib/codeBlockOptions'
 import { createReactBlockSpec, useCreateBlockNote } from '@blocknote/react'
 import { BlockNoteView } from '@blocknote/mantine'
 import {
@@ -310,7 +310,7 @@ export function editorSchemaSpecs(renders: {
 export const embedSchema = BlockNoteSchema.create(
   editorSchemaSpecs({
     pageEmbed: pageEmbedShallowSpec,
-    codeBlock: createCodeBlockSpec(codeBlockOptions),
+    codeBlock: withCodeColors(createCodeBlockSpec(codeBlockOptions)),
   }),
 )
 

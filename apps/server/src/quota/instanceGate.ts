@@ -34,7 +34,11 @@ export const OPEN_WHEN_FULL: readonly string[] = [
   // read marks (part of reading)
   'POST /api/inbox/ack',
   'POST /api/notifications/read',
+  'POST /api/pages/:id/notifications/read',
+  'POST /api/notifications/clear',
+  'POST /api/notifications/restore',
   'POST /api/threads/:id/read',
+  'POST /api/pages/:id/threads/read',
   // what only removes or hands over
   'POST /api/suggestions/:id/reject',
   'POST /api/suggestions/:id/withdraw',

@@ -1,3 +1,8 @@
+import { assertNothingHiddenBelow, hidesFromAi } from '../aiRules'
+import { currentAi } from '../aiScope'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rm } from 'node:fs/promises'
+import path from 'node:path'
 import { assertWorkspaceRoom } from '../quota/room'
 import { agentDefaultParent } from '../agentDefaultParent'
 import { and, desc, eq, or, sql } from 'drizzle-orm'
@@ -19,7 +24,9 @@ import { memberOrGuestSql } from '../pageGrants'
 import { requestLocale } from '../i18n'
 import type { Locale } from '../i18n'
 import { findVisiblePage, toPageDTO } from '../pageDto'
-import { cutUploadError } from './exportImport'
+import { cutUploadError, streamToFile } from './exportImport'
+import { clientGoneSignal, heavyJobs } from '../heavyJobs'
+import { env } from '../env'
 import { markCreatedVia } from '../notify/provenance'
 import { builtinTemplates, builtinTree, getBuiltinTemplate, isBuiltinKey } from '../templates/builtins'
 import { exportTemplate, importTemplateFile, TEMPLATE_FILE_MAX_BYTES } from '../templates/io'
@@ -50,7 +57,9 @@ const DATE_PROPERTY_NAME = { en: 'Date', ko: '날짜' } as const
 
 /** Templates saved from a private page (or marked "only me") are visible to their creator only. */
 function templateVisibleTo(userId: string): SQL {
-  return or(eq(templates.scope, 'shared'), eq(templates.createdBy, userId)) as SQL
+  const person = or(eq(templates.scope, 'shared'), eq(templates.createdBy, userId)) as SQL
+  // saved from pages AI connections do not see: neither do they see the template (docs/adr/2761-*)
+  return currentAi() ? (and(person, eq(templates.aiHidden, false)) as SQL) : person
 }
 
 const tidParam = z.object({ id: z.uuid(), tid: z.string().min(1).max(64) })
@@ -120,10 +129,12 @@ interface Resolved {
   withDate: boolean
   inputs: TemplateInputDTO[]
   builtin: boolean
+  /** saved from pages AI connections do not see: so are the pages made from it */
+  aiHidden: boolean
 }
 
 /** A built-in key or a custom template id visible to `userId` in workspace `wsId` (404 otherwise). */
-async function resolveTemplate(wsId: string, tid: string, userId: string, locale: Locale): Promise<Resolved> {
+export async function resolveTemplate(wsId: string, tid: string, userId: string, locale: Locale): Promise<Resolved> {
   if (isBuiltinKey(tid)) {
     const t = getBuiltinTemplate(tid, locale)!
     return {
@@ -135,6 +146,7 @@ async function resolveTemplate(wsId: string, tid: string, userId: string, locale
       withDate: t.defaultProps.withDate === true,
       inputs: t.inputs,
       builtin: true,
+      aiHidden: false,
     }
   }
   if (!z.uuid().safeParse(tid).success) throw notFound('TEMPLATE_NOT_FOUND', 'Template not found')
@@ -157,8 +169,12 @@ async function resolveTemplate(wsId: string, tid: string, userId: string, locale
     withDate: meta.withDate === true,
     inputs: meta.inputs ?? deriveMeta(root).inputs,
     builtin: false,
+    aiHidden: row.aiHidden,
   }
 }
+
+/** A database in the tree brings a row template made from a hidden row along. */
+const treeHidesRowTemplates = (n: TNode): boolean => !!n.rowTemplates?.some((t) => t.aiHidden) || n.children.some(treeHidesRowTemplates)
 
 /** Insert a custom template row from a tree (save-as and import). */
 async function insertTemplate(args: {
@@ -171,6 +187,7 @@ async function insertTemplate(args: {
   category: TemplateCategory
   withDate: boolean
   scope: 'shared' | 'private'
+  aiHidden?: boolean
 }): Promise<typeof templates.$inferSelect> {
   const content: TemplateContentV2 = { v: 2, root: args.root }
   if (JSON.stringify(content).length > TEMPLATE_MAX_BYTES) {
@@ -195,6 +212,7 @@ async function insertTemplate(args: {
       defaultProps: meta,
       scope: args.scope,
       createdBy: args.userId,
+      aiHidden: args.aiHidden ?? false,
     })
     .returning()
   })
@@ -258,6 +276,7 @@ export async function registerTemplateRoutes(app: FastifyInstance): Promise<void
       const page = await findVisiblePage(body.fromPageId, user.id)
       if (!page || page.workspaceId !== id) throw notFound('PAGE_NOT_FOUND', 'Source page not found')
 
+      await assertNothingHiddenBelow(db, page.id) // docs/adr/2761-*
       const root = await snapshotTree(page.id, user.id, {
         includeSubpages: body.includeSubpages === true,
         includeRows: body.includeRows === true,
@@ -272,6 +291,7 @@ export async function registerTemplateRoutes(app: FastifyInstance): Promise<void
         icon: body.icon ?? page.icon ?? null,
         category: body.category ?? 'custom',
         withDate: false,
+        aiHidden: (await hidesFromAi(db, page.id)) || treeHidesRowTemplates(root),
         // A private page's content never becomes visible to others through a template.
         scope: page.scope === 'private' || body.private ? 'private' : 'shared',
       })
@@ -315,7 +335,7 @@ export async function registerTemplateRoutes(app: FastifyInstance): Promise<void
   app.post(
     '/workspaces/:id/templates/import',
     { preHandler: requireUser, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
-    async (req: FastifyRequest) => {
+    async (req: FastifyRequest, reply: FastifyReply) => {
       const user = getUser(req)
       const id = idParam(req.params)
       await requireMembership(id, user.id)
@@ -325,36 +345,49 @@ export async function registerTemplateRoutes(app: FastifyInstance): Promise<void
         throw cutUploadError(err)
       })
       if (!mp) throw badRequest('No files to upload')
-      let buffer: Buffer
-      try {
-        buffer = await mp.toBuffer()
-      } catch (err) {
-        const e = err as { code?: string; statusCode?: number }
-        if (e?.code === 'FST_REQ_FILE_TOO_LARGE' || e?.statusCode === 413) {
-          throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'File is too large (max 25MB)')
-        }
-        throw cutUploadError(err)
-      }
-      if (mp.file.truncated || buffer.length > TEMPLATE_FILE_MAX_BYTES) {
-        throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'File is too large (max 25MB)')
-      }
       const name = mp.filename || 'template.md'
-      if (!/\.(md|markdown|txt|zip)$/i.test(name)) {
-        throw new AppError(415, 'UNSUPPORTED_TYPE', 'Only .md or .zip files can be imported')
+      const tooLarge = () => new AppError(413, 'PAYLOAD_TOO_LARGE', 'File is too large (max 25MB)')
+      // Spooled to disk first and read into memory only inside a heavy-job slot, like a page import
+      // (docs/adr/1240-*): a slow or queued upload holds neither a slot nor a buffer.
+      const tmpDir = path.join(env.dataDir, 'tmp', `import-${randomUUID()}`)
+      await mkdir(tmpDir, { recursive: true })
+      try {
+        const diskPath = path.join(tmpDir, 'upload')
+        let size: number
+        try {
+          size = await streamToFile(mp.file, diskPath, TEMPLATE_FILE_MAX_BYTES)
+        } catch (err) {
+          const e = err as { code?: string; statusCode?: number }
+          if (e?.code === 'FST_REQ_FILE_TOO_LARGE' || e?.statusCode === 413) throw tooLarge()
+          throw cutUploadError(err)
+        }
+        if (mp.file.truncated || size < 0) throw tooLarge()
+        if (!/\.(md|markdown|txt|zip)$/i.test(name)) {
+          throw new AppError(415, 'UNSUPPORTED_TYPE', 'Only .md or .zip files can be imported')
+        }
+        return await heavyJobs.run(
+          user.id,
+          'import',
+          async () => {
+            const parsed = await importTemplateFile({ buffer: await readFile(diskPath), filename: name, workspaceId: id, userId: user.id })
+            const row = await insertTemplate({
+              workspaceId: id,
+              userId: user.id,
+              root: parsed.root,
+              name: parsed.name,
+              description: parsed.description,
+              icon: parsed.icon,
+              category: parsed.category,
+              withDate: parsed.withDate,
+              scope: q.private === '1' || q.private === 'true' ? 'private' : 'shared',
+            })
+            return { template: rowDTO(row, user.id) }
+          },
+          clientGoneSignal(reply.raw),
+        )
+      } finally {
+        await rm(tmpDir, { recursive: true, force: true }).catch(() => {})
       }
-      const parsed = await importTemplateFile({ buffer, filename: name, workspaceId: id, userId: user.id })
-      const row = await insertTemplate({
-        workspaceId: id,
-        userId: user.id,
-        root: parsed.root,
-        name: parsed.name,
-        description: parsed.description,
-        icon: parsed.icon,
-        category: parsed.category,
-        withDate: parsed.withDate,
-        scope: q.private === '1' || q.private === 'true' ? 'private' : 'shared',
-      })
-      return { template: rowDTO(row, user.id) }
     },
   )
 
@@ -440,10 +473,11 @@ export async function registerTemplateRoutes(app: FastifyInstance): Promise<void
         ctx,
         rootTitle,
         rootProperty,
+        aiHidden: t.aiHidden,
       })
       await markCreatedVia(result.pages.map((p) => p.id), user)
       const dtos = result.pages.map(toPageDTO)
-      return { page: dtos[0], pages: dtos, ...(result.cursor ? { cursor: result.cursor } : {}), ...(defaultParent ? { defaultParent } : {}) }
+      return { page: dtos[0], pages: dtos, ...(result.cursor ? { cursor: result.cursor } : {}), ...(t.aiHidden ? { aiHidden: true as const } : {}), ...(defaultParent ? { defaultParent } : {}) }
     },
   )
 }

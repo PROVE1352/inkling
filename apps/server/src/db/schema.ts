@@ -471,6 +471,8 @@ export const pages = pgTable('pages', {
   // created by hand-written migrations 0007/0009 and a push against production removed them.
   index('pages_workspace_deleted_idx').on(t.workspaceId, t.deletedAt),
   index('pages_parent_idx').on(t.parentId),
+  // The few pages with a divider: which section a page stands in (docs/adr/2768-*).
+  index('pages_dividers_idx').on(t.workspaceId, t.parentId).where(sql`${t.dividerBefore}`),
   index('pages_created_by_idx').on(t.createdBy),
   index('pages_title_trgm_idx').using('gin', sql`${t.title} gin_trgm_ops`),
   index('pages_owner_idx').on(t.ownerId),
@@ -577,6 +579,8 @@ export const collectionRowTemplates = pgTable(
     /** Body: Yjs V1 update of the 'document' fragment; null = empty */
     state: bytea('state'),
     isDefault: boolean('is_default').notNull().default(false),
+    /** Made from a row AI connections do not see: left out of every answer to them (docs/adr/2761-*). */
+    aiHidden: boolean('ai_hidden').notNull().default(false),
     sortOrder: doublePrecision('sort_order').notNull().default(0),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -642,7 +646,8 @@ export const notifications = pgTable(
     /** OAuth client name when an agent caused it (docs/adr/0936-*). */
     viaClient: text('via_client'),
     /** 'now' = badge + instant mail; 'quiet' = listed without a badge (agent mentions, level "nothing"). */
-    delivery: text('delivery', { enum: ['now', 'quiet'] }).notNull().default('now'),
+    /** 'cleared' / 'cleared_quiet' = the person took it out of the bell; the row stays (docs/adr/2700-*). */
+    delivery: text('delivery', { enum: ['now', 'quiet', 'cleared', 'cleared_quiet'] }).notNull().default('now'),
     /** Mail state: null = never mailed, 'instant' = queued for the instant mail, 'digest' = waits for the digest, 'sent'. */
     mailState: text('mail_state', { enum: ['instant', 'digest', 'sent'] }),
     /** Collapse key: an unread row with the same key absorbs repeats (count + 1) instead of a new row. */
@@ -839,6 +844,11 @@ export const pageChunkIndex = pgTable('page_chunk_index', {
    * that does not know the stored state (out-of-band reindex, copies): indexed_at is used then.
    */
   docUpdatedAt: timestamp('doc_updated_at', { withTimezone: true }),
+  /**
+   * INJECTION_RULES_VERSION every row of the page was judged with (page_chunks.suspicious). 0 = not known: a
+   * copy made before 0.29 lost its flags; the boot pass judges such pages once (docs/adr/2914-*).
+   */
+  flagsVersion: integer('flags_version').notNull().default(0),
 })
 
 /**
@@ -906,6 +916,8 @@ export const templates = pgTable(
      * saved before this column existed stay 'shared'.
      */
     scope: text('scope', { enum: ['shared', 'private'] }).notNull().default('shared'),
+    /** Saved from a page AI connections do not see: left out of every answer to them (docs/adr/2761-*). */
+    aiHidden: boolean('ai_hidden').notNull().default(false),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1008,6 +1020,7 @@ export const oauthGrants = pgTable(
     accessHash: text('access_hash').notNull().unique(),
     accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }).notNull(),
     refreshHash: text('refresh_hash').notNull().unique(),
+    /** The hash of the refresh token before the current one (docs/adr/2790-*). */
     prevRefreshHash: text('prev_refresh_hash'),
     refreshExpiresAt: timestamp('refresh_expires_at', { withTimezone: true }).notNull(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
@@ -1023,7 +1036,11 @@ export const oauthGrants = pgTable(
      * oauth_clients row whose name is the name the person gave.
      */
     kind: text('kind').notNull().default('oauth'),
-    /** kind 'token' only: `ink_agt_` + 4 characters, to recognise the token in the list (docs/adr/2061-*). */
+    /**
+     * kind 'token': `ink_agt_` + 4 characters, to recognise the token in the list (docs/adr/2061-*).
+     * kind 'oauth': the key its refresh tokens are signed with (docs/adr/2790-*); null until its first renewal
+     * by 0.29. It opens nothing: a forged token is only taken for an old one, which ends the connection.
+     */
     tokenPrefix: text('token_prefix'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1077,3 +1094,5 @@ export * from './schema-workspaceListing'
 export * from './schema-onboarding'
 // Restricted mode: sign-up consent records and sign-up IPs (docs/adr/2500-*)
 export * from './schema-limits'
+// What a role (today: AI connections) may do on a page (docs/adr/2760-*)
+export * from './schema-aiAccess'

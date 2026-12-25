@@ -25,6 +25,6 @@ export default {
   'split.autoMonth': '달마다 하위 페이지',
   'split.autoSize': '이 크기를 넘으면 새 하위 페이지',
   'split.autoCurrent': '지금은 {title}에 씁니다',
-  'notifications.largePage': '"{title}" 페이지가 커지고 있습니다. 하위 페이지로 나누거나 새 기록을 달마다 하위 페이지에 쓰게 할 수 있습니다.',
+  'notifications.largePage': '페이지가 커졌습니다. 하위 페이지로 나눌 수 있습니다',
   'errors.SPLIT_CONFLICT': '나누는 동안 페이지가 바뀌었습니다. 다시 시도하세요.',
 } satisfies Partial<Record<keyof typeof en, string>>

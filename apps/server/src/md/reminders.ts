@@ -5,14 +5,16 @@ import { db } from '../db/index'
 import { collections, notifications, pageTasks, pages, workspaceMembers } from '../db/schema'
 import { runHousekeeping } from '../housekeeping'
 import { emitWebhookEvent } from '../webhooks'
+import { plainExcerpt } from '../notify/engine'
 import { pushForInserted } from '../push/deliver'
 import { liveWorkspace } from '../workspaceLive'
+import { dueFieldsFirst, rowDone, rowDueDate } from './dateItems'
 
 /**
  * M17 — due-date reminder scan.
  *
- * For every date-type field of every collection, find live child rows due today (server-local
- * YYYY-MM-DD) and issue a 'reminder' notification to their recipients.
+ * For every collection with a date field, find live, unfinished child rows due today (server-local
+ * YYYY-MM-DD; the due view's date, rowDueDate) and issue a 'reminder' notification to their recipients.
  *   - Recipients = row createdBy + assignees in person fields (only if workspace members), deduped.
  *   - Once a day per row: skip if a 'reminder' notification for that row was already created today.
  *   - After insert, pushed immediately over the M16 inbox realtime channel (broadcastToUser).
@@ -54,8 +56,8 @@ export async function scanDueReminders(log: Logger): Promise<void> {
     for (const col of cols) {
       try {
         const fields = (col.fields ?? []) as CollectionField[]
-        const dateFieldIds = fields.filter((f) => f.type === 'date').map((f) => f.id)
-        if (dateFieldIds.length === 0) continue
+        const dueFields = dueFieldsFirst(fields)
+        if (dueFields.length === 0) continue
         const personFieldIds = fields.filter((f) => f.type === 'person').map((f) => f.id)
 
         // Live child rows (recipients derived from props/createdBy/workspaceId)
@@ -72,9 +74,9 @@ export async function scanDueReminders(log: Logger): Promise<void> {
         for (const row of rows) {
           try {
             const props = (row.props ?? {}) as Record<string, unknown>
-            // Due if any date field equals today (string comparison)
-            const due = dateFieldIds.some((fid) => props[fid] === today)
-            if (!due) continue
+            // The same date the due view shows, and nothing for a finished row (docs/adr/2701-*): a start
+            // date next to the due date used to announce the same row as due twice.
+            if (rowDueDate(dueFields, props) !== today || rowDone(fields, props)) continue
 
             // Once a day per row: skip if a 'reminder' notification for this row was created today
             const existing = await db
@@ -156,8 +158,8 @@ export async function scanDueReminders(log: Logger): Promise<void> {
 async function scanTaskReminders(today: string, midnight: Date, log: Logger): Promise<number> {
   let created = 0
   try {
-    const due = await db
-      .selectDistinct({ pageId: pages.id, createdBy: pages.createdBy, workspaceId: pages.workspaceId })
+    const tasks = await db
+      .select({ pageId: pages.id, createdBy: pages.createdBy, workspaceId: pages.workspaceId, blockId: pageTasks.blockId, text: pageTasks.text })
       .from(pageTasks)
       .innerJoin(pages, eq(pages.id, pageTasks.pageId))
       .where(
@@ -169,7 +171,15 @@ async function scanTaskReminders(today: string, midnight: Date, log: Logger): Pr
           liveWorkspace(pages.workspaceId),
         ),
       )
-    for (const p of due) {
+      .orderBy(pages.id, pageTasks.updatedAt, pageTasks.id)
+    // One item per page: it names the tasks and opens the page at the first of them.
+    const due = new Map<string, (typeof tasks)[number]>()
+    for (const t of tasks) {
+      const p = due.get(t.pageId)
+      if (!p) due.set(t.pageId, { ...t })
+      else if (t.text) p.text = p.text ? `${p.text} · ${t.text}` : t.text
+    }
+    for (const p of due.values()) {
       try {
         const owner = p.createdBy as string
         const existing = await db
@@ -190,7 +200,7 @@ async function scanTaskReminders(today: string, midnight: Date, log: Logger): Pr
           .where(and(eq(workspaceMembers.workspaceId, p.workspaceId), eq(workspaceMembers.userId, owner)))
           .limit(1)
         if (member.length === 0) continue
-        const inserted = await db.insert(notifications).values({ userId: owner, type: 'reminder', pageId: p.pageId, workspaceId: p.workspaceId, actorId: null }).returning({ id: notifications.id })
+        const inserted = await db.insert(notifications).values({ userId: owner, type: 'reminder', pageId: p.pageId, workspaceId: p.workspaceId, actorId: null, anchor: p.blockId, excerpt: plainExcerpt(p.text) }).returning({ id: notifications.id })
         void pushForInserted(inserted.map((r) => r.id)) // docs/adr/2222-*
         broadcastToUser(owner, { t: 'notifications' })
         emitWebhookEvent({ type: 'reminder', workspaceId: p.workspaceId, pageId: p.pageId })

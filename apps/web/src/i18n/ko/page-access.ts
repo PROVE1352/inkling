@@ -33,12 +33,12 @@ export default {
   'access.pending': '초대 대기 중',
   'access.cancelInvite': '초대 취소',
   'access.membersNote': '다른 멤버는 기본으로 편집할 수 있고, 소유자와 관리자는 항상 전체 권한입니다. 하위 페이지도 이 페이지를 따릅니다.',
+  'access.databaseGuestNote': '게스트는 이 데이터베이스의 행과 속성을 모두 볼 수 있고, 보기에서 숨긴 속성과 행에 적힌 멤버의 이름도 볼 수 있습니다. ‘편집 가능’이면 행을 추가하고 값을 고칠 수 있습니다. 투표, 사람 지정, 속성과 보기 변경은 멤버만 할 수 있습니다.',
   'access.yourLevel': '내 권한: {level}',
 
   'guest.badge': '게스트',
   'guest.workspaceNote': '게스트로 들어와 있습니다. 공유받은 페이지만 보입니다.',
   'guest.homeHint': '사이드바에서 공유받은 페이지를 여세요.',
-  'guest.collectionUnavailable': '게스트는 아직 데이터베이스 페이지를 열 수 없습니다.',
   'guest.noPages': '이 워크스페이스에서 공유받은 페이지가 없습니다.',
 
   'guests.title': '게스트',

@@ -29,7 +29,10 @@ import { z } from 'zod'
 import {
   FORM_HONEYPOT_FIELD,
   FORM_LIMITS,
+  FORM_TITLE_FIELD,
   formFields,
+  formDeadlineLater,
+  formPastDeadline,
   formSettingsSchema,
   formSubmissionProps,
   publicFormSubmitSchema,
@@ -168,6 +171,99 @@ async function openFormByToken(req: FastifyRequest, token: string): Promise<Open
   }
 }
 
+/**
+ * Past its date (docs/adr/2811-*): said after every other check of openFormByToken, so only a link that
+ * would work otherwise says so; a deleted workspace or a link turned off stays a 404.
+ */
+function assertBeforeDeadline(form: OpenForm): void {
+  if (!formPastDeadline(form.settings)) return
+  throw new AppError(410, 'FORM_CLOSED', 'This form no longer takes answers', undefined, { closedAt: form.settings?.closesAt })
+}
+
+/**
+ * A change of a form view's settings (PATCH /collection-views/:id, inside its transaction, the view row
+ * locked): while the public link is on, keeping it open longer is publishing it for that time, so it
+ * takes what publishing takes: an owner or admin, in the browser. Closing earlier is for every editor.
+ */
+export async function assertFormDeadlineChange(
+  tx: Pick<typeof db, 'select'>,
+  view: { id: string; type: string; config: unknown },
+  next: { form?: FormSettings },
+  who: { role: WorkspaceRole; browser: boolean },
+): Promise<void> {
+  if (view.type !== 'form' || (who.browser && isManagerRole(who.role))) return
+  const cur = formIn(view.config)
+  if (!cur || !formDeadlineLater(cur.closesAt, next.form?.closesAt)) return
+  const [link] = await tx.select({ v: collectionFormLinks.viewId }).from(collectionFormLinks).where(eq(collectionFormLinks.viewId, view.id)).limit(1)
+  if (link) throw new AppError(403, 'FORM_DEADLINE', 'Only owners and admins can move the closing date of a public form later or remove it')
+}
+
+const formIn = (config: unknown): FormSettings | undefined => {
+  const f = formSettingsSchema.safeParse((config as { form?: unknown } | null)?.form)
+  return f.success ? f.data : undefined
+}
+
+/** A connection asks for properties there are (docs/adr/2910-*): a question for an id without one would wait for whatever gets that id. */
+export function assertFormAsksKnown(next: { form?: FormSettings } | undefined, fields: CollectionField[], stored?: unknown): void {
+  const known = new Set([FORM_TITLE_FIELD, ...fields.map((f) => f.id), ...(formIn(stored)?.fields ?? []).map((q) => q.fieldId)])
+  const unknown = next?.form?.fields.find((q) => !known.has(q.fieldId))
+  if (unknown) throw badRequest(`No property has the id ${unknown.fieldId}`)
+}
+
+/**
+ * A connection's change of a form view (docs/adr/2910-*, same place): while the public link is on, a question
+ * for another property shows its name, help text and options to anyone with the link. A person adds it; a
+ * connection may reword, reorder and take questions out. Every stored question counts, also one the public
+ * form leaves out for now because of its property's type.
+ */
+export async function assertFormAsksNoMore(
+  tx: Pick<typeof db, 'select'>,
+  view: { id: string; type: string; config: unknown },
+  next: { form?: FormSettings },
+  who: { browser: boolean },
+): Promise<void> {
+  if (view.type !== 'form' || who.browser) return
+  const [at] = await tx
+    .select({ fields: collections.fields, link: collectionFormLinks.viewId })
+    .from(collectionViews)
+    .innerJoin(collections, eq(collections.pageId, collectionViews.pageId))
+    .leftJoin(collectionFormLinks, eq(collectionFormLinks.viewId, collectionViews.id))
+    .where(eq(collectionViews.id, view.id))
+    .limit(1)
+  if (!at) return
+  assertFormAsksKnown(next, at.fields as CollectionField[], view.config)
+  if (!at.link) return
+  const now = new Set((formIn(view.config)?.fields ?? []).map((q) => q.fieldId))
+  if (next.form?.fields.some((q) => !now.has(q.fieldId))) {
+    throw new AppError(403, 'FORM_PUBLIC', 'This form has a public link: a question for another property is added by a person, in the web app')
+  }
+}
+
+/**
+ * A connection's change of a database's properties (PUT /pages/:id/collection/fields, the collection row
+ * locked): a stored question may wait for its property (another type, or none with that id), so a property can
+ * make a public form ask more without the form being touched. A person does that too.
+ */
+export async function assertPropertiesAskNoMore(
+  tx: Pick<typeof db, 'select'>,
+  collectionId: string,
+  before: CollectionField[],
+  after: CollectionField[],
+): Promise<void> {
+  const open = await tx
+    .select({ config: collectionViews.config })
+    .from(collectionViews)
+    .innerJoin(collectionFormLinks, eq(collectionFormLinks.viewId, collectionViews.id))
+    .where(eq(collectionViews.pageId, collectionId))
+  for (const { config } of open) {
+    const asked = (fields: CollectionField[]) => formFields(formIn(config), fields, { public: true }).map((q) => q.fieldId)
+    const now = new Set(asked(before))
+    if (asked(after).some((id) => !now.has(id))) {
+      throw new AppError(403, 'FORM_PUBLIC', 'A form with a public link would start to ask for this property: a person makes that change, in the web app')
+    }
+  }
+}
+
 /** A form view the member can see (404 otherwise), with its collection. */
 async function requireFormView(viewId: string, userId: string) {
   const [view] = await db
@@ -213,6 +309,7 @@ export function publicFormDTO(form: Pick<OpenForm, 'viewName' | 'settings' | 'fi
     description: form.settings?.description ?? '',
     submitLabel: form.settings?.submitLabel?.trim() || null,
     successMessage: form.settings?.successMessage?.trim() || null,
+    closesAt: form.settings?.closesAt ?? null,
     fields,
     honeypot: FORM_HONEYPOT_FIELD,
   }
@@ -294,6 +391,7 @@ export async function registerFormRoutes(app: FastifyInstance): Promise<void> {
     reply.header('X-Robots-Tag', 'noindex, nofollow')
     reply.header('Referrer-Policy', 'no-referrer')
     const form = await openFormByToken(req, token)
+    assertBeforeDeadline(form)
     return publicFormDTO(form)
   })
 
@@ -310,6 +408,7 @@ export async function registerFormRoutes(app: FastifyInstance): Promise<void> {
       const parsed = publicFormSubmitSchema.safeParse(req.body ?? {})
       if (!parsed.success) throw new AppError(400, 'FORM_INVALID', 'The answer could not be read')
       const form = await openFormByToken(req, token)
+      assertBeforeDeadline(form)
       // honeypot: answered like a success, nothing is written (a bot learns nothing)
       if ((parsed.data[FORM_HONEYPOT_FIELD] ?? '').trim() !== '') return { ok: true }
       const conv = formSubmissionProps(form.settings, form.fields, parsed.data.values, { public: true })

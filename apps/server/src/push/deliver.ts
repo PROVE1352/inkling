@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import { isFeatureDisabled } from '../limits'
 import { sql } from 'drizzle-orm'
-import { DEFAULT_PUSH_KINDS, PUSH_GROUP_OF_TYPE } from '@inkling/shared'
+import { DEFAULT_PUSH_KINDS, PUSH_ALWAYS_TYPES, PUSH_GROUP_OF_TYPE } from '@inkling/shared'
 import { db } from '../db/index'
 import { resolveLocale } from '../i18n'
-import { backoffMs, drainOutbox, kickOutbox, OUTBOX_ORIGIN, outboxCommitted, ownedOrOrphaned, registerOutboxHandler, wakeAt } from '../outbox'
+import { backoffMs, deliveryStarted, drainOutbox, kickOutbox, OUTBOX_ORIGIN, outboxCommitted, ownedOrOrphaned, registerOutboxHandler, wakeAt } from '../outbox'
 import type { Exec, RetryPolicy } from '../outbox'
 import { SafeFetchError, safeFetch } from '../safeFetch'
 import { revealSecret } from '../secretsAtRest'
@@ -91,6 +91,10 @@ async function hasSubscriptions(exec: Exec): Promise<boolean> {
   return anySubs.v
 }
 
+/** The group of the types that ignore the person's kinds (never stored in push_settings.kinds). */
+const ALWAYS = 'always'
+const groupOf = (type: string): string | undefined => (PUSH_ALWAYS_TYPES.has(type) ? ALWAYS : PUSH_GROUP_OF_TYPE[type])
+
 /** The rows of `written` that may push (before the per-person choices, which SQL applies). */
 export function pushCandidates(written: readonly WrittenRow[]): { id: string; uid: string; grp: string; ws: string | null }[] {
   const out: { id: string; uid: string; grp: string; ws: string | null }[] = []
@@ -98,7 +102,7 @@ export function pushCandidates(written: readonly WrittenRow[]): { id: string; ui
     if (w.delivery !== 'now') continue
     // a hand-off to one agent connection reaches the person only with their "copies" setting
     if (w.connection && !w.personToo) continue
-    const grp = PUSH_GROUP_OF_TYPE[w.type]
+    const grp = groupOf(w.type)
     if (!grp) continue
     out.push({ id: w.id, uid: w.userId, grp, ws: w.workspaceId })
   }
@@ -132,7 +136,7 @@ export async function queuePushFor(exec: Exec, written: readonly WrittenRow[], n
       LEFT JOIN push_settings ps ON ps.user_id = n.uid
       LEFT JOIN pending ON pending.uid = n.uid::text
      WHERE coalesce(ps.enabled, true)
-       AND (CASE WHEN ps.kinds IS NULL THEN n.grp = ANY(${`{${DEFAULT_PUSH_KINDS.join(',')}}`}::text[]) ELSE ps.kinds @> jsonb_build_array(n.grp) END)
+       AND (n.grp = ${ALWAYS} OR CASE WHEN ps.kinds IS NULL THEN n.grp = ANY(${`{${DEFAULT_PUSH_KINDS.join(',')}}`}::text[]) ELSE ps.kinds @> jsonb_build_array(n.grp) END)
        AND coalesce(pending.c, 0) < ${PUSH_QUEUE_MAX_PER_USER}
     ON CONFLICT (dedupe_key) DO NOTHING
     RETURNING 1
@@ -163,7 +167,7 @@ export function pushCommitted(queued: boolean): void {
 }
 
 /**
- * Queue deliveries for notification rows written outside the engine (due-date reminders), right
+ * Queue deliveries for notification rows written outside the engine (due-date reminders, backup alerts), right
  * after their insert. Never throws.
  */
 export async function pushForInserted(ids: readonly string[]): Promise<void> {
@@ -230,6 +234,7 @@ export async function runPushPass(): Promise<number> {
       kickOutbox('push')
     })
     running.add(p)
+    deliveryStarted(p)
   }
   if (rows.length === 0) await armNextWake()
   return rows.length
@@ -327,6 +332,7 @@ async function loadItem(notificationId: string, userId: string): Promise<PushIte
   const [r] = (await db.execute(sql`
     SELECT n.id, n.type, n.page_id AS "pageId", coalesce(n.workspace_id, p.workspace_id) AS "workspaceId",
            p.title, a.name AS actor, n.via_client AS via, n.excerpt, n.count,
+           (SELECT c.thread_id FROM comments c WHERE c.id = n.comment_id) AS "threadId",
            (n.read = '0' AND n.delivery = 'now' AND (n.connection IS NULL OR n.person_too)
              AND (n.page_id IS NULL OR (p.id IS NOT NULL AND p.deleted_at IS NULL
                AND (p.scope = 'shared' OR p.created_by = ${userId})
@@ -351,7 +357,7 @@ function topicOf(tag: string): string {
   return createHash('sha256').update(tag).digest('base64url').slice(0, 32)
 }
 
-const URGENT = new Set(['mention', 'assigned', 'approval', 'reminder'])
+const URGENT = new Set(['mention', 'assigned', 'approval', 'reminder', ALWAYS])
 
 async function runJob(r: Claimed): Promise<void> {
   const job = r.payload
@@ -382,9 +388,9 @@ async function runJob(r: Claimed): Promise<void> {
       if (sub.enabled === false) return await skip(r, 'push switched off')
       const item = await loadItem(job.n, sub.userId)
       if (!item) return await skip(r, 'not visible or already read')
-      const grp = PUSH_GROUP_OF_TYPE[item.type]
+      const grp = groupOf(item.type)
       const kinds = sub.kinds ?? [...DEFAULT_PUSH_KINDS]
-      if (!grp || !kinds.includes(grp)) return await skip(r, 'kind switched off')
+      if (!grp || (grp !== ALWAYS && !(kinds as string[]).includes(grp))) return await skip(r, 'kind switched off')
       if (URGENT.has(grp)) urgency = 'high'
       payload = notificationPayload(item, L, sub.hideContent === true)
     }

@@ -3,7 +3,7 @@ import type { CollectionViewDTO, ViewType } from '@inkling/shared'
 import { useT } from '../../i18n'
 import { MoreHorizontalIcon, PlusIcon, TrashIcon } from '../Icons'
 import { Popover } from '../Popover'
-import { useCollectionReadOnly } from './readOnlyContext'
+import { useCollectionSetupLocked } from './readOnlyContext'
 import { VIEW_TYPE_LABEL as TYPE_LABEL } from './strings'
 
 const CREATABLE_TYPES: ViewType[] = ['table', 'list', 'board', 'calendar', 'gallery', 'timeline', 'chart', 'form']
@@ -24,8 +24,8 @@ function Tab({
   canDelete: boolean
 }) {
   const t = useT()
-  // Read-only: switching tabs is local state; rename/delete are view writes the lock denies.
-  const readOnly = useCollectionReadOnly()
+  // Switching tabs is local state; rename and delete write the view.
+  const locked = useCollectionSetupLocked()
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(view.name)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -67,7 +67,7 @@ function Tab({
         <button
           type="button"
           onClick={onSelect}
-          onDoubleClick={() => active && !readOnly && setRenaming(true)}
+          onDoubleClick={() => active && !locked && setRenaming(true)}
           className={`whitespace-nowrap px-1.5 py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${
             active ? 'font-medium text-ink' : 'text-sub hover:text-ink'
           }`}
@@ -76,7 +76,7 @@ function Tab({
         </button>
       )}
 
-      {active && !renaming && !readOnly && (
+      {active && !renaming && !locked && (
         <div ref={menuRef} className="flex">
           <button
             type="button"
@@ -137,7 +137,7 @@ export function ViewTabs({
   creating?: boolean
 }) {
   const t = useT()
-  const readOnly = useCollectionReadOnly()
+  const locked = useCollectionSetupLocked()
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [type, setType] = useState<ViewType>('table')
@@ -165,7 +165,7 @@ export function ViewTabs({
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-1 border-b border-line px-1">
+    <div className="flex min-w-0 items-center gap-1">
       <div
         ref={stripRef}
         className="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden max-sm:[scrollbar-width:none]"
@@ -183,7 +183,7 @@ export function ViewTabs({
         ))}
       </div>
 
-      {!readOnly && (
+      {!locked && (
         <div ref={addRef} className="flex shrink-0">
           <button
             type="button"

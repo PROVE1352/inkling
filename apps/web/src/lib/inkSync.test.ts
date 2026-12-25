@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
-import { canSaveInk, mergeConflict, mergeLoaded } from './inkSync'
+import { canSaveInk, inkSaveDelay, mergeConflict, mergeLoaded, mergeNewer } from './inkSync'
+import { hasInkVersion } from './inkNotices'
 
 const s = (id) => ({ id, color: '#000000', size: 2, points: [1, 2, 0.5] })
 const ids = (list) => list.map((x) => x.id)
@@ -66,5 +67,40 @@ describe('PageView ink layer key', () => {
     assert.ok(inkAt >= 0, 'InkLayer must be keyed')
     const mine = keyAt(src.indexOf('key={', inkAt) + 'key={'.length)
     assert.equal(keys.filter((k) => k === mine).length, 1, `key {${mine}} is shared with a sibling`)
+  })
+})
+
+describe('newer ink while the layer is open (docs/adr/2813-*)', () => {
+  const at = (n) => new Date(Date.UTC(2026, 11, 25, 0, 0, n)).toISOString()
+  const base = { updatedAt: at(1), ids: new Set(['a', 'b']) }
+  it('adds their strokes, drops what they erased, keeps what is not saved here yet', () => {
+    const local = [s('a'), s('b'), s('mine')]
+    const out = mergeNewer({ strokes: [s('a'), s('theirs')], updatedAt: at(2) }, local, base)
+    assert.deepEqual(ids(out.strokes), ['a', 'theirs', 'mine'])
+    assert.equal(out.base.updatedAt, at(2))
+    assert.deepEqual([...out.base.ids], ['a', 'theirs'])
+  })
+  it('a stroke erased here and not saved yet does not come back', () => {
+    assert.deepEqual(ids(mergeNewer({ strokes: [s('a'), s('b'), s('theirs')], updatedAt: at(2) }, [s('b')], base).strokes), ['b', 'theirs'])
+  })
+  it('our own save, or a read older than it, changes nothing', () => {
+    assert.equal(mergeNewer({ strokes: [], updatedAt: at(1) }, [s('a')], base), null)
+    assert.equal(mergeNewer({ strokes: [], updatedAt: at(0) }, [s('a')], base), null)
+    assert.equal(mergeNewer({ strokes: [], updatedAt: null }, [s('a')], base), null)
+  })
+  it('the first ink of a page is newer than none', () => {
+    assert.deepEqual(ids(mergeNewer({ strokes: [s('x')], updatedAt: at(1) }, [], { updatedAt: null, ids: new Set() }).strokes), ['x'])
+  })
+  it('a tab reads again only when the announced version is not the one it has', () => {
+    const notice = (v) => JSON.stringify({ t: 'ink', v })
+    assert.equal(hasInkVersion({ updatedAt: at(2) }, notice(at(2))), true)
+    assert.equal(hasInkVersion({ updatedAt: at(3) }, notice(at(2))), true)
+    assert.equal(hasInkVersion({ updatedAt: at(1) }, notice(at(2))), false)
+    assert.equal(hasInkVersion({ updatedAt: null }, notice(at(2))), false)
+    for (const odd of ['', '{"t":"ink"}', '{"t":"ink","v":5}']) assert.equal(hasInkVersion({ updatedAt: at(2) }, odd), false)
+    assert.equal(hasInkVersion(undefined, notice(at(2))), false)
+  })
+  it('a long list waits longer before it is sent', () => {
+    assert.deepEqual([inkSaveDelay(0), inkSaveDelay(1000), inkSaveDelay(1001)], [500, 500, 1200])
   })
 })

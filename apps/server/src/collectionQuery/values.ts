@@ -8,7 +8,7 @@
  * being dropped silently.
  */
 import { formatFormulaDate, formatFormulaNumber, formatUniqueId, formulaErrorText, isAutoFieldType, looksLikeEmail, looksLikePhone, parseFormulaDate, viaPropKey } from '@inkling/shared'
-import type { CollectionField, FormulaErrorCode } from '@inkling/shared'
+import type { CollectionField, FormulaErrorCode, VotesConfig } from '@inkling/shared'
 import { fieldResolver, findOption, optionNames, parseBool, parseDateValue } from './filter'
 import { agentPropKey } from '@inkling/shared'
 
@@ -87,6 +87,7 @@ export function formatCell(f: ResolvedField, title: string, props: Record<string
     case 'uniqueId':
       return formatUniqueId(field, v)
     case 'number':
+    case 'votes':
       return typeof v === 'number' ? formatNumber(v) : cleanCell(String(v))
     case 'select':
       return cleanCell(field.options?.find((o) => o.id === v)?.name ?? '')
@@ -128,8 +129,19 @@ export interface FieldSummary {
   formula?: { expression: string; result: string }
   /** uniqueId: its prefix ('' = bare numbers) */
   prefix?: string
+  /** votes: the settings that are on (docs/adr/2903-*) */
+  votes?: VotesConfig
   /** relation: this is the Parent item of sub-items (docs/adr/2144-*) */
   subItems?: true
+}
+
+/** `one vote each, names hidden, closed` */
+export function votesText(v: VotesConfig | undefined): string {
+  return [
+    v?.single ? 'one vote each' : v?.max ? `up to ${v.max} votes each` : 'any number of votes each',
+    ...(v?.anonymous ? ['names hidden'] : []),
+    ...(v?.closed ? ['closed'] : []),
+  ].join(', ')
 }
 
 /** `Status (select: Todo, Doing, Done)` */
@@ -150,6 +162,8 @@ export function describeField(f: FieldSummary, maxOptions = Infinity): string {
     case 'createdBy':
     case 'editedBy':
       return `${f.name} (${f.type}, automatic, read-only)`
+    case 'votes':
+      return `${f.name} (votes: ${votesText(f.votes)}; people vote in the web app, read-only)`
     case 'uniqueId':
       return `${f.name} (ID ${f.prefix ? `${f.prefix}-N` : 'N'}, automatic, read-only)`
     case 'rollup':
@@ -175,6 +189,8 @@ export interface Member {
   id: string
   name: string
   email: string
+  /** Matched when named, but not listed to this connection (docs/adr/2766-*). */
+  unlisted?: boolean
 }
 
 export interface MapCtx {
@@ -245,6 +261,10 @@ export function mapWrite(fields: CollectionField[], input: Record<string, unknow
     }
     if (field.type === 'formula') {
       errors.push(`"${field.name}" is a formula (computed, read-only); change the properties it reads instead`)
+      continue
+    }
+    if (field.type === 'votes') {
+      errors.push(`"${field.name}" holds votes; people vote for themselves in the web app, and nobody votes for them`)
       continue
     }
     if (isAutoFieldType(field.type)) {
@@ -338,7 +358,7 @@ export function mapWrite(fields: CollectionField[], input: Record<string, unknow
           id = hits[0]?.id ?? null
         }
         if (id) out.props[field.id] = id
-        else bad(`expects a workspace member (name, email, user id or "me")${members.length ? `; members: ${members.slice(0, 20).map((m) => m.name).join(', ')}` : ''}`)
+        else bad(`expects a workspace member (name, email, user id or "me")${members.some((m) => !m.unlisted) ? `; members: ${members.filter((m) => !m.unlisted).slice(0, 20).map((m) => m.name).join(', ')}` : ''}`)
         break
       }
       case 'relation': {

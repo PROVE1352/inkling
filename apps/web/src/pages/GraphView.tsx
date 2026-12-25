@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { useGraph } from '../api'
+import { useGraph, useGraphMentions } from '../api'
 import { useT } from '../i18n'
 import { useLayout } from '../components/AppLayout'
 import { GraphCanvas, type GraphCanvasHandle } from '../components/graph/GraphCanvas'
@@ -25,6 +25,7 @@ export function GraphView() {
   const { onToggleSidebar } = useLayout()
   const graph = useGraph(wsId ?? '')
   const { graph: gp } = usePrefs()
+  const mentions = useGraphMentions(wsId ?? '', gp.showMentions && !!graph.data)
   const { resolved } = useTheme()
   const isPhone = useIsPhone()
   const canvasRef = useRef<GraphCanvasHandle>(null)
@@ -43,11 +44,12 @@ export function GraphView() {
         ? buildModel(graph.data, {
             showOrphans: gp.showOrphans,
             showTags: gp.showTags,
+            mentions: gp.showMentions ? mentions.data : undefined,
             colorBy: gp.colorIslands ? 'island' : 'folder',
             island,
           })
         : null,
-    [graph.data, gp.showOrphans, gp.showTags, gp.colorIslands, island],
+    [graph.data, mentions.data, gp.showOrphans, gp.showTags, gp.showMentions, gp.colorIslands, island],
   )
   const settings: EngineSettings = useMemo(
     () => ({
@@ -83,6 +85,11 @@ export function GraphView() {
       hasTags={model.hasTags}
       groups={model.groups}
       islandCount={model.islandCount}
+      hubs={model.hubs}
+      onCenter={(id) => {
+        canvasRef.current?.centerOn(id)
+        if (isPhone) setSheetOpen(false)
+      }}
       island={island}
       onIsland={setIsland}
       wsId={wsId ?? ''}
@@ -94,7 +101,7 @@ export function GraphView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -145,7 +152,7 @@ export function GraphView() {
             {/* Top right: settings panel (desktop/tablet) */}
             {!isPhone &&
               (panelOpen ? (
-                <div className="nd-pop absolute right-3 top-3 max-h-[calc(100%-1.5rem)] w-64 overflow-y-auto rounded-lg border border-line bg-app/95 shadow-lg backdrop-blur">
+                <div className="nd-pop absolute right-3 top-3 max-h-[calc(100%-1.5rem)] w-64 overflow-y-auto rounded-lg border border-line bg-app shadow-lg">
                   {controls}
                 </div>
               ) : (

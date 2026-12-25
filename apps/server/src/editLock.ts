@@ -22,6 +22,8 @@ import { BoundedLru } from './lru'
 import { aclForPages, bumpAcl, cacheable, pageAccess, recountLockedPages } from './aclVersion'
 import type { AclState } from './aclVersion'
 import { pageIdsInRange } from './tokenRange'
+import { aiCaps, aiLimited, aiRulesFor, assertAiMay, assertNothingHiddenBelow } from './aiRules'
+import { isAiRequest } from './aiScope'
 import {
   effectiveLevel,
   grantCaps,
@@ -57,6 +59,9 @@ import {
  * otherwise the lock chain comes from a cache keyed by the access version, or from one recursive
  * CTE capped at TREE_MAX_DEPTH (docs/adr/0800-*). A denial is always re-checked against the
  * database before it is reported, so the error names the current lock node.
+ *
+ * For a bearer request the page's AI level (docs/adr/2760-*, aiRules.ts) then cuts the result down;
+ * it never adds a bit the person or the lock took away.
  */
 
 export const CAP_EDIT = 1
@@ -354,11 +359,13 @@ export async function capsFor(
   // People rows (docs/adr/1251-*): the level's bits AND the lock's bits. No statement in a
   // workspace without rows (cached per access version).
   const levels = await grantLevelsFor(exec, pageIds, actor.userId, states)
+  const ai = await aiRulesFor(exec, pageIds, states)
   return new Map(
     pageIds.map((id) => {
       const grant = grantCaps(actor.role, levels.get(id) ?? null)
       // SUGGEST survives the people rows only where they allow editing (docs/adr/1532-*).
-      return [id, effectiveCaps(chains.get(id) ?? [], actor) & (grant | (grant & CAP_EDIT ? CAP_SUGGEST : 0))]
+      const caps = effectiveCaps(chains.get(id) ?? [], actor) & (grant | (grant & CAP_EDIT ? CAP_SUGGEST : 0))
+      return [id, ai ? aiCaps(caps, ai.get(id)!) : caps]
     }),
   )
 }
@@ -379,7 +386,8 @@ export async function suggestionRight(
   const person: AccessActor = { userId, role, agent: false }
   await assertCan(exec, pageId, person, { acl, person: true })
   const actor = actorFor(userId, role)
-  if (!actor.agent) return 'edit'
+  // a personal API token is no agent for the edit lock, but the page's AI level counts for it too
+  if (!actor.agent && !isAiRequest()) return 'edit'
   const caps = (await capsFor(exec, [pageId], actor, acl ? new Map([[pageId, acl]]) : undefined)).get(pageId) ?? 0
   return caps & CAP_EDIT ? 'edit' : caps & CAP_SUGGEST ? 'suggest' : null
 }
@@ -414,10 +422,15 @@ export async function assertCan(
   exec: Exec,
   pageId: string,
   actor: AccessActor,
-  opts: { subtree?: boolean; bit?: number; acl?: AclState; person?: boolean } = {},
+  /** append: adding under the page or at its end is enough (AI level 'append', docs/adr/2762-*). */
+  opts: { subtree?: boolean; bit?: number; acl?: AclState; person?: boolean; append?: boolean } = {},
 ): Promise<void> {
   const acl = opts.acl ?? (await aclForPages(exec, [pageId])).get(pageId)
   await assertCanWalk(exec, pageId, actor, { ...opts, acl })
+  if (!opts.person) {
+    await assertAiMay(exec, pageId, { bit: opts.bit ?? CAP_EDIT, append: opts.append, subtree: opts.subtree, acl })
+    if (opts.subtree) await assertNothingHiddenBelow(exec, pageId)
+  }
   // A connection that read flagged content edits nothing directly for a while (docs/adr/2040-*):
   // after the rights above (a write the person may not make keeps its own error). The person check
   // of suggestionRight and every browser/background caller pass through.
@@ -460,8 +473,8 @@ async function assertCanWalk(
   }
 }
 
-/** Throws 403 PAGE_LOCKED unless `actor` may edit every page of `pageIds`. */
-export async function assertAllEditable(exec: Exec, pageIds: string[], actor: AccessActor): Promise<void> {
+/** Throws 403 PAGE_LOCKED unless `actor` may edit every page of `pageIds`. `person`: leaves the AI levels out, as in assertCan. */
+export async function assertAllEditable(exec: Exec, pageIds: string[], actor: AccessActor, opts: { person?: boolean } = {}): Promise<void> {
   if (!pageIds.length) return
   const ids = [...new Set(pageIds)].sort()
   const states = await aclForPages(exec, ids)
@@ -471,6 +484,8 @@ export async function assertAllEditable(exec: Exec, pageIds: string[], actor: Ac
     if (!(grantCaps(actor.role, levels.get(id) ?? null) & CAP_EDIT)) await confirmGrantDenied(exec, id, actor, CAP_EDIT)
     if (!(effectiveCaps(chains.get(id) ?? [], actor) & CAP_EDIT)) await confirmDenied(exec, id, actor, CAP_EDIT)
   }
+  const ai = opts.person ? null : await aiRulesFor(exec, ids, states)
+  if (ai) for (const id of ids) if (!(aiCaps(CAP_ALL, ai.get(id)!) & CAP_EDIT)) throw aiLimited(ai.get(id)!)
 }
 
 /** Role of `userId` in the workspace of `pageId` (null = not a member). */
@@ -492,7 +507,7 @@ export async function roleForPage(exec: Exec, pageId: string, userId: string): P
 export async function assertPageEditable(
   pageId: string,
   userId: string,
-  opts: { subtree?: boolean; role?: WorkspaceAccessRole | null; exec?: Exec; acl?: AclState; bit?: number } = {},
+  opts: { subtree?: boolean; role?: WorkspaceAccessRole | null; exec?: Exec; acl?: AclState; bit?: number; append?: boolean } = {},
 ): Promise<void> {
   const exec = opts.exec ?? db
   let role = opts.role
@@ -502,7 +517,7 @@ export async function assertPageEditable(
     if (role === undefined) role = found?.role ?? null
     acl ??= found?.acl
   }
-  await assertCan(exec, pageId, actorFor(userId, role), { subtree: opts.subtree, acl, bit: opts.bit })
+  await assertCan(exec, pageId, actorFor(userId, role), { subtree: opts.subtree, acl, bit: opts.bit, append: opts.append })
 }
 
 /** Comment guard (comments are a separate bit: people keep commenting on locked pages). */

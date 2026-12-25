@@ -1,6 +1,6 @@
 # 1123. Link islands and unlinked pages
 
-- Status: Accepted
+- Status: Accepted (the graph view's colours are groups of closely connected pages since 0.29, `packages/shared/src/communities.ts`; the islands route is unchanged)
 - Date: 2026-11-07
 
 ## Context

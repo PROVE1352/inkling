@@ -35,7 +35,7 @@ export default {
   'cmd.groupInk': 'Pen mode',
   'cmd.recent': 'Recent',
   'cmd.commands': 'Commands',
-  'cmd.helpSearchHint': 'Search by name or key — Korean initials work too (ㄱㄹㅍ).',
+  'cmd.helpSearchHint': 'Search by name or key. Korean initials work too (ㄱㄹㅍ).',
   // database table keys (docs/adr/1407-*)
   'cmd.tableUp': 'Move to the cell above',
   'cmd.tableDown': 'Move to the cell below',

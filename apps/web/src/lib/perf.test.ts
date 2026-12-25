@@ -7,7 +7,7 @@ import * as Y from 'yjs'
 import { codeBlockOptions as upstream } from '@blocknote/code-block'
 import { sameUsers } from './collabSocket'
 import { trimUndoStack } from './undoCap'
-import { supportedLanguages } from './codeBlockOptions'
+import { supportedLanguages } from './codeLanguages'
 
 describe('sameUsers (0700)', () => {
   const a = [{ clientId: 1, name: 'A', color: '#111' }]

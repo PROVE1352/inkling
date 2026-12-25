@@ -1,6 +1,6 @@
 # 2222. Push deliveries go through the outbox, one per notification row and device
 
-- Status: Accepted
+- Status: Accepted; amended by 2792 (a failed backup is pushed)
 - Date: 2026-11-10
 
 ## Context

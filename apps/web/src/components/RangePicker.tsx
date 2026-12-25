@@ -187,7 +187,7 @@ export function RangeBadge({ range }: { range: AccessRangeView | undefined }) {
   else label = t('range.badgeSubtree', { title: range.page.title ?? t('range.unavailable') })
   return (
     <span
-      className="max-w-full shrink truncate rounded bg-hover px-1.5 py-0.5 text-[10px] text-sub"
+      className="max-w-full shrink truncate rounded bg-hover px-1.5 py-0.5 text-xs text-sub"
       title={label}
       data-testid="range-badge"
     >

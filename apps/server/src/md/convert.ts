@@ -208,6 +208,18 @@ export interface BlocksToMarkdownOptions {
    * mentions (MCP reads, patch_section); 'plain' (default) is for people (docs/adr/1500-*).
    */
   notation?: NotationMode
+  /**
+   * Current names of link targets the reader may see, by lower-case page id: their links are written
+   * `[[Name]]` or `[[Name|shown]]` (vault sync, file downloads, docs/adr/2741-*). A target that is
+   * not in the map is written by its shown text alone.
+   */
+  linkTitles?: ReadonlyMap<string, string>
+}
+
+/** Markdown of a page link: its target's current name, plus the shown text when that differs. */
+function pageLinkMarkdown(shown: string, title: string | undefined): string {
+  if (!title) return `[[${shown || 'Untitled'}]]`
+  return !shown || shown === title ? `[[${title}]]` : `[[${title}|${shown}]]`
 }
 
 export interface BlocksToMarkdownResult {
@@ -221,16 +233,18 @@ export async function blocksToMarkdown(
 ): Promise<BlocksToMarkdownResult> {
   const copy: AnyBlock[] = structuredClone(blocks)
 
-  // 1) internal link inline → plain text [[title]]; a section link → [[Page#Heading]] or
+  // 1) internal link inline → plain text [[shown]], or by the target's name; a section link → [[Page#Heading]] or
   //    [[Page#Heading|shown]] (docs/adr/2100-*)
   mapBlockInlines(copy, (inlines) =>
     inlines.map((inl) => {
       if (inl.type === 'link' && typeof (inl as LinkInline).href === 'string') {
         const link = inl as LinkInline
-        if (INTERNAL_HREF_RE.test(link.href)) {
+        const target = INTERNAL_HREF_RE.exec(link.href)
+        if (target) {
           const shown = (link.content ?? []).map((c) => c.text ?? '').join('')
           const section = parseInternalHref(link.href)?.section
-          const text = section ? sectionLinkMarkdown(section, shown) : `[[${shown || 'Untitled'}]]`
+          const title = opts.linkTitles?.get(target[1].toLowerCase())
+          const text = section ? sectionLinkMarkdown(section, shown, title) : pageLinkMarkdown(shown, title)
           const styled: StyledText = { type: 'text', text, styles: {} }
           return styled
         }
@@ -349,11 +363,11 @@ function splitWiki(textInline: StyledText, resolveTitle: ResolveTitle): Inline[]
     if (before) parts.push({ type: 'text', text: before, styles })
     const title = m[1]
     const section = title.includes('#') ? resolveSectionLink(title, resolveTitle) : null
-    const url = section ? null : resolveTitle(title)
+    const page = section ? null : resolveWikiLink(title, resolveTitle)
     if (section) {
       parts.push({ type: 'link', href: section.href, content: [{ type: 'text', text: section.text, styles }] })
-    } else if (url) {
-      parts.push({ type: 'link', href: url, content: [{ type: 'text', text: title, styles }] })
+    } else if (page) {
+      parts.push({ type: 'link', href: page.href, content: [{ type: 'text', text: page.text, styles }] })
     } else {
       parts.push({ type: 'text', text: `[[${title}]]`, styles })
     }
@@ -363,6 +377,33 @@ function splitWiki(textInline: StyledText, resolveTitle: ResolveTitle): Inline[]
   const rest = text.slice(last)
   if (rest) parts.push({ type: 'text', text: rest, styles })
   return parts
+}
+
+/**
+ * The page link `[[inner]]` stands for, or null. The whole text is a title first (a title may contain
+ * `|`); then `Title|shown`, cut at the last `|` whose left part is a page, so both a title and a shown
+ * text with a `|` work (docs/adr/2741-*). A text with `#` is cut first: the resolver reads `X#Y` as
+ * page X, which would take the alias for part of a heading.
+ */
+export function resolveWikiLink(inner: string, resolveTitle: ResolveTitle): { href: string; text: string } | null {
+  const whole = () => {
+    const href = resolveTitle(inner)
+    return href ? { href, text: inner } : null
+  }
+  if (!inner.includes('|')) return whole()
+  const exact = inner.includes('#') ? null : whole()
+  if (exact) return exact
+  for (let bar = inner.lastIndexOf('|'); bar > 0; bar = inner.lastIndexOf('|', bar - 1)) {
+    const title = inner.slice(0, bar).trim()
+    const href = title ? resolveTitle(title) : null
+    if (href) return { href, text: inner.slice(bar + 1).trim() ? inner.slice(bar + 1) : title }
+  }
+  return whole()
+}
+
+/** The text inside every `[[…]]` of a Markdown body. */
+export function wikiLinkTexts(markdown: string): string[] {
+  return markdown.includes('[[') ? [...markdown.matchAll(WIKILINK_RE)].map((m) => m[1]) : []
 }
 
 /**
@@ -416,6 +457,25 @@ export function extractInternalLinks(blocks: AnyBlock[]): string[] {
     }
   })
   return [...ids]
+}
+
+/** Page links (not section links) by the text they show; a text two different targets share is left out. */
+export function extractPageLinkTexts(blocks: AnyBlock[]): Map<string, string> {
+  const out = new Map<string, string>()
+  const twice = new Set<string>()
+  visitBlockInlines(blocks, (inlines) => {
+    for (const inl of inlines) {
+      if (inl.type !== 'link') continue
+      const { href, content } = inl as LinkInline
+      if (!INTERNAL_HREF_RE.test(href ?? '') || parseInternalHref(href)?.section) continue
+      const text = (content ?? []).map((c) => c.text ?? '').join('')
+      if (!text) continue
+      if (out.has(text) && out.get(text) !== href) twice.add(text)
+      out.set(text, href)
+    }
+  })
+  for (const t of twice) out.delete(t)
+  return out
 }
 
 /** Most section refs kept per (source, target) pair in page_links.sections. */

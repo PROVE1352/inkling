@@ -1,8 +1,8 @@
-import { randomBytes } from 'node:crypto'
-import { and, desc, eq } from 'drizzle-orm'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { getUser, requireUser } from '../auth'
+import { assertSessionLives, getUser, requireUser } from '../auth'
 import { db } from '../db/index'
 import { oauthClients, oauthCodes, oauthGrants } from '../db/schema'
 import { AppError, forbidden, notFound } from '../errors'
@@ -31,8 +31,9 @@ import {
   SUPPORTED_SCOPES,
   verifyPkce,
 } from '../oauth'
+import { answerMayBeLost, exchangeRefreshToken, findRefreshGrant, newRefreshKey, newRefreshToken } from '../oauthRefresh'
 import { insertDynamicClient } from '../oauthClientCleanup'
-import { addressKey } from '../rateLimitKey'
+import { addressKey, forgetOwners } from '../rateLimitKey'
 import { ipPrefixKey } from '../ipPrefix'
 import { resourceWithoutProfile } from '../mcpProfile'
 import { isInstanceFull } from '../quota/instance'
@@ -247,6 +248,10 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
       // exchange still commits (the code is spent, as before); the answer is sent after the commit.
       type Exchange = { err: [number, string, string]; failure?: true } | { tokens: Record<string, unknown> }
       const out = await db.transaction(async (tx): Promise<Exchange> => {
+        // The account first, as a password change locks it before it deletes codes and grants: the
+        // exchange is either before the change (and its grant is deleted) or after (and the code is gone).
+        await tx.execute(sql`
+          SELECT u.id FROM users u WHERE u.id = (SELECT c.user_id FROM oauth_codes c WHERE c.code_hash = ${sha256(code)}) FOR SHARE OF u`)
         const [row] = await tx
           .delete(oauthCodes)
           .where(eq(oauthCodes.codeHash, sha256(code)))
@@ -270,15 +275,19 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
         }
 
         const accessToken = newOpaqueToken('ink_at_')
-        const refreshToken = newOpaqueToken('ink_rt_')
+        const grantId = randomUUID()
+        const refreshKey = newRefreshKey()
+        const refreshToken = newRefreshToken(grantId, refreshKey)
         const now = Date.now()
         await tx.insert(oauthGrants).values({
+          id: grantId,
           clientId: row.clientId,
           userId: row.userId,
           scope: row.scope,
           accessHash: sha256(accessToken),
           accessExpiresAt: new Date(now + ACCESS_TOKEN_TTL_MS),
           refreshHash: sha256(refreshToken),
+          tokenPrefix: refreshKey,
           refreshExpiresAt: new Date(now + REFRESH_TOKEN_TTL_MS),
           // the range chosen on the consent screen (docs/adr/1200-*); refresh never changes it
           rangeKind: row.rangeKind,
@@ -307,16 +316,13 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
       if (!refresh) {
         return oauthError(reply, 400, 'invalid_request', 'refresh_token is required')
       }
-      const hash = sha256(refresh)
-      const grant = (
-        await db.select().from(oauthGrants).where(eq(oauthGrants.refreshHash, hash)).limit(1)
-      )[0]
-      if (!grant) {
+      // the current token, or a used one the server still knows (docs/adr/2790-*)
+      const found = await findRefreshGrant(refresh)
+      if (!found) {
         await recordFailure(req, 'oauth-token')
-        // reuse of an already rotated (revoked) refresh token → likely theft; revoke the whole grant.
-        await db.delete(oauthGrants).where(eq(oauthGrants.prevRefreshHash, hash))
         return oauthError(reply, 400, 'invalid_grant', 'Invalid refresh token')
       }
+      const { grant, current } = found
       // An agent connection token is never refreshed (docs/adr/2060-*); its refresh hash is unknowable anyway.
       if (grant.kind !== 'oauth') {
         await recordFailure(req, 'oauth-token')
@@ -324,52 +330,52 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
       }
       if (grant.refreshExpiresAt.getTime() <= Date.now()) {
         await db.delete(oauthGrants).where(eq(oauthGrants.id, grant.id))
+        forgetOwners([`grant:${grant.id}`])
         return oauthError(reply, 400, 'invalid_grant', 'Refresh token expired')
       }
       if (clientId && clientId !== grant.clientId) {
+        // a used token in another client's hands is no retry
+        if (!current) {
+          await recordFailure(req, 'oauth-token')
+          await db.delete(oauthGrants).where(eq(oauthGrants.id, grant.id))
+          forgetOwners([`grant:${grant.id}`])
+        }
         return oauthError(reply, 400, 'invalid_grant', 'Client mismatch')
       }
       // A metadata-document client is re-read (cached) on refresh (docs/adr/2281-*): a document that
       // now names another client_id revokes the grant (draft §6.1); a transient failure answers 503
       // unless a previously valid document is still cached.
-      if (isUrlClientId(grant.clientId)) {
+      if (isUrlClientId(grant.clientId) && (current || answerMayBeLost(grant, Date.now()))) {
         try {
           await resolveCimdClient(grant.clientId, publicOrigin(req), `user:${grant.userId}`)
         } catch (e) {
           if (!(e instanceof CimdError)) throw e
           if (e.kind === 'transient') return oauthError(reply, 503, 'temporarily_unavailable', e.message)
-          if (e.code === 'client_id_mismatch') await db.delete(oauthGrants).where(eq(oauthGrants.id, grant.id))
+          if (e.code === 'client_id_mismatch') {
+            await db.delete(oauthGrants).where(eq(oauthGrants.id, grant.id))
+            forgetOwners([`grant:${grant.id}`])
+          }
           return oauthError(reply, 400, 'invalid_client', e.message)
         }
       }
 
-      const accessToken = newOpaqueToken('ink_at_')
-      const refreshToken = newOpaqueToken('ink_rt_')
-      const now = Date.now()
-      // conditional update (refresh_hash = old) — only one concurrent refresh succeeds
-      const updated = await db
-        .update(oauthGrants)
-        .set({
-          accessHash: sha256(accessToken),
-          accessExpiresAt: new Date(now + ACCESS_TOKEN_TTL_MS),
-          refreshHash: sha256(refreshToken),
-          prevRefreshHash: hash,
-          refreshExpiresAt: new Date(now + REFRESH_TOKEN_TTL_MS),
-        })
-        .where(and(eq(oauthGrants.id, grant.id), eq(oauthGrants.refreshHash, hash)))
-        .returning({ id: oauthGrants.id })
-      if (updated.length === 0) {
+      const out = await exchangeRefreshToken(grant.id, refresh, current)
+      if (out.kind !== 'issued') {
+        if (out.kind === 'revoked') {
+          forgetOwners([`grant:${grant.id}`])
+          await recordFailure(req, 'oauth-token')
+        }
         return oauthError(reply, 400, 'invalid_grant', 'Invalid refresh token')
       }
       return reply
         .header('Cache-Control', 'no-store')
         .header('Pragma', 'no-cache')
         .send({
-          access_token: accessToken,
+          access_token: out.accessToken,
           token_type: 'Bearer',
-          expires_in: Math.floor(ACCESS_TOKEN_TTL_MS / 1000),
-          refresh_token: refreshToken,
-          scope: grant.scope ?? OAUTH_SCOPE,
+          expires_in: out.expiresIn,
+          refresh_token: out.refreshToken,
+          scope: out.scope ?? OAUTH_SCOPE,
         })
     }
 
@@ -572,16 +578,20 @@ export async function registerOAuthApiRoutes(app: FastifyInstance): Promise<void
           .onConflictDoUpdate({ target: oauthClients.id, set: { name: cimd.name, redirectUris: cimd.redirectUris } })
       }
       const code = newOpaqueToken('ink_code_')
-      await db.insert(oauthCodes).values({
-        ...rangeToColumns(range),
-        codeHash: sha256(code),
-        clientId: b.client_id,
-        userId: user.id,
-        redirectUri: b.redirect_uri,
-        codeChallenge: b.code_challenge,
-        scope: grantedScope(b.scope, b.access),
-        resource: b.resource ?? null,
-        expiresAt: new Date(Date.now() + AUTH_CODE_TTL_MS),
+      const codeChallenge = b.code_challenge
+      await db.transaction(async (tx) => {
+        await assertSessionLives(tx, req)
+        await tx.insert(oauthCodes).values({
+          ...rangeToColumns(range),
+          codeHash: sha256(code),
+          clientId: b.client_id,
+          userId: user.id,
+          redirectUri: b.redirect_uri,
+          codeChallenge,
+          scope: grantedScope(b.scope, b.access),
+          resource: b.resource ?? null,
+          expiresAt: new Date(Date.now() + AUTH_CODE_TTL_MS),
+        })
       })
       return back({ code })
     },
@@ -662,7 +672,7 @@ export async function registerOAuthApiRoutes(app: FastifyInstance): Promise<void
     async (req, reply) => {
       const user = getUser(req)
       const body = createAgentTokenSchema.parse(req.body)
-      const { id, secret } = await createAgentToken({ id: user.id, name: user.name }, body)
+      const { id, secret } = await createAgentToken({ id: user.id, name: user.name }, body, (tx) => assertSessionLives(tx, req))
       const out: CreatedAgentTokenDTO = { token: (await getAgentToken(user.id, id))!, secret }
       return reply.code(201).header('Cache-Control', 'no-store').send(out)
     },

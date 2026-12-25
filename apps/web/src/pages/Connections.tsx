@@ -26,6 +26,7 @@ import { McpSetup } from '../components/McpSetup'
 import { fmtDate, fmtRelative, useT } from '../i18n'
 import { useOnboarding } from '../onboarding/api'
 import { markAgentNoticeShown, useAgentNotice } from '../onboarding/agentNotice'
+import { ArrowLeftIcon } from '../components/Icons'
 
 /** The workspace the app opened last (as '/' does), else the first one: where the team agents link goes. */
 function lastWorkspaceId(ids: readonly string[]): string | null {
@@ -70,8 +71,8 @@ export function Connections() {
       <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-bold text-ink">{t('connections.title')}</h1>
-          <Link to="/" className="text-xs text-accent hover:underline">
-            ← {t('common.back')}
+          <Link to="/" className="flex shrink-0 items-center gap-1 text-xs text-accent hover:underline">
+            <ArrowLeftIcon size={13} /> {t('common.back')}
           </Link>
         </div>
 
@@ -84,7 +85,7 @@ export function Connections() {
                 {t('mcpSetup.connected')}{' '}
                 {boardWs && (
                   <Link to={`/w/${boardWs}/team-agents`} className="text-accent hover:underline" data-testid="mcp-connected-board">
-                    {t('teamAgents.open')} →
+                    {t('teamAgents.open')}
                   </Link>
                 )}
               </>
@@ -132,7 +133,7 @@ function AccessBadge({ access }: { access: 'read' | 'write' | undefined }) {
   const t = useT()
   return (
     <span
-      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${
+      className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${
         access === 'read' ? 'bg-hover text-sub' : 'bg-accent/10 text-accent'
       }`}
     >
@@ -169,7 +170,7 @@ export function SuggestOnlyLine({ state, connection }: { state: SuggestOnlyDTO |
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="suggest-only">
       <span
-        className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-400"
+        className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-400"
         title={t('suggestOnly.tooltip')}
       >
         {t('suggestOnly.badge', { time: fmtDate(state.until, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) })}
@@ -178,11 +179,11 @@ export function SuggestOnlyLine({ state, connection }: { state: SuggestOnlyDTO |
         type="button"
         disabled={release.isPending}
         onClick={() => release.mutate(connection)}
-        className="rounded-md border border-line px-2 py-0.5 text-[11px] text-ink hover:bg-hover disabled:opacity-60"
+        className="rounded-md border border-line px-2 py-0.5 text-xs text-ink hover:bg-hover disabled:opacity-60"
       >
         {t('suggestOnly.release')}
       </button>
-      {release.isError && <span className="text-[11px] text-red-600">{t('suggestOnly.releaseFailed')}</span>}
+      {release.isError && <span className="text-xs text-red-600">{t('suggestOnly.releaseFailed')}</span>}
     </div>
   )
 }
@@ -374,10 +375,10 @@ function TokenRow({ token: tok, onRevoke, revoking }: { token: ApiTokenDTO; onRe
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="truncate text-sm text-ink">{tok.name}</span>
-            <code className="shrink-0 font-mono text-[10px] text-sub">{tok.prefix}…</code>
+            <code className="shrink-0 font-mono text-xs text-sub">{tok.prefix}…</code>
             <AccessBadge access={tok.access} />
             <RangeBadge range={tok.range} />
-            {expired && <span className="shrink-0 rounded bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-600">{t('tokens.expired')}</span>}
+            {expired && <span className="shrink-0 rounded bg-red-500/10 px-1.5 py-0.5 text-xs text-red-600">{t('tokens.expired')}</span>}
           </div>
           <div className="text-xs text-sub">
             {t('tokens.meta', {
@@ -632,11 +633,11 @@ function AgentTokenRow({ token: tok, onRevoke, revoking }: { token: AgentTokenDT
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="truncate text-sm text-ink">{tok.name}</span>
-            <code className="shrink-0 font-mono text-[10px] text-sub">{tok.prefix}…</code>
+            <code className="shrink-0 font-mono text-xs text-sub">{tok.prefix}…</code>
             <AccessBadge access={tok.access} />
             <RangeBadge range={tok.range} />
             {expired && (
-              <span className="shrink-0 rounded bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-600">{t('agentTokens.expired')}</span>
+              <span className="shrink-0 rounded bg-red-500/10 px-1.5 py-0.5 text-xs text-red-600">{t('agentTokens.expired')}</span>
             )}
           </div>
           <div className="text-xs text-sub">

@@ -3,7 +3,8 @@
 # Normally use the web admin page (/w/<workspace>/admin, admin accounts only). This script is for
 # when the web UI is down or the admin account is locked out — identical except created_by stays empty.
 # These are Inkling's own keys, unrelated to the external auth server used for delegated login. A
-# single-use key also works as a password reset code for whoever signed up with it ("Forgot password?").
+# single-use key also works as a password reset code for whoever signed up with it ("Forgot password?"),
+# for 30 days (docs/adr/2840-*).
 #
 #   ./deploy/signup-key.sh new "friend A"       # issue a single-use key
 #   ./deploy/signup-key.sh new "study" 5 30     # 5 uses, expires in 30 days

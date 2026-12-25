@@ -93,7 +93,7 @@ export function ShortcutList({ query = '' }: { query?: string }) {
     <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
       {groups.map((g) => (
         <section key={g.scope} aria-label={g.title} data-scope={g.scope}>
-          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-sub">{g.title}</h3>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-sub">{g.title}</h3>
           <div className="flex flex-col gap-1.5">
             {g.rows.map((r) => (
               <div key={r.id} data-shortcut={r.id} className="flex items-center justify-between gap-2 text-sm">

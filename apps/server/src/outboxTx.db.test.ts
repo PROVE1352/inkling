@@ -41,6 +41,26 @@ describe('[db] outbox in the write transaction, write gate on comments and docum
   /** 'done' when `p` settles within `ms`, else 'waiting'. */
   const settles = (p: PromiseLike<unknown>, ms = 400) =>
     Promise.race([Promise.resolve(p).then(() => 'done' as const, () => 'done' as const), sleep(ms).then(() => 'waiting' as const)])
+  /** Backend of a transaction held open by a test. */
+  const pidOf = async (tx: Pick<typeof db, 'execute'>) => ((await tx.execute(sql`SELECT pg_backend_pid() AS pid`)) as unknown as { pid: number }[])[0].pid
+  /**
+   * Until `n` other backends wait for a lock of `pid` (or behind one that does): the requests have passed
+   * their first checks and stand at the gate. A fixed pause is not enough on a busy machine; a request that
+   * comes later sees the committed change in its first checks and is refused with another code.
+   */
+  const queuedBehind = async (pid: number, n: number) => {
+    for (const end = Date.now() + 20_000; Date.now() < end; await sleep(20)) {
+      const [r] = (await db.execute(sql`
+        WITH RECURSIVE w AS (
+          SELECT a.pid FROM pg_stat_activity a WHERE ${pid}::int = ANY(pg_blocking_pids(a.pid))
+          UNION
+          SELECT a.pid FROM pg_stat_activity a JOIN w ON w.pid = ANY(pg_blocking_pids(a.pid)) WHERE a.pid <> ${pid}::int
+        ) SELECT count(*)::int AS n FROM w
+      `)) as unknown as { n: number }[]
+      if (Number(r.n) >= n) return
+    }
+    assert.fail(`${n} request(s) did not reach the gate`)
+  }
   const pending = async (wsId: string) =>
     Object.fromEntries(
       ((await db.execute(sql`
@@ -73,12 +93,12 @@ describe('[db] outbox in the write transaction, write gate on comments and docum
   function removalInProgress(wsId: string, userId: string) {
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
-    let started!: () => void
-    const startedP = new Promise<void>((r) => (started = r))
+    let started!: (pid: number) => void
+    const startedP = new Promise<number>((r) => (started = r))
     const done = db.transaction(async (tx) => {
       await bumpAcl(tx, wsId)
       await tx.delete(schema.workspaceMembers).where(and(eq(schema.workspaceMembers.workspaceId, wsId), eq(schema.workspaceMembers.userId, userId)))
-      started()
+      started(await pidOf(tx))
       await held
     })
     return { started: startedP, release: () => (release(), done) }
@@ -87,14 +107,14 @@ describe('[db] outbox in the write transaction, write gate on comments and docum
   function lockInProgress(wsId: string, pageId: string) {
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
-    let started!: () => void
-    const startedP = new Promise<void>((r) => (started = r))
+    let started!: (pid: number) => void
+    const startedP = new Promise<number>((r) => (started = r))
     const done = db.transaction(async (tx) => {
       await bumpAcl(tx, wsId)
       await tx.update(schema.pages).set({ editLocked: true }).where(eq(schema.pages.id, pageId))
       await tx.insert(schema.pageAccessOverrides).values({ pageId, subject: 'everyone', deny: 1 })
       await recountLockedPages(tx, wsId)
-      started()
+      started(await pidOf(tx))
       await held
     })
     return { started: startedP, release: () => (release(), done) }
@@ -255,10 +275,11 @@ describe('[db] outbox in the write transaction, write gate on comments and docum
       const cid = (mine.json() as { comment: { id: string } }).comment.id
       // A write that already passed its checks reaches the gate while the removal holds it.
       const removal = removalInProgress(wsId, R.id)
-      await removal.started
+      const gate = await removal.started
       const post = req(R, 'POST', `/pages/${P}/comments`, { body: 'raced', blockId: 'b1' })
       const edit = req(R, 'PATCH', `/comments/${cid}`, { body: 'edited after removal' })
-      assert.equal(await settles(post), 'waiting', 'the comment waits for the removal')
+      await queuedBehind(gate, 2)
+      assert.equal(await settles(post, 50), 'waiting', 'the comment waits for the removal')
       assert.equal(await settles(edit, 50), 'waiting', 'the edit waits for the removal')
       await removal.release()
       assert.equal((await post).statusCode, 403)
@@ -273,9 +294,10 @@ describe('[db] outbox in the write transaction, write gate on comments and docum
       await db.insert(schema.workspaceMembers).values({ workspaceId: wsId, userId: R.id, role: 'member' })
       const P = (await h.makeDocPage(wsId, R.id, 'Stale role', [para('x')] as never)).id
       const removal = removalInProgress(wsId, R.id)
-      await removal.started
+      const gate = await removal.started
       const patch = req(R, 'PATCH', `/pages/${P}`, { title: 'after removal' })
-      assert.equal(await settles(patch), 'waiting')
+      await queuedBehind(gate, 1)
+      assert.equal(await settles(patch, 50), 'waiting')
       await removal.release()
       assert.equal((await patch).statusCode, 403)
       const [p] = await db.select({ title: schema.pages.title }).from(schema.pages).where(eq(schema.pages.id, P))
@@ -286,10 +308,11 @@ describe('[db] outbox in the write transaction, write gate on comments and docum
       const P = (await h.makeDocPage(wsId, M.id, 'Gate doc', [heading('Intro'), para('one')] as never)).id
       const before = await docText(P)
       const lock = lockInProgress(wsId, P)
-      await lock.started
+      const gate = await lock.started
       const append = req(M, 'POST', `/pages/${P}/content`, { markdown: 'appended during the lock change', mode: 'append' })
       const patch = req(M, 'POST', `/pages/${P}/section`, { ref: 'Intro', markdown: 'patched during the lock change', mode: 'append' })
-      assert.equal(await settles(append), 'waiting', 'the append waits for the lock change')
+      await queuedBehind(gate, 2)
+      assert.equal(await settles(append, 50), 'waiting', 'the append waits for the lock change')
       assert.equal(await settles(patch, 50), 'waiting', 'the section patch waits for the lock change')
       await lock.release()
       const ra = await append
@@ -308,9 +331,10 @@ describe('[db] outbox in the write transaction, write gate on comments and docum
       const [snap] = (await db.execute(sql`SELECT id FROM page_snapshots WHERE page_id = ${P} AND label = 'v1'`)) as unknown as { id: string }[]
       const before = await docText(P)
       const lock = lockInProgress(wsId, P)
-      await lock.started
+      const gate = await lock.started
       const restore = req(M, 'POST', `/pages/${P}/snapshots/${snap.id}/restore`)
-      assert.equal(await settles(restore), 'waiting', 'the restore waits for the lock change')
+      await queuedBehind(gate, 1)
+      assert.equal(await settles(restore, 50), 'waiting', 'the restore waits for the lock change')
       await lock.release()
       const r = await restore
       assert.equal(r.statusCode, 403, r.body)

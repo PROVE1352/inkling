@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { NodeResizer, type NodeProps } from '@xyflow/react'
+import type { NodeProps } from '@xyflow/react'
 import { useT } from '../../../i18n'
 import type { RFNodeData } from '../types'
-import { borderColor, tintBackground } from '../canvasColors'
 import { useCanvasContext } from '../canvasContext'
-import { NodeHandles } from './NodeHandles'
+import { NodeFrame } from './NodeFrame'
 
 // Text card. Double-click → edit in a textarea (nodrag); resize with NodeResizer.
 // While editing, remote changes do not overwrite the draft.
@@ -46,18 +45,14 @@ export function TextNode({ id, data, selected }: NodeProps) {
   }
 
   return (
-    <div
-      className="group h-full w-full overflow-hidden rounded-lg border text-sm text-ink shadow-sm"
-      style={{ borderColor: borderColor(d.color), background: tintBackground(d.color) }}
+    <NodeFrame
+      data={d}
+      selected={selected}
+      minWidth={120}
+      minHeight={60}
+      className="flex p-2.5"
       onDoubleClick={readOnly ? undefined : startEdit}
     >
-      <NodeResizer
-        isVisible={selected && !readOnly}
-        minWidth={120}
-        minHeight={60}
-        color="var(--color-accent)"
-      />
-      <NodeHandles />
       {editing ? (
         <textarea
           ref={taRef}
@@ -70,14 +65,15 @@ export function TextNode({ id, data, selected }: NodeProps) {
               finishEdit()
             }
           }}
-          className="nodrag nowheel h-full w-full resize-none bg-transparent p-2.5 text-sm text-ink focus-visible:outline-none"
+          className="nd-canvas-text nodrag nowheel m-auto max-h-full max-w-full resize-none bg-transparent text-sm text-ink focus-visible:outline-none"
           placeholder={t('canvas.textPlaceholder')}
         />
       ) : (
-        <div className="h-full w-full whitespace-pre-wrap break-words p-2.5">
-          {draft || <span className="text-sub/60">{t('canvas.emptyCard')}</span>}
+        // One short line sits in the middle; longer text fills the card and reads from the left.
+        <div className="m-auto max-w-full whitespace-pre-wrap break-words">
+          {draft || <span className="text-sub">{t('canvas.emptyCard')}</span>}
         </div>
       )}
-    </div>
+    </NodeFrame>
   )
 }

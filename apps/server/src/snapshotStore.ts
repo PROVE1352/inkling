@@ -563,6 +563,31 @@ export function forgetSnapshotThrottle(pageId: string): void {
  * (it may be kept as a diff): the storage limit's cache moves by it (quota/storage.ts noteBodyStore).
  */
 export async function maybeAutoSnapshotStored(pageId: string): Promise<number> {
+  if (bodiesFirst) return 0
+  let goOn!: () => void
+  const given = new Promise<number>((r) => (goOn = () => r(0)))
+  copying.add(goOn)
+  try {
+    return await Promise.race([autoSnapshot(pageId), given])
+  } finally {
+    copying.delete(goOn)
+  }
+}
+
+let bodiesFirst = false
+const copying = new Set<() => void>()
+
+/**
+ * While the server stops, bodies are stored without the copy of the version before them, also those whose
+ * copy is waiting already (docs/adr/2933-*): the copy needs a transaction, and one that waits for its place
+ * behind other writes would keep the body out of the database until the process ends.
+ */
+export function storeBodiesFirst(on: boolean): void {
+  bodiesFirst = on
+  if (on) for (const goOn of copying) goOn()
+}
+
+async function autoSnapshot(pageId: string): Promise<number> {
   try {
     const known = lastSnapshotAt.get(pageId)
     if (known !== undefined && Date.now() - known < AUTO_SNAPSHOT_THROTTLE_MS) return 0
@@ -579,6 +604,7 @@ export async function maybeAutoSnapshotStored(pageId: string): Promise<number> {
     if (!(await due(db))) return 0
     let added = 0
     const inserted = await db.transaction(async (tx) => {
+      if (bodiesFirst) return false
       await lockPage(tx, pageId)
       if (!(await due(tx))) return false
       const [doc] = (await tx.execute(sql`

@@ -55,7 +55,8 @@ export interface CompiledQuery {
 /** Typed SQL fragment. json = jsonb value, ts = timestamptz, date = resolved 'YYYY-MM-DD' literal, bool = boolean */
 type Typed =
   /** prop: index of a property lookup (p{i}); WHERE / SORT then use its comparison key (docs/adr/1352-*) */
-  | { t: 'json'; s: SQL; prop?: number }
+  /** ci: a page title, compared with string literals without case (docs/adr/2803-*) */
+  | { t: 'json'; s: SQL; prop?: number; ci?: true }
   | { t: 'ts'; s: SQL }
   | { t: 'date'; s: SQL; d: string }
   | { t: 'bool'; s: SQL }
@@ -110,7 +111,7 @@ export function compileQuery(ast: QueryAst, ctx: CompileContext): CompiledQuery 
       switch (f) {
         case 'name':
         case 'link':
-          return { t: 'json', s: sql`to_jsonb("pages"."title")` }
+          return { t: 'json', s: sql`to_jsonb("pages"."title")`, ci: true }
         case 'ctime':
           return { t: 'ts', s: sql`"pages"."created_at"` }
         case 'mtime':
@@ -176,6 +177,28 @@ export function compileQuery(ast: QueryAst, ctx: CompileContext): CompiledQuery 
   const idsRef = (i: number): SQL => {
     keyed.add(i)
     return sql.raw(`nullif("fk"."r${i}"->'x', 'null'::jsonb)`)
+  }
+  /** lower-case names a literal is also compared with: a member's name and e-mail address, the linked titles */
+  const namesRef = (i: number): SQL => {
+    keyed.add(i)
+    return sql.raw(`("fk"."r${i}"->'l')`)
+  }
+  const lowerLit = (v: string): SQL => sql`to_jsonb(lower(${v}::text))`
+  /**
+   * `x = "v"` for the names of people and pages, without case, as the table view's filter and query_rows
+   * match them (docs/adr/2803-*). Null for every other value: select labels and texts stay exact.
+   */
+  const sameName = (x: Typed, v: string): SQL | null => {
+    if (x.t !== 'json') return null
+    if (x.prop !== undefined) return sql`coalesce(${namesRef(x.prop)} @> ${lowerLit(v)}, false)`
+    return x.ci ? sql`(lower(${x.s} #>> '{}') = lower(${v}::text))` : null
+  }
+  /** contains(x, "v") the same way: a part of a person's name or a page's title, one whole linked title */
+  const partOfName = (x: Typed, v: string): SQL | null => {
+    const same = sameName(x, v)
+    if (!same || x.t !== 'json') return null
+    const name = x.prop !== undefined ? sql`(${sql.raw(`"fk"."r${x.prop}"->'k'`)})` : x.s
+    return sql`(${same} OR coalesce(CASE jsonb_typeof(${name}) WHEN 'string' THEN strpos(lower(${name} #>> '{}'), lower(${v}::text)) > 0 END, false))`
   }
   /** value used by comparisons, contains() and truthiness */
   const cmpVal = (x: Typed): SQL => (x.t === 'json' && x.prop !== undefined ? keyRef(x.prop) : asJson(x))
@@ -288,6 +311,8 @@ export function compileQuery(ast: QueryAst, ctx: CompileContext): CompiledQuery 
         if (typeof v === 'string' && a.t === 'json' && a.prop !== undefined) {
           eq = sql`(${eq} OR coalesce(${idsRef(a.prop)} @> ${litJson(v)}, false))`
         }
+        const named = typeof v === 'string' ? sameName(a, v) : null
+        if (named) eq = sql`(${eq} OR ${named})`
         return op === '=' ? eq : sql`NOT (${eq})`
       }
       if (typeof v === 'number') {
@@ -332,7 +357,8 @@ export function compileQuery(ast: QueryAst, ctx: CompileContext): CompiledQuery 
           ea.t === 'json' && ea.prop !== undefined && eb.t === 'lit' && typeof eb.v === 'string'
             ? sql` OR ${has(idsRef(ea.prop))}`
             : sql``
-        return { t: 'bool', s: sql`(${has(a)}${byId})` }
+        const named = eb.t === 'lit' && typeof eb.v === 'string' ? partOfName(ea, eb.v) : null
+        return { t: 'bool', s: sql`(${has(a)}${byId}${named ? sql` OR ${named}` : sql``})` }
       }
       case 'not':
         return { t: 'bool', s: sql`NOT ${truthy(expr(e.e))}` }
@@ -430,6 +456,7 @@ export function compileQuery(ast: QueryAst, ctx: CompileContext): CompiledQuery 
                                        WHERE "o"->>'id' = "pages"."props"->>(${f}->>'id') LIMIT 1)
                   WHEN 'multiSelect' THEN (SELECT jsonb_agg("o"->'name') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${f}->'options') = 'array' THEN ${f}->'options' ELSE '[]'::jsonb END) "o"
                                        WHERE coalesce("pages"."props"->(${f}->>'id'), '[]'::jsonb) @> to_jsonb("o"->>'id'))
+                  WHEN 'votes' THEN to_jsonb((SELECT count(*)::int FROM "row_votes" "rv" WHERE "rv"."page_id" = "pages"."id" AND "rv"."collection_id" = "pages"."parent_id" AND "rv"."field_id" = ${f}->>'id'))
                   ELSE "pages"."props"->(${f}->>'id') END`
   // first field of that name in the row's collection (none for rows outside a collection)
   const fieldDef = (name: string) => sql`(SELECT "f" FROM "collections" "c" CROSS JOIN LATERAL jsonb_array_elements("c"."fields") "f"
@@ -451,14 +478,15 @@ export function compileQuery(ast: QueryAst, ctx: CompileContext): CompiledQuery 
           UNION
           SELECT ltrim("tv".v, '#') FROM jsonb_array_elements(CASE WHEN jsonb_typeof("pages"."properties") = 'array' THEN "pages"."properties" ELSE '[]'::jsonb END) "pp"
             CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof("pp"->'value') = 'array' THEN "pp"->'value' ELSE '[]'::jsonb END) "tv"(v)
-           WHERE lower("pp"->>'name') IN ('tags', 'tag')
+           WHERE lower("pp"->>'name') IN ('tags', 'tag') AND ltrim("tv".v, '#') !~ '^[0-9]+$'
         ) x) AS "tags"`
   // Comparison keys (docs/adr/1352-*), only for properties WHERE / SORT use. r{i} is NULL unless the
   // row's collection has a person / relation field of that name and the value has the stored shape (a
   // uuid; a list of uuids), the same rule as the display pass (cellRefs.ts). Then it is
-  //   person:   { k: name, s: name, x: id }, name and id only for a workspace member (C-L11);
-  //   relation: { k: [titles], s: "t1, t2", x: [ids] } of the linked rows that are alive, in this
+  //   person:   { k: name, s: name, x: id, l: [name, e-mail] }, only for a workspace member (C-L11);
+  //   relation: { k: [titles], s: "t1, t2", x: [ids], l: [titles] } of the linked rows that are alive, in this
   //             workspace, children of the field's target and visible to the viewer, in stored order.
+  // l is in lower case, for names typed in a query (docs/adr/2803-*).
   // The subqueries name "users" / "pages" without an alias, so isWorkspaceMember-style and visibleTo()
   // predicates bind to the inner row; the outer row is reached only through "fd" / "fv".
   const UUID = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
@@ -468,7 +496,8 @@ export function compileQuery(ast: QueryAst, ctx: CompileContext): CompiledQuery 
     return sql`CASE
         WHEN ${d}->>'type' = 'person' AND jsonb_typeof(${p}) = 'string' AND (${p} #>> '{}') ~ ${UUID} THEN
           (SELECT jsonb_build_object('k', to_jsonb(min("users"."name")), 's', to_jsonb(min("users"."name")),
-                                     'x', CASE WHEN count(*) > 0 THEN ${p} END)
+                                     'x', CASE WHEN count(*) > 0 THEN ${p} END,
+                                     'l', jsonb_build_array(lower(min("users"."name")), lower(min("users"."email"))))
              FROM "users"
             WHERE "users"."id" = (${p} #>> '{}')::uuid
               AND EXISTS (SELECT 1 FROM "workspace_members" "m" WHERE "m"."user_id" = "users"."id" AND "m"."workspace_id" = ${ctx.workspaceId}))
@@ -480,7 +509,8 @@ export function compileQuery(ast: QueryAst, ctx: CompileContext): CompiledQuery 
           -- whole target collection for every row (0.25 ms a row, docs/PERFORMANCE.md).
           (SELECT jsonb_build_object('k', coalesce(jsonb_agg(to_jsonb("l"."title")), '[]'::jsonb),
                                      's', to_jsonb(string_agg("l"."title", ', ')),
-                                     'x', coalesce(jsonb_agg(to_jsonb("l"."id"::text)), '[]'::jsonb))
+                                     'x', coalesce(jsonb_agg(to_jsonb("l"."id"::text)), '[]'::jsonb),
+                                     'l', coalesce(jsonb_agg(to_jsonb(lower("l"."title"))), '[]'::jsonb))
              FROM jsonb_array_elements_text(${p}) "e"("v")
              CROSS JOIN LATERAL (
                SELECT "pages"."id", "pages"."title" FROM "pages"

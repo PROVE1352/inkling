@@ -11,13 +11,16 @@
  * cells reduced to visible links and rollups computed by resolveRelations (ADR 0300/0301).
  * Cells are display strings (option names, member names, linked row titles).
  */
+import { fieldsForAi } from '../collectionQuery/guestView'
 import { and, eq, getTableColumns, inArray, isNull, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { z } from 'zod'
-import { fillAutoProps, formatUniqueId, formulaResultType, isAutoFieldType, isPersonLikeType, parseUniqueId, SUB_ITEMS_MAX_DEPTH, subItemsField } from '@inkling/shared'
-import type { AutoSource, CollectionField, FormulaErrorCode, RowRefDTO, ViewConfig } from '@inkling/shared'
-import { autoPropsSql, autoSourceColumns, autoSourceSelectSql } from '../collectionQuery/autoValues'
+import { CHART_GROUP_TYPES, CHART_TITLE_FIELD, chartCanMeasure, formatUniqueId, formulaResultType, isAutoFieldType, isPersonLikeType, parseUniqueId, SUB_ITEMS_MAX_DEPTH, subItemsField } from '@inkling/shared'
+import type { AutoSource, ChartBucket, ChartDimension, ChartFn, ChartMeasure, CollectionField, FormulaErrorCode, RowRefDTO, ViewConfig } from '@inkling/shared'
+import { asResultField, groupRows } from '../charts/aggregate'
+import type { RowGroups } from '../charts/aggregate'
+import { autoPropsSql, autoSourceColumns, autoSourceSelectSql, fillAuto } from '../collectionQuery/autoValues'
 import { descendantsSql } from '../collectionQuery/rowFields'
 import { getUser, requireUser } from '../auth'
 import { computeFormulas, formulasNeedLinks, isWorkspaceMember, resolveRelations } from '../collectionRelations'
@@ -38,7 +41,7 @@ import { precomputeFormulaQuery } from '../collectionQuery/formulaQuery'
 import type { Expr, ResolvedField, SortKey } from '../collectionQuery/filter'
 import { formatCell } from '../collectionQuery/values'
 import type { FieldSummary } from '../collectionQuery/values'
-import { db, readTransaction } from '../db/index'
+import { db, pgCode, readTransaction } from '../db/index'
 import { collections, pages, users } from '../db/schema'
 import { AppError } from '../errors'
 import { idParam, requireMembership } from '../helpers'
@@ -46,7 +49,9 @@ import { findVisiblePage, pageColumns, visibleTo } from '../pageDto'
 import { ifNoneMatch } from '../httpCache'
 import { collectionEtag, loadCollectionDTO, requireCollectionPage, rowsForViewer } from './collections'
 import { connectionKey } from '../leases'
+import { serverToday } from '../serverDay'
 import { agentCellLabels } from '../teamAgents'
+import { watchVotes } from '../votes'
 
 export const QUERY_DEFAULT_LIMIT = 25
 export const QUERY_MAX_LIMIT = 200
@@ -64,6 +69,13 @@ export interface QueryRowsDTO {
   columns: string[]
   rows: { id: string; version: string; cells: string[] }[]
   nextCursor: string | null
+  /**
+   * Rows the caller can see that pass the filter, on whatever page (docs/adr/2870-*). Absent with
+   * describe, and when counting them took too long (the rows still come).
+   */
+  total?: number
+  /** groupBy / measure: counts and numbers instead of rows (docs/adr/2870-*) */
+  groups?: RowGroups
   /**
    * User ids in the shown person cells of these rows, sorted (absent when none), so an agent can be
    * told those people's status once (docs/adr/1846-*, 1870-*).
@@ -138,6 +150,7 @@ async function summarizeFields(fields: CollectionField[], userId: string): Promi
     if (f.type === 'relation' && f.relation) s.target = titles.get(f.relation.targetPageId) ?? '(hidden collection)'
     if (f.type === 'rollup' && f.rollup) s.rollup = f.rollup.fn
     if (f.type === 'formula') s.formula = { expression: f.formula?.expression ?? '', result: formulaResultType(fields, f.id) }
+    if (f.type === 'votes') s.votes = f.votes ?? {}
     if (f.type === 'uniqueId') s.prefix = f.uniqueId?.prefix ?? ''
     if (f.type === 'relation' && f.relation?.subItems) s.subItems = true
     return s
@@ -264,6 +277,10 @@ const queryParams = z.object({
   limit: z.coerce.number().int().min(1).max(QUERY_MAX_LIMIT).optional(),
   cursor: z.string().max(8000).optional(),
   describe: z.enum(['1', 'true', '0', 'false']).optional(),
+  /** counts per value of a property instead of rows; a date takes `Due:month` (day, week, month; docs/adr/2870-*) */
+  groupBy: z.string().trim().min(1).max(200).optional(),
+  /** `count`, or `sum|avg|min|max <number property>`: over all matching rows, and per group with groupBy */
+  measure: z.string().trim().min(1).max(200).optional(),
   /** sub-items (docs/adr/2144-*): only rows under this row (id, ID like TASK-3, or exact title) … */
   under: z.string().max(300).optional(),
   /** … down to this many levels (1 = its sub-items; default 1, max SUB_ITEMS_MAX_DEPTH) */
@@ -277,15 +294,17 @@ const queryParams = z.object({
  * keeps the stored ones for the row version. Only the automatic fields the query reads are computed
  * there, and only then: building them for every row of a large collection on every call cost up to
  * 7x (query_rows on 20,000 rows, 28 → 200 ms p50; docs/adr/2192-*). The rows a call returns get all
- * their automatic values from a second read of those rows only (fillAutoProps).
+ * their automatic values from a second read of those rows only (fillAuto).
  */
 function rowSource(collectionId: string, used: CollectionField[]): { from: ReturnType<typeof sql>; stored: ReturnType<typeof sql> } {
   if (!used.length) return { from: sql`${pages}`, stored: sql`${pages.props}` }
   const cols = Object.values(getTableColumns(pages)).map((c) =>
     c.name === 'props' ? sql`(${pages.props} || ${autoPropsSql(used)}) AS "props"` : sql`${pages}.${sql.identifier(c.name)}`,
   )
+  // votes are counted once a row: without the fence each mention of the value in a sort key or condition counts again
+  const fence = used.some((f) => f.type === 'votes') ? sql`OFFSET 0` : sql``
   return {
-    from: sql`(SELECT ${sql.join(cols, sql`, `)}, ${pages.props} AS "stored_props" FROM ${pages} WHERE ${pages.parentId} = ${collectionId}::uuid) AS "pages"`,
+    from: sql`(SELECT ${sql.join(cols, sql`, `)}, ${pages.props} AS "stored_props" FROM ${pages} WHERE ${pages.parentId} = ${collectionId}::uuid ${fence}) AS "pages"`,
     stored: sql`"pages"."stored_props"`,
   }
 }
@@ -330,7 +349,46 @@ async function resolveUnder(collectionId: string, fields: CollectionField[], ref
   throw invalidUnder(`under: no row "${r}" in this collection (row id, ${uid ? 'ID, ' : ''}or exact title)`)
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+/** `groupBy` / `measure` as property names → what the chart aggregation takes (docs/adr/2870-*). */
+export function parseGrouping(fields: CollectionField[], groupBy: string | undefined, measure: string | undefined): { groupBy?: ChartDimension; measure?: ChartMeasure } {
+  const resolver = fieldResolver(fields)
+  const out: { groupBy?: ChartDimension; measure?: ChartMeasure } = {}
+  if (groupBy !== undefined) {
+    // a property may be named "Due:month" itself: whole name first
+    const m = /^(.+?)\s*:\s*(day|week|month)$/i.exec(groupBy)
+    let f: ResolvedField
+    let bucket: ChartBucket | undefined
+    try {
+      f = resolver.resolve(groupBy)
+    } catch (err) {
+      if (!m) throw err
+      f = resolver.resolve(m[1])
+      bucket = m[2].toLowerCase() as ChartBucket
+    }
+    if (f.kind === 'field') {
+      const type = asResultField(fields, f.field).type
+      if (!CHART_GROUP_TYPES.has(type)) throw new FilterError(`groupBy: a ${f.field.type} property has no groups ("${f.name}")`, 0)
+      if (bucket && !['date', 'createdTime', 'editedTime'].includes(type)) throw new FilterError(`groupBy: day, week or month needs a date property; "${f.name}" is ${f.field.type}`, 0)
+    } else if (bucket) throw new FilterError('groupBy: day, week or month needs a date property; Title is text', 0)
+    out.groupBy = { field: f.kind === 'field' ? f.field.id : CHART_TITLE_FIELD, ...(bucket ? { bucket } : {}) }
+  }
+  if (measure !== undefined && !/^count$/i.test(measure)) {
+    const m = /^(sum|avg|min|max)(?:\s+(.+)|\s*\((.+)\))$/i.exec(measure)
+    if (!m) throw new FilterError(`measure is count, or sum, avg, min or max with a number property ("sum Points"); got "${measure}"`, 0)
+    const fn = m[1].toLowerCase() as ChartFn
+    const f = resolver.resolve(m[2] ?? m[3])
+    if (f.kind !== 'field' || !chartCanMeasure(fields, f.field)) {
+      throw new FilterError(`measure: ${fn} needs a number property; "${f.name}" is ${f.kind === 'field' ? f.field.type : 'text'}`, 0)
+    }
+    out.measure = { fn, field: f.field.id }
+  }
+  return out
+}
+
+/** Groups a grouped answer has when no limit is given. */
+const DEFAULT_GROUPS = 50
+/** Counting the matches is a second statement over them; an answer never waits longer for its total. */
+const COUNT_TIMEOUT_MS = 1000
 
 export async function registerCollectionQueryRoutes(app: FastifyInstance): Promise<void> {
   app.get('/pages/:id/collection/query', { preHandler: requireUser }, async (req): Promise<QueryRowsDTO> => {
@@ -342,9 +400,13 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
     const summary = await summarizeFields(fields, user.id)
     const collection = { id, title: page.title }
     if (q.describe === '1' || q.describe === 'true') {
-      return { collection, workspaceId: page.workspaceId, fields: summary, definitions: fields, columns: [], rows: [], nextCursor: null }
+      return { collection, workspaceId: page.workspaceId, fields: summary, definitions: await fieldsForAi(fields, user.id), columns: [], rows: [], nextCursor: null }
     }
 
+    const grouped = q.groupBy !== undefined || q.measure !== undefined
+    if (grouped && (q.sort !== undefined || q.fields !== undefined || q.cursor !== undefined)) {
+      throw invalidQuery('sort, fields and cursor are for rows; leave them out with groupBy or measure')
+    }
     const limit = q.limit ?? QUERY_DEFAULT_LIMIT
     const filterSrc = q.filter ?? ''
     // the cursor is bound to the sub-item scope as well
@@ -366,7 +428,7 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
     // one instant for every formula of this request (deterministic output, docs/adr/0937-*)
     const now = new Date()
     try {
-      const ast = parseFilter(filterSrc, { fields, userId: user.id, today: today(), connection: connectionKey(user) || null })
+      const ast = parseFilter(filterSrc, { fields, userId: user.id, today: serverToday(now), connection: connectionKey(user) || null })
       const sort = parseSort(sortSrc, fields)
       // formula conditions and sort keys are decided in memory first (docs/adr/1826-*)
       const pre = await precomputeFormulaQuery({
@@ -381,6 +443,13 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
       })
       filterSql = compileFilter(ast, { workspaceId: page.workspaceId, userId: user.id, formulaMatches: pre?.matches })
       autoRead = autoFieldsRead(ast, sort)
+      if (grouped) {
+        const grouping = parseGrouping(fields, q.groupBy, q.measure)
+        // the same rows the row answer would page through; groupRows adds the collection, live and visibleTo
+        const matching = { from: rowSource(id, autoRead).from, where: sql`${filterSql} AND ${underSql}` }
+        const groups = await groupRows({ collectionId: id, workspaceId: page.workspaceId, title: page.title }, { ...grouping, limit: q.limit ?? DEFAULT_GROUPS, rows: matching, now }, user.id)
+        return { collection, workspaceId: page.workspaceId, fields: summary, columns: [], rows: [], nextCursor: null, total: groups.rowCount, groups }
+      }
       parts = orderKeys(sort, pre?.ranks)
       columns = parseColumns(q.fields, fields, sort.map((s) => s.field))
       if (q.cursor) {
@@ -393,6 +462,7 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
     }
 
     let raw: RawRow[]
+    let total: number | null = null
     const src = rowSource(id, autoRead)
     const hasAuto = fields.some((f) => isAutoFieldType(f.type))
     try {
@@ -422,16 +492,32 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
              WHERE ${pages.id} IN (${sql.join(shown.map((r) => sql`${r.id}::uuid`), sql`, `)})
           `)) as unknown as (AutoSource & { id: string })[]
           const byId = new Map(srcRows.map((r) => [r.id, r]))
-          for (const r of shown) {
-            r.props = { ...(r.props ?? {}) }
-            const a = byId.get(r.id)
-            if (a) fillAutoProps(fields, r.props, a)
-          }
+          for (const r of shown) r.props = { ...(r.props ?? {}) }
+          await fillAuto(fields, shown as (RawRow & { props: Record<string, unknown> })[], shown.map((r) => byId.get(r.id)!), { in: id }, tx)
+        }
+        // how many match in all (docs/adr/2870-*): known when this page is all of them, else counted with
+        // the same conditions, without the page's. A slow count costs the total, not the rows.
+        if (!q.cursor && found.length <= limit) total = found.length
+        else {
+          total = await tx
+            .transaction(async (sp) => {
+              await sp.execute(sql.raw(`SET LOCAL statement_timeout = ${COUNT_TIMEOUT_MS}`))
+              const [c] = (await sp.execute(sql`
+                SELECT count(*)::int AS n FROM ${src.from}
+                 WHERE ${pages.parentId} = ${id}::uuid AND ${pages.deletedAt} IS NULL AND ${visibleTo(user.id)}
+                   AND ${filterSql} AND ${underSql}
+              `)) as unknown as { n: number }[]
+              return c.n
+            })
+            .catch((err: unknown) => {
+              if (pgCode(err) === '57014') return null
+              throw err
+            })
         }
         return found
       })
     } catch (err) {
-      if ((err as { code?: string }).code === '57014') {
+      if (pgCode(err) === '57014') {
         throw new AppError(400, 'QUERY_TIMEOUT', 'The query took too long; narrow the filter or drop the sort')
       }
       throw err
@@ -454,6 +540,7 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
       columns: columns.map((c) => c.name),
       rows: rows.map((r) => ({ id: r.id, version: r.version, cells: r.cells })),
       nextCursor,
+      ...(total !== null ? { total } : {}),
       ...(people.length ? { people } : {}),
     }
   })
@@ -479,15 +566,17 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
       reply.header('Cache-Control', 'private, no-cache')
       reply.header('ETag', etag)
       if (ifNoneMatch(req.headers['if-none-match'], etag)) {
+        watchVotes(parent.id, user.id, null)
         return reply.code(304).send()
       }
       const def = await loadCollectionDTO(parent.id)
+      watchVotes(parent.id, user.id, def.fields)
       const found = await db
         .select({ ...pageColumns, props: pages.props, ...autoSourceColumns })
         .from(pages)
         .where(and(eq(pages.id, id), eq(pages.parentId, parent.id), isNull(pages.deletedAt), visibleTo(user.id)))
         .limit(1)
-      const seen = await rowsForViewer({ workspaceId: page.workspaceId, role }, def.fields, found, user.id)
+      const seen = await rowsForViewer({ id: parent.id, workspaceId: page.workspaceId, role }, def.fields, found, user.id)
       const one = seen.rows[0]
       if (!one) throw new AppError(404, 'NOT_FOUND', 'Not found')
       const config = def.views.find((v) => v.type !== 'form' && v.type !== 'chart')?.config
@@ -514,7 +603,7 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
       .limit(1)
     const props = { ...((one?.props ?? {}) as Record<string, unknown>) }
     // automatic values (docs/adr/2140-*); the version stays the hash of the stored props
-    if (one) fillAutoProps(fields, props, one)
+    if (one) await fillAuto(fields, [{ id: one.id, props }], [one], { in: parent.id })
     const raw: RawRow[] = one ? [{ id: one.id, title: one.title, props, version: one.version as string }] : []
     const columns: ResolvedField[] = [
       { kind: 'title', name: 'Title' },
@@ -524,7 +613,7 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
     return {
       collection: { id: parent.id, title: parent.title },
       workspaceId: page.workspaceId,
-      fields,
+      fields: await fieldsForAi(fields, user.id),
       columns: columns.map((c) => c.name),
       row,
     }

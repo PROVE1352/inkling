@@ -1,5 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { DEFAULT_PLACE_NOTE, placedText } from './defaultPlace'
+import { placedText } from './defaultPlace'
 import type { DefaultParentDTO } from './defaultPlace'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { createHash, randomUUID } from 'node:crypto'
@@ -73,7 +73,7 @@ export function registerInkTools(server: McpServer, ctx: ToolCtx): void {
         `only the strokes are drawn, not the text. Tall pages come as several images (at most ${INK_MAX_TILES} per call; the answer ` +
         'says where to continue); top/height pick a range, scale (0.25–2) resizes.',
       inputSchema: {
-        pageId: idArg('page').describe('Page id'),
+        pageId: idArg('page'),
         top: z.number().int().min(0).max(1_000_000).optional().describe('Start of the range (y in sheet px, default 0)'),
         height: z.number().int().min(16).max(50_000).optional().describe('Height of the range (default: down to the lowest stroke)'),
         scale: z.number().min(0.25).max(2).optional().describe('Image scale (default 1 = 896 px wide)'),
@@ -124,8 +124,7 @@ export function registerInkTools(server: McpServer, ctx: ToolCtx): void {
 // Version history (docs/adr/1513-*)
 // ---------------------------------------------------------------------------
 
-const versionRef = () =>
-  z.union([z.literal('current'), idArg('full')]).describe("A version id from list_versions, or 'current' (the page as it is now)")
+const versionRef = () => z.union([z.literal('current'), idArg('full')])
 
 /** What an AI step changed, one line part: "patch_section replace §goals +3 −1" (docs/adr/2180-*). */
 export function stepWhat(st: NonNullable<SnapshotDTO['step']>): string {
@@ -202,7 +201,7 @@ export function registerVersionTools(server: McpServer, ctx: ToolCtx): void {
         '(tool, §sections, ±lines), so any step can be brought back. Newest 20, long step runs folded; all=true lists all (up to 50). ' +
         'Use the ids with diff_versions and restore_version.',
       inputSchema: {
-        pageId: idArg('page').describe('Page id'),
+        pageId: idArg('page'),
         all: z.boolean().optional().describe('Every saved version, no folding'),
       },
     },
@@ -237,9 +236,9 @@ export function registerVersionTools(server: McpServer, ctx: ToolCtx): void {
       title: 'Diff versions',
       description:
         "What changed between two versions of a page, as Markdown line diff hunks ('- ' removed, '+ ' added, one context line). " +
-        "from/to are version ids from list_versions or 'current' (default to). Very large differences are reported as such.",
+        "from/to are version ids from list_versions, or 'current' = the page as it is now (default to). Very large differences are reported as such.",
       inputSchema: {
-        pageId: idArg('page').describe('Page id'),
+        pageId: idArg('page'),
         from: versionRef(),
         to: versionRef().optional(),
         maxChars: z.number().int().min(500).max(100_000).optional().describe(`Cap on the diff text (default ${DIFF_DEFAULT_CHARS})`),
@@ -302,7 +301,7 @@ export function registerVersionTools(server: McpServer, ctx: ToolCtx): void {
         'locked pages refuse. Changes show live to anyone viewing the page.',
       inputSchema: {
         pageId: idArg('page').describe('Page id (kind=doc)'),
-        version: idArg('full').describe('Version id from list_versions'),
+        version: idArg('full'),
       },
     },
     wrapWrite(ctx, async ({ pageId, version }) => {
@@ -717,8 +716,7 @@ export function registerFileTools(server: McpServer, ctx: ToolCtx): void {
       title: 'Import zip',
       description:
         `Import a zip of a folder (max ${mbText(AGENT_IMPORT_MAX_ZIP_BYTES)}): folders become folder pages, .md documents, .canvas canvases; ` +
-        'files under assets/ become attachments (the upload rules apply). Structure is kept. Not for Notion exports (web app).' +
-        DEFAULT_PLACE_NOTE,
+        'files under assets/ become attachments (the upload rules apply). Structure is kept. Not for Notion exports (web app).',
       inputSchema: {
         base64: z.string().max(UPLOAD_ARG_MAX).describe('The .zip file, base64'),
         workspaceId: idArg('workspace').optional().describe("Default: the parent's workspace, or your only one" + WORKSPACE_REQUIRED_IF_MANY),

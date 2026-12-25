@@ -42,7 +42,7 @@ export function sampleSpec(locale: Locale): SpecNode {
   const root = ko
     ? `> [!note] 이 페이지는 Inkling을 직접 만져 보기 위한 샘플입니다. 마음껏 고치고, 다 보면 지워도 됩니다. 지운 샘플은 다시 생기지 않습니다.
 
-> [!tip] 「4. 다이어그램」이나 「5. AI 에이전트」 제목 옆 ✎ 표시를 눌러 예시 에이전트의 제안을 검토해 보세요.
+> [!tip] 「4. 다이어그램」이나 「5. AI 에이전트」 제목 옆 연필 표시를 눌러 예시 에이전트의 제안을 검토해 보세요.
 
 ## 1. 블록
 
@@ -92,7 +92,7 @@ flowchart LR
 `
     : `> [!note] This page is a sample for trying Inkling out. Change anything, and delete it when you are done. A deleted sample does not come back.
 
-> [!tip] Press ✎ next to "4. Diagrams" or "5. AI agents" to review what the example agent suggested.
+> [!tip] Press the pencil mark next to "4. Diagrams" or "5. AI agents" to review what the example agent suggested.
 
 ## 1. Blocks
 

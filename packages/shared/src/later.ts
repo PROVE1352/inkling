@@ -127,12 +127,30 @@ export interface ThreadFollowDTO {
   source: 'auto' | 'manual' | null
 }
 
+/** GET /pages/:id/thread-follows */
+export interface PageThreadsDTO {
+  follows: ThreadFollowDTO[]
+  /** Threads of this page with something I have not read: a reply in a followed thread, or an unread bell item. */
+  unread: string[]
+}
+
+/** POST /pages/:id/threads/read: what was on the screen, each thread up to the last comment shown (docs/adr/2653-*). */
+export const readPageThreadsSchema = z.object({
+  threads: z
+    .array(z.object({ threadId: z.uuid(), lastCommentId: z.uuid() }))
+    .min(1)
+    .max(THREADS_LIST_MAX),
+})
+export type ReadPageThreadsInput = z.infer<typeof readPageThreadsSchema>
+
 export interface ThreadSummaryDTO {
   threadId: string
   pageId: string
   workspaceId: string
   pageTitle: string
   blockId: string
+  /** The commented block is no longer in the page's stored body (docs/adr/2652-*). */
+  anchorGone: boolean
   resolved: boolean
   rootAuthor: string | null
   rootExcerpt: string

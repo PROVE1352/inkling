@@ -14,7 +14,7 @@
  *
  *   cd apps/server && DATABASE_URL=… npx tsx scripts/collection017-bench.ts <label> [--auto]
  *
- * `--auto` (0.17 only) adds the automatic-field variant. Run the two trees interleaved.
+ * `--auto` (0.17 only) adds the automatic-field variant, `--groups` (0.29) query_rows with groupBy / measure. Run the two trees interleaved.
  */
 import { performance } from 'node:perf_hooks'
 import { randomUUID } from 'node:crypto'
@@ -24,6 +24,7 @@ process.env.DATA_DIR ||= `${process.env.TMPDIR || '/tmp'}/inkling-c17bench-${pro
 
 const label = process.argv[2] ?? 'run'
 const withAuto = process.argv.includes('--auto')
+const withGroups = process.argv.includes('--groups')
 const N_FAST = Number(process.env.N ?? 200)
 const N_SECTION = Number(process.env.N_SECTION ?? 50)
 const N_QUERY = Number(process.env.N_QUERY ?? 15)
@@ -130,6 +131,15 @@ async function main() {
         const r = await mcp.tool('query_rows', { collectionId: id, filter: 'Points > 500', sort: 'Points desc', limit: 25 })
         if (r.isError) throw new Error(r.text)
       })
+      if (withGroups) {
+        // counts instead of rows (docs/adr/2870-*); an older tree would answer with rows
+        for (const [what, args] of [['groupBy', { groupBy: 'Status' }], ['groupBy + sum, filtered', { groupBy: 'Status', measure: 'sum Points', filter: 'Points > 500' }]] as const) {
+          await timeIt(`query_rows ${n} (${name}, ${what})`, N_QUERY, async () => {
+            const r = await mcp.tool('query_rows', { collectionId: id, ...args })
+            if (r.isError || !/^total \d+/m.test(r.text)) throw new Error(r.text)
+          })
+        }
+      }
       if (name !== 'plain') {
         // a filter and sort on automatic values: the derived table (only those fields)
         await timeIt(`query_rows ${n} (${name}, filter + sort on ID)`, N_QUERY, async () => {

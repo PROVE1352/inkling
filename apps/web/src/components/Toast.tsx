@@ -12,7 +12,7 @@ export function ToastContainer() {
   if (typeof document === 'undefined') return null
 
   return createPortal(
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+    <div className="pointer-events-none fixed bottom-[calc(1rem+var(--nd-foot,0px))] right-4 z-[60] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
       {toasts.map((t) => (
         <div
           key={t.id}

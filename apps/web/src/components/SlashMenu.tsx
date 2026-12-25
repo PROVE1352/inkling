@@ -1,3 +1,4 @@
+import { useParams } from 'react-router'
 import type { BlockNoteEditor } from '@blocknote/core'
 import { FilePanelExtension, filterSuggestionItems } from '@blocknote/core/extensions'
 import {
@@ -13,9 +14,12 @@ import { useDisabledFeatures } from './quota/features'
 import { chartSlashItems } from './blocks/ChartBlock'
 import { buttonSlashItems } from './blocks/ButtonBlock'
 import { dbViewSlashItems } from './blocks/DbViewEmbed'
+import { newDatabaseSlashItems } from './newDatabase/slash'
+import { useIsGuest } from '../lib/useGuest'
 import { querySlashItem } from './blocks/QueryBlock'
 import { mathSlashItems } from './blocks/Math'
 import { tableSizeSlashItems } from './tableSlash'
+import { insertSizedTable } from '../lib/tableQuickInput'
 import { columnsSlashItems } from './blocks/Columns'
 import { useT, type TKey } from '../i18n'
 import { insertFromSlash, withCaretBelow, type SlashEditor } from '../lib/slashInsert'
@@ -47,6 +51,8 @@ function keyLabel(key: string): string | undefined {
 export function SlashMenu({ editor }: { editor: BlockNoteEditor<any, any, any> }) {
   const t = useT()
   useDisabledFeatures() // linkEmbedSlashItems reads the turned-off features outside React
+  const place = useParams() // the document's workspace and page: a new database goes under it
+  const guest = useIsGuest() // guests do not define properties (docs/adr/2146-*)
   // Plugin blocks (experimental `plugins`; [] when off)
   const pluginItems = usePluginSlashItems(editor)
   // Insert a callout — replaces the current block if it is an empty paragraph, otherwise inserts
@@ -68,8 +74,9 @@ export function SlashMenu({ editor }: { editor: BlockNoteEditor<any, any, any> }
     const items: SlashItem[] = [
       ...getDefaultReactSlashMenuItems(editor).map((item: SlashItem) => {
         const key = item.key ?? ''
-        // BlockNote's Korean table answers to "표" only, so "/table" would pick another block
-        if (key === 'table') return { ...item, aliases: [...(item.aliases ?? []), 'table', '표'] }
+        // BlockNote's Korean table answers to "표" only, so "/table" would pick another block; and its
+        // own item makes a table without a header row (docs/adr/2784-*)
+        if (key === 'table') return { ...item, aliases: [...(item.aliases ?? []), 'table', '표'], onItemClick: () => void insertSizedTable(editor, 3, 2) }
         return CARET_BELOW.has(key)
           ? {
               ...item,
@@ -90,6 +97,7 @@ export function SlashMenu({ editor }: { editor: BlockNoteEditor<any, any, any> }
       querySlashItem(editor),
       ...chartSlashItems(editor),
       ...buttonSlashItems(editor),
+      ...(guest ? [] : newDatabaseSlashItems(editor, place)),
       ...dbViewSlashItems(editor),
       ...mathSlashItems(editor, t),
       ...tableSizeSlashItems(editor, query, t),

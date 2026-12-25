@@ -97,7 +97,7 @@ holds a PDF.
 - No search inside the PDF, no annotations, no links to a page, no following another reader.
 - A node view rebuilt while a preview is in full screen closes the dialog.
 - On a page with ink strokes PDFs show only their name line, as in 0.20; another member's first stroke can
-  take up to a minute to hide the preview in an open tab.
+  take up to a minute to hide the preview in an open tab (0.29: about a second, ADR 2813).
 
 ## Consequences
 - `apps/web/src/components/pdfPreview/` (`PdfFileBlock.tsx`, `PdfPreview.tsx`, `pdfDocument.ts`,

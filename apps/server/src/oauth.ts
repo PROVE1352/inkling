@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { and, eq, gt, lt, sql } from 'drizzle-orm'
 import { hasGrantsSql } from './pageGrants'
+import { aiHiddenAnywhereSql } from './aiScope'
 import type { FastifyRequest } from 'fastify'
 import { configuredPublicOrigin } from './origin'
 import { db } from './db/index'
@@ -8,6 +9,7 @@ import { oauthClients, oauthCodes, oauthGrants, users } from './db/schema'
 import { env } from './env'
 import type { AuthUser } from './auth'
 import { agentMembershipsSql, rootWorkspaceSql, scopeFromColumns } from './tokenRange'
+import { forgetOwners } from './rateLimitKey'
 
 // ---------------------------------------------------------------------------
 // Shared OAuth 2.1 helpers for the remote MCP connector (routes in routes/oauth.ts, MCP in mcp.ts)
@@ -93,14 +95,7 @@ export function sanitizeClientName(raw: string | null | undefined): string | nul
   return chars.length > MAX_CLIENT_NAME ? `${chars.slice(0, MAX_CLIENT_NAME - 1).join('').trimEnd()}…` : cleaned
 }
 
-/**
- * In-process secret attached only when the MCP handler calls REST routes via app.inject.
- * Bearer tokens are accepted only together with this header → using a token against REST directly
- * from outside gets 401, so a token can do no more than the MCP tool surface allows (no permanent
- * deletion, member management, etc.).
- */
-export const MCP_INTERNAL_HEADER = 'x-inkling-mcp-internal'
-export const MCP_INTERNAL_SECRET = randomBytes(32).toString('base64url')
+export { MCP_INTERNAL_HEADER, MCP_INTERNAL_SECRET, readBearer } from './credentials'
 
 export function sha256(input: string): string {
   return createHash('sha256').update(input).digest('hex')
@@ -202,21 +197,17 @@ export async function findClient(
  *   - no header / not Bearer → null (fall back to the cookie path)
  *   - Bearer but malformed → '' (the caller answers 401)
  */
-export function readBearer(header: string | undefined): string | null {
-  if (!header) return null
-  const m = /^Bearer\s+(.*)$/i.exec(header.trim())
-  if (!m) return null
-  return m[1].trim()
-}
-
 /**
  * The user for a valid (unexpired) access token, with the grant's scope and the OAuth client's
- * sanitized name as `via` (provenance, docs/adr/0936-*). last_used_at is updated at most once a minute.
+ * sanitized name as `via` (provenance, docs/adr/0936-*). last_used_at is updated at most once a minute,
+ * and on the first use of each access token.
  */
 export async function getBearerUser(token: string): Promise<AuthUser | null> {
   const rows = await db
     .select({
       grantId: oauthGrants.id,
+      kind: oauthGrants.kind,
+      accessExpiresAt: oauthGrants.accessExpiresAt,
       lastUsedAt: oauthGrants.lastUsedAt,
       scope: oauthGrants.scope,
       rangeKind: oauthGrants.rangeKind,
@@ -232,6 +223,7 @@ export async function getBearerUser(token: string): Promise<AuthUser | null> {
       name: users.name,
       isAdmin: users.isAdmin,
       hasGrants: hasGrantsSql(users.id),
+      aiHidden: aiHiddenAnywhereSql(users.id),
     })
     .from(oauthGrants)
     .innerJoin(users, eq(users.id, oauthGrants.userId))
@@ -248,11 +240,18 @@ export async function getBearerUser(token: string): Promise<AuthUser | null> {
   const row = rows[0]
   if (!row) return null
   const now = Date.now()
-  if (!row.lastUsedAt || now - row.lastUsedAt.getTime() > 60_000) {
+  const used = row.lastUsedAt?.getTime() ?? 0
+  // The first use of a renewed access token is always recorded: a lost answer is told from theft by it
+  // (docs/adr/2790-*). The hash in the WHERE keeps a request that came in with the token before it from
+  // counting as that use.
+  const issuedAt = row.kind === 'oauth' ? row.accessExpiresAt.getTime() - ACCESS_TOKEN_TTL_MS : 0
+  const firstUse = used < issuedAt
+  if (firstUse || now - used > 60_000) {
     await db
       .update(oauthGrants)
-      .set({ lastUsedAt: new Date(now) })
-      .where(eq(oauthGrants.id, row.grantId))
+      // never before the token existed, also when the server's clock was set back
+      .set({ lastUsedAt: new Date(Math.max(now, issuedAt)) })
+      .where(and(eq(oauthGrants.id, row.grantId), eq(oauthGrants.accessHash, sha256(token))))
   }
   return {
     id: row.id,
@@ -269,6 +268,7 @@ export async function getBearerUser(token: string): Promise<AuthUser | null> {
     range: scopeFromColumns(row.id, row, row.rootWorkspaceId, row.agentMemberships),
     // page rows (docs/adr/1253-*): guest workspaces are hidden from tokens
     ...(row.hasGrants ? { hasGrants: true } : {}),
+    aiHidden: row.aiHidden,
   }
 }
 
@@ -282,6 +282,7 @@ export async function purgeExpiredOAuth(now: Date): Promise<number> {
     .delete(oauthGrants)
     .where(lt(oauthGrants.refreshExpiresAt, now))
     .returning({ id: oauthGrants.id })
+  forgetOwners(g.map((r) => `grant:${r.id}`))
   // the client rows of agent connection tokens whose grant is gone (docs/adr/2060-*)
   const t = (await db.execute(sql`
     DELETE FROM oauth_clients c

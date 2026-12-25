@@ -29,6 +29,8 @@ import forms from './en/forms'
 import teamAgents from './en/team-agents'
 import mcpSetup from './en/mcp-setup'
 import dbView from './en/db-view'
+import newDatabase from './en/new-database'
+import votes from './en/votes'
 import diagramsLinks from './en/diagrams-links'
 import oauthCimd from './en/oauth-cimd'
 import clip from './en/clip'
@@ -48,6 +50,7 @@ import legal from './en/legal'
 import accountLifecycle from './en/account-lifecycle'
 import agentView from './en/agent-view'
 import agentInclusion from './en/agent-inclusion'
+import aiAccess from './en/ai-access'
 import sidebarOrder from './en/sidebar-order'
 import editorMenus from './en/editor-menus'
 
@@ -85,6 +88,8 @@ export const en = {
   ...teamAgents,
   ...mcpSetup,
   ...dbView,
+  ...newDatabase,
+  ...votes,
   ...diagramsLinks,
   ...oauthCimd,
   ...clip,
@@ -104,6 +109,7 @@ export const en = {
   ...accountLifecycle,
   ...agentView,
   ...agentInclusion,
+  ...aiAccess,
   ...sidebarOrder,
   ...editorMenus,
 }

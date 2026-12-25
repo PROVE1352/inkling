@@ -2,7 +2,8 @@ import { basename, extname } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { importMarkdown, listWorkspaces, selectWorkspace } from '../api'
 import { strFlag } from '../args'
-import { credentialOf, loadConfig } from '../config'
+import { createPage } from '../ai/commands'
+import { actingAs } from '../credential'
 import { ApiError } from '../http'
 
 /**
@@ -10,7 +11,8 @@ import { ApiError } from '../http'
  *                          [--workspace <name|id>] [--server <url>]
  *
  * Creates an Inkling page (with content) from a local Markdown file, under --parent if given.
- * Title: --title, otherwise the file name. Uses the server's import route as is.
+ * Title: --title, otherwise the file name. A person's login uses the server's import route, an AI
+ * connection its create_page tool.
  */
 export async function cmdPush(
   flags: Record<string, string | boolean>,
@@ -21,12 +23,7 @@ export async function cmdPush(
     throw new Error('Usage: inklingctl push <file.md> [--parent <pageId>] [--title <title>]')
   }
 
-  const config = await loadConfig()
-  const auth = credentialOf(config)
-  if (!auth) {
-    throw new Error('Not logged in. Run `inklingctl login` first, or set INKLING_TOKEN')
-  }
-  const server = strFlag(flags, 'server') ?? config.server
+  const who = await actingAs(flags)
 
   let content: string
   try {
@@ -40,6 +37,14 @@ export async function cmdPush(
   const title = strFlag(flags, 'title') ?? basename(file, extname(file))
   const uploadName = `${title}.md`
   const parentId = strFlag(flags, 'parent') ?? null
+
+  if (who.as === 'ai') {
+    const { page, extra } = await createPage(who.mcp, { title, markdown: content, parent: parentId ?? undefined, workspace: strFlag(flags, 'workspace') })
+    if (!page) throw new Error('The page was created but the server did not say where')
+    process.stdout.write([`✅ Page created: ${page.title}`, `   ${page.url}`, `   page-id: ${page.id}`, ...extra].join('\n') + '\n')
+    return
+  }
+  const { server, auth } = who
 
   let workspaces
   try {

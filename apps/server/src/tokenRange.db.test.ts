@@ -391,13 +391,14 @@ describe('[db] connection range and API tokens', { skip: !HAS_DB }, async () => 
     it('workspace-wide routes: templates and member candidates refused', async () => {
       for (const [m, url] of [
         ['GET', `/api/workspaces/${ws1.id}/templates`],
-        ['GET', `/api/workspaces/${ws1.id}/member-candidates?q=a`],
         ['POST', '/api/workspaces'],
       ] as const) {
         const r = await asToken(pat, m, url, m === 'POST' ? { name: 'x' } : undefined)
         assert.equal(r.statusCode, 403, `${m} ${url}`)
         assert.equal(r.json().error.code, 'OUT_OF_RANGE', url)
       }
+      // refused for every token since 0.29, whatever its range (docs/adr/2766-*)
+      assert.equal((await asToken(pat, 'GET', `/api/workspaces/${ws1.id}/member-candidates?q=a`)).statusCode, 403)
     })
 
     it('a lock above the root does not reveal its title', async () => {

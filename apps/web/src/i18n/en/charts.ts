@@ -55,6 +55,8 @@ export default {
   'chart.empty': 'No rows to chart.',
   'chart.noAccess': 'This chart’s data is not available to you',
   'chart.noAccessHint': 'Its database is private, was deleted or moved, or you were not given access to it.',
+  'chart.guest': 'Guests don’t see charts',
+  'chart.guestHint': 'Only members of this workspace can see this chart.',
   'chart.failed': 'The chart could not be drawn',
   'chart.notSetUp': 'This chart is not set up yet.',
   'chart.noValue': 'No value',

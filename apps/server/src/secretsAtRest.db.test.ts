@@ -249,7 +249,7 @@ describe('[db] secrets at rest and required two-step verification', { skip: !HAS
     const admin = await h.makeUser('admin2')
     await db.update(schema.users).set({ isAdmin: true }).where(eq(schema.users.id, admin.id))
     const created = (await req(owner, 'POST', '/workspaces', { name: 'Fresh' })).json().workspace as { id: string; inviteCode: string }
-    assert.match(created.inviteCode, /^[A-Z2-9]{10}$/)
+    assert.match(created.inviteCode, /^[A-Z2-9]{16}$/)
     const [w] = await db.select().from(schema.workspaces).where(eq(schema.workspaces.id, created.id))
     assert.equal(w.inviteCode, sha(created.inviteCode))
     assert.match(w.inviteCodeEnc!, /^v1\./)

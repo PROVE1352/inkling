@@ -120,6 +120,7 @@ export const SLASH_ICONS: Record<string, ReactNode> = {
   image: <ImageIcon size={SIZE} />,
   file: <FileTextIcon size={SIZE} />,
   link_embed: <GlobeIcon size={SIZE} />,
+  db_new: <DatabaseIcon size={SIZE} />,
   db_view: <DatabaseIcon size={SIZE} />,
   chart: <ChartGlyph size={SIZE} />,
   query: (

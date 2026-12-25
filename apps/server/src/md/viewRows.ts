@@ -48,6 +48,7 @@ function sortKey(field: CollectionField, value: unknown): number | string {
       return Array.isArray(value) ? value.length : 0
     // 0.17 types, as the web's sortKey (docs/adr/2140-*): IDs by number, timestamps as ISO text
     case 'uniqueId':
+    case 'votes':
       return typeof value === 'number' ? value : Number.NEGATIVE_INFINITY
     case 'createdTime':
     case 'editedTime':

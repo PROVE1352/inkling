@@ -33,10 +33,10 @@ export function resolveColor(color?: string): string | undefined {
   return PRESET_MAP.get(color) ?? color
 }
 
-// Card background tint (when a color is set, mix a little of it into the app background)
+// Card background: the app's raised surface, with a little of the card's color mixed in when it has one
 export function tintBackground(color?: string): string {
   const c = resolveColor(color)
-  return c ? `color-mix(in srgb, ${c} 12%, var(--color-app))` : 'var(--color-app)'
+  return c ? `color-mix(in srgb, ${c} 12%, var(--color-pop))` : 'var(--color-pop)'
 }
 
 export function borderColor(color?: string): string {

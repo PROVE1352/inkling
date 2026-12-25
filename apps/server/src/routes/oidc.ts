@@ -1,9 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { and, eq, gt, lt } from 'drizzle-orm'
+import { and, eq, gt, lt, ne } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
+import type { LinkedLoginDTO } from '@inkling/shared'
+import { assertIsThem } from '../account/reauth'
 import { isDelegatedEmail, promoteIfNoAdmin, verificationEnforced } from '../accounts'
 import {
+  assertSessionLives,
   createSession,
   getSessionUser,
   getUser,
@@ -13,12 +16,13 @@ import {
   setSessionCookie,
 } from '../auth'
 import { db } from '../db/index'
-import { oidcLoginStates, userIdentities, users, workspaceMembers, workspaces } from '../db/schema'
+import { oidcLoginStates, sessions, totpLoginChallenges, userIdentities, users, workspaceMembers, workspaces } from '../db/schema'
 import { env } from '../env'
-import { AppError, forbidden } from '../errors'
+import { AppError, forbidden, notFound } from '../errors'
 import { assertNotBanned, recordFailure } from '../guard'
 import { generateInviteCodeColumns } from '../helpers'
 import { requestLocale } from '../i18n'
+import { closeUserConnections } from '../liveConnections'
 import {
   authorizationUrl,
   b64url,
@@ -28,6 +32,7 @@ import {
   emailVerifiedClaim,
   exchangeCode,
   type IdTokenClaims,
+  loginName,
   oidcEnabled,
   OidcError,
   type OidcErrorCode,
@@ -40,14 +45,17 @@ import {
 import { createLoginChallenge, twoFactorEnabled } from '../twoFactor'
 import { assertWorkspacesTotalRoom } from '../quota/room'
 import { instanceFullError, isInstanceFull } from '../quota/instance'
-import { addressKey } from '../rateLimitKey'
+import { addressKey, forgetAccount } from '../rateLimitKey'
+import { hashSessionToken } from '../sessionTokens'
 
 /**
  * Sign-in with an OpenID Connect provider (docs/adr/1160-*, 1161-*, 1162-*).
  *
  *   GET  /auth/oidc/start?returnTo=/path     302 → provider (sign-in; a plain link on the login screen)
  *   POST /auth/oidc/link { returnTo }        { url } (connect the provider to the signed-in account;
- *                                            a JSON POST so the Origin check of docs/adr/1062-* applies)
+ *                                            a JSON POST so the Origin check of docs/adr/1062-* applies;
+ *                                            asks for the password again)
+ *   POST /auth/oidc/unlink { id }            disconnect one; asks for the password again
  *   GET  /auth/oidc/callback?code&state      302 → returnTo (session cookie set) or
  *                                            /login?oidc_error=CODE, /login?next=…#totp=<challenge>
  *
@@ -237,7 +245,7 @@ async function resolveAccount(req: FastifyRequest, claims: IdTokenClaims): Promi
   const name = displayNameClaim(claims, email)
   const locale = await requestLocale(req)
   // No password: a random argon2 hash, so password sign-in is never possible for this account.
-  const passwordHash = await hashPassword(randomBytes(32).toString('base64url'))
+  const passwordHash = await hashPassword(randomBytes(32).toString('base64url'), req)
   try {
     const created = await db.transaction(async (tx) => {
       const [u] = await tx
@@ -267,7 +275,7 @@ async function resolveAccount(req: FastifyRequest, claims: IdTokenClaims): Promi
 }
 
 /** Connect the identity to the account that started the link from Settings. */
-async function linkIdentity(userId: string, claims: IdTokenClaims): Promise<void> {
+async function linkIdentity(req: FastifyRequest, userId: string, claims: IdTokenClaims): Promise<void> {
   const email = emailClaim(claims)
   const [owner] = await db
     .select({ userId: userIdentities.userId })
@@ -280,7 +288,11 @@ async function linkIdentity(userId: string, claims: IdTokenClaims): Promise<void
     return
   }
   try {
-    await db.insert(userIdentities).values({ issuer: claims.iss, subject: claims.sub, userId, email })
+    await db.transaction(async (tx) => {
+      // a sign-in linked just after a password change would outlive it (docs/adr/2845-*)
+      await assertSessionLives(tx, req, userId)
+      await tx.insert(userIdentities).values({ issuer: claims.iss, subject: claims.sub, userId, email })
+    })
   } catch (err) {
     if (!isUniqueViolation(err)) throw err
     throw new OidcError('OIDC_LINK_CONFLICT', 'account already linked to another identity of this issuer')
@@ -306,14 +318,16 @@ export async function registerOidcRoutes(app: FastifyInstance): Promise<void> {
   app.post('/auth/oidc/link', { preHandler: requireUser, ...oidcRateLimit }, async (req, reply) => {
     if (!oidcEnabled()) throw disabled()
     if (req.authVia !== 'cookie') throw forbidden('Can only be changed from a browser sign-in')
-    const body = z.object({ returnTo: z.string().max(2000).optional() }).parse(req.body ?? {})
+    const body = z.object({ returnTo: z.string().max(2000).optional(), ...proofSchema }).parse(req.body ?? {})
     const me = getUser(req)
     // A delegated mirror account signs in at its own service; an identity linked to it could never
     // be used (sign-in refuses delegated accounts), so it is refused here already.
-    const [acct] = await db.select({ origin: users.origin }).from(users).where(eq(users.id, me.id)).limit(1)
+    const [acct] = await db.select(proofCols).from(users).where(eq(users.id, me.id)).limit(1)
     if (!acct || acct.origin === 'delegated') {
       throw new AppError(400, 'DELEGATED_ACCOUNT', `${env.delegatedAuthName} accounts cannot connect another sign-in`)
     }
+    // A stolen session must not be enough: what it connects opens the account without the password.
+    await assertIsThem(req, acct, body)
     let started: PendingStart
     try {
       started = await startFlow(safeReturnTo(body.returnTo), me.id)
@@ -323,6 +337,43 @@ export async function registerOidcRoutes(app: FastifyInstance): Promise<void> {
     }
     setStateCookie(reply, started.browserToken)
     return { url: started.url }
+  })
+
+  /**
+   * Disconnect a sign-in service (docs/adr/2845-*): the password again (or a recent sign-in), and never the
+   * only way into an account that has no password here. Other browsers are signed out: a session does
+   * not say which sign-in made it.
+   */
+  app.post('/auth/oidc/unlink', { preHandler: requireUser, ...oidcRateLimit }, async (req) => {
+    if (req.authVia !== 'cookie') throw forbidden('Can only be changed from a browser sign-in')
+    const body = z.object({ id: z.string().min(1).max(100), ...proofSchema }).parse(req.body ?? {})
+    const me = getUser(req)
+    const [acct] = await db.select(proofCols).from(users).where(eq(users.id, me.id)).limit(1)
+    if (!acct) throw forbidden()
+    const wanted = (await linkedLogins(me.id)).find((l) => l.id === body.id)
+    if (!wanted) throw notFound('LOGIN_NOT_LINKED', 'This sign-in is not connected')
+    const only = () => new AppError(400, 'ONLY_SIGN_IN', 'This is the only way to sign in to this account')
+    if (!wanted.removable) throw only()
+    await assertIsThem(req, acct, body)
+    const keep = req.cookies?.[SESSION_COOKIE]
+    await db.transaction(async (tx) => {
+      // one at a time: two at once must not take the last two ways in
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, me.id)).for('no key update')
+      await assertSessionLives(tx, req)
+      const now = (await linkedLogins(me.id, tx)).find((l) => l.id === body.id)
+      if (!now) return
+      if (!now.removable) throw only()
+      const rows = await tx.select({ issuer: userIdentities.issuer }).from(userIdentities).where(eq(userIdentities.userId, me.id))
+      const issuer = rows.find((r) => loginId(r.issuer) === body.id)!.issuer
+      await tx.delete(userIdentities).where(and(eq(userIdentities.userId, me.id), eq(userIdentities.issuer, issuer)))
+      await tx.delete(sessions).where(and(eq(sessions.userId, me.id), ne(sessions.token, hashSessionToken(keep!))))
+      // and a sign-in through it that only waits for its two-step code
+      await tx.delete(totpLoginChallenges).where(eq(totpLoginChallenges.userId, me.id))
+    })
+    forgetAccount(me.id)
+    closeUserConnections(me.id, { includeInbox: true, keepSessionToken: keep })
+    req.log.info(`[oidc] identity unlinked from settings by ${me.id}`)
+    return { ok: true, logins: await linkedLogins(me.id) }
   })
 
   app.get('/auth/oidc/callback', oidcRateLimit, async (req, reply) => {
@@ -389,7 +440,7 @@ export async function registerOidcRoutes(app: FastifyInstance): Promise<void> {
         if (!current || current.id !== pending.linkUserId) {
           throw new OidcError('OIDC_LINK_SESSION', 'link finished in a different session')
         }
-        await linkIdentity(current.id, claims)
+        await linkIdentity(req, current.id, claims)
         req.log.info(`[oidc] identity linked from settings to ${current.id}`)
         return reply.redirect(returnTo, 302)
       }
@@ -414,7 +465,17 @@ export async function registerOidcRoutes(app: FastifyInstance): Promise<void> {
       }
       // No recordSuccess: only a bad state counts here, and it names no account (docs/adr/2616-*).
       await promoteIfNoAdmin(account.id)
-      const { token, expiresAt } = await createSession(account.id)
+      // Only while the service is still connected: a password reset, or the person in Settings, may have
+      // disconnected it since it was looked up above.
+      const { token, expiresAt } = await createSession(account.id, {
+        holds: async (tx) =>
+          (
+            await tx
+              .select({ u: userIdentities.userId })
+              .from(userIdentities)
+              .where(and(eq(userIdentities.issuer, claims.iss), eq(userIdentities.subject, claims.sub), eq(userIdentities.userId, account.id)))
+          ).length > 0,
+      })
       setSessionCookie(reply, token, expiresAt)
       return reply.redirect(returnTo, 302)
     } catch (err) {
@@ -424,33 +485,35 @@ export async function registerOidcRoutes(app: FastifyInstance): Promise<void> {
 }
 
 /** Linked sign-ins of an account, for /auth/me (Settings › Account). */
-export async function linkedLogins(
-  userId: string,
-): Promise<{ provider: 'oidc'; name: string; email: string | null; linkedAt: string; lastUsedAt: string | null }[]> {
-  const rows = await db
+export async function linkedLogins(userId: string, exec: Pick<typeof db, 'select'> = db): Promise<Required<LinkedLoginDTO>[]> {
+  const rows = await exec
     .select({
       issuer: userIdentities.issuer,
       email: userIdentities.email,
       createdAt: userIdentities.createdAt,
       lastLoginAt: userIdentities.lastLoginAt,
+      origin: users.origin,
     })
     .from(userIdentities)
+    .innerJoin(users, eq(users.id, userIdentities.userId))
     .where(eq(userIdentities.userId, userId))
     .orderBy(userIdentities.createdAt)
   return rows.map((r) => ({
     provider: 'oidc' as const,
-    // The configured button name for the current issuer; the issuer's host for an old one.
-    name: r.issuer === env.oidc.issuer ? env.oidc.name : hostOf(r.issuer),
+    id: loginId(r.issuer),
+    name: loginName(r.issuer),
+    // An account with a password here can always do without. Any other needs the configured service: it
+    // may drop an old one that no longer signs anyone in, never the one that does.
+    removable: r.origin === 'local' || (oidcEnabled() && r.issuer !== env.oidc.issuer && rows.some((x) => x.issuer === env.oidc.issuer)),
     email: r.email,
     linkedAt: r.createdAt.toISOString(),
     lastUsedAt: r.lastLoginAt ? r.lastLoginAt.toISOString() : null,
   }))
 }
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host
-  } catch {
-    return url
-  }
-}
+/** Which of the account's sign-ins is meant: one per issuer (user_identities_user_issuer_uq). */
+const loginId = (issuer: string): string => sha256hex(issuer).slice(0, 24)
+
+/** What assertIsThem asks for, in a request body, and the account columns it reads. */
+const proofSchema = { password: z.string().max(200).optional(), code: z.string().trim().max(40).optional() }
+const proofCols = { id: users.id, email: users.email, origin: users.origin, passwordHash: users.passwordHash }

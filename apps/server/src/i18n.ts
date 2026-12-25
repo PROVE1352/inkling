@@ -62,10 +62,25 @@ export function intlLocale(locale: Locale): string {
   return locale === 'ko' ? 'ko-KR' : 'en-US'
 }
 
-/** Date + time for emails, in the server time zone (TZ, default UTC) with the zone named. */
+/**
+ * TZ, or UTC when it is unset or no zone name: Intl throws on forms the system takes (KST-9,
+ * :Asia/Seoul), and the mail would not go out. The zone shown is the one the time was written in.
+ */
+function mailTimeZone(): string {
+  const tz = process.env.TZ
+  if (!tz) return 'UTC'
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz })
+    return tz
+  } catch {
+    return 'UTC'
+  }
+}
+
+/** Date + time for emails, in the server time zone (mailTimeZone) with the zone named. */
 export function fmtMailDateTime(d: Date, locale: Locale): string {
   return d.toLocaleString(intlLocale(locale), {
-    timeZone: process.env.TZ || 'UTC',
+    timeZone: mailTimeZone(),
     // Field by field: Intl throws when dateStyle/timeStyle are combined with timeZoneName.
     year: 'numeric',
     month: 'short',

@@ -94,7 +94,7 @@ export function PageSectionPicker({
                     <PageIconGlyph page={p} size={13} />
                   </span>
                   <span className="min-w-0 truncate">{p.title || t('common.untitled')}</span>
-                  {parentTitle(p) && <span className="ml-auto max-w-[40%] shrink-0 truncate text-[11px] text-sub">{parentTitle(p)}</span>}
+                  {parentTitle(p) && <span className="ml-auto max-w-[40%] shrink-0 truncate text-xs text-sub">{parentTitle(p)}</span>}
                 </button>
               </li>
             ))}

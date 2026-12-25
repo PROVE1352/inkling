@@ -69,3 +69,22 @@ export function NavButtons() {
     </div>
   )
 }
+
+/**
+ * "← Back" in the header of a settings screen. The installed app has the arrow above for the same step,
+ * so there it is shown only with a `label`: a place of its own, such as the list of sections.
+ */
+export function BackButton({ onClick, label }: { onClick: () => void; label?: string }) {
+  const t = useT()
+  if (!label && isStandalone()) return null
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-back-button
+      className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
+    >
+      <ArrowLeftIcon size={14} /> {label ?? t('common.back')}
+    </button>
+  )
+}

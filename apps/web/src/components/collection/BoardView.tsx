@@ -25,7 +25,8 @@ import { midOrder } from '../../lib/sortOrder'
 import { OPTION_DOT_CLASS } from '../../lib/optionColors'
 import { PlusIcon } from '../Icons'
 import { FieldValue } from './cells/FieldValue'
-import { useCollectionReadOnly } from './readOnlyContext'
+import { VoteCell } from './cells/VoteCell'
+import { useCollectionReadOnly, useCollectionSetupLocked } from './readOnlyContext'
 import { S } from './strings'
 
 // Cards rendered per column before "Show more" (docs/adr/0709-*). A 10 000-row board rendered
@@ -64,9 +65,10 @@ function Card({
   const shown = cardFields
     .filter((f) => {
       const v = row.props[f.id]
-      return v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)
+      return f.type !== 'votes' && v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)
     })
     .slice(0, 2)
+  const votes = cardFields.filter((f) => f.type === 'votes')
 
   return (
     <div
@@ -94,6 +96,11 @@ function Card({
           ))}
         </div>
       )}
+      {votes.map((f) => (
+        <div key={f.id} className="-mx-0.5 mt-1.5">
+          <VoteCell field={f} rowId={row.id} rowTitle={row.title} props={row.props} members={members} place="card" />
+        </div>
+      ))}
     </div>
   )
 }
@@ -188,10 +195,11 @@ export function BoardView({
   onCommitProps: (rowId: string, patch: Record<string, unknown>) => void
   onUpdateConfig: (config: ViewConfig) => void
   onCreateRowInColumn: (optionId: string | null) => void
-  onReorderRow: (rowId: string, sortOrder: number) => void
+  /** omitted: cards change column but keep the database's order (a page guest) */
+  onReorderRow?: (rowId: string, sortOrder: number) => void
 }) {
   const t = useT()
-  const readOnly = useCollectionReadOnly()
+  const setupLocked = useCollectionSetupLocked()
   const [activeId, setActiveId] = useState<string | null>(null)
   const [overCol, setOverCol] = useState<string | null>(null)
   const sensors = useSensors(
@@ -239,6 +247,7 @@ export function BoardView({
   // No group field → hint + select-field picker
   if (!groupField) {
     const selectFields = fields.filter((f) => f.type === 'select')
+    if (setupLocked) return <p className="px-4 py-10 text-center text-sm text-sub">{t('collection.viewNotSet')}</p>
     return (
       <div className="px-4 py-10 text-center">
         <p className="mb-3 text-sm text-sub">
@@ -249,7 +258,6 @@ export function BoardView({
         ) : (
           <select
             value=""
-            disabled={readOnly}
             onChange={(e) =>
               e.target.value &&
               onUpdateConfig({ ...view.config, groupByFieldId: e.target.value })
@@ -326,7 +334,7 @@ export function BoardView({
     if (idx < 0) idx = colRows.length
     const prev = colRows[idx - 1]?.sortOrder
     const next = colRows[idx]?.sortOrder
-    onReorderRow(aId, midOrder(prev, next))
+    onReorderRow?.(aId, midOrder(prev, next))
   }
 
   return (

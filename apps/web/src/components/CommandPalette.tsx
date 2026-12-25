@@ -4,56 +4,16 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { usePages, useWorkspaces } from '../api'
 import { PageIconGlyph } from './PageIconGlyph'
-import { PrinterIcon } from './ExportPdfButton'
-import { VerifiedIcon } from './PageVerify'
-import { PresentIcon } from './Presentation'
+import { availableCommands, useSettingsItems } from './commandList'
 import { switcherOrder } from '../lib/workspaceListing'
 import { useWorkspaceGroups } from '../workspaceListingApi'
 import { getActiveEditor } from '../lib/activeEditor'
-import { SHORTCUTS, isAvailable, onCommandsChanged, runCommand, shortcutLabel, useShortcutKeys } from '../lib/shortcuts'
-import { PLATFORM } from '../lib/shortcuts'
-import { keyLabels } from '../lib/shortcuts/registry'
+import { onCommandsChanged, useShortcutKeys } from '../lib/shortcuts'
 import { loadRecent, rememberCommand, scoreText, searchCommands } from '../lib/shortcuts/search'
-import {
-  AlarmIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  CalendarDayIcon,
-  CalendarIcon,
-  CanvasIcon,
-  CheckIcon,
-  ClockIcon,
-  ContrastIcon,
-  CopyIcon,
-  DatabaseIcon,
-  DiceIcon,
-  EditIcon,
-  FileJumpIcon,
-  FileTextIcon,
-  FolderIcon,
-  GraphIcon,
-  HistoryIcon,
-  MessageIcon,
-  PanelLeftIcon,
-  PanelRightIcon,
-  PenIcon,
-  PlugIcon,
-  PropertiesIcon,
-  RefreshIcon,
-  SearchIcon,
-  SettingsIcon,
-  SplitIcon,
-  TagIcon,
-  GlobeIcon,
-  TemplateIcon,
-  TextSearchIcon,
-  TrashIcon,
-} from './Icons'
+import { SearchIcon } from './Icons'
 import { useDismiss } from '../lib/useDismiss'
 import { usePluginCommandItems } from '../plugins/integration'
-import { en } from '../i18n/en'
-import { ko } from '../i18n/ko'
-import { useT, type TKey } from '../i18n'
+import { useT } from '../i18n'
 
 type Item = {
   key: string
@@ -67,58 +27,6 @@ type Item = {
   texts: string[]
   run: () => void
 }
-
-const icon16 = (C: (p: { size?: number }) => ReactNode) => <C size={16} />
-const COMMAND_ICONS: Record<string, ReactNode> = {
-  'app.search': icon16(SearchIcon),
-  'app.quickSwitcher': icon16(FileJumpIcon),
-  'app.fullTextSearch': icon16(TextSearchIcon),
-  'app.newPage': icon16(FileTextIcon),
-  'nav.back': icon16(ArrowLeftIcon),
-  'nav.forward': icon16(ArrowRightIcon),
-  'app.graph': icon16(GraphIcon),
-  'app.settings': icon16(SettingsIcon),
-  'app.toggleSidebar': icon16(PanelLeftIcon),
-  'app.help': <span className="text-[13px] font-semibold">?</span>,
-  'app.newFolder': icon16(FolderIcon),
-  'app.newDatabase': icon16(DatabaseIcon),
-  'app.newCanvas': icon16(CanvasIcon),
-  'app.fromTemplate': icon16(TemplateIcon),
-  'app.dailyToday': icon16(CalendarDayIcon),
-  'app.dailyYesterday': icon16(CalendarDayIcon),
-  'app.dailyTomorrow': icon16(CalendarDayIcon),
-  'app.randomPage': icon16(DiceIcon),
-  'app.due': icon16(AlarmIcon),
-  'app.tags': icon16(TagIcon),
-  'app.webShares': icon16(GlobeIcon),
-  'app.calendar': icon16(CalendarIcon),
-  'app.activity': icon16(HistoryIcon),
-  'app.later': icon16(ClockIcon),
-  'app.threads': icon16(MessageIcon),
-  'app.trash': icon16(TrashIcon),
-  'app.reload': icon16(RefreshIcon),
-  'app.cycleTheme': icon16(ContrastIcon),
-  'app.customizeSidebar': icon16(PanelLeftIcon),
-  'app.mcp': icon16(PlugIcon),
-  'page.renameTitle': icon16(EditIcon),
-  'page.properties': icon16(PropertiesIcon),
-  'page.toggleRightPanel': icon16(PanelRightIcon),
-  'page.toggleFavorite': <span className="text-[15px] leading-none">☆</span>,
-  'page.togglePen': icon16(PenIcon),
-  'page.saveForLater': icon16(ClockIcon),
-  'page.split': icon16(SplitIcon),
-  'page.present': icon16(PresentIcon),
-  'page.agentView': icon16(TextSearchIcon),
-  'page.history': icon16(HistoryIcon),
-  'page.verify': icon16(VerifiedIcon),
-  'page.exportPdf': icon16(PrinterIcon),
-  'editor.duplicateBlock': icon16(CopyIcon),
-  'editor.deleteBlock': icon16(TrashIcon),
-  'editor.checkTodo': icon16(CheckIcon),
-  'editor.toggleCheckbox': icon16(CheckIcon),
-}
-// Editor commands without their own picture get a pilcrow, the sign for "a block of text".
-const EDITOR_GLYPH = <span className="text-[14px] leading-none">¶</span>
 
 const PAGE_LIMIT = 8
 
@@ -165,29 +73,12 @@ export function CommandPalette({ open, onClose, wsId }: { open: boolean; onClose
     item.run()
   }
 
-  const commandItems = useMemo<Item[]>(() => {
-    if (!open) return []
-    const out: Item[] = []
-    for (const def of SHORTCUTS) {
-      if (def.palette === false || !isAvailable(def.id)) continue
-      const names: TKey[] = def.paletteLabel ? [def.paletteLabel, def.label] : [def.label]
-      out.push({
-        key: def.id,
-        command: def.id,
-        icon: COMMAND_ICONS[def.id] ?? (def.scope === 'editor' ? EDITOR_GLYPH : icon16(FileTextIcon)),
-        label: t(names[0]),
-        hint: shortcutLabel(def.id),
-        texts: [
-          ...names.flatMap((k) => [(en as Record<string, string>)[k] ?? '', (ko as Record<string, string | undefined>)[k] ?? '']),
-          ...keyLabels(def.id, PLATFORM),
-        ],
-        run: () => void runCommand(def.id),
-      })
-    }
-    return out
+  const commandItems = useMemo<Item[]>(
+    () => (open ? availableCommands(t) : []),
     // bindVersion: re-evaluate availability when handlers are bound or released
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, bindVersion, keysVersion, t])
+    [open, bindVersion, keysVersion, t],
+  )
 
   const wsItems = useMemo<Item[]>(
     () =>
@@ -207,11 +98,13 @@ export function CommandPalette({ open, onClose, wsId }: { open: boolean; onClose
     [workspaces.data, wsGroups, wsId, navigate, t],
   )
 
+  const settingsItems = useSettingsItems(wsId)
+
   // Plugin commands (experimental `plugins`; [] when off) are appended to the built-in actions.
   const pluginItems = usePluginCommandItems()
   const actions = useMemo<Item[]>(
-    () => [...commandItems, ...wsItems, ...pluginItems.map((p) => ({ ...p, texts: [p.label, p.hint ?? ''] }))],
-    [commandItems, wsItems, pluginItems],
+    () => [...commandItems, ...settingsItems, ...wsItems, ...pluginItems.map((p) => ({ ...p, texts: [p.label, p.hint ?? ''] }))],
+    [commandItems, settingsItems, wsItems, pluginItems],
   )
 
   const q = query.trim()
@@ -338,7 +231,7 @@ export function CommandPalette({ open, onClose, wsId }: { open: boolean; onClose
                 <div
                   id={`${listId}-sec-${si}`}
                   role="presentation"
-                  className={`px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-sub ${
+                  className={`px-2 pb-0.5 pt-1.5 text-xs font-semibold uppercase tracking-wide text-sub ${
                     si > 0 ? 'mt-1 border-t border-line pt-2' : ''
                   }`}
                 >

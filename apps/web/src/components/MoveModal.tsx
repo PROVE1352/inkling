@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { PageMetaDTO, PageScope, UpdatePageInput } from '@inkling/shared'
 import { ApiError, usePages, useUpdatePage } from '../api'
 import { PageIconGlyph } from './PageIconGlyph'
-import { LockIcon, UsersIcon } from './Icons'
+import { HomeIcon, LockIcon, UsersIcon } from './Icons'
 import { Modal } from './Modal'
 import { buildTree, type TreeNode } from './PageTree'
 import { useT } from '../i18n'
@@ -88,7 +88,7 @@ function SectionGroup({
   const t = useT()
   return (
     <div className="not-first:mt-1.5 not-first:border-t not-first:border-line not-first:pt-1.5">
-      <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-sub">
+      <div className="flex items-center gap-1.5 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-sub">
         {locked ? <LockIcon size={11} /> : <UsersIcon size={11} />}
         {label}
       </div>
@@ -97,7 +97,7 @@ function SectionGroup({
         onClick={() => onPickRoot(scope)}
         className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
       >
-        <span className="text-[15px] leading-none">🏠</span> {t('move.toRoot', { section: label })}
+        <HomeIcon size={15} className="shrink-0" /> {t('move.toRoot', { section: label })}
       </button>
       {roots.map((node) => (
         <Row

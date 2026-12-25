@@ -9,12 +9,15 @@ import { env } from '../env'
 import { AppError, badRequest, forbidden, notFound } from '../errors'
 import { lockWorkspaceMembers } from '../helpers'
 import { limits } from '../limits'
+import { refreshUserAccess } from '../liveAccess'
 import { closeConnectionsOfGonePages, closeUserConnections } from '../liveConnections'
+import { forgetAccount } from '../rateLimitKey'
 import { broadcastToUser } from '../collab'
 import { lockTree, purgeDeletedSubtrees, type Tx } from '../pageTree'
 import { recordAudit } from '../workspaceAdmin'
 import { AUDIT_NAME_ID_PAIRS } from './auditIds'
 import { purgeWorkspacesTx } from '../workspaceDeletion'
+import { permanentDeleteFrom } from '../workspaceLive'
 
 /**
  * Account deletion (0.22, docs/adr/2517-*): one function for leaving (`self`), the account lifetime
@@ -30,7 +33,8 @@ import { purgeWorkspacesTx } from '../workspaceDeletion'
  *   self,   workspaces where the account is the only member → deleted at once, files included;
  *   expiry  workspaces with other members → their content stays, the author is shown as deleted;
  *           the only owner's workspaces pass to the oldest admin-role member, else the oldest member
- *           (who gets an in-app notification, even past LIMIT_WORKSPACES_PER_USER); its private
+ *           (who gets an in-app notification, even past LIMIT_WORKSPACES_PER_USER), also a deleted
+ *           one still in the grace after its deletion (docs/adr/2810-*); its private
  *           pages and private templates are deleted at once; its name and sign-in ID are scrubbed
  *           from the rows that copied them as text (audit log, change log, auto-made workspace
  *           names, invitations to its address), found by its id only (scrubCopiedNames). Sessions, tokens, OAuth links, push subscriptions,
@@ -63,18 +67,23 @@ type Exec = Pick<Tx, 'execute'>
  * The workspaces a deletion of `userId` affects (docs/adr/0813-*, 2517-*). Read-only: the preview,
  * the dry run and the deletion itself (inside its transaction, after the member locks) call it.
  */
-export async function planAccountDeletion(exec: Exec, userId: string): Promise<AccountDeletionPlan> {
+export async function planAccountDeletion(exec: Exec, userId: string, by: DeleteBy): Promise<AccountDeletionPlan> {
   const rows = (await exec.execute(sql`
-    SELECT w.id, w.name, m.role, (w.deleted_at IS NOT NULL) AS deleted,
+    SELECT w.id, w.name, m.role, w.deleted_at AS "deletedAt",
            (SELECT count(*)::int FROM workspace_members a WHERE a.workspace_id = w.id) AS members,
            EXISTS (SELECT 1 FROM workspace_members o
                     WHERE o.workspace_id = w.id AND o.role = 'owner' AND o.user_id <> ${userId}) AS "otherOwner"
       FROM workspaces w
       JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = ${userId}
      ORDER BY w.name, w.id
-  `)) as unknown as { id: string; name: string; role: string; deleted: boolean; members: number; otherOwner: boolean }[]
+  `)) as unknown as { id: string; name: string; role: string; deletedAt: Date | string | null; members: number; otherOwner: boolean }[]
   // as deletionPlan in routes/admin.ts before 0.22: only workspaces without another owner count
-  const purgeRow = (r: (typeof rows)[number]) => !r.otherOwner && (Number(r.members) <= 1 || (r.deleted && r.role === 'owner'))
+  // A deleted shared workspace in its grace is handed over, still deleted, so deleting the account is no
+  // way around the grace (docs/adr/2810-*). An admin's forced deletion purges it, as before.
+  const inGrace = (r: (typeof rows)[number]) =>
+    by !== 'admin' && r.deletedAt !== null && permanentDeleteFrom(new Date(r.deletedAt), Number(r.members) - 1) !== null
+  const purgeRow = (r: (typeof rows)[number]) =>
+    !r.otherOwner && (Number(r.members) <= 1 || (r.deletedAt !== null && r.role === 'owner' && !inGrace(r)))
   const purgeIds = rows.filter(purgeRow).map((r) => r.id)
   const sizes = purgeIds.length
     ? ((await exec.execute(sql`
@@ -137,6 +146,7 @@ export async function deleteAccount(userId: string, opts: DeleteAccountOptions):
   const blobIds: string[] = []
   let purgedIds: string[] = []
   let notified: string[] = []
+  let heirs: { userId: string; workspaceId: string }[] = []
   const result = await withAdminLock(async (tx): Promise<DeleteAccountResult> => {
     const none = { deleted: false, deletedWorkspaces: 0, transferredWorkspaces: 0 }
     if (opts.by === 'admin') {
@@ -172,7 +182,7 @@ export async function deleteAccount(userId: string, opts: DeleteAccountOptions):
       SELECT workspace_id AS id FROM workspace_members WHERE user_id = ${userId} ORDER BY workspace_id
     `)) as unknown as { id: string }[]
     for (const w of memberOf) await lockWorkspaceMembers(tx, w.id)
-    const plan = await planAccountDeletion(tx, userId)
+    const plan = await planAccountDeletion(tx, userId, opts.by)
 
     if (opts.by === 'admin') {
       // A workspace whose only owner disappears can no longer be managed (C-H1, docs/adr/0813-*).
@@ -230,6 +240,7 @@ export async function deleteAccount(userId: string, opts: DeleteAccountOptions):
       })
     }
     notified = plan.transfer.map((t) => t.to.id)
+    heirs = plan.transfer.map((t) => ({ userId: t.to.id, workspaceId: t.workspace.id }))
 
     // Tree locks of every workspace whose page rows change, in id order (after the member locks).
     const privWs = (await tx.execute(sql`
@@ -273,10 +284,12 @@ export async function deleteAccount(userId: string, opts: DeleteAccountOptions):
   if (result.deleted) {
     // Sessions and tokens are gone with the row; open collab sockets and the inbox channel close now
     // (docs/adr/0754-*). MCP and API tokens are checked per request, so they stop with the rows.
+    forgetAccount(userId) // the request limit's memory (docs/adr/2660-*)
     closeUserConnections(userId, { includeInbox: true })
     // the purged workspaces' pages are gone: find their sockets (page guests' too) from the open documents
     if (purgedIds.length > 0) await closeConnectionsOfGonePages()
     for (const uid of notified) broadcastToUser(uid, { t: 'notifications' })
+    for (const x of heirs) await refreshUserAccess(x.userId, x.workspaceId) // owners now (docs/adr/2721-*)
     await unlinkBlobs(blobIds, log)
   }
   return result
@@ -412,7 +425,7 @@ export async function unlinkBlobs(fileIds: string[], log: (msg: string) => void)
 
 /** The admin screen's preview (GET /admin/users/:id/delete-preview), unchanged since 0.21.1. */
 export async function adminDeletePreview(userId: string) {
-  const plan = await planAccountDeletion(db, userId)
+  const plan = await planAccountDeletion(db, userId, 'admin')
   const personal = plan.purge.map((w) => ({ id: w.id, name: w.name }))
   return { personalWorkspaces: personal.length, personal, soleOwnedShared: plan.soleOwnedShared }
 }

@@ -1,4 +1,4 @@
-import { CLIP_MAX_TAG_LEN, CLIP_MAX_TAGS, CLIP_MAX_TEXT, CLIP_MAX_TITLE, CLIP_MAX_URL, CLIP_TAG_RE } from '@inkling/shared'
+import { CLIP_MAX_TAG_LEN, CLIP_MAX_TAGS, CLIP_MAX_TEXT, CLIP_MAX_TITLE, CLIP_MAX_URL, isTagName } from '@inkling/shared'
 
 // What the /clip screen makes of its query (docs/adr/2263-*). Three senders fill it:
 //  - the bookmarklet: title, url and the selected text, each in its own parameter;
@@ -93,7 +93,7 @@ export function parseClipTags(input: string): { tags: string[]; invalid: string[
   for (const raw of input.split(/[\s,]+/)) {
     const t = raw.replace(/^#/, '')
     if (!t) continue
-    if (t.length > CLIP_MAX_TAG_LEN || !CLIP_TAG_RE.test(t)) {
+    if (t.length > CLIP_MAX_TAG_LEN || !isTagName(t)) {
       invalid.push(raw)
       continue
     }

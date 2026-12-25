@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, timestamp, boolean, uuid } from 'drizzle-orm/pg-core'
+import { index, integer, jsonb, pgTable, text, timestamp, boolean, unique, uuid } from 'drizzle-orm/pg-core'
 import { pages, users, workspaces } from './schema'
 
 /**
@@ -46,4 +46,34 @@ export const collectionSheetSyncs = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('collection_sheet_syncs_due_idx').on(t.enabled, t.lastSyncedAt)],
+)
+
+/**
+ * Votes: one row per person, votes property and collection row (docs/adr/2900-*). Written only by
+ * PUT /pages/:id/votes/:fieldId (votes.ts), read in voteRead.ts and collectionQuery/autoValues.ts. A vote belongs to
+ * the database it was cast in: a row that is moved out keeps it, and it counts again only when the row is back.
+ */
+export const rowVotes = pgTable(
+  'row_votes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    pageId: uuid('page_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    collectionId: uuid('collection_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    fieldId: text('field_id').notNull(),
+    /** Null once the account is deleted: the vote still counts. */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Cast (or already there) while the property hid its names: never named again (docs/adr/2902-*). */
+    hidden: boolean('hidden').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('row_votes_uq').on(t.pageId, t.collectionId, t.fieldId, t.userId),
+    // a whole database's votes, and one person's in it (the limit)
+    index('row_votes_collection_idx').on(t.collectionId, t.fieldId, t.userId),
+    index('row_votes_user_idx').on(t.userId),
+  ],
 )

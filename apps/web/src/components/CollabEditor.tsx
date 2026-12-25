@@ -10,9 +10,11 @@ import { BlockNoteView } from '@blocknote/mantine'
 import '@blocknote/mantine/style.css'
 import type { UserDTO } from '@inkling/shared'
 import { qk, uploadFile } from '../api'
+import { noticeSecretFile, noticeSecretPaste } from '../lib/aiAsk'
 import { userColor } from '../lib/colors'
 import { openCollab, readStatus, readUsers, sameUsers } from '../lib/collabSocket'
 import { createGate, fetchSyncCheck } from '../lib/offline/gate'
+import { nothingToShow } from '../lib/offline/decide'
 import type { PageCopy } from '../lib/offline/pageCopy'
 import { deviceStateWith, forgetCopy, keepRecovery, openPageCopy, useOfflineStatus } from '../lib/offline/runtime'
 import { toast } from '../lib/toast'
@@ -20,6 +22,7 @@ import type { TKey } from '../i18n'
 import { capUndoHistory } from '../lib/undoCap'
 import { pinAnchor } from '../lib/pinAnchor'
 import { revealBlock } from '../lib/headingFolds'
+import { qkLater } from '../laterApi'
 import { inklingShortcuts, useEditorPaletteCommands } from '../lib/shortcuts/editorKeys'
 import { tableQuickInput } from '../lib/tableQuickInput'
 import { selectPickerGuard } from '../lib/selectPickerGuard'
@@ -30,6 +33,7 @@ import { QueryBlockPortals } from './blocks/QueryBlock'
 import { MermaidPortals, mermaidCodeBlockSpec } from './blocks/MermaidBlock'
 import { useSectionLinkJump } from '../lib/sectionLinks'
 import { handleUrlPaste } from './blocks/LinkEmbed'
+import { pasteOptions } from '../lib/paste/markdownNotation'
 import { withInklingPaste } from '../lib/paste/pasteMarkdown'
 import { useDisabledFeatures } from './quota/features'
 import { columnsExtension, pasteFlatInColumn } from './blocks/Columns'
@@ -54,6 +58,8 @@ function editorDictionary() {
     ...base,
     placeholders: { ...base.placeholders, default: t('editor.placeholder') },
     formatting_toolbar: { ...base.formatting_toolbar, code: { tooltip: t('cmd.inlineCode'), secondary_tooltip: 'Mod+E' } },
+    // BlockNote's Korean says "행 제목" / "열 제목", which reads as the name of a row
+    drag_handle: { ...base.drag_handle, header_row_menuitem: t('blockMenu.headerRow'), header_column_menuitem: t('blockMenu.headerColumn') },
   }
 }
 
@@ -181,6 +187,8 @@ function CollabEditorSession({
   // (setting off, storage unusable). Loaded into `doc` before the provider exists.
   const [copy, setCopy] = useState<PageCopy | null | undefined>(undefined)
   const [hadCopy, setHadCopy] = useState(false)
+  // The server's document has been in this editor since it opened (stays true when the line drops).
+  const [loaded, setLoaded] = useState(false)
   useEffect(() => {
     let alive = true
     let c: PageCopy | null = null
@@ -267,6 +275,8 @@ function CollabEditorSession({
           const msg = JSON.parse(payload)
           if (msg?.t === 'comments') {
             queryClient.invalidateQueries({ queryKey: qk.comments(pageId) })
+            // which of its threads have something unread (the comment panel, docs/adr/2653-*)
+            queryClient.invalidateQueries({ queryKey: qkLater.follows(pageId) })
           } else if (msg?.t === 'gen' && typeof msg.gen === 'number' && !blocked) {
             copy?.setGen(msg.gen)
           } else if (msg?.t === 'schema' && typeof msg.needs === 'number') {
@@ -310,7 +320,10 @@ function CollabEditorSession({
     const onAuthenticated = () => setScope(p.authorizedScope)
     p.on('authenticated', onAuthenticated)
     // In 2.15 the 'synced' payload is onSyncedParameters = { state: boolean }
-    const onSynced = (e: { state: boolean }) => setSynced(e.state)
+    const onSynced = (e: { state: boolean }) => {
+      setSynced(e.state)
+      if (e.state) setLoaded(true)
+    }
     p.on('status', onStatus)
     p.on('synced', onSynced)
     // Awareness 'change' fires on every remote cursor move; only push a new users array when
@@ -325,7 +338,7 @@ function CollabEditorSession({
     }
     p.awareness?.on('change', onAwareness)
     onAwareness()
-    setSynced(p.isSynced)
+    onSynced({ state: p.isSynced })
     onStatus()
     if (p.isAuthenticated) onAuthenticated()
     setProvider(p)
@@ -358,7 +371,7 @@ function CollabEditorSession({
     return () => window.clearTimeout(timer)
   }, [synced])
   const unreachable = !synced && (offline.offline || (late && status !== 'connected'))
-  if (copy !== undefined && !hadCopy && unreachable) {
+  if (copy !== undefined && nothingToShow({ hadCopy, loaded, unreachable })) {
     return (
       <div data-testid="offline-not-cached" className="rounded-md border border-line px-4 py-6 text-center text-sm text-sub">
         {t(offline.enabled ? 'offline.notCached' : 'offline.notCachedOff')}
@@ -371,7 +384,7 @@ function CollabEditorSession({
   if (!provider) {
     return (
       <div className="relative">
-        <div className="nd-late pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 rounded-full border border-line bg-app/90 px-3 py-1 text-xs text-sub shadow-sm backdrop-blur">
+        <div className="nd-late pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 rounded-full border border-line bg-app px-3 py-1 text-xs text-sub shadow-sm">
           {t('editor.connecting')}
         </div>
       </div>
@@ -429,6 +442,7 @@ function CollabEditorBody({
 }) {
   const { resolved } = useTheme()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const t = useT()
 
   const editor = useCreateBlockNote(
@@ -444,16 +458,23 @@ function CollabEditorBody({
       // BlockNote's own UI strings follow the app locale. The app remounts on a language change,
       // so choosing the dictionary once at editor creation is enough.
       dictionary: editorDictionary(),
-      uploadFile: (file: File) => uploadFile(wsId, file, pageId),
+      uploadFile: (file: File) => {
+        noticeSecretFile(file.name, queryClient, wsId, pageId)
+        return uploadFile(wsId, file, pageId)
+      },
       // A bare URL pasted on an empty line becomes an embed/card block (switchable to a link).
       // Pasted Markdown keeps math and callouts, pasted KaTeX its TeX, as Inkling blocks (lib/paste/).
+      // Pasted keys or .env text offer to hide the page from AI (docs/adr/2767-*); the paste goes on.
       pasteHandler: ({ event, editor, defaultPasteHandler }) =>
+        noticeSecretPaste(event, queryClient, wsId, pageId) ||
         handleUrlPaste(event, editor as InklingEditor) ||
         pasteFlatInColumn(event, editor) ||
-        withInklingPaste(editor, defaultPasteHandler),
+        withInklingPaste(editor, () => defaultPasteHandler(pasteOptions(event.clipboardData?.getData('text/plain') ?? ''))),
       // Link clicks: BlockNote's default opens every link with window.open — internal links move in
       // the app instead (lib/internalLinks.ts, onClickCapture below).
       links: { onClick: editorLinkClick },
+      // The header row / column switches in the block menu and the table handles (docs/adr/2784-*).
+      tables: { headers: true },
       // The registry's editor keys (⌘L, ⌘Enter, ⌘D, ⌘⇧D, ⌘., ⌘⇧E — docs/adr/1400-*), the typed
       // pipe row that becomes a table on Enter (docs/adr/1642-*) and select pickers in blocks
       // that ProseMirror must not take as clicks on the block (lib/selectPickerGuard.ts)
@@ -610,7 +631,7 @@ function CollabEditorBody({
       {!synced && (
         <div
           data-testid={deviceCopy ? 'offline-device-copy' : undefined}
-          className="nd-late pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 rounded-full border border-line bg-app/90 px-3 py-1 text-xs text-sub shadow-sm backdrop-blur"
+          className="nd-late pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 rounded-full border border-line bg-app px-3 py-1 text-xs text-sub shadow-sm"
         >
           {t(deviceCopy ? 'offline.deviceCopy' : 'editor.connecting')}
         </div>
@@ -680,8 +701,10 @@ export function LocalDocEditor({
       pasteHandler: ({ event, editor, defaultPasteHandler }) =>
         handleUrlPaste(event, editor as InklingEditor) ||
         pasteFlatInColumn(event, editor) ||
-        withInklingPaste(editor, defaultPasteHandler),
+        withInklingPaste(editor, () => defaultPasteHandler(pasteOptions(event.clipboardData?.getData('text/plain') ?? ''))),
       links: { onClick: editorLinkClick },
+      // The header row / column switches in the block menu and the table handles (docs/adr/2784-*).
+      tables: { headers: true },
       extensions: [inklingShortcuts(), tableQuickInput(), selectPickerGuard(), columnsExtension()],
     },
     [doc],

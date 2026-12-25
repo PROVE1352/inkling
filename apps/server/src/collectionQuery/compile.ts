@@ -14,10 +14,12 @@
 import { createHash } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
+import { isTimestampType } from '@inkling/shared'
 import type { CollectionField } from '@inkling/shared'
 import { pages, users } from '../db/schema'
 import { isWorkspaceMember } from '../collectionRelations'
 import { visibleTo } from '../pageDto'
+import { dayStartIso } from '../serverDay'
 import { escapeLike } from '../util'
 import { FilterError, kindOf } from './filter'
 import type { Cond, Expr, SortKey, Value } from './filter'
@@ -81,6 +83,29 @@ function memberIdsByName(v: string, ctx: CompileCtx): SQL {
                  AND ${isWorkspaceMember(ctx.workspaceId)})`
 }
 
+/**
+ * A timestamp (fixed-width ISO text) against a day: the moments between that day's start and the
+ * next one's on the server's clock (docs/adr/2740-*), so the offset is the one of the day compared.
+ */
+function onDay(ts: SQL, op: Cond['op'], day: string): SQL {
+  const start = dayStartIso(day)
+  const next = dayStartIso(day, 1)
+  switch (op) {
+    case '<':
+      return sql`coalesce(${ts} < ${start}::text, false)`
+    case '<=':
+      return sql`coalesce(${ts} < ${next}::text, false)`
+    case '>':
+      return sql`coalesce(${ts} >= ${next}::text, false)`
+    case '>=':
+      return sql`coalesce(${ts} >= ${start}::text, false)`
+    default: {
+      const on = sql`coalesce(${ts} >= ${start}::text AND ${ts} < ${next}::text, false)`
+      return op === '!=' ? sql`(NOT ${on})` : on
+    }
+  }
+}
+
 function compileCond(c: Cond, ctx: CompileCtx): SQL {
   if (c.fkind) {
     const ids = ctx.formulaMatches?.get(c)
@@ -114,7 +139,8 @@ function compileCond(c: Cond, ctx: CompileCtx): SQL {
       break
     }
     case 'number': {
-      const n = num(fid)
+      // no votes is an empty cell (docs/adr/2900-*)
+      const n = f?.type === 'votes' && (c.op === 'empty' || c.op === 'notEmpty') ? sql`nullif(${num(fid)}, 0)` : num(fid)
       if (c.op === 'empty') return sql`(${n} IS NULL)`
       if (c.op === 'notEmpty') return sql`(${n} IS NOT NULL)`
       if (c.op === '!=') return sql`(${n} IS DISTINCT FROM ${val}::numeric)`
@@ -124,6 +150,7 @@ function compileCond(c: Cond, ctx: CompileCtx): SQL {
       const d = date(fid)
       if (c.op === 'empty') return sql`(${d} IS NULL)`
       if (c.op === 'notEmpty') return sql`(${d} IS NOT NULL)`
+      if (isTimestampType(f?.type)) return onDay(sql`(CASE WHEN ${d} IS NOT NULL THEN ${propText(fid)} END)`, c.op, String(val))
       if (c.op === '!=') return sql`(${d} IS DISTINCT FROM ${val}::text)`
       return sql`coalesce(${d} ${CMP[c.op]} ${val}::text, false)`
     }

@@ -33,7 +33,7 @@ export default {
   'accountLifecycle.goesWorkspace': '{name}: 페이지 {pages}개, 파일 {files}개',
   'accountLifecycle.goesPrivate': '다른 워크스페이스에 있는 내 비공개 페이지 {count}개',
   'accountLifecycle.goesAccount': '계정, 로그인 기록, 토큰, 연결된 앱',
-  'accountLifecycle.stays': '다른 멤버를 위해 남는 것',
+  'accountLifecycle.stays': '다른 멤버에게 남는 것',
   'accountLifecycle.staysTransferred': '{name}: {to} 님이 소유자가 됩니다',
   'accountLifecycle.staysKept': '{name}: 내가 쓴 공유 페이지와 댓글은 이름 없이 남습니다',
   'accountLifecycle.recentSignIn': '안전을 위해 로그인한 지 10분 안에만 삭제할 수 있습니다.',
@@ -42,6 +42,7 @@ export default {
   'accountLifecycle.deleteConfirm': '계정 삭제',
   'accountLifecycle.deleteFailed': '계정을 삭제하지 못했습니다',
   'accountLifecycle.deletedNotice': '계정이 삭제되었습니다.',
+  'errors.WORKSPACE_GRACE': '다른 멤버가 있는 워크스페이스라 아직 완전히 삭제할 수 없습니다. 그동안은 소유자가 복원할 수 있습니다.',
   'errors.CONFIRM_MISMATCH': '확인 문구가 맞지 않습니다.',
   'errors.TOTP_REQUIRED': '인증 앱의 코드를 입력하세요.',
   // 멤버가 없는 워크스페이스
@@ -54,7 +55,7 @@ export default {
   'accountLifecycle.purgeBody': '워크스페이스와 그 안의 페이지, 파일이 지금 삭제됩니다. 더는 복구할 수 없습니다.',
   'accountLifecycle.purgeConfirm': '지금 완전히 삭제',
   'accountLifecycle.purgeFailed': '워크스페이스를 삭제하지 못했습니다',
-  'accountLifecycle.notifOwner': '{workspace}의 소유자가 되었습니다. 이전 소유자가 계정을 삭제했습니다.',
+  'accountLifecycle.notifOwner': '이전 소유자가 계정을 삭제해서 소유자가 되었습니다',
   // 체험 계정 (TRIAL_ACCOUNTS, docs/adr/2555-*)
   'trial.button': '가입 없이 둘러보기',
   'trial.hint': '체험 계정은 {hours}시간 뒤 지워지고, 다른 브라우저에서는 다시 들어올 수 없습니다.',

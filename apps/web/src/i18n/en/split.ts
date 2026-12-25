@@ -28,6 +28,6 @@ export default {
   'split.autoMonth': 'One subpage per month',
   'split.autoSize': 'New subpage after',
   'split.autoCurrent': 'Now writing to {title}',
-  'notifications.largePage': '"{title}" is getting large. Split it into subpages or let new entries go to a subpage per month.',
+  'notifications.largePage': 'This page is getting large. You can split it into subpages',
   'errors.SPLIT_CONFLICT': 'The page changed while it was being split. Try again.',
 }

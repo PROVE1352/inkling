@@ -63,7 +63,7 @@ export function tableColumnTemplate(columnCount: number): string {
 }
 
 export function ResultView({ data, wsId }: { data: QueryResultDTO & { cached?: boolean }; wsId: string }) {
-  const footer = <p className="mt-1.5 text-[11px] text-sub">{resultFooterText(data)}</p>
+  const footer = <p className="mt-1.5 text-xs text-sub">{resultFooterText(data)}</p>
   if (data.rows.length === 0) {
     return <p className="text-xs text-sub">{t('queryBlock.noResults')}</p>
   }

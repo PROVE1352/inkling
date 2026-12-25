@@ -32,6 +32,13 @@ flowchart LR
   ST --> VOL
 ```
 
+저장소는 네 부분으로 나뉩니다.
+
+- 서버(`apps/server`): Node 22와 Fastify 5(`/api` 아래 REST), `/collab`에서 Yjs 협업을 맡는 Hocuspocus, PostgreSQL 16 위의 Drizzle ORM(마이그레이션은 부팅할 때 적용), OAuth 서버가 딸린 `/mcp` 엔드포인트가 있습니다.
+- 웹(`apps/web`): React 19, Vite, Tailwind CSS 4로 만들었고, 에디터는 BlockNote, 캔버스는 React Flow, 그래프는 d3-force를 씁니다.
+- CLI(`apps/cli`): 셸을 쓰는 AI 에이전트와 볼트 동기화에 쓰는 `inklingctl`입니다([README](../apps/cli/README.md)).
+- 공용 패키지(`packages/shared`): 서버와 웹이 같이 쓰는 zod 스키마, DTO, 쿼리 파서가 있습니다.
+
 <a id="why-a-crdt-yjs"></a>
 ## 왜 CRDT(Yjs)인가
 

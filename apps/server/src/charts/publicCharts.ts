@@ -18,13 +18,14 @@
  *  3. nothing: the chart is left out, with no title.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { chartDataOfPublic, chartTableMarkdown, parseChartBlockConfig, publicChartOf } from '@inkling/shared'
 import type { ChartBlockConfig, PublicChartDTO } from '@inkling/shared'
 import { db } from '../db/index'
-import { pageDocs, users, workspaceMembers } from '../db/schema'
+import { pageDocs, pages, users, workspaceMembers } from '../db/schema'
 import { markdownToBlocks, stateToBlocks } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
+import { visibleTo } from '../pageDto'
 import { chartTitleMarkdown, exportFor, exportTarget, publicFor, publicTarget, replaceChartBlocks } from './render'
 import type { ChartDataFn, SharedLookup } from './render'
 
@@ -74,13 +75,15 @@ export interface PublicChartSources {
   enablerId?: string | null
   /** the sources approved for `enablerId` (docs/adr/2444-*); anything else is not aggregated as them */
   approved?: ReadonlySet<string>
+  /** receives the pages whose data was shown as `enablerId` (`stillVisible`) */
+  used?: Set<string>
   /** pages inside a folder link (its collections' charts show without the setting) */
   inside?: SharedLookup
 }
 
 /** Chart data for a public page, in the order above. */
 export function publicChartData(src: PublicChartSources): ChartDataFn {
-  const asEnabler = src.enablerId ? exportFor(src.enablerId, src.workspaceId) : null
+  const asEnabler = src.enablerId ? exportFor(src.enablerId, src.workspaceId, src.used) : null
   const inside = src.inside ? publicFor(src.workspaceId, src.inside) : null
   return async (cfg) => {
     if (asEnabler && src.approved?.has(chartSourceKey(cfg))) {
@@ -93,6 +96,20 @@ export function publicChartData(src: PublicChartSources): ChartDataFn {
     }
     return inside ? inside(cfg) : null
   }
+}
+
+/**
+ * Whether every page a rendered link took chart data from is still there for the person whose access it used:
+ * asked before a kept render is served again (docs/adr/2791-*), so a database made private or trashed takes its
+ * chart with it at once. That the numbers may be some minutes old is accepted (ADR 2443); this is not about that.
+ */
+export async function stillVisible(userId: string, workspaceId: string, pageIds: readonly string[]): Promise<boolean> {
+  if (!pageIds.length) return true
+  const [r] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(pages)
+    .where(and(inArray(pages.id, [...pageIds]), eq(pages.workspaceId, workspaceId), isNull(pages.deletedAt), visibleTo(userId)))
+  return r.n === pageIds.length
 }
 
 /** Would the public page show this chart (its source resolves)? The share dialog's count; nothing is aggregated. */

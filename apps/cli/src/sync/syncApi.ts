@@ -49,6 +49,8 @@ export interface ChangesResponse {
   cursor: string
   pages: SyncPage[]
   trashed: { id: string; deletedAt: string }[]
+  /** false: the workspace has pages this token does not see, so one missing from `pages` may still be there (server 0.29) */
+  complete?: boolean
 }
 
 export interface PageMarkdown {
@@ -75,7 +77,8 @@ export class SyncApi {
   ) {}
 
   changes(since: string | null): Promise<ChangesResponse> {
-    const qs = since ? `?since=${encodeURIComponent(since)}` : ''
+    // withheld=1: this client keeps the files of pages an incomplete answer leaves out
+    const qs = `?withheld=1${since ? `&since=${encodeURIComponent(since)}` : ''}`
     return apiJson<ChangesResponse>(this.server, `/api/workspaces/${this.workspaceId}/sync/changes${qs}`, {
       auth: this.auth,
     })
@@ -105,7 +108,8 @@ export class SyncApi {
       method: 'PUT',
       auth: this.auth,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ markdown, expectedRevision }),
+      // a note linked but never written yet has no revision: any token that does not match (412, merged)
+      body: JSON.stringify({ markdown, expectedRevision: expectedRevision || 'none' }),
     })
     if (res.status === 412) {
       const body = (await res.json()) as { current: PageMarkdown }

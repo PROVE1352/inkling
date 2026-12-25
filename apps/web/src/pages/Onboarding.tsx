@@ -9,6 +9,8 @@ import {
   useCreateWorkspace,
   useJoinWorkspace,
   useLogout,
+  useNotifications,
+  useWorkspaceRestoreDays,
 } from '../api'
 import { Spinner } from '../components/Spinner'
 import { DeletedWorkspacesList } from '../components/WorkspaceDanger'
@@ -121,6 +123,7 @@ export function Onboarding() {
 
       {/* Owners who deleted their last workspace can bring it back from here (docs/adr/0910-*). */}
       <DeletedWorkspacesList compact />
+      <DeletedForYou />
 
       <button
         type="button"
@@ -130,5 +133,29 @@ export function Onboarding() {
         {t('onboarding.logout')}
       </button>
     </div>
+  )
+}
+
+/**
+ * Members whose last workspace was deleted by its owner land here, where there is no bell: the same
+ * line the bell has, so they know what happened and whom to ask (docs/adr/2810-*).
+ */
+function DeletedForYou() {
+  const t = useT()
+  const days = useWorkspaceRestoreDays()
+  const notices = (useNotifications().data?.notifications ?? []).filter((n) => n.type === 'workspace_deleted').slice(0, 5)
+  if (notices.length === 0) return null
+  return (
+    <ul className="flex w-full max-w-2xl flex-col gap-1 text-sm text-sub" data-testid="deleted-for-you">
+      {notices.map((n) => (
+        <li key={n.id}>
+          {t('notifications.workspaceDeleted', {
+            actor: n.actorName ?? t('notifications.someone'),
+            workspace: n.workspaceName ?? t('notifications.workspaceFallback'),
+            days,
+          })}
+        </li>
+      ))}
+    </ul>
   )
 }

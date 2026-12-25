@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { getUser, requireUser, verifyPassword } from '../auth'
+import { assertSessionLives, getUser, requireUser, verifyPassword } from '../auth'
 import { db } from '../db/index'
 import { users } from '../db/schema'
 import { externalAccountName } from '../accounts'
@@ -64,7 +64,7 @@ export async function registerTwoFactorRoutes(app: FastifyInstance): Promise<voi
   const checkPassword = async (req: FastifyRequest, u: { email: string; passwordHash: string }, password: string) => {
     assertNotBanned(req)
     assertAccount(u.email)
-    if (!(await verifyPassword(u.passwordHash, password))) {
+    if (!(await verifyPassword(u.passwordHash, password, req))) {
       await recordFailure(req, '2fa-password', u.email)
       throw new AppError(400, 'INVALID_PASSWORD', 'Current password is incorrect')
     }
@@ -104,7 +104,7 @@ export async function registerTwoFactorRoutes(app: FastifyInstance): Promise<voi
     if (!secretBoxAvailable()) throw unavailable()
     const u = await localAccount(req)
     assertAccount(totpAccountKey(u.email), { secondFactor: true })
-    const codes = await confirmSetup(u.id, body.code)
+    const codes = await confirmSetup(u.id, body.code, (tx) => assertSessionLives(tx, req))
     if (!codes) {
       await recordFailure(req, '2fa-setup', totpAccountKey(u.email))
       throw invalidCode()

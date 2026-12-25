@@ -23,7 +23,7 @@ function sources(dir = SRC, out: string[] = []): string[] {
 const SITES: Record<string, { n: number; check: 'room' | 'user' | 'exempt'; why: string }> = {
   // pages
   'routes/pages.ts:pages': { n: 3, check: 'room', why: 'create, duplicate (whole subtree), expand to canvas' },
-  'rowTemplates.ts:pages': { n: 1, check: 'room', why: 'createRow: REST rows, MCP create_row, public form answers' },
+  'rowTemplates.ts:pages': { n: 1, check: 'room', why: 'createRows: one row or several (all or none): REST rows, MCP create_rows, public form answers' },
   'routes/collectionsExt.ts:pages': { n: 1, check: 'room', why: 'row batch, all rows or none' },
   'md/importer.ts:pages': { n: 2, check: 'room', why: 'single .md, folder/zip (all pages or none)' },
   'md/notionImport.ts:pages': { n: 1, check: 'room', why: 'all pages or none, archive bytes reserved' },

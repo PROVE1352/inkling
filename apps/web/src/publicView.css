@@ -33,4 +33,110 @@
 .nd-public-body .bn-block-content[data-content-type='codeBlock'] {
   color: var(--color-ink);
   background: transparent;
+  position: relative;
+}
+/* The language's name in the box's top line, where the editor has its language menu (docs/adr/2804-*). */
+.nd-public-code-lang {
+  position: absolute;
+  top: 14px;
+  left: 25px;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: var(--color-sub);
+  pointer-events: none;
+}
+.nd-public-body .bn-block-content[data-content-type='codeBlock'] > .nd-public-code-lang + pre {
+  padding-top: 38px;
+}
+.nd-public-body .bn-block-content[data-content-type='codeBlock'] .shiki {
+  /* the themes' comment and orange are under 4.5:1 on this box: a step towards the ink */
+  color: color-mix(in srgb, var(--shiki-light) 78%, black);
+  font-style: var(--shiki-light-font-style, inherit);
+  font-weight: var(--shiki-light-font-weight, inherit);
+}
+@media screen {
+  .dark .nd-public-body .bn-block-content[data-content-type='codeBlock'] .shiki {
+    color: color-mix(in srgb, var(--shiki-dark) 72%, white);
+    font-style: var(--shiki-dark-font-style, inherit);
+    font-weight: var(--shiki-dark-font-weight, inherit);
+  }
+}
+
+/* Toggles (docs/adr/2804-*): the editor's arrow, turned when open; the title opens it as well. */
+.nd-public-body .bn-toggle-button {
+  color: var(--color-ink);
+  border-radius: var(--radius-sm);
+  transition: transform 0.15s ease-out;
+}
+.nd-public-body .bn-toggle-button > svg {
+  width: 16px;
+  height: 16px;
+}
+.nd-public-body .bn-toggle-button:hover {
+  background-color: var(--color-hover);
+}
+.nd-public-body .bn-toggle-button:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+.nd-public-body .bn-toggle-button[aria-expanded='true'] {
+  transform: rotate(90deg);
+}
+.nd-public-body .bn-toggle-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: none;
+}
+.nd-public-fold {
+  cursor: pointer;
+}
+/* one line with its arrow: a heading's space above and below goes to the row */
+.nd-public-body .bn-toggle-wrapper > .bn-inline-content {
+  margin: 0;
+}
+.nd-public-body [data-content-type='heading'] > div > .bn-toggle-wrapper {
+  margin: 0.3em 0;
+}
+.nd-public-body .bn-block-group[hidden]:not([hidden='until-found']) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nd-public-body .bn-toggle-button {
+    transition: none;
+  }
+}
+@media (pointer: coarse) {
+  /* a finger's height; the row itself is the target */
+  .nd-public-fold {
+    min-height: 40px;
+  }
+}
+
+/* An attached file is one row to press (docs/adr/2804-*). */
+.nd-public-body [data-content-type='file'] .bn-file-name-with-icon {
+  align-items: center;
+}
+.nd-public-body [data-content-type='file'] .bn-file-name {
+  margin: 0;
+}
+.nd-public-body a.nd-public-file {
+  display: block;
+  color: var(--color-ink);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+.nd-public-body a.nd-public-file .bn-file-name {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+.nd-public-body a.nd-public-file:hover .bn-file-name {
+  text-decoration-color: currentColor;
+}
+.nd-public-body a.nd-public-file:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+@media (pointer: coarse) {
+  .nd-public-body a.nd-public-file .bn-file-name-with-icon {
+    min-height: 40px;
+  }
 }

@@ -141,14 +141,15 @@ describe('[db] generic webhooks', { skip: !HAS_DB }, async () => {
   // Receiver: records raw bodies and headers; behaviour switchable per test.
   type Hit = { raw: string; headers: IncomingHttpHeaders; path: string }
   const hits: Hit[] = []
-  let reply: { status: number; body?: string; headers?: Record<string, string> } = { status: 200 }
+  let reply: { status: number; body?: string; headers?: Record<string, string>; afterMs?: number } = { status: 200 }
   const server = createServer((req, res) => {
     let raw = ''
     req.setEncoding('utf8')
     req.on('data', (c) => (raw += c))
     req.on('end', () => {
       hits.push({ raw, headers: req.headers, path: req.url ?? '' })
-      res.writeHead(reply.status, reply.headers ?? {}).end(reply.body ?? 'ok')
+      const { status, headers, body, afterMs = 0 } = reply
+      setTimeout(() => res.writeHead(status, headers ?? {}).end(body ?? 'ok'), afterMs)
     })
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()))
@@ -248,6 +249,37 @@ describe('[db] generic webhooks', { skip: !HAS_DB }, async () => {
     assert.equal(recs.length, 2)
     assert.ok(recs.every((r) => r.status === 'ok' && r.statusCode === 200 && r.attempts === 1 && r.responseExcerpt === null && r.canResend))
     assert.deepEqual(recs.map((r) => r.id).sort(), hits.map((h) => h.headers['x-inkling-delivery'] as string).sort())
+  })
+
+  it('a delivery in progress when the server stops is noted before the database closes', async () => {
+    const s = await setup()
+    await outbox.drainOutbox('webhook')
+    hits.length = 0
+    reply = { status: 200, afterMs: 700 }
+    webhooks.emitWebhookEvent({ type: 'page_created', workspaceId: s.ws.id, pageId: s.shared.id, actorId: owner.id })
+    await webhooks.flushWebhookEmits()
+    await outbox.drainOutbox('webhook')
+    while (!hits.length) await new Promise((r) => setTimeout(r, 10))
+    await outbox.stopOutboxWorker()
+    const left = (await db.execute(sql`SELECT state FROM outbox WHERE topic = 'webhook' AND workspace_id = ${s.ws.id}`)) as unknown as { state: string }[]
+    outbox.resumeOutbox()
+    reply = { status: 200 }
+    assert.deepEqual([...left].map((r) => r.state), ['done'])
+  })
+
+  it('no delivery begins once the server stops; the next process sends it', async () => {
+    const s = await setup()
+    hits.length = 0
+    const c = await comment(s.shared.id, 'Hello')
+    outbox.holdDeliveries()
+    webhooks.emitWebhookEvent({ type: 'comment', workspaceId: s.ws.id, pageId: s.shared.id, actorId: owner.id, commentId: c.id })
+    await webhooks.flushWebhookEmits()
+    await outbox.drainOutbox('webhook')
+    await new Promise((r) => setTimeout(r, 200))
+    assert.equal(hits.length, 0)
+    outbox.resumeOutbox()
+    await settleWs(s.ws.id)
+    assert.equal(hits.length, 1)
   })
 
   it('rotation keeps the old secret valid for 24 h unless revoked at once', async () => {

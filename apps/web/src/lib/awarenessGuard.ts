@@ -1,7 +1,7 @@
 // Other people's awareness `user`, cleaned before this tab draws it (0.25.4, sec26 E-1). BlockNote's cursor puts
 // `user.color` into a style attribute and calls `color.charAt`, y-prosemirror's selection puts `${color}70` into
 // another, and the presence list shows `user.name`. The server already cleans what it relays
-// (apps/server/src/collabAwareness.ts cleanAwarenessUser); this is the same check again in the tab, for a server
+// (apps/server/src/collabAwareness.ts cleanAwarenessState); this is the same check again in the tab, for a server
 // that does not (an older one) and for anything that reaches the awareness another way.
 
 /** The colours a cursor may have: `#rgb` or `#rrggbb`. */

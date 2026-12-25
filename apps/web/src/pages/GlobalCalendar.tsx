@@ -135,9 +135,9 @@ function ItemChip({
         navigate(itemHref(wsId, item))
       }}
       title={tip}
-      className={`flex w-full min-w-0 items-center gap-1 rounded px-0.5 py-0.5 text-left leading-tight transition-opacity hover:opacity-90 sm:px-1.5 ${
-        compact ? 'text-[10px] sm:text-[11px]' : 'text-xs'
-      } ${KIND_CHIP[item.kind]} ${item.done ? 'opacity-50' : ''} ${
+      className={`flex w-full min-w-0 items-center gap-1 rounded px-0.5 py-0.5 text-left leading-tight transition-opacity text-xs hover:opacity-90 sm:px-1.5 ${
+        item.done ? 'bg-hover text-sub' : KIND_CHIP[item.kind]
+      } ${
         activeKey === key ? 'opacity-30' : ''
       } ${draggable ? 'touch-manipulation' : ''}`}
     >
@@ -211,12 +211,12 @@ function MonthCell({
           type="button"
           onClick={(e) => onOpenDay(cell.date, e.currentTarget.parentElement!.parentElement!)}
           aria-label={t('calendar.dayButton', { date: fmtDate(parseYmd(cell.date), { dateStyle: 'full' }) })}
-          className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] hover:bg-hover ${
+          className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs hover:bg-hover ${
             cell.isToday
               ? 'bg-accent font-semibold text-white hover:bg-accent'
               : cell.inMonth
                 ? 'text-ink'
-                : 'text-sub/60'
+                : 'text-sub'
           }`}
         >
           {cell.day}
@@ -236,7 +236,7 @@ function MonthCell({
             type="button"
             onClick={() => onMore(cell.date)}
             title={t('calendar.showWeek')}
-            className="self-start rounded px-0.5 text-[10px] text-sub hover:bg-hover hover:text-ink sm:px-1 sm:text-[11px]"
+            className="self-start rounded px-0.5 text-xs text-sub hover:bg-hover hover:text-ink sm:px-1"
           >
             +{overflow}
           </button>
@@ -266,7 +266,7 @@ function WeekDay({
   const isToday = date === todayISODate()
   const head = (
     <div className={`flex items-center gap-1.5 ${stacked ? '' : 'justify-center'}`}>
-      <span className={`text-[11px] ${d.getDay() === 0 ? 'text-red-500/80' : 'text-sub'}`}>
+      <span className={`text-xs ${d.getDay() === 0 ? 'text-red-600' : 'text-sub'}`}>
         {weekdayNames('short')[d.getDay()]}
       </span>
       <button
@@ -304,7 +304,7 @@ function WeekDay({
           <ItemChip key={itemKey(it)} item={it} wsId={wsId} compact={false} />
         ))}
         {items.length === 0 && stacked && (
-          <span className="px-1 text-[11px] text-sub/70">{t('calendar.emptyDay')}</span>
+          <span className="px-1 text-xs text-sub">{t('calendar.emptyDay')}</span>
         )}
       </div>
     </div>
@@ -344,8 +344,8 @@ function Agenda({ items, wsId }: { items: CalendarEventDTO[]; wsId: string }) {
                   <button
                     type="button"
                     onClick={() => navigate(itemHref(wsId, ev))}
-                    className={`nd-menu-row flex min-h-11 w-full items-center gap-2 py-2 text-left text-sm text-ink hover:bg-hover ${
-                      ev.done ? 'opacity-50' : ''
+                    className={`nd-menu-row flex min-h-11 w-full items-center gap-2 py-2 text-left text-sm hover:bg-hover ${
+                      ev.done ? 'text-sub' : 'text-ink'
                     }`}
                   >
                     <span className={`h-2 w-2 shrink-0 rounded-full ${KIND_DOT[ev.kind]}`} aria-hidden />
@@ -525,7 +525,7 @@ export function GlobalCalendar() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3 pr-14">
+      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -542,7 +542,7 @@ export function GlobalCalendar() {
         <ThemeToggle />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
         <div className="nd-enter mx-auto max-w-6xl px-2 py-4 sm:px-6 sm:py-6">
           {/* Row 1: navigation + Today + Month/Week */}
           <div className="mb-2 flex flex-wrap items-center gap-1">
@@ -606,7 +606,7 @@ export function GlobalCalendar() {
                 aria-pressed={prefs[k]}
                 onClick={() => setCalendarPref(k, !prefs[k])}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs transition-colors ${
-                  prefs[k] ? 'border-line text-ink' : 'border-dashed border-line text-sub/60 line-through'
+                  prefs[k] ? 'border-line text-ink' : 'border-dashed border-line text-sub line-through'
                 }`}
               >
                 <span className={`h-2 w-2 rounded-full ${KIND_DOT[k]} ${prefs[k] ? '' : 'opacity-40'}`} aria-hidden />
@@ -619,7 +619,7 @@ export function GlobalCalendar() {
               aria-pressed={prefs.showDone}
               onClick={() => setCalendarPref('showDone', !prefs.showDone)}
               className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors ${
-                prefs.showDone ? 'border-line text-ink' : 'border-dashed border-line text-sub/60'
+                prefs.showDone ? 'border-line text-ink' : 'border-dashed border-line text-sub'
               }`}
             >
               <CheckIcon size={12} />
@@ -648,7 +648,7 @@ export function GlobalCalendar() {
                       {weekdayNames('short').map((w, i) => (
                         <div
                           key={i}
-                          className="border-b border-r border-line bg-side/40 px-1 py-1 text-center text-[11px] font-medium text-sub"
+                          className="border-b border-r border-line bg-side/40 px-1 py-1 text-center text-xs font-medium text-sub"
                         >
                           {w}
                         </div>
@@ -706,7 +706,7 @@ export function GlobalCalendar() {
           )}
 
           {!calendar.isError && view === 'month' && <Agenda items={visible} wsId={ws} />}
-          <p className="mt-4 text-[11px] text-sub max-sm:hidden">
+          <p className="mt-4 text-xs text-sub max-sm:hidden [&_code]:whitespace-nowrap">
             {t('calendar.help')} <code>{t('calendar.helpExample1')}</code>, <code>9/30</code>,{' '}
             <code>{t('calendar.helpExample3')}</code>.
           </p>

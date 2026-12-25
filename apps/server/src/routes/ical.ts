@@ -15,7 +15,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import type { DateItemDTO, IcalIssueDTO, IcalStatusDTO } from '@inkling/shared'
-import { getUser, requireUser } from '../auth'
+import { assertSessionLives, getUser, requireUser } from '../auth'
 import { db } from '../db/index'
 import { icalTokens, workspaceMembers, workspaces } from '../db/schema'
 import { twoFactorBlockedSql } from '../twoFactorPolicy'
@@ -174,10 +174,13 @@ export async function registerIcalApiRoutes(api: FastifyInstance): Promise<void>
     const user = getUser(req)
     const token = randomBytes(32).toString('base64url') // 43 chars, 256 bits
     const values = { tokenHash: hashIcalToken(token), createdAt: new Date(), lastUsedAt: null }
-    await db
-      .insert(icalTokens)
-      .values({ userId: user.id, ...values })
-      .onConflictDoUpdate({ target: icalTokens.userId, set: values })
+    await db.transaction(async (tx) => {
+      await assertSessionLives(tx, req)
+      await tx
+        .insert(icalTokens)
+        .values({ userId: user.id, ...values })
+        .onConflictDoUpdate({ target: icalTokens.userId, set: values })
+    })
     const out: IcalIssueDTO = {
       ...statusOf({ createdAt: values.createdAt, lastUsedAt: null }),
       url: `${publicOrigin(req)}/ical/${token}.ics`,

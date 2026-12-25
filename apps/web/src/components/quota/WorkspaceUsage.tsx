@@ -13,7 +13,7 @@ export function WorkspaceUsage({ wsId }: { wsId: string }) {
   const u = usage.data
   return (
     <section aria-labelledby="ws-usage-title" className="mb-8">
-      <h2 id="ws-usage-title" className="mb-2 text-sm font-semibold text-ink">
+      <h2 id="ws-usage-title" className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-sub">
         {t('limits.usageTitle')}
       </h2>
       {usage.isError ? (

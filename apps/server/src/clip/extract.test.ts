@@ -55,6 +55,12 @@ const EMPTY = `<html><head><title>Sign in</title></head><body>
 const EUC_KR_B64 =
   'PGh0bWw+PGhlYWQ+PG1ldGEgaHR0cC1lcXVpdj0iQ29udGVudC1UeXBlIiBjb250ZW50PSJ0ZXh0L2h0bWw7IGNoYXJzZXQ9ZXVjLWtyIj48dGl0bGU+x9Gx2yCx4rvnIMGmuPE8L3RpdGxlPjwvaGVhZD48Ym9keT48ZGl2IGlkPSJjb250ZW50Ij48cD68rb/vvcO0wiC/wLTDILv1ILn2vbogs+u8scC7ILnfx6XH37TZLiCz67yxwLogtNnAvSC03rrOxc0gv+7H4MfPuOcsIMPixfCx2SC9w7Cjv6G0wiC56ML3ILCjsN3AuyDB2cDOtNkuPC9wPjxwPr3DtMIgvcO5ziDAx7DfwLsguPC+xiDBpLf5wOUgwKfEobimIMGkx9+02bDtILngx/u02S4gwNq8vMfRIL3DsKPHpbTCILSpuK7B/b+hvK0gurwgvPYgwNa02S48L3A+PC9kaXY+PC9ib2R5PjwvaHRtbD4K'
 
+/** CPU time of this process in ms: the limits below are about the parser's work, not about waiting for a busy machine. */
+const cpuNow = (): number => {
+  const used = process.cpuUsage()
+  return (used.user + used.system) / 1000
+}
+
 describe('clip: article extraction', () => {
   it('news article: picks <article>, drops nav, aside, comments, share bar, script and the tracking pixel', async () => {
     const a = extractArticle(NEWS, 'https://news.example.com/2026/11/budget')
@@ -112,34 +118,34 @@ describe('clip: article extraction', () => {
     const para = `<p>${LOREM}</p>`
     const huge = `<html><head><title>Long</title></head><body><article>${para.repeat(8000)}<p>THE-END-MARKER</p></article></body></html>`
     assert.ok(huge.length > 1_500_000)
-    const t0 = performance.now()
+    const t0 = cpuNow()
     const a = extractArticle(huge, 'https://example.com/long')
-    const ms = performance.now() - t0
+    const ms = cpuNow() - t0
     assert.ok(a)
     assert.equal(a.truncated, true)
     assert.ok(!a.html.includes('THE-END-MARKER'))
     assert.ok(a.textLength <= 100_000)
     assert.ok(ms < 15_000, `${Math.round(ms)} ms`)
-    const t1 = performance.now()
+    const t1 = cpuNow()
     const { blocks, cut } = await articleBlocks(a.html)
     assert.ok(blocks.length > 100)
     assert.equal(cut, false)
-    console.log(`  huge page: ${(huge.length / 1e6).toFixed(1)} MB → extract ${Math.round(ms)} ms, blocks ${Math.round(performance.now() - t1)} ms`)
+    console.log(`  huge page: ${(huge.length / 1e6).toFixed(1)} MB → extract ${Math.round(ms)} ms, blocks ${Math.round(cpuNow() - t1)} ms`)
   })
 
   it('pathological markup: deep nesting is refused before parsing, a tag flood is cut, unclosed tags stay linear', () => {
     const deep = `<html><body>${'<div>'.repeat(CLIP_MAX_NESTING + 50)}<p>${LOREM}</p>${'</div>'.repeat(CLIP_MAX_NESTING + 50)}</body></html>`
-    let t0 = performance.now()
+    let t0 = cpuNow()
     assert.equal(extractArticle(deep, 'https://example.com/'), null)
-    assert.ok(performance.now() - t0 < 1000)
+    assert.ok(cpuNow() - t0 < 1000)
     const flood = `<html><body><article>${`<p>${LOREM}</p>`.repeat(3)}${'<span>x</span>'.repeat(CLIP_MAX_TAGS + 100)}<p>AFTER-THE-CUT</p></article></body></html>`
     const a = extractArticle(flood, 'https://example.com/')
     assert.ok(a)
     assert.equal(a.truncated, true)
     assert.ok(!a.html.includes('AFTER-THE-CUT'))
-    t0 = performance.now()
+    t0 = cpuNow()
     assert.equal(extractArticle('<html><body>' + '<a'.repeat(200_000) + '</body></html>', 'https://example.com/'), null)
-    assert.ok(performance.now() - t0 < 5000)
+    assert.ok(cpuNow() - t0 < 5000)
     assert.deepEqual(prepareHtml('<div><!-- c --><SCRIPT>if (a<b) {}</script><style>p{}</style><p>x</div>'), { html: '<div><p>x</div>', depth: 1, cut: false })
   })
 

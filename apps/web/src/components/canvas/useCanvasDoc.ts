@@ -7,10 +7,6 @@ import type { CollabUser } from '../OnlineUsers'
 import { openCollab, readStatus, readUsers, sameUsers } from '../../lib/collabSocket'
 import type { ConnStatus } from '../CollabEditor'
 
-// Origin of Yjs transactions created by local canvas edits. When an observe callback sees this origin,
-// the change is our own echo and is ignored — only remote changes are reflected back on screen.
-export const LOCAL_ORIGIN = Symbol('inkling-canvas-local')
-
 export type CanvasDoc = {
   doc: Y.Doc
   provider: HocuspocusProvider | null

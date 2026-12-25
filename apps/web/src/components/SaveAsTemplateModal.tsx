@@ -81,7 +81,7 @@ export function SaveAsTemplateModal({
       <div className="flex flex-col gap-3">
         <div className="flex gap-2">
           <div className="flex w-16 shrink-0 flex-col gap-1">
-            <label className="text-[11px] font-medium text-sub" htmlFor="tpl-icon">
+            <label className="text-xs font-medium text-sub" htmlFor="tpl-icon">
               {t('saveTemplate.icon')}
             </label>
             <input
@@ -94,7 +94,7 @@ export function SaveAsTemplateModal({
             />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <label className="text-[11px] font-medium text-sub" htmlFor="tpl-name">
+            <label className="text-xs font-medium text-sub" htmlFor="tpl-name">
               {t('common.name')}
             </label>
             <input
@@ -109,13 +109,13 @@ export function SaveAsTemplateModal({
                 }
               }}
               placeholder={t('saveTemplate.namePlaceholder')}
-              className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+              className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
             />
           </div>
         </div>
 
         <div className="flex flex-col gap-1">
-          <label className="text-[11px] font-medium text-sub" htmlFor="tpl-desc">
+          <label className="text-xs font-medium text-sub" htmlFor="tpl-desc">
             {t('saveTemplate.description')}
           </label>
           <input
@@ -129,12 +129,12 @@ export function SaveAsTemplateModal({
               }
             }}
             placeholder={t('saveTemplate.descriptionPlaceholder')}
-            className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+            className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
           />
         </div>
 
         <div className="flex items-center gap-2">
-          <label className="text-[11px] font-medium text-sub" htmlFor="tpl-category">
+          <label className="text-xs font-medium text-sub" htmlFor="tpl-category">
             {t('saveTemplate.category')}
           </label>
           <select
@@ -173,7 +173,7 @@ export function SaveAsTemplateModal({
             </label>
           )}
           {forcedPrivate ? (
-            <p className="text-[11px] text-sub">{t('saveTemplate.privateForced')}</p>
+            <p className="text-xs text-sub">{t('saveTemplate.privateForced')}</p>
           ) : (
             <label className="flex items-start gap-2">
               <input type="checkbox" className="mt-0.5" checked={onlyMe} onChange={(e) => setOnlyMe(e.target.checked)} />

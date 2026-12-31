@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MCP or a command line: tokens for the same jobs · Inkling, self-hosted team notes</title>
+  <meta name="description" content="The same seven jobs through MCP and on the command line, in tokens: reading costs the same, files do not. With the method and its limits.">
+  <link rel="canonical" href="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.html">
+  <link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.html">
+  <link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.ko.html">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inkling">
+  <meta property="og:title" content="MCP or a command line: tokens for the same jobs · Inkling, self-hosted team notes">
+  <meta property="og:description" content="The same seven jobs through MCP and on the command line, in tokens: reading costs the same, files do not. With the method and its limits.">
+  <meta property="og:url" content="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.html">
+  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="A launch plan with one edit suggested by an agent waiting for review, a mark on the section it changed, and a line named Not for AI in the sidebar">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="MCP or a command line: tokens for the same jobs · Inkling, self-hosted team notes">
+  <meta name="twitter:description" content="The same seven jobs through MCP and on the command line, in tokens: reading costs the same, files do not. With the method and its limits.">
+  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
+  <meta property="og:locale" content="en_US">
+  <link rel="alternate" type="text/markdown" href="MCP-VS-CLI.md" title="This page as Markdown">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body class="docs-body">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <nav class="nav" aria-label="Main">
+      <a class="hide-sm" href="../tour/index.html">Tour</a>
+      <a href="index.html">Docs</a>
+      <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
+      <span class="langs" role="group" aria-label="Language"><a href="MCP-VS-CLI.ko.html" hreflang="ko" lang="ko">한국어</a><a href="MCP-VS-CLI.html" hreflang="en" lang="en" aria-current="true">English</a></span>
+    </nav>
+  </div>
+</header>
+<div class="docs-layout has-toc">
+  <nav class="docs-side" aria-label="Documentation"><h2>Using Inkling</h2><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li></ul><h2>Comparisons and walk-throughs</h2><ul><li><a href="NOTES-MCP.html">Connect your notes to Claude</a></li><li><a href="ALTERNATIVES.html">Notion alternatives compared</a></li><li><a href="SHARED-BOARD.html">Share one task board between agents</a></li><li><a href="MCP-VS-CLI.html" aria-current="page">MCP or a command line: tokens</a></li></ul><h2>Running a server</h2><ul><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li></ul><h2>Integrating</h2><ul><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li></ul><h2>Project</h2><ul><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul><h2>On GitHub</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">Design decisions (ADRs)</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">Security policy</a></li></ul></nav>
+  <main id="main" class="prose">
+    <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="NOTES-MCP.html">Connect your notes to Claude</a></li><li><a href="ALTERNATIVES.html">Notion alternatives compared</a></li><li><a href="SHARED-BOARD.html">Share one task board between agents</a></li><li><a href="MCP-VS-CLI.html">MCP or a command line: tokens</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul></details>
+    <header class="doc-head"><p class="doc-kicker">Comparisons and walk-throughs</p><h1 id="mcp-or-a-command-line-tokens-for-the-same-jobs">MCP or a command line: tokens for the same jobs</h1><p class="doc-desc">The same seven jobs through MCP and on the command line, in tokens: reading costs the same, files do not. With the method and its limits.</p><p class="doc-meta doc-meta-top">Rendered from <code>docs/MCP-VS-CLI.md</code> in the repository. <a href="MCP-VS-CLI.md" type="text/markdown">Markdown source</a></p></header><p>한국어: <a href="MCP-VS-CLI.ko.html">MCP-VS-CLI.ko.md</a>.</p>
+<p>An AI agent can reach a notes app in two ways: through its MCP server, or by running a command in the shell. People say
+that MCP costs more tokens. We had both for the same app, so we did the same jobs both ways and counted.</p>
+<h2 id="short-answer">Short answer</h2>
+<ul>
+<li><strong>Reading and small edits cost about the same.</strong> Finding a section and reading it: 513 tokens through MCP, 510 on the
+command line. The answers are the same text.</li>
+<li><strong>Files are the big difference.</strong> Making a page from a 50 KB file on the disk: 25,835 tokens through MCP, 44 on the command
+line. Through MCP the model reads the file and writes it out again as an argument; a command only names the file.</li>
+<li><strong>The tool list costs less than people think, if your client loads tools when it needs them.</strong> 842 tokens per session
+instead of 13,591. Claude Code <a href="https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search">does this by default</a>.</li>
+<li><strong>The command line is slower per call:</strong> 117 ms against 10 ms for a small call.</li>
+</ul>
+<p>So: an agent with a shell that moves files, rows or attachments should use the command line. An app without a shell, such as
+claude.ai, needs MCP and loses little on reading and editing.</p>
+<h2 id="the-numbers">The numbers</h2>
+<p>Estimated tokens in the model&#39;s context, for what it writes and what it reads together. Calls are MCP / command line.</p>
+<div class="table-wrap"><table class="t-auto" data-cols="4"><thead><tr><th scope="col">Job</th><th scope="col">MCP, all 49 tools listed</th><th scope="col">MCP, tools loaded when needed</th><th scope="col">Command line</th></tr></thead><tbody><tr class="rec"><td class="c-title c-name" data-label="Job">Fixed cost per session</td><td class="c-field" data-label="MCP, all 49 tools listed">13,591</td><td class="c-field" data-label="MCP, tools loaded when needed">842</td><td class="c-field" data-label="Command line">542</td></tr><tr class="rec"><td class="c-title" data-label="Job">Find, then read one section (2 / 2 calls)</td><td class="c-field" data-label="MCP, all 49 tools listed">513</td><td class="c-field" data-label="MCP, tools loaded when needed">1,248</td><td class="c-field" data-label="Command line">510</td></tr><tr class="rec"><td class="c-title" data-label="Job">Read and replace one section (2 / 2)</td><td class="c-field" data-label="MCP, all 49 tools listed">377</td><td class="c-field" data-label="MCP, tools loaded when needed">1,229</td><td class="c-field" data-label="Command line">338</td></tr><tr class="rec"><td class="c-title" data-label="Job">New page, 5 KB the agent writes itself (1 / 1)</td><td class="c-field" data-label="MCP, all 49 tools listed">1,384</td><td class="c-field" data-label="MCP, tools loaded when needed">1,671</td><td class="c-field" data-label="Command line">1,319</td></tr><tr class="rec"><td class="c-title" data-label="Job">New page from a 5 KB file (2 / 1)</td><td class="c-field" data-label="MCP, all 49 tools listed">2,670</td><td class="c-field" data-label="MCP, tools loaded when needed">2,957</td><td class="c-field" data-label="Command line">44</td></tr><tr class="rec"><td class="c-title" data-label="Job">New page from a 50 KB file (2 / 1)</td><td class="c-field" data-label="MCP, all 49 tools listed">25,835</td><td class="c-field" data-label="MCP, tools loaded when needed">26,122</td><td class="c-field" data-label="Command line">44</td></tr><tr class="rec"><td class="c-title" data-label="Job">200 rows from a CSV file (3 / 2)</td><td class="c-field" data-label="MCP, all 49 tools listed">9,277</td><td class="c-field" data-label="MCP, tools loaded when needed">10,115</td><td class="c-field" data-label="Command line">112</td></tr><tr class="rec"><td class="c-title" data-label="Job">Attach a 100 KB image (2 / 1)</td><td class="c-field" data-label="MCP, all 49 tools listed">68,340</td><td class="c-field" data-label="MCP, tools loaded when needed">68,574</td><td class="c-field" data-label="Command line">70</td></tr><tr class="rec"><td class="c-title c-name" data-label="Job">All of it in one session</td><td class="c-field" data-label="MCP, all 49 tools listed">121,987</td><td class="c-field" data-label="MCP, tools loaded when needed">111,732</td><td class="c-field" data-label="Command line">2,979</td></tr></tbody></table></div>
+<p>In the middle column each job also pays for the definitions of the tools it uses. In the last row they are counted once.</p>
+<h2 id="how-it-was-measured">How it was measured</h2>
+<ul>
+<li><strong>What:</strong> Inkling 0.29, its MCP server and its command line program <code>inklingctl</code>, on the same server with the same pages. December 2026.</li>
+<li><strong>Counted:</strong> everything that has to be in the model&#39;s context for the job. That is the tool arguments or the command line, the
+answers, and a local file when the model must see it before it can copy it into an argument.</li>
+<li><strong>Tokens are estimated</strong> with one estimator on both sides, not counted by a model&#39;s own tokenizer.</li>
+<li><strong>One run.</strong> The outputs are the same every time. The times are the median of 21 calls; nearly all of the 117 ms is Node starting.</li>
+<li><strong>Not counted:</strong> the client&#39;s own wrapping of a call, and the description of the shell tool.</li>
+</ul>
+<p>The script is in the repository, so you can run it again: <code class="long">apps/server/scripts/cli-vs-mcp-bench.ts</code>. It needs an empty
+PostgreSQL database that you can throw away. The full table is in the <a href="PERFORMANCE.html#mcp-and-inklingctl-for-the-same-jobs-029-adr-2624">performance log</a>,
+the reasoning in <a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/2624-tokens-of-the-cli-and-of-mcp.md">ADR 2624</a>.</p>
+<h2 id="what-the-numbers-do-not-show">What the numbers do not show</h2>
+<ul>
+<li><strong>Prompt caching.</strong> A client that caches the prompt pays less for the tool list after the first turn, so the 13,591 hurts less than it looks.</li>
+<li><strong>Images.</strong> The estimator counts base64 as four characters a token. Real tokenizers need more, so 68,340 is a lower bound.</li>
+<li><strong>An edit without reading first.</strong> The command line prints the section before it changes it, so there it costs more, not less.</li>
+<li><strong>Other programs.</strong> This is one app. A command that prints long output, or an MCP server that takes a file by its path, will come out differently.</li>
+<li><strong>0.29 had 49 tools; 0.45 has 50.</strong> The fixed cost was not measured again for this page.</li>
+</ul>
+<h2 id="what-to-do-about-it">What to do about it</h2>
+<ol>
+<li><strong>Let the client load tools when it needs them.</strong> That took the fixed cost from 13,591 to 842 without changing anything on the server.</li>
+<li><strong>If it cannot, list fewer tools.</strong> Inkling&#39;s <code>?profile=core</code> lists 32 tools: 8,080 tokens instead of 13,591
+(<a href="MCP.html#tool-profiles">tool profiles</a>).</li>
+<li><strong>Give an agent that has a shell the command line</strong> for files, tables and attachments
+(<a href="https://github.com/PROVE1352/inkling/blob/main/apps/cli/README.md">how to set it up</a>). It works under the same permissions as MCP: read-only connections,
+locks and review rules apply to both.</li>
+<li><strong>Read a section, not the page.</strong> This saves more than the choice between the two. When Inkling&#39;s agents went from
+searching and reading whole pages to <a href="PERFORMANCE.html#retrieval--mcp">one call that returns the matching sections</a>, the mean per question fell from 2,254 tokens to 624, on a
+test set of 5,000 pages.</li>
+</ol>
+<p class="doc-meta"><a href="MCP-VS-CLI.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/MCP-VS-CLI.md">View on GitHub</a><a href="index.html">All docs</a></p>
+  </main>
+  <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#short-answer">Short answer</a></li><li><a href="#the-numbers">The numbers</a></li><li><a href="#how-it-was-measured">How it was measured</a></li><li><a href="#what-the-numbers-do-not-show">What the numbers do not show</a></li><li><a href="#what-to-do-about-it">What to do about it</a></li></ul></nav>
+</div>
+<footer class="foot">
+  <div class="wrap wide">
+    <span>Inkling v0.45.0</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/PROVE1352/inkling">GitHub</a>
+      <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">ADR</a>
+      <a href="../llms.txt">llms.txt</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

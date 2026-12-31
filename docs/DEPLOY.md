@@ -3,7 +3,12 @@
 Every image is multi-arch (x86-64 and ARM64), so the same setup works on ARM cloud VMs (for example
 free-tier Ampere instances) and on ordinary x86 servers. 한국어: [DEPLOY.ko.md](DEPLOY.ko.md).
 
-> **Just trying it on your own computer?** `git clone <repo-url> && cd inkling && ./deploy/local.sh`
+> **The short way:** `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash` on a server with Docker does sections 2, 3-B and 4 of this
+> guide and asks only for the domain; `inkling update` then does section 5
+> ([docs/OPERATIONS.md](../docs/OPERATIONS.md#22-the-one-line-install-and-the-inkling-command-045)). This guide is the way with Git, for source builds, your own proxy
+> or your own compose files. The settings in 3-C to 3-J are the same for both, in `.env`.
+
+> **Just trying it on your own computer?** The same line works there. Or, in a checkout: `git clone <repo-url> && cd inkling && ./deploy/local.sh`
 > writes a `.env` with generated secrets, starts the stack on a free port bound to 127.0.0.1, and
 > prints a one-time link for the first administrator account (see "Local trial" at the end). The rest
 > of this guide is for a server other people reach.
@@ -408,6 +413,8 @@ Older `./backups/nodian-db-*.dump` files from the previous script can still be r
 scripts set the same for every psql / pg_dump / pg_restore they run).
 
 ## 5. Updating
+
+Installed with the one line: `inkling update`. From a checkout, as follows.
 
 Migrations run automatically, in one transaction, when the new app boots; the old version keeps the
 database until then. Take a backup first, then (add your `-f` files to every compose command):

@@ -635,7 +635,7 @@ from-template)에는 `pages.created_via`를 넣습니다. 웹훅 이벤트에 `a
 <a id="collections-relations-rollups-batch-rows-gallerytimeline-sheets-sync-ical"></a>
 ## 컬렉션: 관계형, 롤업, 행 일괄 처리, 갤러리/타임라인, Sheets 동기화, iCal
 
-뷰 타입: `table | board | calendar | gallery | timeline`. `ViewConfig`에 `cardCover`
+뷰 타입: `table | board | calendar | gallery | timeline`(0.43부터 `flow`). `ViewConfig`에 `cardCover`
 (`none|cover|firstImage`), `cardFieldIds`, `cardSize`(`sm|md|lg`), `startFieldId`, `endFieldId`,
 `zoom`(`day|week|month`)이 생깁니다. 속성 타입에 `relation`(`relation: { targetPageId, twoWay?, pairFieldId? }`,
 값 = 행 id의 `string[]`)과 `rollup`(`rollup: { relationFieldId, targetFieldId | 'title', fn }`,
@@ -1375,6 +1375,7 @@ Slack에서 오는 요청(세션 없음. 본문을 v0 서명, 5분 타임스탬�
 새 경로(멤버만. 게스트는 403):
 - `GET /api/workspaces/:id/agent-connections` → `{ connections: WorkspaceConnectionDTO[] }`이고, 항목은 `{ ref, key, userId, userName, client, kind: 'grant' | 'token', lastUsedAt }`입니다. 멤버들의 살아 있는 연결(만료되지 않았고, 범위에 이 워크스페이스가 들어 있고, 여기서 막히지 않은 것)만 나옵니다. `ref` = `<userId>/grant:<id>`.
 - `GET /api/workspaces/:id/team-agents?since=<ISO>` → `TeamAgentsDTO { since, now, totals: { claims, openSuggestions, edits, created, suggestions, reverted }, people: [{ userId, name, claims[], suggestions[], agents[] }] }`. `since`의 기본값은 24시간 전이고, 최대 7일 전까지 거슬러 갑니다. 잡아 둔 섹션(claims)은 `{ pageId, pageTitle | null, anchor | null, hidden, connection, client, expiresAt, ttlSeconds }`, 제안(suggestions)은 `{ id, pageId, pageTitle | null, anchor | null, hidden, mode, client, createdAt }`, 에이전트(agents)는 `{ client, connections[], edits, created, suggestions, reverted, recentPages[{ pageId, title | null, hidden, at }], lastAt }`입니다. 호출 제한 60/min. 0.37부터 `runs: TeamRunDTO[]`(docs/adr/3130)가 붙습니다. 작업 보드에 올라온 에이전트의 목표이고, `{ id, taskId, title, boardId, userId, person, client, connection | null, done, tasks, left, blocked, stopped, questions, asked[], lastAt, shown[{ id, title, state: 'todo' | 'doing' | 'blocked' | 'review' | 'done', questions, claim? }] }`입니다. `asked`는 부른 사람에게 온 질문의 스레드 id입니다. 부른 사람이 볼 수 있는 행만 나오고 개수도 그것만 셉니다.
+- 위 응답의 `runs[]`에는 0.43부터 `flow?: [{ id, title, state, after: id[], waitsFor?, changedAt, questions?, claim? }]`가 붙습니다. `waitsFor`는 아직 안 끝난 앞일의 수이고 목표 밖의 행도 셉니다. 서로 순서가 있는 일감이고 60개까지입니다. 부른 사람이 볼 수 있는 행만 나옵니다(docs/adr/3175).
 - `PUT /api/pages/:id/run-seen`(웹 앱 전용) → 204. 내 에이전트가 끝낸 목표(행)를 봤다고 적습니다. 그 전까지 위 응답의 `runs[]`에 `unseen: true`가 붙고, 이 값은 본인에게만 나옵니다(docs/adr/3163-*).
 
 바뀐 것(추가만):
@@ -1528,6 +1529,7 @@ Slack에서 오는 요청(세션 없음. 본문을 v0 서명, 5분 타임스탬�
 - `GET /pages/:id/collection/query`: `under`(행 id, `TASK-3` 같은 ID, 또는 정확한 제목)와 `depth`(1–8, 기본값 1)가 생깁니다. 필드 요약에 `prefix`(uniqueId)와 `subItems: true`가 붙습니다. 자동 값은 필터나 정렬이 가리키는 필드만 SQL로 계산하고, 돌려주는 행의 자동 값은 그 행들을 한 번 더 읽어서 채웁니다([ADR 2192](adr/2192-query-rows-computes-automatic-values-only-when-read.md)). 응답 모양은 그대로입니다.
 - 뷰 설정: 예전의 평평한 `filters` 옆에 `filter`가 생깁니다(트리 `{ mode: 'and' | 'or', items: (condition | group)[] }`, 조건은 `{ fieldId, op, value?, not? }`, 그룹은 `{ mode, not?, items: condition[] }`이고, 그룹은 한 단계까지, 단계마다 항목 10개까지). 단순한 AND 필터는 여전히 `filters`로 저장합니다. `subItems: 'nested' | 'flat'`. 뷰 타입 `list`.
 - 기본 제공 템플릿 키 `agentBoard`.
+- 행의 순서(0.43, docs/adr/3172, 3173): `relation.comesAfter: true`는 컬렉션이 자기 자신을 가리키는 한 방향 관계를 "이 행보다 먼저 끝나야 하는 행"으로 표시합니다. 컬렉션마다 하나만 둘 수 있습니다. 순환이 생기면 400 `FLOW_LOOP`입니다. `POST …/collection/rows/many`의 행에는 `after?: number[]`를 적을 수 있습니다. 같은 호출에 든 행을 1부터 센 번호입니다. bearer 연결이 볼 수 있는 앞일이 끝나지 않은 행을 진행 중으로 바꾸거나(`PATCH …/props`, `PATCH …/rows/batch`, 새 행) 잡으려 하면 409 `ROW_WAITS`를 답합니다. 브라우저 세션은 막지 않습니다. `GET …/collection/query`에서 필터 `"먼저 할 일" is done`은 더 기다릴 것이 없는 행만 남기고, `waiting: { ids, filter? }`는 나온 행 가운데 아직 시작할 수 없는 행을 알려 줍니다. 뷰 타입 `flow`.
 
 <a id="first-admin-setup-and-the-local-trial-docsadr21602161"></a>
 ### 첫 관리자 설정과 로컬 체험 (docs/adr/2160–2161)
@@ -2374,7 +2376,7 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
   `behind: true`이면 가장 최근 변경을 아직 저장하는 중입니다(응답은 2초까지 기다립니다). 몇 초 뒤 다시 부르세요.
 - **`POST /api/pages/:id/row-history/undo`** `{ call: <id> | "last", rowId?, fields? }` → `RowUndoResultDTO { call, undoCall, cells, rowsTrashed, rowsRestored, skippedCount,
   skipped: [{ pageId, title, field?, reason }] }`. 칸은 그 호출이 쓴 값이 그대로 있을 때만 되돌립니다. 나머지는 `skipped`에 이유와 함께 나옵니다(`changed`, `already`, `property_deleted`, `type_changed`, `value_gone`,
-  `too_large`, `locked`, `has_subpages`). `undoCall`은 이 되돌리기의 호출 id이고, 쓴 것이 없으면 null입니다. 연결은 자기가 한 호출만 되돌립니다(403 `ROW_CHANGE_NOT_YOURS`). 여기에 없거나 보관이 끝난 호출은 404
+  `too_large`, `locked`, `has_subpages`, 0.43부터 연결에는 앞일이 끝나지 않았다는 `waits`). `undoCall`은 이 되돌리기의 호출 id이고, 쓴 것이 없으면 null입니다. 연결은 자기가 한 호출만 되돌립니다(403 `ROW_CHANGE_NOT_YOURS`). 여기에 없거나 보관이 끝난 호출은 404
   `ROW_CHANGE_NOT_FOUND`. 그 변경을 아직 저장하는 중이면 409 `ROW_HISTORY_BEHIND`(Retry-After 3)이고 아무것도 되돌리지 않습니다. 그 뒤에 다른 호출이 쓴 칸은 값이 같아도 `changed`이고, 그 뒤의 변경이 되돌려졌으면 세지 않습니다. 자동화를 시작하지 않고 담당 알림도 보내지 않습니다.
 - 90일(`ROW_HISTORY_RETENTION_DAYS`) 동안, 행 하나에 최근 500건까지 남습니다.
 

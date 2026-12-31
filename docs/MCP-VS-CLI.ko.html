@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MCP와 명령줄, 토큰은 얼마나 차이 날까 · Inkling, 내 서버에 두는 팀 노트</title>
+  <meta name="description" content="같은 일을 MCP와 명령줄로 시켜 토큰을 세어 봤습니다. 읽기는 비슷하고 파일에서 크게 차이 납니다. 잰 방법과 한계도 적었습니다.">
+  <link rel="canonical" href="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.ko.html">
+  <link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.ko.html">
+  <link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.html">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inkling">
+  <meta property="og:title" content="MCP와 명령줄, 토큰은 얼마나 차이 날까 · Inkling, 내 서버에 두는 팀 노트">
+  <meta property="og:description" content="같은 일을 MCP와 명령줄로 시켜 토큰을 세어 봤습니다. 읽기는 비슷하고 파일에서 크게 차이 납니다. 잰 방법과 한계도 적었습니다.">
+  <meta property="og:url" content="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.ko.html">
+  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="에이전트가 제안한 편집 1개가 검토를 기다리는 출시 계획 문서. 고친 섹션에 표시가 있고 사이드바에는 AI에게 비공개라는 구분선이 있습니다">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="MCP와 명령줄, 토큰은 얼마나 차이 날까 · Inkling, 내 서버에 두는 팀 노트">
+  <meta name="twitter:description" content="같은 일을 MCP와 명령줄로 시켜 토큰을 세어 봤습니다. 읽기는 비슷하고 파일에서 크게 차이 납니다. 잰 방법과 한계도 적었습니다.">
+  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
+  <meta property="og:locale" content="ko_KR">
+  <link rel="alternate" type="text/markdown" href="MCP-VS-CLI.ko.md" title="이 문서의 Markdown 원문">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body class="docs-body">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../ko/index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <nav class="nav" aria-label="주 메뉴">
+      <a class="hide-sm" href="../ko/tour/index.html">둘러보기</a>
+      <a href="index.ko.html">문서</a>
+      <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
+      <span class="langs" role="group" aria-label="언어"><a href="MCP-VS-CLI.ko.html" hreflang="ko" lang="ko" aria-current="true">한국어</a><a href="MCP-VS-CLI.html" hreflang="en" lang="en">English</a></span>
+    </nav>
+  </div>
+</header>
+<div class="docs-layout has-toc">
+  <nav class="docs-side" aria-label="문서 목록"><h2>Inkling 쓰기</h2><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li></ul><h2>비교와 따라 하기</h2><ul><li><a href="NOTES-MCP.ko.html">로컬 노트에 Claude 연결하기</a></li><li><a href="ALTERNATIVES.ko.html">내 컴퓨터에 설치하는 노션 대안 비교</a></li><li><a href="SHARED-BOARD.ko.html">여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기</a></li><li><a href="MCP-VS-CLI.ko.html" aria-current="page">MCP와 명령줄 토큰 비교</a></li></ul><h2>서버 운영</h2><ul><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="DEMO.ko.html">데모 인스턴스 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li></ul><h2>연동</h2><ul><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li></ul><h2>프로젝트</h2><ul><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="UI.html">화면 부품 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul><h2>GitHub에서</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">설계 결정(ADR) <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">기여 안내 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">보안 정책 <span class="en-mark">(영어)</span></a></li></ul></nav>
+  <main id="main" class="prose">
+    <details class="docs-pick"><summary>문서 목록</summary><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li><li><a href="NOTES-MCP.ko.html">로컬 노트에 Claude 연결하기</a></li><li><a href="ALTERNATIVES.ko.html">내 컴퓨터에 설치하는 노션 대안 비교</a></li><li><a href="SHARED-BOARD.ko.html">여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기</a></li><li><a href="MCP-VS-CLI.ko.html">MCP와 명령줄 토큰 비교</a></li><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="DEMO.ko.html">데모 인스턴스 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="UI.html">화면 부품 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul></details>
+    <header class="doc-head"><p class="doc-kicker">비교와 따라 하기</p><h1 id="mcp와-명령줄-토큰은-얼마나-차이-날까">MCP와 명령줄, 토큰은 얼마나 차이 날까</h1><p class="doc-desc">같은 일을 MCP와 명령줄로 시켜 토큰을 세어 봤습니다. 읽기는 비슷하고 파일에서 크게 차이 납니다. 잰 방법과 한계도 적었습니다.</p><p class="doc-meta doc-meta-top">이 문서는 저장소의 <code>docs/MCP-VS-CLI.ko.md</code>을 그대로 옮겼습니다. <a href="MCP-VS-CLI.ko.md" type="text/markdown">Markdown 원문</a></p></header><p>English: <a href="MCP-VS-CLI.html">MCP-VS-CLI.md</a>.</p>
+<p>AI 에이전트가 노트 앱을 쓰는 길은 두 가지입니다. MCP 서버에 연결하거나, 터미널에서 명령을 실행합니다. MCP가 토큰을 많이 쓴다는 말이 많은데, 마침 한 앱에 둘 다 있어서 같은 일을 양쪽으로 시켜 보고 세어 봤습니다.</p>
+<p><a id="short-answer"></a></p>
+<h2 id="먼저-결론">먼저 결론</h2>
+<ul>
+<li><strong>읽기와 작은 수정은 거의 같습니다.</strong> 섹션을 찾아서 읽는 데 MCP는 513토큰, 명령줄은 510토큰이 듭니다. 돌아오는 글이 같기 때문입니다.</li>
+<li><strong>차이는 파일에서 크게 납니다.</strong> 디스크에 있는 50 KB 파일로 페이지를 만들면 MCP는 25,835토큰, 명령줄은 44토큰입니다. MCP로 하면 모델이 파일을 읽고 그 내용을 인자로 다시 써야 하지만, 명령줄에서는 파일 이름만 적으면 됩니다.</li>
+<li><strong>도구를 필요할 때만 불러오는 앱이라면 도구 목록 값은 생각보다 작습니다.</strong> 세션마다 13,591토큰이 들던 것이 842토큰이 됩니다. Claude Code는 <a href="https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search">기본으로 이렇게 합니다</a>.</li>
+<li><strong>한 번 부를 때는 명령줄이 느립니다.</strong> 작은 호출 하나에 명령줄은 117 ms, MCP는 10 ms입니다.</li>
+</ul>
+<p>파일이나 표, 첨부를 다루고 터미널을 쓸 수 있는 에이전트라면 명령줄이 낫습니다. claude.ai처럼 터미널이 없는 앱은 MCP를 써야 하고, 읽고 고치는 일에서는 손해가 거의 없습니다.</p>
+<p><a id="the-numbers"></a></p>
+<h2 id="잰-값">잰 값</h2>
+<p>모델이 쓰는 것과 읽는 것을 합한 추정 토큰입니다. 괄호 안은 호출 횟수로, MCP / 명령줄 순서입니다.</p>
+<div class="table-wrap"><table class="t-auto t-short" data-cols="4"><thead><tr><th scope="col">한 일</th><th scope="col">MCP, 도구 49개를 다 펼침</th><th scope="col">MCP, 필요한 도구만 불러옴</th><th scope="col">명령줄</th></tr></thead><tbody><tr class="rec"><td class="c-title c-name" data-label="한 일">세션마다 고정으로 드는 값</td><td class="c-field" data-label="MCP, 도구 49개를 다 펼침">13,591</td><td class="c-field" data-label="MCP, 필요한 도구만 불러옴">842</td><td class="c-field" data-label="명령줄">542</td></tr><tr class="rec"><td class="c-title c-name" data-label="한 일">찾아서 섹션 하나 읽기 (2 / 2)</td><td class="c-field" data-label="MCP, 도구 49개를 다 펼침">513</td><td class="c-field" data-label="MCP, 필요한 도구만 불러옴">1,248</td><td class="c-field" data-label="명령줄">510</td></tr><tr class="rec"><td class="c-title c-name" data-label="한 일">섹션 하나를 읽고 바꾸기 (2 / 2)</td><td class="c-field" data-label="MCP, 도구 49개를 다 펼침">377</td><td class="c-field" data-label="MCP, 필요한 도구만 불러옴">1,229</td><td class="c-field" data-label="명령줄">338</td></tr><tr class="rec"><td class="c-title" data-label="한 일">에이전트가 직접 쓴 5 KB로 새 페이지 (1 / 1)</td><td class="c-field" data-label="MCP, 도구 49개를 다 펼침">1,384</td><td class="c-field" data-label="MCP, 필요한 도구만 불러옴">1,671</td><td class="c-field" data-label="명령줄">1,319</td></tr><tr class="rec"><td class="c-title c-name" data-label="한 일">5 KB 파일로 새 페이지 (2 / 1)</td><td class="c-field" data-label="MCP, 도구 49개를 다 펼침">2,670</td><td class="c-field" data-label="MCP, 필요한 도구만 불러옴">2,957</td><td class="c-field" data-label="명령줄">44</td></tr><tr class="rec"><td class="c-title c-name" data-label="한 일">50 KB 파일로 새 페이지 (2 / 1)</td><td class="c-field" data-label="MCP, 도구 49개를 다 펼침">25,835</td><td class="c-field" data-label="MCP, 필요한 도구만 불러옴">26,122</td><td class="c-field" data-label="명령줄">44</td></tr><tr class="rec"><td class="c-title c-name" data-label="한 일">CSV 파일에서 200행 넣기 (3 / 2)</td><td class="c-field" data-label="MCP, 도구 49개를 다 펼침">9,277</td><td class="c-field" data-label="MCP, 필요한 도구만 불러옴">10,115</td><td class="c-field" data-label="명령줄">112</td></tr><tr class="rec"><td class="c-title c-name" data-label="한 일">100 KB 이미지 첨부 (2 / 1)</td><td class="c-field" data-label="MCP, 도구 49개를 다 펼침">68,340</td><td class="c-field" data-label="MCP, 필요한 도구만 불러옴">68,574</td><td class="c-field" data-label="명령줄">70</td></tr><tr class="rec"><td class="c-title c-name" data-label="한 일">한 세션에 전부</td><td class="c-field" data-label="MCP, 도구 49개를 다 펼침">121,987</td><td class="c-field" data-label="MCP, 필요한 도구만 불러옴">111,732</td><td class="c-field" data-label="명령줄">2,979</td></tr></tbody></table></div>
+<p>가운데 열은 일마다 쓰는 도구의 설명을 불러오는 값까지 더한 것입니다. 마지막 줄에서는 그 값을 한 번만 셌습니다.</p>
+<p><a id="how-it-was-measured"></a></p>
+<h2 id="잰-방법">잰 방법</h2>
+<ul>
+<li><strong>대상:</strong> Inkling 0.29의 MCP 서버와 명령줄 프로그램 <code>inklingctl</code>입니다. 같은 서버, 같은 페이지로 2026년 12월에 쟀습니다.</li>
+<li><strong>센 것:</strong> 그 일을 하는 동안 모델이 봐야 하는 글 전부입니다. 도구 인자나 명령, 돌아온 답, 그리고 인자로 옮겨 적으려면 먼저 읽어야 하는 파일까지 넣었습니다.</li>
+<li><strong>토큰은 추정값입니다.</strong> 양쪽에 같은 추정기를 썼고, 모델의 실제 토크나이저로 센 것은 아닙니다.</li>
+<li><strong>한 번 돌렸습니다.</strong> 출력은 돌릴 때마다 같습니다. 시간은 21번의 중앙값이고, 117 ms의 대부분은 Node가 켜지는 시간입니다.</li>
+<li><strong>세지 않은 것:</strong> 앱이 호출을 감싸는 데 쓰는 글, 터미널 도구 자체의 설명입니다.</li>
+</ul>
+<p>스크립트가 저장소에 있어 다시 돌려 볼 수 있습니다(<code class="long">apps/server/scripts/cli-vs-mcp-bench.ts</code>). 지워도 되는 빈 PostgreSQL 데이터베이스가 필요합니다. 전체 표는 <a href="PERFORMANCE.ko.html#%EA%B0%99%EC%9D%80-%EC%9D%BC%EC%9D%84-mcp%EC%99%80-inklingctl%EB%A1%9C-029-adr-2624">성능 기록</a>에, 판단한 이유는 <a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/2624-tokens-of-the-cli-and-of-mcp.md">ADR 2624</a>(영어)에 있습니다.</p>
+<p><a id="what-the-numbers-do-not-show"></a></p>
+<h2 id="이-숫자로-알-수-없는-것">이 숫자로 알 수 없는 것</h2>
+<ul>
+<li><strong>프롬프트 캐시.</strong> 캐시를 쓰는 앱은 두 번째 차례부터 도구 목록 값을 덜 냅니다. 13,591이 보이는 만큼 아프지는 않습니다.</li>
+<li><strong>이미지.</strong> 추정기는 base64 네 글자를 한 토큰으로 셉니다. 실제로는 더 들기 때문에 68,340은 적게 잡은 값입니다.</li>
+<li><strong>읽지 않고 바로 고칠 때.</strong> 명령줄은 고치기 전에 그 섹션을 먼저 보여 주므로 이때는 명령줄이 더 듭니다.</li>
+<li><strong>다른 프로그램.</strong> 앱 하나에서 잰 값입니다. 출력이 긴 명령이나 파일 경로를 받는 MCP 서버라면 결과가 다릅니다.</li>
+<li><strong>0.29는 도구가 49개였고 0.45은 50개입니다.</strong> 이 글을 쓰면서 고정 값을 다시 재지는 않았습니다.</li>
+</ul>
+<p><a id="what-to-do-about-it"></a></p>
+<h2 id="그래서-어떻게-하면-좋을까">그래서 어떻게 하면 좋을까</h2>
+<ol>
+<li><strong>도구를 필요할 때만 불러오게 둡니다.</strong> 서버를 하나도 바꾸지 않고 고정 값이 13,591에서 842로 줄었습니다.</li>
+<li><strong>그게 안 되는 앱이면 도구 수를 줄입니다.</strong> Inkling은 주소에 <code>?profile=core</code>를 붙이면 도구가 32개만 나오고, 13,591토큰이 8,080토큰이 됩니다(<a href="MCP.ko.html#%EB%8F%84%EA%B5%AC-%ED%94%84%EB%A1%9C%ED%95%84">도구 프로필</a>).</li>
+<li><strong>터미널이 있는 에이전트에게는 명령줄을 줍니다.</strong> 파일, 표, 첨부를 다룰 때 씁니다(<a href="https://github.com/PROVE1352/inkling/blob/main/apps/cli/README.md">설치 방법</a>, 영어). 권한은 MCP와 같아서 읽기 전용 연결, 잠금, 검토 규칙이 그대로 적용됩니다.</li>
+<li><strong>페이지가 아니라 섹션을 읽게 합니다.</strong> 둘 중 무엇을 고르는지보다 이쪽이 더 많이 줄어듭니다. 검색한 뒤 페이지를 통째로 읽던 것을 맞는 섹션만 돌려주는 호출 하나로 바꾸자, 5,000페이지 시험에서 질문 하나에 드는 토큰이 평균 2,254에서 624로 줄었습니다(<a href="PERFORMANCE.ko.html#%EA%B2%80%EC%83%89%EA%B3%BC-mcp">성능 기록</a>).</li>
+</ol>
+<p class="doc-meta"><a href="MCP-VS-CLI.ko.md" type="text/markdown">Markdown 원문</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/MCP-VS-CLI.ko.md">GitHub에서 보기</a><a href="index.ko.html">전체 문서</a></p>
+  </main>
+  <nav class="docs-toc" aria-label="이 문서의 목차" data-toc><h2>목차</h2><ul><li><a href="#먼저-결론">먼저 결론</a></li><li><a href="#잰-값">잰 값</a></li><li><a href="#잰-방법">잰 방법</a></li><li><a href="#이-숫자로-알-수-없는-것">이 숫자로 알 수 없는 것</a></li><li><a href="#그래서-어떻게-하면-좋을까">그래서 어떻게 하면 좋을까</a></li></ul></nav>
+</div>
+<footer class="foot">
+  <div class="wrap wide">
+    <span>Inkling v0.45.0</span>
+    <nav aria-label="바닥글">
+      <a href="https://github.com/PROVE1352/inkling">GitHub</a>
+      <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록</a>
+      <a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">ADR</a>
+      <a href="../llms.txt">llms.txt</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

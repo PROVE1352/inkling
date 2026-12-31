@@ -1,6 +1,6 @@
 # Inkling
 
-> Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents. Repository: https://github.com/PROVE1352/inkling. This site describes Inkling v0.42.2.
+> Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents. Repository: https://github.com/PROVE1352/inkling. This site describes Inkling v0.45.0.
 
 People and their agents read and edit the same pages. Inkling has no AI model of its own; each person connects their own agent, which sees no more than that person does.
 
@@ -20,8 +20,14 @@ The docs pages on this site are rendered from the repository; every page has its
 - [Recipes with other MCP servers](docs/RECIPES.md): Inkling as the shared memory next to game engines, design tools and code hosts
 - [User guide](docs/GUIDE.md): where each feature is in the web app, including connecting an AI app, AI access of a page, reviewing suggestions, reverting agent edits and team agents
 
+## Comparisons and walk-throughs
+- [Connect your notes to Claude over MCP](docs/NOTES-MCP.md): a local Obsidian vault, Notion's own MCP or your own server, with the commands and which one suits whom
+- [Self-hosted Notion alternatives with an MCP server](docs/ALTERNATIVES.md): eight projects, checked on 2026-12-31 with a source for every cell
+- [Share one task board between several people's Claude Code](docs/SHARED-BOARD.md): setup, prompts and the answers of the server, from start to end
+- [MCP or a command line](docs/MCP-VS-CLI.md): tokens for the same jobs both ways, measured on 0.29
+
 ## Install and run a server
-- [README](https://github.com/PROVE1352/inkling/blob/main/README.md): quick start (`./deploy/local.sh` for a local trial, Docker Compose with Caddy on a server), configuration, limits
+- [README](https://github.com/PROVE1352/inkling/blob/main/README.md): quick start (one line: `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash`, on Windows `irm https://prove1352.github.io/inkling/install.ps1 | iex`; without questions `… | bash -s -- --yes` or `--domain notes.example.com --yes`; then `inkling update`, `backup`, `doctor`), configuration, limits
 - [Deployment](docs/DEPLOY.md): a Linux server step by step, HTTPS, signup keys, mail, sign-in options, semantic search, updates, the local trial
 - [Operations](docs/OPERATIONS.md): deployment checklist, upgrades, status summary, database tuning
 - [Backups](docs/BACKUP.md): the backup sidecar, retention, encryption, restore
@@ -36,6 +42,7 @@ The docs pages on this site are rendered from the repository; every page has its
 
 ## Korean
 - [README (Korean)](https://github.com/PROVE1352/inkling/blob/main/README.ko.md)
+- [내 컴퓨터에 설치하는 노션 대안 비교 (Notion alternatives compared, Korean)](docs/ALTERNATIVES.ko.md)
 - [REST API (REST API, Korean)](docs/API.ko.md)
 - [구조 (Architecture, Korean)](docs/ARCHITECTURE.ko.md)
 - [백업과 복원 (Backup and restore, Korean)](docs/BACKUP.ko.md)
@@ -44,13 +51,16 @@ The docs pages on this site are rendered from the repository; every page has its
 - [배포 (Deployment, Korean)](docs/DEPLOY.ko.md)
 - [사용 설명서 (User guide, Korean)](docs/GUIDE.ko.md)
 - [알려진 문제 (Known issues, Korean)](docs/KNOWN-ISSUES.ko.md)
+- [MCP와 명령줄 토큰 비교 (MCP or a command line: tokens, Korean)](docs/MCP-VS-CLI.ko.md)
 - [MCP 연결과 에이전트 안내 (MCP connector and agent guide, Korean)](docs/MCP.ko.md)
+- [로컬 노트에 Claude 연결하기 (Connect your notes to Claude, Korean)](docs/NOTES-MCP.ko.md)
 - [운영 (Operations, Korean)](docs/OPERATIONS.ko.md)
 - [성능 기록 (Performance log, Korean)](docs/PERFORMANCE.ko.md)
 - [플러그인(실험 기능) (Plugins (experimental), Korean)](docs/PLUGINS.ko.md)
 - [쿼리 블록 (Query blocks, Korean)](docs/QUERY.ko.md)
 - [다른 MCP 서버와 같이 쓰기 (Recipes with other MCP servers, Korean)](docs/RECIPES.ko.md)
 - [로드맵 (Roadmap, Korean)](docs/ROADMAP.ko.md)
+- [여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기 (Share one task board between agents, Korean)](docs/SHARED-BOARD.ko.md)
 - [템플릿 (Templates, Korean)](docs/TEMPLATES.ko.md)
 - [볼트 동기화(실험 기능) (Vault sync (experimental), Korean)](docs/VAULT-SYNC.ko.md)
 - [웹훅 (Webhooks, Korean)](docs/WEBHOOKS.ko.md)

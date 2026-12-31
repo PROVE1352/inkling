@@ -395,6 +395,9 @@ enough.
 - **Agent task board:** the template of the same name makes a database for AI agents that split work: goals with their
   tasks, what is blocked, evidence and what was decided. Over the empty board is a text to paste to your agent
   ([RECIPES.md](RECIPES.md)).
+- **Flow:** a view that shows what comes before what, from left to right. Drag from the right end of a card to the task that comes next; press a
+  line to remove it. The same is in the row's property **Comes after**. A task whose earlier tasks are done reads *Can start*. AI agents cannot
+  start a task before that; people can.
 - **Keyboard** in a table: click a cell or Tab into the table, then move with the arrows, Tab / ⇧Tab and Home / End.
   Enter or F2 edits the cell (or opens its list, ticks its checkbox or votes); in a text cell Enter saves and moves down,
   Esc cancels. Space ticks a checkbox or votes, ⌫ clears the selected cells, ⇧+arrows extend the selection for ⌘C / ⌘V,

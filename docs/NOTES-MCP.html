@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect your notes to Claude over MCP: local vault, Notion or your own server · Inkling, self-hosted team notes</title>
+  <meta name="description" content="An Obsidian vault with a local MCP server, Notion's own MCP, or a server you run: what each needs, who it suits, and the commands.">
+  <link rel="canonical" href="https://prove1352.github.io/inkling/docs/NOTES-MCP.html">
+  <link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/NOTES-MCP.html">
+  <link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/NOTES-MCP.ko.html">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inkling">
+  <meta property="og:title" content="Connect your notes to Claude over MCP: local vault, Notion or your own server · Inkling, self-hosted team notes">
+  <meta property="og:description" content="An Obsidian vault with a local MCP server, Notion's own MCP, or a server you run: what each needs, who it suits, and the commands.">
+  <meta property="og:url" content="https://prove1352.github.io/inkling/docs/NOTES-MCP.html">
+  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="A launch plan with one edit suggested by an agent waiting for review, a mark on the section it changed, and a line named Not for AI in the sidebar">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Connect your notes to Claude over MCP: local vault, Notion or your own server · Inkling, self-hosted team notes">
+  <meta name="twitter:description" content="An Obsidian vault with a local MCP server, Notion's own MCP, or a server you run: what each needs, who it suits, and the commands.">
+  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
+  <meta property="og:locale" content="en_US">
+  <link rel="alternate" type="text/markdown" href="NOTES-MCP.md" title="This page as Markdown">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body class="docs-body">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <nav class="nav" aria-label="Main">
+      <a class="hide-sm" href="../tour/index.html">Tour</a>
+      <a href="index.html">Docs</a>
+      <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
+      <span class="langs" role="group" aria-label="Language"><a href="NOTES-MCP.ko.html" hreflang="ko" lang="ko">한국어</a><a href="NOTES-MCP.html" hreflang="en" lang="en" aria-current="true">English</a></span>
+    </nav>
+  </div>
+</header>
+<div class="docs-layout has-toc">
+  <nav class="docs-side" aria-label="Documentation"><h2>Using Inkling</h2><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li></ul><h2>Comparisons and walk-throughs</h2><ul><li><a href="NOTES-MCP.html" aria-current="page">Connect your notes to Claude</a></li><li><a href="ALTERNATIVES.html">Notion alternatives compared</a></li><li><a href="SHARED-BOARD.html">Share one task board between agents</a></li><li><a href="MCP-VS-CLI.html">MCP or a command line: tokens</a></li></ul><h2>Running a server</h2><ul><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li></ul><h2>Integrating</h2><ul><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li></ul><h2>Project</h2><ul><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul><h2>On GitHub</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">Design decisions (ADRs)</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">Security policy</a></li></ul></nav>
+  <main id="main" class="prose">
+    <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="NOTES-MCP.html">Connect your notes to Claude</a></li><li><a href="ALTERNATIVES.html">Notion alternatives compared</a></li><li><a href="SHARED-BOARD.html">Share one task board between agents</a></li><li><a href="MCP-VS-CLI.html">MCP or a command line: tokens</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul></details>
+    <header class="doc-head"><p class="doc-kicker">Comparisons and walk-throughs</p><h1 id="connect-your-notes-to-claude-over-mcp-local-vault-notion-or-your-own-server">Connect your notes to Claude over MCP: local vault, Notion or your own server</h1><p class="doc-desc">An Obsidian vault with a local MCP server, Notion's own MCP, or a server you run: what each needs, who it suits, and the commands.</p><p class="doc-meta doc-meta-top">Rendered from <code>docs/NOTES-MCP.md</code> in the repository. <a href="NOTES-MCP.md" type="text/markdown">Markdown source</a></p></header><p>한국어: <a href="NOTES-MCP.ko.html">NOTES-MCP.ko.md</a>.</p>
+<p>Claude and other AI agents can read and write notes through MCP, a common way for an AI app to use a program. There are three ways
+to set that up, and which one fits depends on where your notes are and how many people use them.</p>
+<h2 id="short-answer">Short answer</h2>
+<ul>
+<li><strong>You alone, on one computer:</strong> keep the notes as files on it, for example an Obsidian vault, and connect the agent locally.
+There is no server to look after and it works offline. A server, Inkling included, would only be more work.</li>
+<li><strong>Your notes are in Notion already:</strong> use Notion&#39;s own MCP server. There is nothing to install.</li>
+<li><strong>Several people, each with their own AI, and the notes should stay on your own machine:</strong> run a server with MCP built in.</li>
+</ul>
+<p>In all three, what the AI reads goes to the company whose model you use. &quot;Local&quot; says where the notes are kept, not that
+the AI sees nothing. Obsidian says the same <a href="https://obsidian.md/help/connectors">about its own connectors</a>.</p>
+<h2 id="the-three-side-by-side">The three side by side</h2>
+<p>Checked on 31 December 2026. Every cell links to its source or says &quot;Not confirmed&quot;.</p>
+<div class="table-wrap"><table class="t-auto" data-cols="4"><thead><tr><th scope="col"></th><th scope="col">Obsidian vault, local MCP</th><th scope="col">Notion&#39;s MCP</th><th scope="col">Your own server (Inkling)</th></tr></thead><tbody><tr class="rec"><td class="c-title c-name">Where the notes are</td><td class="c-field" data-label="Obsidian vault, local MCP"><a href="https://obsidian.md/help/data-storage">Markdown files in a folder on your computer</a></td><td class="c-field" data-label="Notion's MCP"><a href="https://developers.notion.com/guides/mcp/overview">In your Notion workspace</a>, at Notion</td><td class="c-field c-wide" data-label="Your own server (Inkling)"><a href="DEPLOY.html">In a database on the computer or server you installed it on</a></td></tr><tr class="rec"><td class="c-title c-name">What you install</td><td class="c-field" data-label="Obsidian vault, local MCP"><a href="https://github.com/coddingtonbear/obsidian-local-rest-api#quick-start">The app and a community plugin</a></td><td class="c-field" data-label="Notion's MCP"><a href="https://developers.notion.com/guides/mcp/get-started-with-mcp">Nothing</a></td><td class="c-field" data-label="Your own server (Inkling)"><a href="https://github.com/PROVE1352/inkling#try-it-on-your-computer">Docker, and the server in it</a></td></tr><tr class="rec"><td class="c-title c-name">How the agent signs in</td><td class="c-field" data-label="Obsidian vault, local MCP"><a href="https://github.com/coddingtonbear/obsidian-local-rest-api#mcp-clients">An API key from the plugin</a></td><td class="c-field" data-label="Notion's MCP"><a href="https://developers.notion.com/guides/mcp/get-started-with-mcp">OAuth in the browser</a></td><td class="c-field" data-label="Your own server (Inkling)"><a href="MCP.html#claude-code">OAuth</a>, or <a href="MCP.html#apps-that-cannot-sign-in-agent-connection-tokens">a token</a> on a plain <code>http://</code> address</td></tr><tr class="rec"><td class="c-title">Works from claude.ai and the phone</td><td class="c-field c-wide" data-label="Obsidian vault, local MCP"><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">No: those connect from Anthropic&#39;s servers and cannot reach your computer</a></td><td class="c-field" data-label="Notion's MCP"><a href="https://developers.notion.com/guides/mcp/get-started-with-mcp">Yes</a></td><td class="c-field" data-label="Your own server (Inkling)"><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Only if the server is on the internet with HTTPS</a></td></tr><tr class="rec"><td class="c-title c-name">Several people</td><td class="c-field c-wide" data-label="Obsidian vault, local MCP"><a href="https://obsidian.md/help/sync/collaborate">Shared vault through Obsidian Sync, up to 20 people, all with the same rights</a></td><td class="c-field" data-label="Notion's MCP"><a href="https://www.notion.com/help/notion-mcp">Yes, with Notion&#39;s permissions</a></td><td class="c-field" data-label="Your own server (Inkling)"><a href="GUIDE.html#people-with-access-and-guests">Yes, with roles and rights per page</a></td></tr><tr class="rec"><td class="c-title">Two people typing in one note</td><td class="c-field" data-label="Obsidian vault, local MCP"><a href="https://obsidian.md/help/sync/collaborate">Not live; merged when it syncs</a></td><td class="c-field" data-label="Notion's MCP"><a href="https://www.notion.com/help/collaborate-within-a-workspace">Live</a></td><td class="c-field" data-label="Your own server (Inkling)"><a href="GUIDE.html#editing-at-the-same-time">Live, with cursors</a></td></tr><tr class="rec"><td class="c-title">If the note changed since the agent read it</td><td class="c-field c-wide" data-label="Obsidian vault, local MCP"><a href="https://github.com/coddingtonbear/obsidian-local-rest-api#conditional-writes">Refused, when the agent sends the version it read</a></td><td class="c-field" data-label="Notion's MCP">Not confirmed</td><td class="c-field" data-label="Your own server (Inkling)"><a href="MCP.html#guide-for-agents">Refused, and the agent gets the current text</a></td></tr><tr class="rec"><td class="c-title">Agent edits that wait for a person</td><td class="c-field" data-label="Obsidian vault, local MCP">Not confirmed</td><td class="c-field c-wide" data-label="Notion's MCP"><a href="https://developers.notion.com/guides/mcp/tools-comments">Suggested edits, on Business and Enterprise plans</a></td><td class="c-field" data-label="Your own server (Inkling)"><a href="GUIDE.html#reviewing-what-agents-suggest">Suggestions, accepted change by change</a></td></tr><tr class="rec"><td class="c-title c-name">Works without internet</td><td class="c-field" data-label="Obsidian vault, local MCP"><a href="https://obsidian.md/help/data-storage">Yes, the notes are files</a></td><td class="c-field" data-label="Notion's MCP"><a href="https://www.notion.com/help/guides/working-offline-in-notion-everything-you-need-to-know">Pages you marked for offline use</a></td><td class="c-field c-wide" data-label="Your own server (Inkling)"><a href="GUIDE.html#working-offline">Pages you opened before, on a device with offline copies on</a></td></tr><tr class="rec"><td class="c-title c-name">Price</td><td class="c-field" data-label="Obsidian vault, local MCP"><a href="https://obsidian.md/pricing">Free; Sync from $4 a person a month</a></td><td class="c-field" data-label="Notion's MCP">Not confirmed; see <a href="https://www.notion.com/help/notion-mcp">Notion&#39;s help page</a></td><td class="c-field c-wide" data-label="Your own server (Inkling)"><a href="https://github.com/PROVE1352/inkling/blob/main/LICENSE">Free, MIT</a>; you pay for the server if you rent one</td></tr></tbody></table></div>
+<h2 id="a-an-obsidian-vault-on-your-computer">A. An Obsidian vault on your computer</h2>
+<p>Two ways, and you may not need MCP at all.</p>
+<p><strong>Without MCP.</strong> A vault is a folder of Markdown files. An agent that works on your computer, such as Claude Code, can read and change
+them as files: start it in the vault&#39;s folder. Obsidian publishes <a href="https://obsidian.md/help/connectors">skills</a> that teach
+an agent its links, properties and canvas files:</p>
+<pre><code class="language-bash">claude plugin marketplace add obsidianmd/obsidian-skills
+claude plugin install obsidian@obsidian-skills
+</code></pre>
+<p><strong>With MCP.</strong> Use this for an app that cannot open files itself, or for search through Obsidian. The community plugin
+<a href="https://github.com/coddingtonbear/obsidian-local-rest-api">Local REST API with MCP</a> contains an MCP server:</p>
+<ol>
+<li><p>In Obsidian, install and enable the plugin. Copy the API key from <strong>Settings → Local REST API</strong>.</p>
+</li>
+<li><p>Add it to Claude Code:</p>
+<pre><code class="language-bash">claude mcp add --transport http obsidian https://127.0.0.1:27124/mcp/ --header &quot;Authorization: Bearer &lt;your-api-key&gt;&quot;
+</code></pre>
+</li>
+<li><p>The plugin makes its own certificate. If the client refuses it, trust the certificate as the
+<a href="https://github.com/coddingtonbear/obsidian-local-rest-api#rest-api">plugin&#39;s README</a> describes.</p>
+</li>
+</ol>
+<p>The server is part of the plugin, so Obsidian has to be open. Keep a copy of the vault before an agent writes in it; Git or any backup will do.</p>
+<p><strong>Where it stops being enough:</strong> when a second person needs the notes at the same time, or you want to reach them from claude.ai on the phone.</p>
+<h2 id="b-notions-own-mcp-server">B. Notion&#39;s own MCP server</h2>
+<pre><code class="language-bash">claude mcp add --transport http notion https://mcp.notion.com/mcp
+</code></pre>
+<p>Then run <code>/mcp</code> in Claude Code and sign in. In other apps, look for Notion in the list of connectors. The agent sees what
+you see in Notion.</p>
+<p>Notion&#39;s older open-source server, <code>notion-mcp-server</code>, runs on your computer, but the notes stay at Notion all the same. Its
+<a href="https://github.com/makenotion/notion-mcp-server#readme">README</a> says that it is no longer actively maintained and points to the address above.</p>
+<p><strong>Where it stops being enough:</strong> when the notes must not be on somebody else&#39;s server. We found no edition of Notion that
+you install yourself, so that means changing apps: <a href="ALTERNATIVES.html">ALTERNATIVES.md</a> compares eight that you can install.</p>
+<h2 id="c-your-own-server">C. Your own server</h2>
+<p>The example is Inkling, which we make. For others see <a href="ALTERNATIVES.html">ALTERNATIVES.md</a>; the steps are much the same. Inkling is a server that runs in
+Docker and is used in the browser. It does not store notes as files, and it is not an offline app.</p>
+<ol>
+<li><p>Install it on your computer. You need <a href="https://docs.docker.com/get-docker/">Docker</a>, running. On macOS and Linux:</p>
+<pre><code class="language-bash">curl -fsSL https://prove1352.github.io/inkling/install.sh | bash
+</code></pre>
+<p>On Windows, in PowerShell:</p>
+<pre><code class="language-powershell">irm https://prove1352.github.io/inkling/install.ps1 | iex
+</code></pre>
+<p>Press Enter at the question; that means this computer only. To read the script first, or to use Git instead, see the
+<a href="https://github.com/PROVE1352/inkling#try-it-on-your-computer">README</a>.</p>
+</li>
+<li><p>Write down the backup passphrase it shows, then open the link it prints and create your account.</p>
+</li>
+<li><p>In <strong>Settings › Connections</strong>, make an agent connection token (read and write, 7 days).</p>
+</li>
+<li><p>Add it to Claude Code, with the address the installer printed:</p>
+<pre><code class="language-bash">claude mcp add --transport http inkling http://localhost:3000/mcp --header &quot;Authorization: Bearer &lt;token&gt;&quot;
+</code></pre>
+</li>
+<li><p>Ask the agent to make a page. In the browser it appears with &quot;(via Claude Code)&quot; next to your name.</p>
+</li>
+</ol>
+<p>Installed like this, it opens on your computer only. It makes a backup every night, on the same computer. For other people it needs an
+https address: a server with a domain (<a href="DEPLOY.html">Deployment</a>), or a
+<a href="OPERATIONS.html#21-a-tunnel-from-your-own-computer-045">tunnel from your computer</a>. With one, everybody signs in with their own account and no token is needed.</p>
+<p><strong>Where it is too much:</strong> for one person on one computer. You would be running a database for something a folder does.</p>
+<h2 id="what-was-tried-and-what-was-read">What was tried and what was read</h2>
+<p>The commands in C are the ones from Inkling&#39;s own guide, for version 0.45. A and B were put together from the documentation linked here on
+31 December 2026 and were not run for this page.</p>
+<p class="doc-meta"><a href="NOTES-MCP.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/NOTES-MCP.md">View on GitHub</a><a href="index.html">All docs</a></p>
+  </main>
+  <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#short-answer">Short answer</a></li><li><a href="#the-three-side-by-side">The three side by side</a></li><li><a href="#a-an-obsidian-vault-on-your-computer">A. An Obsidian vault on your computer</a></li><li><a href="#b-notions-own-mcp-server">B. Notion&#39;s own MCP server</a></li><li><a href="#c-your-own-server">C. Your own server</a></li><li><a href="#what-was-tried-and-what-was-read">What was tried and what was read</a></li></ul></nav>
+</div>
+<footer class="foot">
+  <div class="wrap wide">
+    <span>Inkling v0.45.0</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/PROVE1352/inkling">GitHub</a>
+      <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">ADR</a>
+      <a href="../llms.txt">llms.txt</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

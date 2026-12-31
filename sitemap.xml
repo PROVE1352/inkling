@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
+    <loc>https://prove1352.github.io/inkling/docs/ALTERNATIVES.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/ALTERNATIVES.html"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/ALTERNATIVES.ko.html"/>
+  </url>
+  <url>
+    <loc>https://prove1352.github.io/inkling/docs/ALTERNATIVES.ko.html</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/ALTERNATIVES.ko.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/ALTERNATIVES.html"/>
+  </url>
+  <url>
     <loc>https://prove1352.github.io/inkling/docs/API.html</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/API.html"/>
     <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/API.ko.html"/>
@@ -81,6 +91,16 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/KNOWN-ISSUES.html"/>
   </url>
   <url>
+    <loc>https://prove1352.github.io/inkling/docs/MCP-VS-CLI.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.html"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.ko.html"/>
+  </url>
+  <url>
+    <loc>https://prove1352.github.io/inkling/docs/MCP-VS-CLI.ko.html</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.ko.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/MCP-VS-CLI.html"/>
+  </url>
+  <url>
     <loc>https://prove1352.github.io/inkling/docs/MCP.html</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/MCP.html"/>
     <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/MCP.ko.html"/>
@@ -89,6 +109,16 @@
     <loc>https://prove1352.github.io/inkling/docs/MCP.ko.html</loc>
     <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/MCP.ko.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/MCP.html"/>
+  </url>
+  <url>
+    <loc>https://prove1352.github.io/inkling/docs/NOTES-MCP.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/NOTES-MCP.html"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/NOTES-MCP.ko.html"/>
+  </url>
+  <url>
+    <loc>https://prove1352.github.io/inkling/docs/NOTES-MCP.ko.html</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/NOTES-MCP.ko.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/NOTES-MCP.html"/>
   </url>
   <url>
     <loc>https://prove1352.github.io/inkling/docs/OPERATIONS.html</loc>
@@ -149,6 +179,16 @@
     <loc>https://prove1352.github.io/inkling/docs/ROADMAP.ko.html</loc>
     <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/ROADMAP.ko.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/ROADMAP.html"/>
+  </url>
+  <url>
+    <loc>https://prove1352.github.io/inkling/docs/SHARED-BOARD.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/SHARED-BOARD.html"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/SHARED-BOARD.ko.html"/>
+  </url>
+  <url>
+    <loc>https://prove1352.github.io/inkling/docs/SHARED-BOARD.ko.html</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/SHARED-BOARD.ko.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/SHARED-BOARD.html"/>
   </url>
   <url>
     <loc>https://prove1352.github.io/inkling/docs/TEMPLATES.html</loc>

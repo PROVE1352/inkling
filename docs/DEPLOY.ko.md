@@ -2,7 +2,9 @@
 
 모든 이미지는 멀티 아키텍처(x86-64와 ARM64)로 나옵니다. 그래서 ARM 클라우드 VM(예를 들면 무료 등급 Ampere 인스턴스)에서도, 보통의 x86 서버에서도 같은 설정으로 돌아갑니다. English: [DEPLOY.md](DEPLOY.md).
 
-> **내 컴퓨터에서 써 보기만 하실 건가요?** `git clone <repo-url> && cd inkling && ./deploy/local.sh`를 실행하면 스크립트가 비밀값을 만들어 `.env`를 쓰고, 127.0.0.1에 묶인 빈 포트로 스택을 띄운 뒤 첫 관리자 계정을 만드는 한 번용 링크를 보여 줍니다(맨 끝의 "로컬 체험" 참고). 이 문서의 나머지는 다른 사람들이 접속하는 서버를 위한 내용입니다.
+> **짧은 길:** Docker가 있는 서버에서 `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash`를 실행하면 이 문서의 2, 3-B, 4절을 대신 해 주고 도메인만 묻습니다. 그 뒤 5절은 `inkling update`가 합니다([docs/OPERATIONS.ko.md](../docs/OPERATIONS.ko.md#22-the-one-line-install-and-the-inkling-command-045)). 이 문서는 Git으로 받아 쓰는 방법이고, 소스로 빌드하거나 이미 있는 프록시나 내 compose 파일을 쓰실 때 필요합니다. 3-C부터 3-J까지의 설정은 어느 쪽이든 `.env`에서 똑같이 합니다.
+
+> **내 컴퓨터에서 써 보기만 하실 건가요?** 같은 한 줄을 내 컴퓨터에서 실행해도 됩니다. 저장소를 받아 쓰신다면 `git clone <repo-url> && cd inkling && ./deploy/local.sh`를 실행하면 스크립트가 비밀값을 만들어 `.env`를 쓰고, 127.0.0.1에 묶인 빈 포트로 스택을 띄운 뒤 첫 관리자 계정을 만드는 한 번용 링크를 보여 줍니다(맨 끝의 "로컬 체험" 참고). 이 문서의 나머지는 다른 사람들이 접속하는 서버를 위한 내용입니다.
 
 <a id="1-prepare-the-server-ubuntu-2204"></a>
 ## 1. 서버 준비 (Ubuntu 22.04)
@@ -300,6 +302,8 @@ docker compose restart app   # to clear the in-memory ban list as well
 
 <a id="5-updating"></a>
 ## 5. 업데이트
+
+한 줄로 설치하셨다면 `inkling update`면 됩니다. 저장소를 받아 쓰시는 경우는 아래와 같습니다.
 
 마이그레이션은 새 앱이 부팅할 때 트랜잭션 하나로 자동으로 돌고, 그때까지는 옛 버전이 데이터베이스를 그대로 씁니다. 먼저 백업을 받은 다음 아래 순서대로 하세요. compose 명령마다 쓰시는 `-f` 파일들을 붙여야 합니다.
 

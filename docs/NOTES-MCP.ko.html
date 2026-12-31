@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>로컬 노트에 Claude 연결하기(MCP): 옵시디언, 노션, 내 서버 · Inkling, 내 서버에 두는 팀 노트</title>
+  <meta name="description" content="옵시디언 같은 로컬 노트, 노션, 내 서버의 노트에 MCP로 Claude를 연결하는 세 가지 방법과 명령. 혼자 쓸 때와 여럿이 쓸 때 무엇이 맞는지 비교했습니다.">
+  <link rel="canonical" href="https://prove1352.github.io/inkling/docs/NOTES-MCP.ko.html">
+  <link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/NOTES-MCP.ko.html">
+  <link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/NOTES-MCP.html">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inkling">
+  <meta property="og:title" content="로컬 노트에 Claude 연결하기(MCP): 옵시디언, 노션, 내 서버 · Inkling, 내 서버에 두는 팀 노트">
+  <meta property="og:description" content="옵시디언 같은 로컬 노트, 노션, 내 서버의 노트에 MCP로 Claude를 연결하는 세 가지 방법과 명령. 혼자 쓸 때와 여럿이 쓸 때 무엇이 맞는지 비교했습니다.">
+  <meta property="og:url" content="https://prove1352.github.io/inkling/docs/NOTES-MCP.ko.html">
+  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="에이전트가 제안한 편집 1개가 검토를 기다리는 출시 계획 문서. 고친 섹션에 표시가 있고 사이드바에는 AI에게 비공개라는 구분선이 있습니다">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="로컬 노트에 Claude 연결하기(MCP): 옵시디언, 노션, 내 서버 · Inkling, 내 서버에 두는 팀 노트">
+  <meta name="twitter:description" content="옵시디언 같은 로컬 노트, 노션, 내 서버의 노트에 MCP로 Claude를 연결하는 세 가지 방법과 명령. 혼자 쓸 때와 여럿이 쓸 때 무엇이 맞는지 비교했습니다.">
+  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
+  <meta property="og:locale" content="ko_KR">
+  <link rel="alternate" type="text/markdown" href="NOTES-MCP.ko.md" title="이 문서의 Markdown 원문">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body class="docs-body">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../ko/index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <nav class="nav" aria-label="주 메뉴">
+      <a class="hide-sm" href="../ko/tour/index.html">둘러보기</a>
+      <a href="index.ko.html">문서</a>
+      <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
+      <span class="langs" role="group" aria-label="언어"><a href="NOTES-MCP.ko.html" hreflang="ko" lang="ko" aria-current="true">한국어</a><a href="NOTES-MCP.html" hreflang="en" lang="en">English</a></span>
+    </nav>
+  </div>
+</header>
+<div class="docs-layout has-toc">
+  <nav class="docs-side" aria-label="문서 목록"><h2>Inkling 쓰기</h2><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li></ul><h2>비교와 따라 하기</h2><ul><li><a href="NOTES-MCP.ko.html" aria-current="page">로컬 노트에 Claude 연결하기</a></li><li><a href="ALTERNATIVES.ko.html">내 컴퓨터에 설치하는 노션 대안 비교</a></li><li><a href="SHARED-BOARD.ko.html">여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기</a></li><li><a href="MCP-VS-CLI.ko.html">MCP와 명령줄 토큰 비교</a></li></ul><h2>서버 운영</h2><ul><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="DEMO.ko.html">데모 인스턴스 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li></ul><h2>연동</h2><ul><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li></ul><h2>프로젝트</h2><ul><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="UI.html">화면 부품 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul><h2>GitHub에서</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">설계 결정(ADR) <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">기여 안내 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">보안 정책 <span class="en-mark">(영어)</span></a></li></ul></nav>
+  <main id="main" class="prose">
+    <details class="docs-pick"><summary>문서 목록</summary><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li><li><a href="NOTES-MCP.ko.html">로컬 노트에 Claude 연결하기</a></li><li><a href="ALTERNATIVES.ko.html">내 컴퓨터에 설치하는 노션 대안 비교</a></li><li><a href="SHARED-BOARD.ko.html">여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기</a></li><li><a href="MCP-VS-CLI.ko.html">MCP와 명령줄 토큰 비교</a></li><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="DEMO.ko.html">데모 인스턴스 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="UI.html">화면 부품 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul></details>
+    <header class="doc-head"><p class="doc-kicker">비교와 따라 하기</p><h1 id="로컬-노트에-claude-연결하기mcp-옵시디언-노션-내-서버">로컬 노트에 Claude 연결하기(MCP): 옵시디언, 노션, 내 서버</h1><p class="doc-desc">옵시디언 같은 로컬 노트, 노션, 내 서버의 노트에 MCP로 Claude를 연결하는 세 가지 방법과 명령. 혼자 쓸 때와 여럿이 쓸 때 무엇이 맞는지 비교했습니다.</p><p class="doc-meta doc-meta-top">이 문서는 저장소의 <code>docs/NOTES-MCP.ko.md</code>을 그대로 옮겼습니다. <a href="NOTES-MCP.ko.md" type="text/markdown">Markdown 원문</a></p></header><p>English: <a href="NOTES-MCP.html">NOTES-MCP.md</a>.</p>
+<p>내 컴퓨터에 있는 노트를 Claude 같은 AI가 읽고 고치게 하려면 보통 MCP를 씁니다. MCP는 AI 앱이 다른 프로그램을 쓸 때 거치는 공통 연결 방식입니다. 방법은 크게 세 가지이고, 노트가 어디에 있는지와 몇 명이 쓰는지에 따라 맞는 것이 다릅니다.</p>
+<p><a id="short-answer"></a></p>
+<h2 id="먼저-결론">먼저 결론</h2>
+<ul>
+<li><strong>혼자, 컴퓨터 한 대에서 쓴다면</strong> 옵시디언처럼 노트를 내 컴퓨터에 파일로 두고 AI를 로컬로 연결하는 편이 낫습니다. 관리할 서버가 없고 인터넷이 끊겨도 노트를 쓸 수 있습니다. Inkling 같은 서버를 띄우면 일만 늘어납니다.</li>
+<li><strong>이미 노션을 쓰고 있다면</strong> 노션이 직접 운영하는 MCP를 연결하면 됩니다. 설치할 것이 없습니다.</li>
+<li><strong>여러 명이 각자 AI를 붙여 쓰고, 노트는 우리 컴퓨터나 서버에 두고 싶다면</strong> MCP가 들어 있는 노트 서버를 설치합니다.</li>
+</ul>
+<p>어느 쪽이든 AI가 읽은 부분은 그 AI를 만든 회사로 갑니다. &#39;로컬&#39;은 노트가 저장된 곳을 말할 뿐, AI에게 보낸 내용까지 내 컴퓨터에 머문다는 뜻은 아닙니다. 옵시디언도 <a href="https://obsidian.md/help/connectors">자기 연결 기능을 설명하면서</a> 같은 말을 합니다.</p>
+<p><a id="the-three-side-by-side"></a></p>
+<h2 id="세-가지-비교">세 가지 비교</h2>
+<p>2026년 12월 31일에 확인했고, 칸마다 근거로 본 글을 링크했습니다. 근거를 찾지 못한 칸에는 &#39;확인 못 함&#39;이라고 적었습니다.</p>
+<div class="table-wrap"><table class="t-auto" data-cols="4"><thead><tr><th scope="col"></th><th scope="col">옵시디언 + 로컬 MCP</th><th scope="col">노션 공식 MCP</th><th scope="col">내 서버(Inkling)</th></tr></thead><tbody><tr class="rec"><td class="c-title c-name">노트가 저장되는 곳</td><td class="c-field" data-label="옵시디언 + 로컬 MCP"><a href="https://obsidian.md/help/data-storage">내 컴퓨터 폴더 안의 Markdown 파일</a></td><td class="c-field" data-label="노션 공식 MCP"><a href="https://developers.notion.com/guides/mcp/overview">노션의 내 워크스페이스</a></td><td class="c-field" data-label="내 서버(Inkling)"><a href="DEPLOY.ko.html">설치한 컴퓨터나 서버의 데이터베이스</a></td></tr><tr class="rec"><td class="c-title c-name">설치할 것</td><td class="c-field" data-label="옵시디언 + 로컬 MCP"><a href="https://github.com/coddingtonbear/obsidian-local-rest-api#quick-start">앱과 커뮤니티 플러그인</a></td><td class="c-field" data-label="노션 공식 MCP"><a href="https://developers.notion.com/guides/mcp/get-started-with-mcp">없음</a></td><td class="c-field" data-label="내 서버(Inkling)"><a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md#%EB%82%B4-%EC%BB%B4%ED%93%A8%ED%84%B0%EC%97%90%EC%84%9C-%EC%8D%A8-%EB%B3%B4%EA%B8%B0">Docker와 그 안에서 도는 서버</a></td></tr><tr class="rec"><td class="c-title c-name">AI가 접속하는 방법</td><td class="c-field" data-label="옵시디언 + 로컬 MCP"><a href="https://github.com/coddingtonbear/obsidian-local-rest-api#mcp-clients">플러그인이 만든 API 키</a></td><td class="c-field" data-label="노션 공식 MCP"><a href="https://developers.notion.com/guides/mcp/get-started-with-mcp">브라우저 로그인(OAuth)</a></td><td class="c-field" data-label="내 서버(Inkling)"><a href="MCP.ko.html#claude-code">브라우저 로그인(OAuth)</a>. <code>http://</code> 주소에서는 <a href="MCP.ko.html#%EB%A1%9C%EA%B7%B8%EC%9D%B8%EC%9D%84-%EB%AA%BB-%ED%95%98%EB%8A%94-%EC%95%B1-%EC%97%90%EC%9D%B4%EC%A0%84%ED%8A%B8-%EC%97%B0%EA%B2%B0-%ED%86%A0%ED%81%B0">토큰</a></td></tr><tr class="rec"><td class="c-title c-name">claude.ai나 폰에서 쓰기</td><td class="c-field" data-label="옵시디언 + 로컬 MCP"><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">안 됨. Anthropic 서버에서 접속하므로 내 컴퓨터에 닿지 못함</a></td><td class="c-field" data-label="노션 공식 MCP"><a href="https://developers.notion.com/guides/mcp/get-started-with-mcp">됨</a></td><td class="c-field" data-label="내 서버(Inkling)"><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">서버가 HTTPS로 인터넷에 열려 있을 때만</a></td></tr><tr class="rec"><td class="c-title c-name">여러 명이 쓰기</td><td class="c-field" data-label="옵시디언 + 로컬 MCP"><a href="https://obsidian.md/help/sync/collaborate">Obsidian Sync로 볼트 공유. 20명까지, 모두 같은 권한</a></td><td class="c-field" data-label="노션 공식 MCP"><a href="https://www.notion.com/help/notion-mcp">됨. 노션 권한을 그대로 따름</a></td><td class="c-field" data-label="내 서버(Inkling)"><a href="GUIDE.ko.html#%ED%8E%98%EC%9D%B4%EC%A7%80%EB%B3%84-%EA%B6%8C%ED%95%9C%EA%B3%BC-%EA%B2%8C%EC%8A%A4%ED%8A%B8">됨. 역할과 페이지별 권한</a></td></tr><tr class="rec"><td class="c-title c-name">한 노트를 둘이 동시에 고치기</td><td class="c-field" data-label="옵시디언 + 로컬 MCP"><a href="https://obsidian.md/help/sync/collaborate">실시간은 아님. 동기화할 때 합쳐짐</a></td><td class="c-field" data-label="노션 공식 MCP"><a href="https://www.notion.com/help/collaborate-within-a-workspace">실시간</a></td><td class="c-field" data-label="내 서버(Inkling)"><a href="GUIDE.ko.html#%EB%8F%99%EC%8B%9C-%ED%8E%B8%EC%A7%91">실시간, 커서도 보임</a></td></tr><tr class="rec"><td class="c-title c-name">AI가 읽은 뒤에 노트가 바뀌었다면</td><td class="c-field" data-label="옵시디언 + 로컬 MCP"><a href="https://github.com/coddingtonbear/obsidian-local-rest-api#conditional-writes">읽은 버전을 함께 보낸 경우 쓰기를 거절</a></td><td class="c-field" data-label="노션 공식 MCP">확인 못 함</td><td class="c-field" data-label="내 서버(Inkling)"><a href="MCP.ko.html#%EC%97%90%EC%9D%B4%EC%A0%84%ED%8A%B8%EB%A5%BC-%EC%9C%84%ED%95%9C-%EC%95%88%EB%82%B4">쓰기를 거절하고 지금 내용을 돌려줌</a></td></tr><tr class="rec"><td class="c-title c-name">AI가 고친 것을 사람이 보고 받아들이기</td><td class="c-field" data-label="옵시디언 + 로컬 MCP">확인 못 함</td><td class="c-field" data-label="노션 공식 MCP"><a href="https://developers.notion.com/guides/mcp/tools-comments">수정 제안. Business와 Enterprise 요금제</a></td><td class="c-field" data-label="내 서버(Inkling)"><a href="GUIDE.ko.html#%EC%97%90%EC%9D%B4%EC%A0%84%ED%8A%B8-%EC%A0%9C%EC%95%88-%EA%B2%80%ED%86%A0%ED%95%98%EA%B8%B0">수정 제안. 바뀐 곳마다 고를 수 있음</a></td></tr><tr class="rec"><td class="c-title c-name">인터넷 없이 쓰기</td><td class="c-field" data-label="옵시디언 + 로컬 MCP"><a href="https://obsidian.md/help/data-storage">됨. 노트가 파일임</a></td><td class="c-field" data-label="노션 공식 MCP"><a href="https://www.notion.com/help/guides/working-offline-in-notion-everything-you-need-to-know">미리 표시해 둔 페이지만</a></td><td class="c-field" data-label="내 서버(Inkling)"><a href="GUIDE.ko.html#%EC%98%A4%ED%94%84%EB%9D%BC%EC%9D%B8%EC%97%90%EC%84%9C-%EC%93%B0%EA%B8%B0">오프라인 사본을 켠 기기에서 한 번 열어 본 페이지만</a></td></tr><tr class="rec"><td class="c-title c-name">값</td><td class="c-field" data-label="옵시디언 + 로컬 MCP"><a href="https://obsidian.md/pricing">무료. Sync는 한 사람에 월 4달러부터</a></td><td class="c-field" data-label="노션 공식 MCP">확인 못 함. <a href="https://www.notion.com/help/notion-mcp">노션 도움말</a> 참고</td><td class="c-field" data-label="내 서버(Inkling)"><a href="https://github.com/PROVE1352/inkling/blob/main/LICENSE">무료, MIT</a>. 서버를 빌리면 그 값은 따로</td></tr></tbody></table></div>
+<p><a id="a-an-obsidian-vault-on-your-computer"></a></p>
+<h2 id="가-내-컴퓨터의-옵시디언-볼트">가. 내 컴퓨터의 옵시디언 볼트</h2>
+<p>방법이 둘이고, MCP가 아예 필요 없을 수도 있습니다.</p>
+<p><strong>MCP 없이.</strong> 볼트는 Markdown 파일이 든 폴더입니다. Claude Code처럼 내 컴퓨터에서 도는 AI는 이 파일을 바로 읽고 고칩니다. 볼트 폴더에서 실행하기만 하면 됩니다. 옵시디언의 링크, 속성, 캔버스 파일 쓰는 법을 가르치는 <a href="https://obsidian.md/help/connectors">스킬</a>도 옵시디언이 직접 내놓았습니다.</p>
+<pre><code class="language-bash">claude plugin marketplace add obsidianmd/obsidian-skills
+claude plugin install obsidian@obsidian-skills
+</code></pre>
+<p><strong>MCP로.</strong> 파일을 직접 열지 못하는 앱을 쓰거나, 옵시디언의 검색을 쓰게 하고 싶을 때 고릅니다. 커뮤니티 플러그인 <a href="https://github.com/coddingtonbear/obsidian-local-rest-api">Local REST API with MCP</a>에 MCP 서버가 들어 있습니다.</p>
+<ol>
+<li><p>옵시디언에서 플러그인을 설치하고 켭니다. <strong>설정 → Local REST API</strong>에서 API 키를 복사합니다.</p>
+</li>
+<li><p>Claude Code에 추가합니다.</p>
+<pre><code class="language-bash">claude mcp add --transport http obsidian https://127.0.0.1:27124/mcp/ --header &quot;Authorization: Bearer &lt;API 키&gt;&quot;
+</code></pre>
+</li>
+<li><p>플러그인은 인증서를 스스로 만들어 씁니다. 앱이 인증서 때문에 접속하지 못하면 <a href="https://github.com/coddingtonbear/obsidian-local-rest-api#rest-api">플러그인 설명</a>대로 그 인증서를 믿도록 등록합니다.</p>
+</li>
+</ol>
+<p>서버가 플러그인 안에 있어서 옵시디언을 켜 두어야 합니다. AI에게 쓰기를 맡기기 전에 Git이든 다른 백업이든 볼트 사본을 하나 만들어 두세요.</p>
+<p><strong>이걸로 모자라는 때:</strong> 다른 사람과 같은 노트를 동시에 써야 할 때, 폰의 claude.ai에서도 노트를 보고 싶을 때입니다.</p>
+<p><a id="b-notions-own-mcp-server"></a></p>
+<h2 id="나-노션-공식-mcp">나. 노션 공식 MCP</h2>
+<pre><code class="language-bash">claude mcp add --transport http notion https://mcp.notion.com/mcp
+</code></pre>
+<p>그다음 Claude Code에서 <code>/mcp</code>를 실행해 로그인합니다. 다른 앱에서는 커넥터 목록에서 Notion을 찾으면 됩니다. AI는 내가 노션에서 볼 수 있는 것만 봅니다.</p>
+<p>노션이 예전에 공개한 <code>notion-mcp-server</code>는 내 컴퓨터에서 돌지만, 노트는 그대로 노션에 있습니다. <a href="https://github.com/makenotion/notion-mcp-server#readme">README</a>에도 더는 관리하지 않으니 위의 주소를 쓰라고 적혀 있습니다.</p>
+<p><strong>이걸로 모자라는 때:</strong> 노트를 남의 서버에 두면 안 될 때입니다. 직접 설치하는 노션은 찾지 못했으니 앱을 바꿔야 합니다. 설치해서 쓰는 여덟 가지를 <a href="ALTERNATIVES.ko.html">ALTERNATIVES.ko.md</a>에서 비교했습니다.</p>
+<p><a id="c-your-own-server"></a></p>
+<h2 id="다-내-컴퓨터나-내-서버에-노트-서버-설치하기">다. 내 컴퓨터나 내 서버에 노트 서버 설치하기</h2>
+<p>예시는 저희가 만드는 Inkling입니다. 다른 것은 <a href="ALTERNATIVES.ko.html">ALTERNATIVES.ko.md</a>에 있고 순서는 비슷합니다. Inkling은 Docker로 띄우는 서버이고 브라우저로 씁니다. 노트를 파일로 저장하는 앱이 아니고, 인터넷 없이 완전히 도는 앱도 아닙니다.</p>
+<ol>
+<li><p>내 컴퓨터에 설치합니다. <a href="https://docs.docker.com/get-docker/">Docker</a>가 켜져 있어야 합니다. macOS와 리눅스에서는 이 한 줄입니다.</p>
+<pre><code class="language-bash">curl -fsSL https://prove1352.github.io/inkling/install.sh | bash
+</code></pre>
+<p>윈도우에서는 PowerShell에 붙여 넣습니다.</p>
+<pre><code class="language-powershell">irm https://prove1352.github.io/inkling/install.ps1 | iex
+</code></pre>
+<p>질문이 나오면 그냥 Enter를 누릅니다. 이 컴퓨터에서 나만 쓴다는 뜻입니다. 스크립트를 먼저 읽어 보거나 Git으로 받는 방법은 <a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md#%EB%82%B4-%EC%BB%B4%ED%93%A8%ED%84%B0%EC%97%90%EC%84%9C-%EC%8D%A8-%EB%B3%B4%EA%B8%B0">README</a>에 있습니다.</p>
+</li>
+<li><p>화면에 나온 백업 암호를 적어 두고, 링크를 열어 계정을 만듭니다.</p>
+</li>
+<li><p><strong>설정 › 연결</strong>에서 에이전트 연결 토큰을 만듭니다(읽기와 쓰기, 7일).</p>
+</li>
+<li><p>Claude Code에 추가합니다. 주소는 설치가 끝날 때 나온 것으로 바꿉니다.</p>
+<pre><code class="language-bash">claude mcp add --transport http inkling http://localhost:3000/mcp --header &quot;Authorization: Bearer &lt;토큰&gt;&quot;
+</code></pre>
+</li>
+<li><p>AI에게 페이지를 하나 만들어 보라고 합니다. 브라우저에 그 페이지가 생기고 내 이름 옆에 &#39;(Claude Code 경유)&#39;가 붙습니다.</p>
+</li>
+</ol>
+<p>이렇게 설치하면 내 컴퓨터에서만 열립니다. 백업은 밤마다 같은 컴퓨터에 만듭니다. 다른 사람과 같이 쓰려면 https 주소가 필요합니다. 도메인이 있는 서버에 올리거나(<a href="DEPLOY.ko.html">배포 문서</a>), <a href="OPERATIONS.ko.html#21-a-tunnel-from-your-own-computer-045">내 컴퓨터를 터널로 여는 방법</a>이 있습니다. 그때는 사람마다 자기 계정으로 로그인하면 되고 토큰은 필요 없습니다.</p>
+<p><strong>이게 지나친 때:</strong> 혼자 컴퓨터 한 대에서 쓸 때입니다. 폴더 하나면 될 일에 데이터베이스를 돌리게 됩니다.</p>
+<p><a id="what-was-tried-and-what-was-read"></a></p>
+<h2 id="해-본-것과-읽기만-한-것">해 본 것과 읽기만 한 것</h2>
+<p>&#39;다&#39;의 명령은 Inkling 0.45 설명서에 있는 그대로입니다. &#39;가&#39;와 &#39;나&#39;는 2026년 12월 31일에 위에 링크한 공식 문서를 읽고 정리한 것이고, 이 글을 쓰면서 직접 돌려 보지는 않았습니다.</p>
+<p class="doc-meta"><a href="NOTES-MCP.ko.md" type="text/markdown">Markdown 원문</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/NOTES-MCP.ko.md">GitHub에서 보기</a><a href="index.ko.html">전체 문서</a></p>
+  </main>
+  <nav class="docs-toc" aria-label="이 문서의 목차" data-toc><h2>목차</h2><ul><li><a href="#먼저-결론">먼저 결론</a></li><li><a href="#세-가지-비교">세 가지 비교</a></li><li><a href="#가-내-컴퓨터의-옵시디언-볼트">가. 내 컴퓨터의 옵시디언 볼트</a></li><li><a href="#나-노션-공식-mcp">나. 노션 공식 MCP</a></li><li><a href="#다-내-컴퓨터나-내-서버에-노트-서버-설치하기">다. 내 컴퓨터나 내 서버에 노트 서버 설치하기</a></li><li><a href="#해-본-것과-읽기만-한-것">해 본 것과 읽기만 한 것</a></li></ul></nav>
+</div>
+<footer class="foot">
+  <div class="wrap wide">
+    <span>Inkling v0.45.0</span>
+    <nav aria-label="바닥글">
+      <a href="https://github.com/PROVE1352/inkling">GitHub</a>
+      <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록</a>
+      <a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">ADR</a>
+      <a href="../llms.txt">llms.txt</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

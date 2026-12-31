@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>다른 MCP 서버와 같이 쓰기 · Inkling, 셀프호스트 팀 노트</title>
+  <title>다른 MCP 서버와 같이 쓰기 · Inkling, 내 서버에 두는 팀 노트</title>
   <meta name="description" content="게임 엔진, 디자인 도구, 코드 저장소와 같이 쓰는 예시와, 여러 에이전트가 일을 나누는 작업 보드입니다.">
   <link rel="canonical" href="https://prove1352.github.io/inkling/docs/RECIPES.ko.html">
   <link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/RECIPES.ko.html">
@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Inkling">
-  <meta property="og:title" content="다른 MCP 서버와 같이 쓰기 · Inkling, 셀프호스트 팀 노트">
+  <meta property="og:title" content="다른 MCP 서버와 같이 쓰기 · Inkling, 내 서버에 두는 팀 노트">
   <meta property="og:description" content="게임 엔진, 디자인 도구, 코드 저장소와 같이 쓰는 예시와, 여러 에이전트가 일을 나누는 작업 보드입니다.">
   <meta property="og:url" content="https://prove1352.github.io/inkling/docs/RECIPES.ko.html">
   <meta property="og:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="900">
   <meta property="og:image:alt" content="에이전트가 제안한 편집 1개가 검토를 기다리는 출시 계획 문서. 고친 섹션에 표시가 있고 사이드바에는 AI에게 비공개라는 구분선이 있습니다">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="다른 MCP 서버와 같이 쓰기 · Inkling, 셀프호스트 팀 노트">
+  <meta name="twitter:title" content="다른 MCP 서버와 같이 쓰기 · Inkling, 내 서버에 두는 팀 노트">
   <meta name="twitter:description" content="게임 엔진, 디자인 도구, 코드 저장소와 같이 쓰는 예시와, 여러 에이전트가 일을 나누는 작업 보드입니다.">
   <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
   <meta property="og:locale" content="ko_KR">
@@ -44,9 +44,9 @@
   </div>
 </header>
 <div class="docs-layout has-toc">
-  <nav class="docs-side" aria-label="문서 목록"><h2>Inkling 쓰기</h2><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html" aria-current="page">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li></ul><h2>서버 운영</h2><ul><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="DEMO.ko.html">데모 인스턴스 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li></ul><h2>연동</h2><ul><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li></ul><h2>프로젝트</h2><ul><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="UI.html">화면 부품 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul><h2>GitHub에서</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">설계 결정(ADR) <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">기여 안내 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">보안 정책 <span class="en-mark">(영어)</span></a></li></ul></nav>
+  <nav class="docs-side" aria-label="문서 목록"><h2>Inkling 쓰기</h2><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html" aria-current="page">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li></ul><h2>비교와 따라 하기</h2><ul><li><a href="NOTES-MCP.ko.html">로컬 노트에 Claude 연결하기</a></li><li><a href="ALTERNATIVES.ko.html">내 컴퓨터에 설치하는 노션 대안 비교</a></li><li><a href="SHARED-BOARD.ko.html">여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기</a></li><li><a href="MCP-VS-CLI.ko.html">MCP와 명령줄 토큰 비교</a></li></ul><h2>서버 운영</h2><ul><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="DEMO.ko.html">데모 인스턴스 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li></ul><h2>연동</h2><ul><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li></ul><h2>프로젝트</h2><ul><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="UI.html">화면 부품 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul><h2>GitHub에서</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">설계 결정(ADR) <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">기여 안내 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">보안 정책 <span class="en-mark">(영어)</span></a></li></ul></nav>
   <main id="main" class="prose">
-    <details class="docs-pick"><summary>문서 목록</summary><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="DEMO.ko.html">데모 인스턴스 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="UI.html">화면 부품 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul></details>
+    <details class="docs-pick"><summary>문서 목록</summary><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li><li><a href="NOTES-MCP.ko.html">로컬 노트에 Claude 연결하기</a></li><li><a href="ALTERNATIVES.ko.html">내 컴퓨터에 설치하는 노션 대안 비교</a></li><li><a href="SHARED-BOARD.ko.html">여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기</a></li><li><a href="MCP-VS-CLI.ko.html">MCP와 명령줄 토큰 비교</a></li><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="DEMO.ko.html">데모 인스턴스 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="UI.html">화면 부품 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul></details>
     <header class="doc-head"><p class="doc-kicker">Inkling 쓰기</p><h1 id="다른-mcp-서버와-같이-쓰기">다른 MCP 서버와 같이 쓰기</h1><p class="doc-desc">게임 엔진, 디자인 도구, 코드 저장소와 같이 쓰는 예시와, 여러 에이전트가 일을 나누는 작업 보드입니다.</p><p class="doc-meta doc-meta-top">이 문서는 저장소의 <code>docs/RECIPES.ko.md</code>을 그대로 옮겼습니다. <a href="RECIPES.ko.md" type="text/markdown">Markdown 원문</a></p></header><p>English: <a href="RECIPES.html">RECIPES.md</a>.</p>
 <p>Inkling이 다른 도구에 직접 붙는 것은 아닙니다. 붙는 쪽은 에이전트 클라이언트(Claude Code, claude.ai, 그 밖의 MCP 클라이언트)입니다. 클라이언트에 Inkling MCP 서버를 연결하고, 같이 쓰는 다른 도구의 MCP 서버도 옆에 연결해 두면, 에이전트가 Inkling에서 계획을 읽고 다른 도구로 일을 한 다음 결과를 다시 Inkling에 적습니다. 이 흐름에서 Inkling은 팀의 공용 기억 역할을 합니다. 기획서, 결정 사항, 진행 상황, 회의록을 팀의 사람과 에이전트가 모두 같은 페이지에서 읽고, 누가 무엇을 썼는지는 히스토리와 경유 표시(via)로 남습니다.</p>
 <h2 id="준비">준비</h2>
@@ -129,7 +129,10 @@
 </ol>
 <p>지휘자 없이 에이전트들이 알아서 가져가게 할 수도 있습니다. <code>query_rows(collectionId=…, filter=&#39;상태 = &quot;할 일&quot;&#39;, limit=10)</code>로 보고 그중 아무거나 골라 <code>claim_section</code>으로 잡으면 됩니다. 상위 작업 없이 올려 둔 이런 일감은 목표로 치지 않습니다.</p>
 <p>0.37 전에 만든 보드는 그대로 두며 쓰는 법도 같습니다. &#39;검토&#39;와 &#39;결정&#39;만 없습니다. ID, 하위 항목, 그리고 &#39;완료&#39; 같은 옵션이 있는 상태 속성이 있으면 직접 만든 데이터베이스도 작업 보드로 봅니다.</p>
-<p>작업마다 상위 작업은 하나뿐이고, 자기 자신 아래로 들어가게 만들 수는 없습니다. 일을 끝내지 못하고 멈추는 에이전트에게는 <code class="long">create_from_template(template=&quot;handoff&quot;, workspaceId=…)</code>로 넘겨주기 글을 남기게 하세요. 다음 에이전트가 안 됐던 일을 되풀이하지 않습니다. 작업끼리의 선후 관계(의존성)는 다루지 않습니다.</p>
+<p>작업마다 상위 작업은 하나뿐이고, 자기 자신 아래로 들어가게 만들 수는 없습니다. 일을 끝내지 못하고 멈추는 에이전트에게는 <code class="long">create_from_template(template=&quot;handoff&quot;, workspaceId=…)</code>로 넘겨주기 글을 남기게 하세요. 다음 에이전트가 안 됐던 일을 되풀이하지 않습니다. 먼저 끝나야 하는 일은 &#39;먼저 할 일&#39;에 적습니다(0.43). 기다리는 일이 끝나기 전에는 에이전트가 그 작업을 시작하지 못합니다.</p>
+<blockquote>
+<p>두 사람이 이 순서대로 해 보는 과정과 에이전트가 받는 답은 <a href="SHARED-BOARD.ko.html">SHARED-BOARD.ko.md</a>에 있습니다.</p>
+</blockquote>
 <h2 id="팀-기억-운영법">팀 기억 운영법</h2>
 <p>팀이 아는 것을 Inkling에 모아 두고 여러 에이전트가 같이 쓰다 보면, 나중에 읽는 사람이 필요한 사실을 찾을 수 있고 믿을 수 있어야 의미가 있습니다. 아래는 그러려고 지켜 두면 좋은 것들입니다. 수치는 Anthropic이 에이전트 기억 실험을 정리한 글 <a href="https://www.anthropic.com/research/components-of-agent-memory">The components of agent memory</a>에서 가져왔습니다.</p>
 <p>먼저 항목마다 페이지를 따로 두세요. 여러 에이전트가 표 하나나 페이지 하나에 동시에 적으면 서로 쓴 것을 덮어써서 사실이 빠집니다. 위 글의 실험에서도 에이전트들이 계약 조건을 공용 표 하나에 몰아 적었더니, 그 위키로 만든 보고서에 사실 57개 중 41개(72%)만 들어갔습니다. 계약마다 페이지를 하나씩 두고 에이전트 하나가 조건을 원문 그대로 옮겨 적게 바꾸자 57개가 모두 남았습니다. Inkling에서는 결정, 고객, 계약, 실험마다 페이지를 하나씩 만들고, 목록 역할을 하는 상위 페이지 아래에 <code>create_page(parentId=…)</code>로 넣으면 됩니다. 한 페이지를 여러 에이전트가 같이 고쳐야 할 때는 섹션을 나눠 맡기고, 길게 고치기 전에 <code>claim_section</code>으로 잡아 둡니다. 계속 늘어나는 기록은 한 페이지에 끝없이 덧붙이지 말고 주 단위나 실행 단위로 하위 페이지를 만들어 적습니다.</p>
@@ -172,7 +175,7 @@
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.42.2</span>
+    <span>Inkling v0.45.0</span>
     <nav aria-label="바닥글">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록</a>

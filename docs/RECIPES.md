@@ -159,7 +159,10 @@ A board made before 0.37 stays as it is and works the same way, without Review a
 and a status with an option such as "Done" counts as a board.
 
 A task has one parent and can never end up under itself. An agent that stops before the end writes a page with
-`create_from_template(template="handoff", workspaceId=…)`, so that the next one does not repeat what failed. Dependencies between tasks are not modelled.
+`create_from_template(template="handoff", workspaceId=…)`, so that the next one does not repeat what failed. What has to be done first goes into **Comes after** (0.43): an agent
+cannot start a task before the ones it waits for are done.
+
+> Two people doing this step by step, with the answers their agents get: [SHARED-BOARD.md](SHARED-BOARD.md).
 
 ## Team memory: keeping it usable
 

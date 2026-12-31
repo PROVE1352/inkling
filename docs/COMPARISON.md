@@ -56,6 +56,7 @@ What is said here about the other apps was read at their official pages on 2026-
 **Which self-hosted Notion alternatives have an MCP server?** All five in the table. Through Inkling, salt.md and Outline
 agents can read and write. Docmost does so with a Business or Enterprise license, or with a free license for up to two members. The
 released AFFiNE server lets agents read and search; its writing tools are only in canary builds.
+[ALTERNATIVES.md](ALTERNATIVES.md) compares eight on this point, with AppFlowy, Qotion and tela.
 
 **What happens when the AI agents of several people work in the same notes?** In Inkling an agent changes one section, against
 the version it read. If somebody changed that section since, nothing is written and the agent gets the current text. In a

@@ -112,7 +112,7 @@ claude mcp add --transport http inkling http://localhost:3000/mcp --header "Auth
 - **무엇을 보고 썼는지 남길 수 있습니다.** 에이전트가 참고한 페이지를 적어 두면, 나중에 읽는 사람과 에이전트는 그 페이지가 그 뒤에 바뀌었는지 알 수 있습니다.
 - **행마다 이력이 있습니다.** 전 값과 새 값, 고친 사람이 나오고 값 하나, 한 행, 에이전트가 한 번에 고친 것 전부를 되돌릴 수 있습니다. 이력은 90일 동안 둡니다.
 
-시작하실 때는 템플릿에서 '에이전트 작업 보드'를 만들고, 빈 보드 위에 목표를 적은 다음 복사한 글을 쓰시는 에이전트에 붙여 넣으면 됩니다. Inkling이 에이전트를 대신 돌려 주지는 않고, 각자 자기 것을 돌립니다. 순서는 [docs/RECIPES.ko.md](docs/RECIPES.ko.md#에이전트-작업-보드로-큰-일-나눠-맡기기)에 있습니다.
+시작하실 때는 템플릿에서 '에이전트 작업 보드'를 만들고, 빈 보드 위에 목표를 적은 다음 복사한 글을 쓰시는 에이전트에 붙여 넣으면 됩니다. Inkling이 에이전트를 대신 돌려 주지는 않고, 각자 자기 것을 돌립니다. 순서는 [docs/RECIPES.ko.md](docs/RECIPES.ko.md#에이전트-작업-보드로-큰-일-나눠-맡기기)에 있습니다. 두 사람이 보드 하나를 나눠 쓰는 과정은 [docs/SHARED-BOARD.ko.md](docs/SHARED-BOARD.ko.md)에 처음부터 적어 두었습니다.
 
 ## AI가 할 수 있는 일을 정합니다
 
@@ -180,7 +180,7 @@ claude.ai나 다른 앱에서 연결하는 방법과 도구 설명은 [docs/MCP.
 
 ### 명령줄로 쓰기
 
-셸을 쓰는 에이전트라면 MCP 대신 `inklingctl` 명령을 쓰게 하셔도 됩니다. 도구 목록이 컨텍스트를 차지하지 않고, 파일과 표가 모델을 거치지 않고 서버로 바로 갑니다. 0.29에서 CSV로 200행을 넣어 보니 MCP로는 9,300토큰쯤 들던 것이 110토큰쯤 들었습니다. 권한과 제한은 MCP로 연결했을 때와 같습니다.
+셸을 쓰는 에이전트라면 MCP 대신 `inklingctl` 명령을 쓰게 하셔도 됩니다. 도구 목록이 컨텍스트를 차지하지 않고, 파일과 표가 모델을 거치지 않고 서버로 바로 갑니다. 0.29에서 CSV로 200행을 넣어 보니 MCP로는 9,300토큰쯤 들던 것이 110토큰쯤 들었습니다([일곱 가지 일로 비교](docs/MCP-VS-CLI.ko.md)). 권한과 제한은 MCP로 연결했을 때와 같습니다.
 
 ```bash
 inklingctl login --server https://notes.example.com    # 브라우저에서 허용
@@ -245,7 +245,7 @@ docker compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
 
 테스트는 주로 Chrome에서 했습니다. 최근에 만든 화면은 Safari, Firefox, 터치 기기에서 아직 확인하지 못했습니다.
 
-다른 앱에는 있고 Inkling에는 없는 것까지 [salt.md, Docmost, AFFiNE, Outline과 비교한 표](docs/COMPARISON.ko.md)에 적어 두었습니다. 데스크톱과 휴대폰 앱으로 오프라인에서도 다 쓰고 싶으시면 [Joplin](https://github.com/laurent22/joplin)이나 [Trilium](https://github.com/TriliumNext/Trilium)이 맞을 겁니다. 화이트보드가 중심이면 [AFFiNE](https://github.com/toeverything/AFFiNE)를, 실행 파일 하나와 SQLite로 가볍게 돌리면서 MCP도 쓰고 싶으시면 [salt.md](https://github.com/saltmd/salt.md)를 보시는 게 좋습니다.
+다른 앱에는 있고 Inkling에는 없는 것까지 [salt.md, Docmost, AFFiNE, Outline과 비교한 표](docs/COMPARISON.ko.md)에 적어 두었습니다. MCP를 기준으로 여덟 가지를 견준 글은 [docs/ALTERNATIVES.ko.md](docs/ALTERNATIVES.ko.md)이고, 혼자 쓰실 때 내 컴퓨터의 노트 폴더로 충분한지는 [docs/NOTES-MCP.ko.md](docs/NOTES-MCP.ko.md)에 있습니다. 데스크톱과 휴대폰 앱으로 오프라인에서도 다 쓰고 싶으시면 [Joplin](https://github.com/laurent22/joplin)이나 [Trilium](https://github.com/TriliumNext/Trilium)이 맞을 겁니다. 화이트보드가 중심이면 [AFFiNE](https://github.com/toeverything/AFFiNE)를, 실행 파일 하나와 SQLite로 가볍게 돌리면서 MCP도 쓰고 싶으시면 [salt.md](https://github.com/saltmd/salt.md)를 보시는 게 좋습니다.
 
 아직 못 고친 문제는 [docs/KNOWN-ISSUES.ko.md](docs/KNOWN-ISSUES.ko.md)에 심각도와 함께 모아 두었습니다.
 

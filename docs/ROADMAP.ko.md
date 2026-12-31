@@ -1,6 +1,6 @@
 # Inkling 로드맵
 
-> 목표: Notion(팀 협업, 데이터베이스 보기)과 Obsidian(가벼움, Markdown, 내 데이터는 내 손에)을 합친 셀프호스트 노트 앱입니다.
+> 목표: Notion(팀 협업, 데이터베이스 보기)과 Obsidian(가벼움, Markdown, 내 데이터는 내 손에)을 합친, 내 컴퓨터나 서버에 설치해 쓰는 노트 앱입니다.
 > 서버는 Docker에서 돌고, 웹/PWA로 씁니다. 블록 수나 멤버 수 제한은 없습니다. English: [ROADMAP.md](ROADMAP.md).
 
 <a id="m1--core-skeleton--done-2026-07-12"></a>

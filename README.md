@@ -133,7 +133,8 @@ task before the ones it waits for are done:
 
 To start, make a page from the template **Agent task board**, write your goal above the empty board and paste the copied
 text into your agent. Inkling does not start agents; everybody runs their own. The steps are in
-[docs/RECIPES.md](docs/RECIPES.md#agent-task-board-splitting-a-large-task-across-agents).
+[docs/RECIPES.md](docs/RECIPES.md#agent-task-board-splitting-a-large-task-across-agents); two people sharing one board, step by step:
+[docs/SHARED-BOARD.md](docs/SHARED-BOARD.md).
 
 ## You decide what AI may do
 
@@ -208,7 +209,7 @@ claude.ai, other clients and every tool: [docs/MCP.md](docs/MCP.md).
 
 An agent with a shell can use `inklingctl` instead of MCP. No tool list takes up its context, and files and rows go from the
 disk to the server without passing through the model: adding 200 rows from a CSV file cost about 110 tokens in our test with
-0.29, against about 9,300 over MCP. The same limits hold as over MCP.
+0.29, against about 9,300 over MCP ([seven jobs compared](docs/MCP-VS-CLI.md)). The same limits hold as over MCP.
 
 ```bash
 inklingctl login --server https://notes.example.com    # allow it in the browser
@@ -284,6 +285,7 @@ Portainer and Coolify: [docs/OPERATIONS.md](docs/OPERATIONS.md#installing-from-a
 - Unless you turn on semantic search, `find_context` matches words, so an English question does not find a note written only in Korean.
 
 [Inkling next to salt.md, Docmost, AFFiNE and Outline](docs/COMPARISON.md) shows what the others do that Inkling does not.
+[docs/ALTERNATIVES.md](docs/ALTERNATIVES.md) compares eight on MCP, and [docs/NOTES-MCP.md](docs/NOTES-MCP.md) says when a folder of notes on your computer is enough.
 In short: if you want desktop and phone apps that work fully offline, look at [Joplin](https://github.com/laurent22/joplin) or
 [Trilium](https://github.com/TriliumNext/Trilium). If a whiteboard is the centre of your work, look at
 [AFFiNE](https://github.com/toeverything/AFFiNE). If you want a single binary with SQLite and MCP, look at

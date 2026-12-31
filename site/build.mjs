@@ -121,6 +121,16 @@ const GROUPS = [
     ],
   },
   {
+    en: 'Comparisons and walk-throughs',
+    ko: '비교와 따라 하기',
+    docs: [
+      ['NOTES-MCP', 'Connect your notes to Claude', 'An Obsidian vault with a local MCP server, Notion\'s own MCP, or a server you run: what each needs, who it suits, and the commands.', '로컬 노트에 Claude 연결하기', '옵시디언 같은 로컬 노트, 노션, 내 서버의 노트에 MCP로 Claude를 연결하는 세 가지 방법과 명령. 혼자 쓸 때와 여럿이 쓸 때 무엇이 맞는지 비교했습니다.'],
+      ['ALTERNATIVES', 'Notion alternatives compared', 'Eight self-hosted Notion alternatives compared on MCP for AI agents: AFFiNE, AppFlowy, Docmost, Inkling, Outline, Qotion, salt.md and tela, with sources.', '내 컴퓨터에 설치하는 노션 대안 비교', '내 컴퓨터나 내 서버에 설치해 쓰는 노션 대안 여덟 가지. 무료판에서 AI를 MCP로 연결할 수 있는지, 무엇을 띄워야 하는지 근거 링크와 함께 비교했습니다.'],
+      ['SHARED-BOARD', 'Share one task board between agents', 'Two people, each with their own Claude Code, working from one task board without doing the same task twice: setup, prompts and the answers they get.', '여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기', '두 사람의 Claude Code가 작업 보드 하나를 나눠 쓰면서 같은 일을 두 번 하지 않게 하는 방법. 준비, 붙여 넣을 글, 실제로 돌아온 답까지 순서대로 적었습니다.'],
+      ['MCP-VS-CLI', 'MCP or a command line: tokens', 'The same seven jobs through MCP and on the command line, in tokens: reading costs the same, files do not. With the method and its limits.', 'MCP와 명령줄 토큰 비교', '같은 일을 MCP와 명령줄로 시켜 토큰을 세어 봤습니다. 읽기는 비슷하고 파일에서 크게 차이 납니다. 잰 방법과 한계도 적었습니다.'],
+    ],
+  },
+  {
     en: 'Running a server',
     ko: '서버 운영',
     docs: [
@@ -244,6 +254,8 @@ const PERF_ROLES = [
   ['source', /^(출처|source)$/i],
 ]
 const plain = (s) => s.replace(/[`*]/g, '').trim()
+/** What a reader sees of a cell: the words of its links without their addresses. */
+const shownText = (s) => plain(s).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
 /** First "number unit" of a before/after cell, with the words in front of it. */
 function firstQuantity(text) {
   const m = plain(text).match(/^(.{0,14}?)(?:≈ ?|~ ?)?(\d[\d,]*(?:\.\d+)?)\s?(ms|s|µs|tokens|tok|KB|MB|GB|kB|%|번|개|calls|bytes)(?![A-Za-z])/)
@@ -336,7 +348,7 @@ function renderTable(token, parser, ctx) {
         const inner = pair ? `<span class="ba"><span class="ba-b">${esc(pair[1])} →</span> <span class="ba-a">${esc(pair[2])}</span></span>` : cell(c)
         // As a card, short values sit side by side and a long one takes the full width.
         // A short name in the first column (a tool, a variable, a field) is never folded: c-name.
-        const cls = i === 0 ? (plain(c.text).length <= 24 ? 'c-title c-name' : 'c-title') : isDoc && i === bodyCol ? 'c-field c-wide c-body' : c.text.length > 48 || /\S{17,}/.test(plain(c.text)) ? 'c-field c-wide' : 'c-field'
+        const cls = i === 0 ? (plain(c.text).length <= 24 ? 'c-title c-name' : 'c-title') : isDoc && i === bodyCol ? 'c-field c-wide c-body' : shownText(c.text).length > 48 || /\S{17,}/.test(shownText(c.text)) ? 'c-field c-wide' : 'c-field'
         body += `<td class="${cls}${empty(c) ? ' is-empty' : ''}"${label(i)}${align}>${inner}</td>`
       })
       body += '</tr>'

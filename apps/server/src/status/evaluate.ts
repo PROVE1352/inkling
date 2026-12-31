@@ -110,6 +110,8 @@ export interface StatusFacts {
     oldestQueuedMin: number
     failed24h: number
   } | null
+  /** Settings made on the admin screen (docs/adr/3212-*): how many are in use, the names that cannot be read. Absent without any. */
+  settings?: { stored: number; broken: string[] }
   update: {
     enabled: boolean
     current: string
@@ -441,6 +443,14 @@ function appItems(f: StatusFacts): StatusItem[] {
     level: ml,
     data: { state: mstate, applied: m?.applied ?? null, expected: m?.expected ?? null, latest: m?.latest ?? null },
   })
+  if (f.settings) {
+    out.push({
+      key: 'app.settings',
+      group: g,
+      level: f.settings.broken.length ? 'error' : 'ok',
+      data: { stored: f.settings.stored, broken: f.settings.broken.length, names: f.settings.broken.join(', ') || null },
+    })
+  }
   const p = f.push
   if (p) {
     const state = !p.enabled ? 'off' : p.problem ? 'problem' : 'ok'

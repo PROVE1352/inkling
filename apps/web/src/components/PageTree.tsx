@@ -14,7 +14,7 @@ import { useNavigate, useParams } from 'react-router'
 import { useDndMonitor, useDroppable } from '@dnd-kit/core'
 import type { PageMetaDTO, PageScope } from '@inkling/shared'
 import { aiMarksShown, orderPageTree } from '@inkling/shared'
-import { useDeletePage, useDeletePages, useRestorePage, useRestorePages, useWorkspaces } from '../api'
+import { useDeletePage, useDeletePages, useRestorePage, useRestorePages, useSharedList, useWorkspaces } from '../api'
 import { confirmTrash } from '../lib/confirm'
 import { setTreeExpandHandler } from '../lib/treeExpand'
 import { isTypingElement } from '../lib/platform'
@@ -27,7 +27,7 @@ import {
   PlusIcon,
 } from './Icons'
 import { PageTreeItem } from './PageTreeItem'
-import { sectionRootDropId, useTreeDnd } from './dnd/AppDnd'
+import { sectionRootDropId, useTreeDrag } from './dnd/AppDnd'
 
 export type TreeNode = { page: PageMetaDTO; children: TreeNode[] }
 
@@ -42,6 +42,8 @@ type RowSnap = {
   selectedId: string | null
   multiIds: Set<string>
   renamingId: string | null
+  /** pages shared to the web: one query for the tree, a row draws again only when its own sign changes */
+  webShared: Set<string>
 }
 
 export type TreeRowStore = {
@@ -59,6 +61,7 @@ function createRowStore(): TreeRowStore {
       selectedId: null,
       multiIds: new Set(),
       renamingId: null,
+      webShared: new Set(),
     },
     subscribe: (l) => {
       listeners.add(l)
@@ -72,7 +75,7 @@ function createRowStore(): TreeRowStore {
   }
 }
 
-// Tree keyboard selection/rename/delete actions, consumed by the recursive PageTreeItem (useTreeDnd pattern).
+// Tree keyboard selection/rename/delete actions, consumed by the recursive PageTreeItem.
 // The value is stable for the life of the tree: actions forward to the latest closures.
 // selectedId (keyboard selection) is separate from activePageId (the open page) — they are highlighted differently.
 // multiIds: ⌘/Shift+click multi-selection (non-empty only with 2+ items). The unit for dragging and bulk delete.
@@ -109,13 +112,14 @@ export function useTreeRow(store: TreeRowStore, id: string) {
   const isActive = useSyncExternalStore(sub, () => store.snap.activeId === id)
   const isSelected = useSyncExternalStore(sub, () => store.snap.selectedId === id)
   const renaming = useSyncExternalStore(sub, () => store.snap.renamingId === id)
+  const isWebShared = useSyncExternalStore(sub, () => store.snap.webShared.has(id))
   // The multi-selection set itself when this row is part of it (2+), else null — rows in the
   // selection re-render when it changes (their drag payload carries the whole set).
   const multi = useSyncExternalStore(sub, () => {
     const m = store.snap.multiIds
     return m.size > 1 && m.has(id) ? m : null
   })
-  return { isOpen, isActive, isSelected, renaming, multi }
+  return { isOpen, isActive, isSelected, renaming, isWebShared, multi }
 }
 
 export const useTreeNav = () => useContext(TreeNavContext)
@@ -361,7 +365,26 @@ function TreeSection({
   const headDrop = useDroppable({ id: sectionRootDropId(scope, 'head') })
   const emptyDrop = useDroppable({ id: sectionRootDropId(scope, 'empty') })
   const isEmpty = roots.length === 0
-  const marks = useMemo(() => aiMarksShown(roots.map((n) => n.page)), [roots])
+  // The same elements while nothing in them changed: the drop zones above draw the section again each time
+  // a drag comes over another row, and its list of rows is not walked for that.
+  const rows = useMemo(() => {
+    const marks = aiMarksShown(roots.map((n) => n.page))
+    return (
+      <div>
+        {roots.map((node) => (
+          <PageTreeItem
+            key={node.page.id}
+            node={node}
+            aiMark={marks.get(node.page.id)}
+            depth={0}
+            wsId={wsId}
+            toggleExpanded={toggle}
+            expand={expand}
+          />
+        ))}
+      </div>
+    )
+  }, [roots, wsId, toggle, expand])
 
   return (
     <div className="flex flex-col">
@@ -427,17 +450,7 @@ function TreeSection({
               {emptyText ?? (locked ? t('tree.emptyPrivate') : t('tree.emptyShared'))}
             </div>
           ) : (
-            roots.map((node) => (
-              <PageTreeItem
-                key={node.page.id}
-                node={node}
-                aiMark={marks.get(node.page.id)}
-                depth={0}
-                wsId={wsId}
-                toggleExpanded={toggle}
-                expand={expand}
-              />
-            ))
+            rows
           )}
         </div>
       )}
@@ -464,7 +477,7 @@ export function PageTree({
   const navigate = useNavigate()
   const { expanded, toggle, expand, expandMany, collapseAll } = useExpanded(wsId)
   const { collapsed, toggleSection } = useSectionCollapse(wsId)
-  const { activeId } = useTreeDnd()
+  const { activeId, divider: movingLine } = useTreeDrag()
   const deletePage = useDeletePage(wsId)
   const restorePage = useRestorePage(wsId)
   const deletePages = useDeletePages(wsId)
@@ -761,10 +774,12 @@ export function PageTree({
   // Row store: written during render (rows rendering in this pass read fresh values), listeners
   // notified after commit so memoized rows that were skipped pick up their new flags.
   const [rowStore] = useState(createRowStore)
-  rowStore.snap = { expanded, activeId: pageId, selectedId, multiIds, renamingId }
+  const sharedItems = useSharedList(wsId).data?.items
+  const webShared = useMemo(() => new Set(sharedItems?.map((it) => it.id)), [sharedItems])
+  rowStore.snap = { expanded, activeId: pageId, selectedId, multiIds, renamingId, webShared }
   useLayoutEffect(() => {
     rowStore.emit()
-  }, [rowStore, expanded, pageId, selectedId, multiIds, renamingId])
+  }, [rowStore, expanded, pageId, selectedId, multiIds, renamingId, webShared])
 
   const actionsRef = useRef({ selectOne, toggleSelect, selectRange, deleteSelected, deleteNode, navigate })
   actionsRef.current = { selectOne, toggleSelect, selectRange, deleteSelected, deleteNode, navigate }
@@ -792,7 +807,9 @@ export function PageTree({
         aria-label={t('tree.label')}
         tabIndex={0}
         onKeyDown={onKeyDown}
-        className="flex flex-col focus-visible:outline-none"
+        // while something is dragged the rows have no "+ divider" between them (TreeDivider.DividerGap)
+        data-dragging={dragActive || movingLine !== null || undefined}
+        className="group/tree flex flex-col focus-visible:outline-none"
       >
       <TreeSection
         scope="shared"

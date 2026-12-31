@@ -168,7 +168,7 @@ async function sightChanged(workspaceId: string, was: Set<string>, is: Set<strin
     const [r] = (await db.execute(sql`SELECT EXISTS (SELECT 1 FROM pages p WHERE p.id = ANY(${uuids(less)})) AS yes`)) as unknown as { yes: boolean }[]
     if (r.yes) return true
   }
-  // so new that no look has seen it
+  // so new that no look has seen it, or none before it was limited
   const newest = looks.filter(([, open]) => open === null).map(([id]) => id)
   return newest.length ? newest : false
 }

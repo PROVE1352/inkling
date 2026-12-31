@@ -6,6 +6,7 @@ import { useT } from '../../i18n'
 import { closesLoop, FLOW_SIZE, flowCurve, flowPath, planFlow, type FlowPlan } from '../../lib/flowLayout'
 import { withTaken } from '../../lib/flowTaken'
 import { useClaimClock } from '../../lib/rowClaim'
+import { useHoldRows } from '../../lib/rowsNotices'
 import { FitIcon, XIcon } from '../Icons'
 import { Button } from '../ui/Button'
 import { FLOW_WORD, FlowCard, FlowMark, type FlowTask } from './FlowCard'
@@ -157,6 +158,7 @@ export function FlowGraph({
 
   // ---- a line pulled from one card to another ----
   const [pull, setPull] = useState<{ from: string; refused: ReadonlySet<string> } | null>(null)
+  useHoldRows(pull !== null)
   const [over, setOver] = useState<string | null>(null)
   const thread = useRef<SVGPathElement>(null)
   const onPull = useCallback((e: ReactPointerEvent<HTMLElement>, from: string) => {

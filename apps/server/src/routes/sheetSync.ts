@@ -37,7 +37,9 @@ import { db, retryOnDeadlock } from '../db/index'
 import { collections, collectionSheetSyncs, pages, workspaceMembers } from '../db/schema'
 import { AppError, badRequest, conflict, notFound } from '../errors'
 import { idParam } from '../helpers'
+import { noteChanges } from '../changeRing'
 import { findVisiblePage, visibleTo } from '../pageDto'
+import { isPrivate } from '../sight'
 import { protectSecret, revealSecret, SecretUnreadableError, tryRevealSecret } from '../secretsAtRest'
 import { liveWorkspace } from '../workspaceLive'
 import { safeFetch, SafeFetchError } from '../safeFetch'
@@ -361,6 +363,10 @@ export async function runSheetSync(pageId: string): Promise<SyncStats | null> {
     const run = (withTree: boolean) => retryOnDeadlock(() => db.transaction((tx) => writePlan(tx, withTree)))
     const plan = (await run(false)) ?? (await run(true))
     if (!plan) throw new Error('unreachable: a run with the tree lock always has a plan')
+    // no line in the change log says so (docs/adr/3180-*)
+    const nobody = { userId: null, via: null }
+    const place = { workspaceId: page.workspaceId, above: pageId, what: 'cells' as const, by: nobody, owner: isPrivate(page) ? ownerId : null, at: Date.now() }
+    noteChanges(plan.updates.map((u) => ({ ...place, pageId: u.id, places: Object.keys(u.set) })))
 
     const stats: SyncStats = { inserted: plan.inserts.length, updated: plan.updates.length, unchanged: plan.unchanged }
     await db

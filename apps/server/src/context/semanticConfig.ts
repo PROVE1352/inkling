@@ -22,7 +22,8 @@
  * either one changes `vectorModel`, the name vectors are stored under, so the stored vectors are
  * replaced as after a model change (docs/adr/2404-*).
  *
- * Read lazily (first call) so tests can set the environment after importing; memoised after that.
+ * Read lazily (first call) so tests can set the environment after importing; memoised after that. The admin
+ * screen can set the address, the model, the key and the dimensions too (useSemanticEnv, docs/adr/3214-*).
  */
 // Importing env first guarantees dotenv has loaded .env before process.env is read.
 import '../env'
@@ -147,6 +148,19 @@ export function semanticConfig(): SemanticConfig | null {
 export function semanticConfigWarning(): string | null {
   memo ??= readSemanticConfig()
   return memo.warning
+}
+
+let onChange: (() => void) | null = null
+/** index.ts: starts the indexer again when the admin screen changes what is used. */
+export function onSemanticConfigChange(cb: (() => void) | null): void {
+  onChange = cb
+}
+
+/** The settings of the admin screen (settings/store.ts) in use from now on. The same as before changes nothing. */
+export function useSemanticEnv(e: NodeJS.ProcessEnv): void {
+  const was = JSON.stringify((memo ?? readSemanticConfig()).config)
+  memo = readSemanticConfig(e)
+  if (JSON.stringify(memo.config) !== was) onChange?.()
 }
 
 /** Tests only: read the environment again on the next call. */

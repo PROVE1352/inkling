@@ -26,6 +26,8 @@ export interface EditActor {
   /** The worker inside the connection as it called itself, and its task when known (docs/adr/3081-*). */
   agent?: string
   run?: string
+  /** The connection it came through (`grant:<id>`): two of one person may have the same name (docs/adr/3180-*). Not in the log. */
+  conn?: string
 }
 
 /** Which rule run made a write: depth and the rules already run in this chain (docs/adr/2242-*). */
@@ -35,8 +37,10 @@ export interface AutomationMarker {
   chain: string[]
 }
 
-export function actorOf(user: Pick<AuthUser, 'id' | 'via' | 'automation'>): EditActor {
-  return user.automation ? { userId: user.id, via: user.via ?? null, auto: user.automation } : { userId: user.id, via: user.via ?? null, ...currentWorker() }
+export function actorOf(user: Pick<AuthUser, 'id' | 'via' | 'automation' | 'grantId' | 'tokenId'>): EditActor {
+  if (user.automation) return { userId: user.id, via: user.via ?? null, auto: user.automation }
+  const conn = user.grantId ? `grant:${user.grantId}` : user.tokenId ? `token:${user.tokenId}` : null
+  return { userId: user.id, via: user.via ?? null, ...currentWorker(), ...(conn ? { conn } : {}) }
 }
 
 /** A request's write, or one person's typing; neither: not known. */
@@ -146,7 +150,7 @@ export function editsTypedBy(...userIds: string[]): Edits {
   return e
 }
 
-const keyOf = (a: EditActor) => `by ${a.userId} ${a.auto ? `${a.auto.ruleId} ${a.auto.depth} ` : ''}${a.via ?? ''}${a.agent ? `\n${a.agent}` : ''}`
+const keyOf = (a: EditActor) => `by ${a.userId} ${a.auto ? `${a.auto.ruleId} ${a.auto.depth} ` : ''}${a.via ?? ''}${a.conn ? ` ${a.conn}` : ''}${a.agent ? `\n${a.agent}` : ''}`
 
 /** The changes of `a` and then those of `b`, as of one body. */
 export function joined(a: Edits, b: Edits): Edits {

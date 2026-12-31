@@ -18,10 +18,10 @@
 import { sql } from 'drizzle-orm'
 import { db } from '../db/index'
 import { indexEpoch } from '../versions'
-import { EmbeddingError, embedTexts, embeddingHealth, inBackoff, recordFailure, recordSuccess } from './embeddings'
+import { EmbeddingError, embedTexts, embeddingHealth, inBackoff, recordFailure, recordSuccess, resetEmbeddingHealth } from './embeddings'
 import type { SemanticConfig } from './semanticConfig'
 import { endpointLabel, semanticConfig } from './semanticConfig'
-import { bumpVectorEpoch, chunkEmbedText, chunkTextHash, cutChars, registerRejectedCount, TEXT_HASH_SQL } from './semantic'
+import { bumpVectorEpoch, chunkEmbedText, chunkTextHash, cutChars, registerRejectedCount, resetSemanticCaches, TEXT_HASH_SQL } from './semantic'
 import { errorMessage } from '../errors'
 
 const IDLE_MS = 5_000
@@ -279,8 +279,15 @@ export function startSemanticIndexer(log: (msg: string) => void = console.log): 
   }
 }
 
-/** Tests only. */
-export function resetIndexerForTests(): void {
+/** With another endpoint or model (useSemanticEnv), what the last one refused, cached or failed at says nothing. */
+export function forgetSemanticState(): void {
+  resetIndexer()
+  resetEmbeddingHealth()
+  resetSemanticCaches()
+}
+
+/** Also for tests. */
+export function resetIndexer(): void {
   rejected.clear()
   suspect.clear()
   lastRequestAt = 0

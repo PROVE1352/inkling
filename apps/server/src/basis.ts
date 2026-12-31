@@ -6,8 +6,9 @@ import type { BasisSourceDTO, CollectionField, RowCells } from '@inkling/shared'
 import { isAutoFieldType, ROW_TITLE_CELL } from '@inkling/shared'
 import { agentAllowedSql } from './agentAccess'
 import type { AuthUser } from './auth'
-import { forgetSections, givenCells, lastOf, markCells, marksOf, markSection, markTable, markUnsure, markWhole, missedProps, missedSection, missedText, ownProps, UNSURE } from './basisMarks'
+import { cellPlace, forgetSections, givenCells, hasPage, hasSection, lastOf, markCells, marksOf, markSection, markTable, markUnsure, markWhole, missedProps, missedSection, missedText, ownProps, PROPS_PLACE, toldOf, toldOtherwise, UNSURE } from './basisMarks'
 import type { Miss, Reader, Stands } from './basisMarks'
+import { noteChanges, noteRead } from './changeRing'
 import { flushLiveDocuments } from './collab'
 import { rowVersionSql } from './collectionQuery/compile'
 import { chunkBlocks, findSection, INTRO_ANCHOR, joinParts, MAX_CHUNKS_PER_PAGE, splitSections } from './context/chunker'
@@ -28,7 +29,7 @@ import { PAGE_UNIT_BYTES } from './requestLimit'
 import { currentRowCall, currentWorker } from './rowHistory/call'
 import { emptyCell, sameCell } from './rowHistory/record'
 import { catchUp } from './rowHistory/store'
-import { seesLogSql } from './sight'
+import { isPrivate, seesLogSql } from './sight'
 import { twoFactorBlockedSql } from './twoFactorPolicy'
 import { liveWorkspace } from './workspaceLive'
 
@@ -59,7 +60,7 @@ const uuids = (ids: Iterable<string>): SQL => sql`${`{${[...new Set(ids)].join('
 const texts = (all: Iterable<string>): SQL => sql`ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify([...new Set(all)])}::jsonb))`
 
 /** The reader may open the row of `pages` now: the conditions of findVisiblePage, for many. */
-const mayOpen = (userId: string): SQL =>
+export const mayOpen = (userId: string): SQL =>
   and(
     isNull(pages.deletedAt),
     visibleTo(userId),
@@ -104,7 +105,7 @@ const inSection = (chunks: readonly Chunk[], p: Place) => {
   return own.length ? own : chunks.filter((c) => c.anchor === p.anchor)
 }
 
-const propsHash = (properties: unknown) => md5(JSON.stringify(agentProperties(properties)))
+export const propsHash = (properties: unknown) => md5(JSON.stringify(agentProperties(properties)))
 /** A value as it counts: what shows nothing is nothing, several have no order, a choice goes by its name as well. */
 const cellOf = (f: CollectionField, v: unknown) => {
   const list = (Array.isArray(v) ? v : [v]).map((x) => JSON.stringify(x)).sort()
@@ -114,7 +115,7 @@ const cellOf = (f: CollectionField, v: unknown) => {
  * The cells of a row, of the properties its database has now, with the agent next to a person. Not links (one is written on both sides, so linking
  * to a row would change it), nor what is worked out: rollups, formulas, votes, who and when.
  */
-function cellsHash(props: Record<string, unknown> | null, fields: readonly CollectionField[]): string {
+export function cellsHash(props: Record<string, unknown> | null, fields: readonly CollectionField[]): string {
   const said = fields.flatMap((f) => {
     if (f.type === 'relation' || f.type === 'rollup' || f.type === 'formula' || isAutoFieldType(f.type)) return []
     const [v, agent] = [props?.[f.id], props?.[`agent:${f.id}`]]
@@ -233,10 +234,11 @@ interface Look {
   props: Map<string, string>
   /** Of a database its rows, by their cells; null = more than TABLE_ROWS. */
   rows: Map<string, Map<string, string> | null>
+  workspaces: Set<string>
 }
 const TABLE_ROWS = 5_000
 
-const readerOf = (user: Pick<AuthUser, 'id' | 'via' | 'grantId' | 'tokenId'>): Reader => ({ conn: connectionKey(user), id: user.id, via: user.via ?? null })
+export const readerOf = (user: Pick<AuthUser, 'id' | 'via' | 'grantId' | 'tokenId'>): Reader => ({ conn: connectionKey(user), id: user.id, via: user.via ?? null })
 const worker = () => currentWorker().agent ?? null
 
 const standsOf = (chunks: readonly Chunk[]): Stands[] =>
@@ -259,7 +261,7 @@ async function standsInDocument(id: string): Promise<Stands[]> {
 }
 
 /** The sections of these pages, by index, or out of the document where the index waits. `read`: pages whose document was read already. */
-async function standsNow(ids: readonly string[], read: ReadonlyMap<string, Chunk[]> = new Map()): Promise<Map<string, Stands[]>> {
+export async function standsNow(ids: readonly string[], read: ReadonlyMap<string, Chunk[]> = new Map()): Promise<Map<string, Stands[]>> {
   const out = new Map<string, Stands[]>(ids.map((id) => [id, []]))
   const indexed: string[] = []
   for (const id of ids) {
@@ -275,18 +277,19 @@ async function standsNow(ids: readonly string[], read: ReadonlyMap<string, Chunk
   return out
 }
 
-interface CellsNow {
+export interface CellsNow {
   id: string
+  workspaceId: string
   parentId: string | null
   version: string
   props: Record<string, unknown> | null
   properties: unknown
   fields: readonly CollectionField[]
 }
-async function cellsNow(which: SQL): Promise<CellsNow[]> {
+export async function cellsNow(which: SQL): Promise<CellsNow[]> {
   const [rows, all] = await Promise.all([
     db.execute(sql`
-      SELECT id, parent_id AS "parentId", ${rowVersionSql(sql`props`)} AS version, props, properties FROM pages WHERE ${which}`) as unknown as Promise<Omit<CellsNow, 'fields'>[]>,
+      SELECT id, workspace_id AS "workspaceId", parent_id AS "parentId", ${rowVersionSql(sql`props`)} AS version, props, properties FROM pages WHERE ${which}`) as unknown as Promise<Omit<CellsNow, 'fields'>[]>,
     db.execute(sql`SELECT c.page_id AS id, c.fields FROM collections c WHERE c.page_id IN (SELECT parent_id FROM pages WHERE ${which})`) as unknown as Promise<{ id: string; fields: CollectionField[] }[]>,
   ])
   const fields = new Map<string | null, CollectionField[]>(all.map((c) => [c.id, c.fields]))
@@ -302,72 +305,82 @@ export async function lookBefore(user: Pick<AuthUser, 'id' | 'grantId' | 'tokenI
   return connectionKey(user) && ids.length ? lookAt(ids, mayOpen(user.id)) : null
 }
 
-/** In one statement for the usual page, of which nothing waits for the index. `open`: a condition on `pages`. */
+/** In one statement for the usual page, of which nothing waits for the index. `open`: a condition on `pages`, for the rows of a database as well. */
 async function lookAt(ids: readonly string[], open: SQL = sql`true`): Promise<Look> {
-  if (!ids.length) return { stands: new Map(), props: new Map(), rows: new Map() }
+  if (!ids.length) return { stands: new Map(), props: new Map(), rows: new Map(), workspaces: new Set() }
   const waited = new Set(ids.filter(waits))
   const all = (await db.execute(sql`
-    SELECT ${pages.id} AS id, ${pages.kind} AS kind, ${pages.properties} AS properties, (
+    SELECT ${pages.id} AS id, ${pages.workspaceId} AS ws, ${pages.kind} AS kind, ${pages.properties} AS properties, (
              SELECT jsonb_agg(jsonb_build_object('id', ${headingBlock}, 'anchor', c.anchor, 'path', c.heading_path, 'v', c.section_hash))
                FROM page_chunks c WHERE c.page_id = ${pages.id} AND c.part = 0) AS stands
-      FROM pages WHERE ${pages.id} = ANY(${uuids(ids)}) AND ${open}`)) as unknown as { id: string; kind: string; properties: unknown; stands: Stands[] | null }[]
+      FROM pages WHERE ${pages.id} = ANY(${uuids(ids)}) AND ${open}`)) as unknown as { id: string; ws: string; kind: string; properties: unknown; stands: Stands[] | null }[]
   const stands = new Map(all.map((p) => [p.id, p.stands ?? []]))
   for (const id of stands.keys()) if (waited.has(id) || waits(id)) stands.set(id, await standsInDocument(id))
   const rows: Look['rows'] = new Map()
   for (const { id } of all.filter((p) => p.kind === 'collection')) {
-    const list = await cellsNow(sql`parent_id = ${id}::uuid AND deleted_at IS NULL LIMIT ${TABLE_ROWS + 1}`)
+    const list = await cellsNow(sql`parent_id = ${id}::uuid AND deleted_at IS NULL AND ${open} LIMIT ${TABLE_ROWS + 1}`)
     rows.set(id, list.length > TABLE_ROWS ? null : new Map(list.map((r) => [r.id, cellsHash(r.props, r.fields)])))
   }
-  return { stands, props: new Map(all.map((p) => [p.id, propsHash(p.properties)])), rows }
+  return { stands, props: new Map(all.map((p) => [p.id, propsHash(p.properties)])), rows, workspaces: new Set(all.map((p) => p.ws)) }
 }
 
 /** What an answer gave: the text itself, never its outline, a number worked out from it, or its history. */
 export interface Given {
   /** Pages as a whole, and how they stood before they were read. */
   whole?: readonly string[]
+  /** Their versions as the answer has them. */
+  versions?: ReadonlyMap<string, string>
+  /** The answer had no text, only that these versions, which the caller named, are the newest: a part, unless they were given in full before (hasPage, hasSection). */
+  known?: boolean
   before?: Look | null
-  /** With the versions the answer has. */
-  sections?: readonly { pageId: string; anchor: string; version: string }[]
+  /** With the versions the answer has. `was`: the version the caller has of it, under an older heading. */
+  sections?: readonly { pageId: string; anchor: string; version: string; was?: string }[]
   /** Sections it had read of which the answer said that they are gone. */
   gone?: { pageId: string; anchors: readonly string[] }
-  /** Rows, by their cells. */
-  rows?: readonly { id: string; version: string }[]
+  /** Rows, by their cells. `only`: ids of the properties that were shown in full, where some were left out or cut. */
+  rows?: readonly { id: string; version: string; only?: readonly string[] }[]
   /** Cut, or a selection: an earlier read in full is not brought up to date by it. */
   part?: boolean
 }
 
 /** Keeps what a connection was given now. What cannot be told for certain counts as changed until it is read again. */
-export async function noteAgentRead(user: Pick<AuthUser, 'id' | 'via' | 'grantId' | 'tokenId'>, { whole = [], before, sections = [], gone, rows = [], part }: Given): Promise<void> {
+export async function noteAgentRead(user: Pick<AuthUser, 'id' | 'via' | 'grantId' | 'tokenId'>, { whole = [], versions, known, before, sections = [], gone, rows = [], part }: Given): Promise<void> {
   const who = readerOf(user)
   if (gone?.anchors.length) forgetSections(who, gone.pageId, gone.anchors)
   if (!who.conn || !(whole.length || sections.length || rows.length)) return
   const at = currentRowCall()?.began ?? Date.now()
   try {
     const now = await lookAt(whole)
+    noteRead(who.conn, now.workspaces, at)
     for (const id of whole) {
       const [was, is] = [before?.stands.get(id) ?? [], now.stands.get(id) ?? []]
       const same = (s: Stands, list: readonly Stands[]) => list.some((x) => x.id === s.id && x.v === s.v)
       const all = [...is.map((s) => (same(s, was) ? s : { ...s, v: UNSURE })), ...was.filter((s) => !is.some((x) => x.id === s.id)).map((s) => ({ ...s, v: UNSURE }))]
       const props = now.props.get(id) ?? UNSURE
-      markWhole(who, id, all, before?.props.get(id) === props ? props : UNSURE, at, part)
+      const v = versions?.get(id)
+      const cut = part || (known && !(v && hasPage(who, id, v)))
+      markWhole(who, id, all, before?.props.get(id) === props ? props : UNSURE, at, cut, v)
       const table = now.rows.get(id)
       if (table === undefined) continue
       const had = before?.rows.get(id)
-      markTable(who, id, table && had ? new Map([...table].map(([row, hash]) => [row, had.get(row) === hash ? hash : UNSURE])) : null, at, part)
+      markTable(who, id, table && had ? new Map([...table].map(([row, hash]) => [row, had.get(row) === hash ? hash : UNSURE])) : null, at, cut)
     }
     if (sections.length) {
       const found = (await db.execute(sql`
-        SELECT c.page_id AS page, ${headingBlock} AS id, c.anchor, c.heading_path AS path, c.section_hash AS v
-          FROM page_chunks c WHERE c.page_id = ANY(${uuids(sections.map((s) => s.pageId))}) AND c.anchor = ANY(${texts(sections.map((s) => s.anchor))}) AND c.part = 0`)) as unknown as (Stands & { page: string })[]
+        SELECT c.page_id AS page, ${headingBlock} AS id, c.anchor, c.heading_path AS path, c.section_hash AS v, c.workspace_id AS ws
+          FROM page_chunks c WHERE c.page_id = ANY(${uuids(sections.map((s) => s.pageId))}) AND c.anchor = ANY(${texts(sections.map((s) => s.anchor))}) AND c.part = 0`)) as unknown as (Stands & { page: string; ws: string })[]
+      noteRead(who.conn, found.map((r) => r.ws), at)
       const by = new Map(found.map((r) => [`${r.page} ${r.anchor}`, r]))
       for (const s of sections) {
         const r = by.get(`${s.pageId} ${s.anchor}`)
-        markSection(who, s.pageId, { id: r?.id || null, anchor: s.anchor, path: r?.v === s.version ? r.path : null, v: s.version }, at, part)
+        markSection(who, s.pageId, { id: r?.id || null, anchor: s.anchor, path: r?.v === s.version ? r.path : null, v: s.version }, at, part || (known && !hasSection(who, s.pageId, s.was ?? s.version)))
       }
     }
     if (rows.length) {
-      const given = new Map(rows.map((r) => [r.id, r.version]))
-      for (const r of await cellsNow(sql`id = ANY(${uuids(given.keys())})`)) markCells(who, r.id, r.parentId, r.version === given.get(r.id) ? cellsHash(r.props, r.fields) : UNSURE, at, part)
+      const given = new Map(rows.map((r) => [r.id, r]))
+      const found = await cellsNow(sql`id = ANY(${uuids(given.keys())})`)
+      noteRead(who.conn, found.map((r) => r.workspaceId), at)
+      for (const r of found) markCells(who, r.id, r.parentId, r.version === given.get(r.id)!.version ? cellsHash(r.props, r.fields) : UNSURE, at, given.get(r.id)!.only)
     }
   } catch (err) {
     console.error('[inkling] what an agent read is not noted', err)
@@ -375,8 +388,15 @@ export async function noteAgentRead(user: Pick<AuthUser, 'id' | 'via' | 'grantId
   }
 }
 
-/** The connection changed properties of a document itself. */
-export const noteOwnProperties = (user: AuthUser, pageId: string, was: unknown, now: unknown): void => ownProps(readerOf(user), pageId, worker(), propsHash(was), propsHash(now))
+/** Somebody changed properties of a document, which the change log has no line for. For a connection it is its own edit. */
+export function noteProperties(user: AuthUser, page: { id: string; workspaceId: string; scope: string }, was: unknown, now: unknown): void {
+  if (propsHash(was) === propsHash(now)) return
+  const [a, b] = [was, now].map((p) => new Map(agentProperties(p).map((x) => [x.name, JSON.stringify(x)])))
+  const places = [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k))
+  ownProps(readerOf(user), page.id, worker(), propsHash(was), propsHash(now))
+  const by = { userId: user.id, via: user.via ?? null, conn: connectionKey(user) || null, ...currentWorker() }
+  noteChanges([{ workspaceId: page.workspaceId, pageId: page.id, above: null, what: 'props', places, by, owner: isPrivate(page) ? user.id : null, at: Date.now() }])
+}
 
 /**
  * Whether the connection's own edits since alone made the cells out of those it was given: they are taken back one after the other, as the history
@@ -398,6 +418,56 @@ async function ownCells(who: Reader, row: CellsNow, given: { hash: string; at: n
     if (cellsHash(props, row.fields) === given.hash) return true
   }
   return false
+}
+
+export interface CellLine {
+  cells: RowCells | null
+  conn: string | null
+  agent: string | null
+  at: Date | string
+}
+/** The newest lines of the history of these rows, as far as the person may be told of them. */
+export async function cellLines(user: Pick<AuthUser, 'id'>, rows: readonly string[]): Promise<Map<string, CellLine[]>> {
+  const out = new Map<string, CellLine[]>(rows.map((id) => [id, []]))
+  if (!rows.length) return out
+  const found = (await db.execute(sql`
+    SELECT r.id::text AS id, h.cells, h.conn, h.agent, h.at FROM unnest(${uuids(rows)}) AS r(id)
+     CROSS JOIN LATERAL (SELECT * FROM row_changes n WHERE n.page_id = r.id AND n.kind = 'cells' AND (n.owner_id IS NULL OR n.owner_id = ${user.id}::uuid) ORDER BY n.id DESC LIMIT 50) h
+     ORDER BY r.id, h.id DESC
+  `)) as unknown as (CellLine & { id: string })[]
+  for (const { id, ...line } of found) out.get(id)!.push(line)
+  return out
+}
+/** A property and the agent kept next to it (docs/adr/1861-*) are one place. */
+export const fieldOf = (key: string) => (key.startsWith('agent:') ? key.slice(6) : key)
+/** This worker's own line: the same connection, unless both have a name and it is not the same one. */
+export const isOwnLine = (l: CellLine, conn: string, agent: string | null) => l.conn === conn && (!l.agent || !agent || l.agent === agent)
+/** How a property of a row stands, to be compared with what a worker was told. */
+export const cellState = (id: string, row: Record<string, unknown> | null) => md5(JSON.stringify([emptyCell(row?.[id]) ? null : row![id], row?.[`agent:${id}`] ?? null]))
+
+/** How this worker knows each property that it was told of, or wrote itself, since it was given the row: as it was told last or wrote last, whichever was later. */
+export function knownCells(who: Reader, agent: string | null, row: CellsNow, given: { at: number; nth: number }, lines: readonly CellLine[]): Map<string, string> {
+  const own = new Map<string, { v: string; at: number }>()
+  const then: Record<string, unknown> = { ...row.props }
+  for (const l of lines) {
+    const at = new Date(l.at).getTime()
+    if (at < given.at) break
+    const keys = Object.keys(l.cells ?? {})
+    if (isOwnLine(l, who.conn, agent)) for (const id of new Set(keys.map(fieldOf))) if (!own.has(id)) own.set(id, { v: cellState(id, then), at })
+    for (const f of keys) then[f] = l.cells![f][0]
+  }
+  const m = marksOf(who, row.id)
+  return new Map(
+    row.fields.flatMap((f): [string, string][] => {
+      const [told, left] = [toldOf(m, agent, cellPlace(f.id), given.nth), own.get(f.id)]
+      const v = told && left ? (told.at >= left.at ? told.v : left.v) : (told ?? left)?.v
+      return v === undefined ? [] : [[f.id, v]]
+    }),
+  )
+}
+/** Those of them that stand otherwise now. */
+function knownOtherwise(who: Reader, agent: string | null, row: CellsNow, given: { at: number; nth: number }, lines: readonly CellLine[]): Set<string> {
+  return new Set([...knownCells(who, agent, row, given, lines)].filter(([id, v]) => v !== cellState(id, row.props)).map(([id]) => id))
 }
 
 /** The text of a section that stands there. */
@@ -437,13 +507,18 @@ async function changedSinceRead(user: AuthUser, places: readonly Place[], of: (i
     const list: (Miss | null)[] = []
     if (place.section) {
       const s = now.find((x) => x.id === place.section)
-      if (m && s) list.push(await missedSection(m, s, now, worker(), () => bodyOf(place.id, s, read)))
+      if (m && s) list.push((await missedSection(m, s, now, worker(), () => bodyOf(place.id, s, read))) ?? toldOtherwise(m, now, worker()).find((x) => x.anchor === s.anchor) ?? null)
     } else {
       const row = rows.get(place.id)
-      if (m) list.push(...missedText(m, now, worker()), row ? missedProps(m, propsHash(row.properties), worker()) : null)
-      if (cells && row && cells.hash !== cellsHash(row.props, row.fields)) {
-        await logged()
-        if (cells.hash === UNSURE || !(await ownCells(who, row, cells))) list.push({ anchor: null, at: cells.at })
+      if (m) list.push(...missedText(m, now, worker()), ...toldOtherwise(m, now, worker()), row ? missedProps(m, propsHash(row.properties), worker()) : null)
+      const heard = toldOf(m, worker(), PROPS_PLACE)
+      if (row && heard && heard.v !== propsHash(row.properties)) list.push({ anchor: null, at: m?.props?.at ?? heard.at })
+      if (cells && row) {
+        const same = cells.hash === cellsHash(row.props, row.fields)
+        if (!same) await logged()
+        if (!same && (cells.hash === UNSURE || !(await ownCells(who, row, cells)))) list.push({ anchor: null, at: cells.at })
+        // as it was read, but told of otherwise since, or left otherwise by an edit of its own
+        else if (knownOtherwise(who, worker(), row, cells, (await cellLines(user, [row.id])).get(row.id)!).size) list.push({ anchor: null, at: cells.at })
       }
     }
     const real = list.filter((x) => x !== null)

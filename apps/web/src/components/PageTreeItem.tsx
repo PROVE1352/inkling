@@ -1,14 +1,14 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
-import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { ApiError, useCreatePage, useUpdatePage, useSharedList } from '../api'
+import { useDraggable, useDroppable, type DraggableSyntheticListeners } from '@dnd-kit/core'
+import { ApiError, useCreatePage, useUpdatePage } from '../api'
 import { toast } from '../lib/toast'
-import { aiMarksShown, type PageAiMark } from '@inkling/shared'
+import { aiMarksShown, type PageAiMark, type PageMetaDTO } from '@inkling/shared'
 import { useRemoveDivider, useSetDivider } from '../sidebarOrderApi'
 import { t } from '../i18n'
 import { PageIconGlyph } from './PageIconGlyph'
 import { type TreeNode, useTreeNav, useTreeRow } from './PageTree'
-import { useTreeDnd } from './dnd/AppDnd'
+import { useTreeRowDrag } from './dnd/AppDnd'
 import { EmojiPicker } from './EmojiPicker'
 import { MENU_BOX, MenuList } from './MenuList'
 import { AiSign, DividerGap, TreeDivider } from './TreeDivider'
@@ -42,6 +42,46 @@ function keepOnScreen(el: HTMLElement, move: Dispatch<SetStateAction<{ left: num
   return () => ro.disconnect()
 }
 
+/**
+ * Makes a row draggable and a place to drop on, and draws nothing. dnd-kit's hooks read a context that changes
+ * whenever a drag starts, ends or comes over another row, for every row of the tree; here that reaches these few
+ * hooks instead of the row (docs/PERFORMANCE.md, 0.47.1). Rendered after the row, so its element is there.
+ */
+const RowDnd = memo(function RowDnd({
+  page,
+  multi,
+  disabled,
+  rowRef,
+  listenersRef,
+}: {
+  page: PageMetaDTO
+  multi: Set<string> | null
+  disabled: boolean
+  rowRef: RefObject<HTMLDivElement | null>
+  listenersRef: RefObject<DraggableSyntheticListeners>
+}) {
+  // data.page — AppDnd's cross-boundary drop handler gets the target page meta from it.
+  // data.ids — a row in the multi-selection drags the whole selection along (otherwise just itself).
+  const { setNodeRef: setDragRef, listeners } = useDraggable({
+    id: page.id,
+    data: { page, ids: multi ? [...multi] : [page.id] },
+    disabled,
+  })
+  const { setNodeRef: setDropRef } = useDroppable({ id: page.id })
+  useLayoutEffect(() => {
+    listenersRef.current = listeners
+  }, [listenersRef, listeners])
+  useLayoutEffect(() => {
+    setDragRef(rowRef.current)
+    setDropRef(rowRef.current)
+    return () => {
+      setDragRef(null)
+      setDropRef(null)
+    }
+  }, [rowRef, setDragRef, setDropRef])
+  return null
+})
+
 // Memoized: a row re-renders only when its node (structurally shared — PageTree.buildTreeShared)
 // or its own flags (useTreeRow) change (docs/adr/0708-*).
 export const PageTreeItem = memo(function PageTreeItem({
@@ -65,7 +105,7 @@ export const PageTreeItem = memo(function PageTreeItem({
   const page = node.page
   const isFolder = page.kind === 'folder'
   const hasChildren = node.children.length > 0
-  const { isOpen, isActive, isSelected, renaming, multi } = useTreeRow(nav.store, page.id)
+  const { isOpen, isActive, isSelected, renaming, isWebShared, multi } = useTreeRow(nav.store, page.id)
   const kids = usePresence(isOpen && hasChildren)
   const kidMarks = useMemo(() => aiMarksShown(node.children.map((c) => c.page)), [node.children])
   // While the list closes it shows the elements of its last open render: a collapse changes props every
@@ -92,8 +132,6 @@ export const PageTreeItem = memo(function PageTreeItem({
   const createPage = useCreatePage(wsId)
   // Guest of this workspace (docs/adr/1252-*): the row menu keeps only what a guest may do.
   const guest = useIsGuest(wsId)
-  // Web-shared indicator — every row shares one list query (react-query cache).
-  const isWebShared = useSharedList(wsId).data?.items.some((it) => it.id === page.id) ?? false
   const updatePage = useUpdatePage(wsId)
   const failed = (err: unknown) => toast({ message: err instanceof ApiError ? err.message : t('tree.orderFailed') })
   // Divider above this row (docs/adr/2598-*): a page attribute, so it follows the page wherever it goes.
@@ -145,25 +183,10 @@ export const PageTreeItem = memo(function PageTreeItem({
   const rowRef = useRef<HTMLDivElement>(null)
   const iconBtnRef = useRef<HTMLButtonElement>(null)
 
-  // dnd
-  const { dragIds, over, activeId, divider: movingLine } = useTreeDnd()
-  const dragging = activeId !== null || movingLine !== null
-  // data.page — AppDnd's cross-boundary drop handler gets the target page meta from it.
-  // data.ids — a row in the multi-selection drags the whole selection along (otherwise just itself).
-  const { setNodeRef: setDragRef, listeners } = useDraggable({
-    id: page.id,
-    data: { page, ids: multi ? [...multi] : [page.id] },
-    // A guest cannot move pages (PATCH parentId/sortOrder is member-only, docs/adr/1252-*).
-    disabled: renaming || guest,
-  })
-  const { setNodeRef: setDropRef } = useDroppable({ id: page.id })
-  const setRowRef = (el: HTMLDivElement | null) => {
-    setDragRef(el)
-    setDropRef(el)
-    rowRef.current = el
-  }
-  const isDragging = dragIds.includes(page.id)
-  const overHere = over?.id === page.id ? over.position : null
+  // dnd: what a drag shows on this row; the row takes part in it through RowDnd
+  const overHere = useTreeRowDrag(page.id)
+  const isDragging = overHere === 'dragged'
+  const dragListeners = useRef<DraggableSyntheticListeners>(undefined)
 
   useEffect(() => {
     if (renaming) {
@@ -359,18 +382,18 @@ export const PageTreeItem = memo(function PageTreeItem({
         </TreeDivider>
       )}
       <div
-        ref={setRowRef}
+        ref={rowRef}
         data-row-id={page.id}
         role="treeitem"
         aria-selected={isSelected}
         aria-expanded={hasChildren ? isOpen : undefined}
-        {...(renaming ? {} : listeners)}
-        // Prevent the browser's text range selection on Shift+click.
-        // ⚠️ listeners contains dnd-kit MouseSensor's onMouseDown — overriding it here means mouse/trackpad
-        // drags (including three-finger drag) never start (2026-09-23 regression). Always chain the call.
+        // The two sensors of AppDnd start here (mouse and pen, touch); undefined while the row cannot be dragged.
+        // ⚠️ Both calls must stay: without them drags never start (2026-09-23 regression).
+        onTouchStart={(e) => dragListeners.current?.onTouchStart?.(e)}
         onMouseDown={(e) => {
+          // Prevent the browser's text range selection on Shift+click.
           if (e.shiftKey) e.preventDefault()
-          if (!renaming) listeners?.onMouseDown?.(e)
+          dragListeners.current?.onMouseDown?.(e)
         }}
         onClickCapture={(e) => {
           // ⌘/Ctrl+click = toggle, Shift+click = range. Both only select, without navigating (opening a page/expanding a folder).
@@ -397,7 +420,7 @@ export const PageTreeItem = memo(function PageTreeItem({
         } ${isDragging ? 'opacity-40' : ''}`}
         style={{ paddingLeft: depth * 14 }}
       >
-        {!guest && !page.dividerBefore && !dividerEdit && !renaming && !dragging && (
+        {!guest && !page.dividerBefore && !dividerEdit && !renaming && (
           <DividerGap depth={depth} onAdd={() => openDividerEdit('add')} onMiss={onTitleClick} />
         )}
         {overHere === 'before' && (
@@ -527,6 +550,8 @@ export const PageTreeItem = memo(function PageTreeItem({
           </div>
         )}
       </div>
+      {/* A guest cannot move pages (PATCH parentId/sortOrder is member-only, docs/adr/1252-*). */}
+      <RowDnd page={page} multi={multi} disabled={renaming || guest} rowRef={rowRef} listenersRef={dragListeners} />
 
       {ctxPresence.mounted &&
         lastCtx.current &&

@@ -430,8 +430,8 @@ export async function semanticStatus(now = Date.now()): Promise<SemanticStatusDT
   }
 }
 
-/** Tests only: forget cached vectors, query embeddings and status counts. */
-export function resetSemanticCachesForTests(): void {
+/** Another model (semanticIndexer.ts forgetSemanticState), and tests: forget cached vectors, query embeddings and status counts. */
+export function resetSemanticCaches(): void {
   caches.clear()
   loading.clear()
   tooBig.clear()

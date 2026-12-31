@@ -238,6 +238,7 @@ const TRIAL_ALLOWED: Record<string, keyof typeof WHY> = {
   'POST /auth/verify-email': 'NO_SESSION',
   'POST /auth/verify-email/send': 'NO_SESSION',
   'POST /auth/trial': 'NO_SESSION',
+  'POST /server-test/confirm': 'NO_SESSION',
   'POST /oauth/register': 'NO_SESSION',
   'POST /oauth/token': 'NO_SESSION',
   'POST /public/:token/unlock': 'NO_SESSION',

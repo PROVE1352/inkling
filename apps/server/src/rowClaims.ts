@@ -1,11 +1,12 @@
-import { sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { CLAIM_TTL_MAX_S, CONNECTION_SUGGEST_ONLY, ROW_CLAIM_KEPT_S, ROW_CLAIM_TTL_DEFAULT_S, workerTag } from '@inkling/shared'
-import type { RowClaimDTO, WorkspaceAccessRole } from '@inkling/shared'
+import type { RowAgentEditDTO, RowClaimDTO, WorkspaceAccessRole } from '@inkling/shared'
 import { demotionFor } from './agentTaint'
 import type { AuthUser } from './auth'
+import { recentEdit, recentEdits } from './changeRing'
 import { db, writeTx } from './db/index'
-import { pages } from './db/schema'
+import { pages, users } from './db/schema'
 import { AppError, badRequest } from './errors'
 import { assertClaimRoom, connectionKey, MAX_CLAIMS_PER_CONNECTION, UNKNOWN_HOLDER } from './leases'
 import { MAX_CLAIMS_PER_PERSON } from './limits'
@@ -96,6 +97,20 @@ export async function rowClaimsShown(ids: readonly string[], user: AuthUser, rol
   return new Map((await rowClaims(ids, user)).map((c) => [c.pageId, shown(c)]))
 }
 
+/** Rows of a screen that an agent changed a moment ago (docs/adr/3182-*), by row. The caller has checked that the rows are visible. Nothing recent: no question to the database. */
+export async function rowEditsShown(ids: readonly string[], user: AuthUser, role: WorkspaceAccessRole): Promise<Map<string, RowAgentEditDTO>> {
+  if (connectionKey(user)) return new Map()
+  const found = ids.flatMap((id) => {
+    const e = recentEdit(id)
+    return e ? [{ id, e }] : []
+  })
+  if (!found.length) return new Map()
+  const at = (ms: number) => new Date(ms).toISOString()
+  if (role === 'guest') return new Map(found.map(({ id, e }) => [id, { at: at(e.at) }]))
+  const names = new Map((await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [...new Set(found.map(({ e }) => e.userId))]))).map((u) => [u.id, u.name]))
+  return new Map(found.map(({ id, e }) => [id, { at: at(e.at), client: e.via, ...(e.userId === user.id ? { own: true as const } : { person: names.get(e.userId) ?? '' }) }]))
+}
+
 /** Changes when a row of this database that this person sees is claimed, given back, kept longer or let go (part of the rows' ETag). */
 export async function rowClaimsMark(collectionId: string, userId: string): Promise<string> {
   const [r] = (await db.execute(sql`
@@ -105,6 +120,18 @@ export async function rowClaimsMark(collectionId: string, userId: string): Promi
        AND ${connectionLiveSql(sql`l.connection`, sql`l.workspace_id`)}
   `)) as unknown as { v: string }[]
   return r?.v ?? ''
+}
+
+/**
+ * For the ETag of a database: changes when an agent writes one of its rows, and once more when that is a minute ago (docs/adr/3182-*).
+ * Only for rows this reader sees: an ETag that moves a minute after nothing was written says that there is a row, and that an agent wrote it.
+ */
+export async function recentEditsMark(collectionId: string, userId: string): Promise<string> {
+  const edits = recentEdits(collectionId)
+  if (!edits.size) return ''
+  const seen = await db.select({ id: pages.id }).from(pages).where(and(inArray(pages.id, [...edits.keys()]), eq(pages.parentId, collectionId), visibleTo(userId)))
+  const ids = new Set(seen.map((r) => r.id))
+  return [...edits].flatMap(([id, at]) => (ids.has(id) ? [`${id}${at}`] : [])).join()
 }
 
 const minute = (iso: string) => `${iso.slice(0, 16)}Z`

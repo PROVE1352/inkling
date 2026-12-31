@@ -14,6 +14,7 @@ import type {
   UpdateOnboardingInput,
 } from '@inkling/shared'
 import { db } from '../db/index'
+import { onboardingOn } from '../settings/registry'
 import { AppError, conflict } from '../errors'
 import { pages, userOnboarding, workspaceMembers, workspaces } from '../db/schema'
 import type { Locale } from '../i18n'
@@ -79,8 +80,7 @@ const EVENT_SET = new Set<string>(ONBOARDING_CLIENT_EVENTS)
 
 /** ONBOARDING=off (or 0/false/no) turns the whole thing off for this server. Read per call (tests switch it). */
 export function onboardingEnabled(): boolean {
-  const v = (process.env.ONBOARDING ?? '').trim().toLowerCase()
-  return !(v === 'off' || v === '0' || v === 'false' || v === 'no')
+  return onboardingOn()
 }
 
 /**

@@ -103,6 +103,16 @@ export class NotionClient {
     throw new AppError(502, 'NOTION_ERROR', `Notion API error: ${message}`)
   }
 
+  /** Whose token this is: the workspace, or the name of the integration. `refused`: Notion does not know the token. */
+  async whoAmI(): Promise<{ refused: boolean; name: string | null }> {
+    const res = await fetch(`${NOTION_API}/users/me`, { headers: this.authHeaders(), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+    if (res.status === 401 || res.status === 403) return { refused: true, name: null }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const me = (await res.json()) as { name?: unknown; bot?: { workspace_name?: unknown } | null }
+    const name = me.bot?.workspace_name || me.name
+    return { refused: false, name: typeof name === 'string' ? name.slice(0, 100) : null }
+  }
+
   /** Create a child page with only a title (children are appended afterwards). */
   async createPage(parentPageId: string, title: string): Promise<CreatedPage> {
     return this.request<CreatedPage>('POST', '/pages', {

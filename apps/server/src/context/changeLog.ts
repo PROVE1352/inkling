@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { WAS_PROP_PREFIX } from '@inkling/shared'
 import { db } from '../db/index'
 import { pageChanges } from '../db/schema'
-import { drainOutbox, enqueue, failRow, OUTBOX_ORIGIN, outboxCommitted, registerOutboxHandler } from '../outbox'
+import { drainOutbox, enqueue, failRow, onOutboxAnnouncement, OUTBOX_ORIGIN, outboxCommitted, registerOutboxHandler } from '../outbox'
 import type { Exec, RetryPolicy } from '../outbox'
 import { authorOfAll, authorOfSection, liveEditors } from './attribution'
 import { notifyPageEdited } from '../notify/producers'
@@ -11,6 +11,8 @@ import { computeSectionChanges } from './sectionChanges'
 import { changeWheres } from './sectionLineage'
 import type { ChangeWhere } from './sectionLineage'
 import { changePassStarting, notifyChangesCommitted } from './changeWait'
+import { forgetRings, noteChanges } from '../changeRing'
+import type { Change } from '../changeRing'
 import { isAgentVia } from '../agentVia'
 import type { SectionChange, SectionChangeKind } from './sectionChanges'
 import { openToAll } from '../sight'
@@ -126,6 +128,7 @@ type ChangeOp =
       scope: string
       ownerId: string | null
       actor: EditActor | null
+      conn?: string | null
       /** People typing in the page at log time (excluded from "page you follow changed"). */
       typing: string[]
       /** No request wrote it and one person typed it: the row is theirs (docs/adr/2935-*). */
@@ -141,6 +144,7 @@ type ChangeOp =
       scope: string
       ownerId: string | null
       actor: EditActor | null
+      conn?: string | null
       text: string | null
       /**
        * The first index's sections as 'added' changes, for a page whose page_added was already
@@ -156,6 +160,8 @@ type ChangeOp =
       op: 'events'
       workspaceId: string
       actor: EditActor | null
+      /** The connection it came through. Apart from the actor, which goes on to webhooks and automations. */
+      conn?: string | null
       events: { pageId: string; kind: PageEventKind; before: string | null; after: string | null; scope: string; ownerId: string | null; keys?: string[] | null; noAuto?: boolean | null }[]
       /** Values for the row history (docs/adr/2820-*). `above`: the page above each event's page, once when all share it. `ords`: the events' places in `cells`, null = in order. */
       history?: HistoryOp
@@ -243,6 +249,7 @@ export async function recordSectionChanges(delta: PageSectionDelta, exec?: Exec)
       scope: delta.scope,
       ownerId: delta.ownerId,
       actor,
+      conn: by?.conn ?? null,
       text: fits(text) ? text : null,
       ...(sections.length
         ? {
@@ -274,6 +281,7 @@ export async function recordSectionChanges(delta: PageSectionDelta, exec?: Exec)
         scope: delta.scope,
         ownerId: delta.ownerId,
         actor,
+        conn: by?.conn ?? null,
         typing: liveEditors(delta.pageId),
         typedBy,
         single: !!(actor || typedBy),
@@ -378,6 +386,7 @@ export async function recordPageEvents(events: PageEvent[], actor: EditActor | n
                'op', 'events',
                'workspaceId', p.workspace_id,
                'actor', ${JSON.stringify(actorJson(actor))}::jsonb,
+               'conn', ${actor?.conn ?? null}::text,
                'events', jsonb_agg(jsonb_build_object(
                   'pageId', ev.page_id, 'kind', ev.kind, 'before', ev.before, 'after', ev.after,
                   'scope', CASE WHEN ev.kind = 'page_visibility'
@@ -527,6 +536,24 @@ function workspaceOf(op: ChangeOp): string | null {
   return op.op === 'relabel' ? null : op.workspaceId
 }
 
+/** Where something changed that a connection may have been given: sections and cells. A page in the trash or out of sight is told of to nobody, a name or a place is not what it was given. */
+function changesIn(op: ChangeOp, at: number): Change[] {
+  if (op.op === 'relabel') return []
+  const by = (userId: string | null) => ({ userId, via: op.actor?.via ?? null, conn: op.conn ?? null, agent: op.actor?.agent ?? null, run: op.actor?.run ?? null })
+  const owner = (x: { scope: string; ownerId: string | null }) => (x.scope === 'private' ? (x.ownerId ?? '') : null)
+  if (op.op === 'events') {
+    return op.events.flatMap((e, i) =>
+      e.kind !== 'page_props' ? [] : [{ workspaceId: op.workspaceId, pageId: e.pageId, above: (op.above?.length === 1 ? op.above[0] : op.above?.[i]) ?? null, what: 'cells' as const, places: e.keys ?? null, by: by(op.actor?.userId ?? null), owner: owner(e), at }],
+    )
+  }
+  const places = ((op.op === 'sections' ? op.changes : op.sections) ?? []).flatMap((c) => (c.kind === 'moved' ? [] : c.prevAnchor && c.prevAnchor !== c.anchor ? [c.anchor, c.prevAnchor] : [c.anchor]))
+  return places.length ? [{ workspaceId: op.workspaceId, pageId: op.pageId, above: null, what: 'text', places, by: by(op.actor?.userId ?? op.typedBy ?? null), owner: owner(op), at }] : []
+}
+// Lines that another process stored were never seen here.
+onOutboxAnnouncement((topic) => {
+  if (topic === 'change') forgetRings()
+})
+
 async function changePass(isolate: boolean): Promise<number> {
   automationQueued = false
   automationForeign = false
@@ -536,9 +563,11 @@ async function changePass(isolate: boolean): Promise<number> {
   let notifiedForeign = false
   let linesQueued = false
   const logged = new Set<string>()
+  const changes: Change[] = []
   const passEpoch = changePassStarting()
   const n = await db.transaction(async (tx) => {
     logged.clear()
+    changes.length = 0
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${CHANGE_LOG_LOCK})`)
     const rows = (await tx.execute(sql`
       SELECT id::text AS id, payload, attempts, origin, available_at <= clock_timestamp() AS due
@@ -556,6 +585,7 @@ async function changePass(isolate: boolean): Promise<number> {
     for (const r of rows) {
       const ids = pagesOf(r.payload)
       const hadLines = r.payload.op === 'events' && !!r.payload.history
+      const seen = changesIn(r.payload, at.getTime()) // before its lines are taken out
       if (hadLines && (await storeLines(tx, r.payload as Extract<ChangeOp, { op: 'events' }>, held, isolate, log))) linesQueued = true
       if (!r.due || ids.some((id) => blocked.has(id))) {
         for (const id of ids) blocked.add(id)
@@ -568,6 +598,7 @@ async function changePass(isolate: boolean): Promise<number> {
           if (r.origin !== OUTBOX_ORIGIN) notifiedForeign = true
         }
         done.push(r.id)
+        changes.push(...seen)
         const w = workspaceOf(r.payload)
         if (w) logged.add(w)
         continue
@@ -579,6 +610,7 @@ async function changePass(isolate: boolean): Promise<number> {
           if (r.origin !== OUTBOX_ORIGIN) notifiedForeign = true
         }
         done.push(r.id)
+        changes.push(...seen)
         const w = workspaceOf(r.payload)
         if (w) logged.add(w)
       } catch (err) {
@@ -586,12 +618,14 @@ async function changePass(isolate: boolean): Promise<number> {
         if (hadLines) await dropLinesOf(tx, r.id)
         const s = await failRow(tx, 'change', Number(r.id), r.attempts + 1, err, CHANGE_RETRY)
         log(`[change-log] outbox row ${r.id} failed (${s}): ${errorText(err)}`)
+        if (s === 'dead') changes.push(...seen) // the change is there, only its line never will be
       }
     }
     if (done.length) await tx.execute(sql`DELETE FROM outbox WHERE id = ANY(${`{${done.join(',')}}`}::bigint[])`)
     await changeLogTestHooks.beforeCommit?.()
     return done.length
   })
+  if (n > 0 || changes.length) noteChanges(changes) // docs/adr/3180-*
   // Follower events carry the origin of their change row: another process is told (docs/adr/1150-*).
   if (notified) outboxCommitted(['notify'], { foreign: notifiedForeign })
   if (linesQueued) outboxCommitted(['history'])

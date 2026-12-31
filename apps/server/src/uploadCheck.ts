@@ -15,9 +15,7 @@ import { agentUploadEnv } from './agentUploads'
  * One file through a connection (AGENT_UPLOAD_MAX_MB, default 5, at most 8: the MCP request body is
  * 12 MB and base64 adds a third, JSON a little more; docs/adr/2065-*).
  */
-export const AGENT_UPLOAD_MAX_BYTES = agentUploadEnv.maxBytes
-/** Bytes a person's connections may upload per rolling 24 hours (AGENT_UPLOAD_DAILY_MB, default 200; null = no budget). */
-export const AGENT_UPLOAD_DAILY_BYTES = agentUploadEnv.dailyBytes
+export const agentUploadMaxBytes = () => agentUploadEnv.maxBytes
 
 const BINARY: Record<string, string> = {
   '.png': 'image/png',

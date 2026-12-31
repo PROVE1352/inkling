@@ -36,9 +36,9 @@ export async function parseFrom(ctx: ToolCtx, from: readonly unknown[] | undefin
 
 /** A title as it is quoted, without the control characters a terminal would act on. */
 // eslint-disable-next-line no-control-regex
-const titled = (title: string) => quoted(title.replace(/[\u0000-\u001F\u007F-\u009F]+/g, ' '))
-const minute = (iso: string) => `${iso.slice(0, 16)}Z`
-const sect = (a: string) => `§${[...attr(a)].slice(0, 80).join('')}`
+export const titled = (title: string) => quoted(title.replace(/[\u0000-\u001F\u007F-\u009F]+/g, ' '))
+export const minute = (iso: string) => `${iso.slice(0, 16)}Z`
+export const sect = (a: string) => `§${[...attr(a)].slice(0, 80).join('')}`
 
 /** `"Sales of January" (1a2b3c4d, unchanged)`, `"Prices" (5e6f7a8b§2026, changed 2026-12-27T05:44Z in §rent)` */
 function sourceText(s: BasisSourceDTO): string {

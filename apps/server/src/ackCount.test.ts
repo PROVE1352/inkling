@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Hocuspocus } from '@hocuspocus/server'
 import { WebSocket, WebSocketServer } from 'ws'
 import * as Y from 'yjs'
-import { keepOneDocument } from './collabUnload'
+import { endSilentLines, keepOneDocument } from './collabUnload'
 
 // The provider and the web app's own modules live in apps/web; like offlineSync.db.test.ts, not type-checked here.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -58,8 +58,32 @@ class Line {
 }
 
 describe('acknowledged means on the server (ADR 3045)', () => {
-  const server = new Hocuspocus({ quiet: true, debounce: 50, unloadImmediately: false } as any)
-  keepOneDocument(server) // as collab.ts: without it a page opened again while it leaves memory is lost
+  // What the app's database is: a document that leaves memory has been stored, and comes back from there. So what the server has
+  // is not only what is in its memory: an answer may be on its way while the document leaves.
+  const database = () => {
+    const stored = new Map<string, Uint8Array>()
+    return {
+      stored,
+      async onStoreDocument({ documentName, document }: any) {
+        stored.set(documentName, Y.encodeStateAsUpdate(document))
+      },
+      async onLoadDocument({ documentName, document }: any) {
+        if (stored.has(documentName)) Y.applyUpdate(document, stored.get(documentName)!)
+      },
+    }
+  }
+  const databases = new Map<Hocuspocus, Map<string, Uint8Array>>()
+  // Signing in is required, as in the app (it has to be said here: set later it counts for nothing). Without it a page let go of alone is
+  // opened again, empty, by the next edit sent to it, which is acknowledged though what it was typed into is missing.
+  const start = (options: object) => {
+    const db = database()
+    const h = new Hocuspocus({ quiet: true, debounce: 50, extensions: [db], onAuthenticate: async () => {}, ...options } as any)
+    databases.set(h, db.stored)
+    keepOneDocument(h) // as collab.ts: without it a page opened again while it leaves memory is lost
+    endSilentLines(h)
+    return h
+  }
+  const server = start({ unloadImmediately: false })
   let http: Server
   let port = 0
   let lib: any
@@ -69,11 +93,15 @@ describe('acknowledged means on the server (ADR 3045)', () => {
   let withSocket: any
   const open = new Set<{ close: () => void }>()
 
-  // as the app's server: at most 2 MB in one message, and nobody signed in for a while is sent away (4401)
-  const strict = new Hocuspocus({ quiet: true, debounce: 50, timeout: 400 } as any)
-  keepOneDocument(strict)
+  // as the app's server: at most 2 MB in one message
+  const strict = start({})
   let strictHttp: Server
   let strictPort = 0
+  // nobody signed in for a while is sent away (4401), after 0.4 s here instead of 30. The same time is given to an answer to a
+  // ping, so what is not about that time has no place here: a busy machine takes longer
+  const hasty = start({ timeout: 400 })
+  let hastyHttp: Server
+  let hastyPort = 0
   const listen = async (h: Hocuspocus, maxPayload: number) => {
     const at = createServer()
     new WebSocketServer({ server: at, maxPayload }).on('connection', (ws, req) => {
@@ -81,7 +109,6 @@ describe('acknowledged means on the server (ADR 3045)', () => {
       h.handleConnection(ws, req)
     })
     await new Promise<void>((r) => at.listen(0, '127.0.0.1', r))
-    h.configuration.onAuthenticate = async () => {}
     return at
   }
 
@@ -93,10 +120,12 @@ describe('acknowledged means on the server (ADR 3045)', () => {
     port = (http.address() as AddressInfo).port
     strictHttp = await listen(strict, 2 * 1024 * 1024)
     strictPort = (strictHttp.address() as AddressInfo).port
+    hastyHttp = await listen(hasty, 2 * 1024 * 1024)
+    hastyPort = (hastyHttp.address() as AddressInfo).port
   })
   after(async () => {
     for (const b of open) b.close()
-    for (const h of [http, strictHttp]) {
+    for (const h of [http, strictHttp, hastyHttp]) {
       h.closeAllConnections()
       await new Promise((r) => h.close(r))
     }
@@ -104,14 +133,14 @@ describe('acknowledged means on the server (ADR 3045)', () => {
 
   let names = 0
   /** A browser with one document open. `doc`: what its device copy held. */
-  function browser(opts: { name?: string; doc?: Y.Doc; line?: Line; token?: () => Promise<string>; fixed?: boolean; strict?: boolean; socket?: any; onZero?: () => void } = {}) {
+  function browser(opts: { name?: string; doc?: Y.Doc; line?: Line; token?: () => Promise<string>; fixed?: boolean; strict?: boolean; hasty?: boolean; socket?: any; onZero?: () => void } = {}) {
     const line = opts.line ?? new Line()
     const name = opts.name ?? `doc${++names}`
     const doc = opts.doc ?? new Y.Doc()
-    const on = opts.strict ? strict : server
+    const [on, at] = opts.hasty ? [hasty, hastyPort] : opts.strict ? [strict, strictPort] : [server, port]
     class LineSocket extends WebSocket {
       constructor(_url: string, protocols?: string | string[]) {
-        super(line.up ? `ws://127.0.0.1:${opts.strict ? strictPort : port}` : 'ws://127.0.0.1:1', protocols)
+        super(line.up ? `ws://127.0.0.1:${at}` : 'ws://127.0.0.1:1', protocols)
         line.opened++
         line.sockets.add(this)
         this.on('close', () => line.sockets.delete(this))
@@ -142,11 +171,26 @@ describe('acknowledged means on the server (ADR 3045)', () => {
     const provider = new lib.HocuspocusProvider({ websocketProvider: socket, name, document: doc, broadcast: false, preserveConnection: true, token: opts.token ?? 'cookie' })
     if (opts.fixed !== false) countAcksExactly(provider)
     const text = doc.getText('t')
-    const onServer = () => {
+    /** what the server has: in memory, or stored when it left */
+    const kept = (): Y.Doc => {
       const d = on.documents.get(name)
-      if (!d) return false
-      const has = Y.decodeStateVector(Y.encodeStateVector(d))
-      return [...Y.decodeStateVector(Y.encodeStateVector(doc))].every(([client, clock]) => (has.get(client) ?? 0) >= clock)
+      if (d && !d.isLoading) return d
+      const update = databases.get(on)!.get(name)
+      const copy = new Y.Doc()
+      if (update) Y.applyUpdate(copy, update)
+      return copy
+    }
+    const missing = () => {
+      const has = Y.decodeStateVector(Y.encodeStateVector(kept()))
+      return [...Y.decodeStateVector(Y.encodeStateVector(doc))].filter(([client, clock]) => (has.get(client) ?? 0) < clock).map(([client, clock]) => `${client}: ${has.get(client) ?? 0} of ${clock}`)
+    }
+    const onServer = () => missing().length === 0
+    const textThere = () => kept().getText('t').toString()
+    /** for the message of a failure: some texts here are megabytes */
+    const short = () => (text.length > 200 ? `${text.toString().slice(0, 200)}… (${text.length})` : text.toString())
+    const there = () => {
+      const d = on.documents.get(name)
+      return `${d ? `in memory${d.isLoading ? ', loading' : ''}, ${d.getConnectionsCount()} connected` : 'not in memory'}, ${databases.get(on)!.has(name) ? 'stored' : 'never stored'}`
     }
     const broken: string[] = []
     // what passed last, for the message of a failure
@@ -165,7 +209,8 @@ describe('acknowledged means on the server (ADR 3045)', () => {
       void number
       if (provider.unsyncedChanges < 0) broken.push('below zero')
       if (provider.unsyncedChanges !== 0) return
-      if (!onServer()) broken.push(`acknowledged without the server having "${text.toString()}"`)
+      const lacks = missing()
+      if (lacks.length) broken.push(`acknowledged without the server having "${short()}" (client: clock ${lacks.join(', ')}; ${there()})\n${seen.join('\n')}`)
       opts.onZero?.()
     })
     const b = {
@@ -175,6 +220,10 @@ describe('acknowledged means on the server (ADR 3045)', () => {
       socket,
       provider,
       onServer,
+      textThere,
+      /** the server's end of this document's connection */
+      serverEnd: (): any => on.documents.get(name)!.getConnections()[0],
+      inMemory: () => on.documents.has(name),
       type: (s: string) => {
         for (const c of s) text.insert(text.length, c)
       },
@@ -186,9 +235,9 @@ describe('acknowledged means on the server (ADR 3045)', () => {
         socket.checkConnection()
       },
       settled: async () => {
-        await until(() => provider.unsyncedChanges === 0 && provider.isSynced, () => `"${text.toString()}" acknowledged (count ${provider.unsyncedChanges}, server has it: ${onServer()})\n${seen.join('\n')}`)
+        await until(() => provider.unsyncedChanges === 0 && provider.isSynced, () => `"${short()}" acknowledged (count ${provider.unsyncedChanges}, server has it: ${onServer()}, ${there()})\n${seen.join('\n')}`)
         assert.deepEqual(broken, [])
-        assert.equal(on.documents.get(name)!.getText('t').toString(), text.toString())
+        assert.ok(textThere() === text.toString(), `the server's text is another one than "${short()}" (${there()})`)
       },
       close: () => {
         open.delete(b)
@@ -257,6 +306,44 @@ describe('acknowledged means on the server (ADR 3045)', () => {
       b.close()
     })
 
+  it('an answer still on its way when the document leaves the memory of the server: it has been stored', async () => {
+    const other = browser({ strict: true })
+    const b = browser({ strict: true, socket: other.socket, line: other.line })
+    await other.settled()
+    await b.settled()
+    b.type('x')
+    b.line.stalled = true // after it was sent; what comes back waits
+    await until(() => b.onServer() && b.line.held.length >= 2, 'the update and its answer on their way')
+    assert.equal(b.said(), false)
+    b.serverEnd().close() // this page only: the other one keeps the socket
+    await until(() => !b.inMemory(), 'out of memory')
+    b.line.resume()
+    await b.settled()
+    assert.equal(b.inMemory(), false)
+    assert.equal(b.line.opened, 1)
+    b.close()
+    other.close()
+  })
+
+  it('one page of a shared socket did not get its answer to a ping: the socket ends, and what is typed then arrives', async () => {
+    const other = browser({ strict: true })
+    const b = browser({ strict: true, socket: other.socket, line: other.line })
+    b.type('before ')
+    await other.settled()
+    await b.settled()
+    // its ping is due and unanswered; the one of the other page, sent at another moment, is not
+    const end = b.serverEnd()
+    end.pongReceived = false
+    end.check()
+    b.type('after')
+    other.type('there too')
+    await b.settled()
+    await other.settled()
+    assert.equal(b.line.opened, 2)
+    b.close()
+    other.close()
+  })
+
   it('dropped again right after it is back, many times', async () => {
     const b = browser()
     b.type('a')
@@ -290,7 +377,7 @@ describe('acknowledged means on the server (ADR 3045)', () => {
     await sleep(20)
     gate() // the sync gate answers after the socket is open
     await until(() => left, 'let go')
-    assert.equal(server.documents.get(b.name)!.getText('t').toString(), 'first visit, second visit')
+    assert.equal(b.textThere(), 'first visit, second visit')
     b.close()
   })
 
@@ -409,7 +496,7 @@ describe('acknowledged means on the server (ADR 3045)', () => {
     for (const n of [0, 1]) {
       const doc = new Y.Doc()
       doc.getText('t').insert(0, `offline ${n} `)
-      tabs.push(browser({ name: 'twice', doc, strict: true, token: withSocket(check, () => tabs[n].socket) }))
+      tabs.push(browser({ name: 'twice', doc, hasty: true, token: withSocket(check, () => tabs[n].socket) }))
     }
     await until(() => tabs.every((b) => !b.socket.shouldConnect), 'sent away')
     await sleep(100)
@@ -456,7 +543,6 @@ describe('acknowledged means on the server (ADR 3045)', () => {
     // and one over the 2 MB of a message, of characters of one, three and four bytes
     text.insert(5, 'x한🙂'.repeat(700_000))
     await second.settled()
-    assert.equal(strict.documents.get(second.name)!.getText('t').toString(), text.toString())
     first.type('!')
     await first.settled()
     assert.equal(first.line.opened, opened)
@@ -493,7 +579,7 @@ describe('acknowledged means on the server (ADR 3045)', () => {
       await first.settled()
       undo.undo()
       await second.settled()
-      assert.ok(strict.documents.get(second.name)!.getText('t').toString().includes('typed after it'))
+      assert.ok(second.textThere().includes('typed after it'))
       assert.equal(first.line.opened, opened + (again ? 1 : 0), 'never closed by the server')
       if (!again) {
         // what is undone may come back, and stays here again

@@ -126,9 +126,9 @@ export async function storeLines(tx: Tx, op: OpWithHistory, held: Set<string>, i
   return true
 }
 
-/** The op as it stays in the outbox when the feed has to wait: without the values, which are stored or queued by now. */
+/** The op as it stays in the outbox when the feed has to wait: without the values, which are stored or queued by now. `above` is asked for when its turn comes (changesIn). */
 export async function dropLinesOf(tx: Exec, outboxId: string): Promise<void> {
-  await tx.execute(sql`UPDATE outbox SET payload = payload - '{history,above,ords}'::text[] WHERE id = ${outboxId}::bigint`)
+  await tx.execute(sql`UPDATE outbox SET payload = payload - '{history,ords}'::text[] WHERE id = ${outboxId}::bigint`)
 }
 
 /** One pass over the lines that wait, under the change-log lock (`lock`), so that none overtakes another. */

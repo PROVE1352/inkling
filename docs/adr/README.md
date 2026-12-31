@@ -1474,6 +1474,14 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [3150](3150-an-id-is-written-one-way.md) | An id is written one way | Accepted |
 | [3165](3165-another-site-sends-rows-through-a-public-form.md) | Another site sends rows through a public form | Accepted |
 
+## 318x Agents hear what changed (0.46)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3180](3180-an-agent-hears-what-others-changed-of-what-it-read.md) | An agent hears at the end of an answer what others changed of what it read | Accepted |
+| [3181](3181-a-task-is-not-closed-over-an-unseen-change.md) | A task is not closed over a change its agent has not seen, once | Accepted |
+| [3182](3182-the-screen-says-where-an-agent-wrote-a-moment-ago.md) | The screen says where an agent wrote a moment ago | Accepted |
+
 ## 316x What was written from what (0.40)
 
 | ADR | Title | Status |
@@ -1527,6 +1535,7 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 
 | ADR | Title | Status |
 |---|---|---|
+| [3183](3183-an-open-database-is-told-that-it-changed.md) | An open database is told that it changed | Accepted |
 | [3190](3190-a-file-is-in-place-before-its-row.md) | A file is in its place before its row is made | Accepted |
 
 ## 3010–3029 Roles: who may see a page (0.36)
@@ -1591,3 +1600,15 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [3043](3043-quick-notes.md) | Quick notes: a text box that opens from anywhere | Accepted |
 | [3044](3044-unsent-edits-go-up-by-themselves.md) | Unsent edits go up by themselves; kept ones come back at one press | Accepted |
 | [3045](3045-an-acknowledgement-counts-for-what-was-sent.md) | An acknowledgement counts for what was sent | Accepted |
+
+## 321x Server settings on the screen (0.46)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3210](3210-server-settings-on-the-admin-screen.md) | Server settings on the admin screen | Accepted |
+| [3211](3211-settings-in-use-without-a-restart.md) | Settings in use without a restart | Accepted |
+| [3212](3212-a-stored-setting-that-cannot-be-read.md) | A stored setting that cannot be read closes | Accepted |
+| [3213](3213-changes-of-settings-are-recorded.md) | Changes of settings are recorded, and do not overwrite each other | Accepted |
+| [3214](3214-services-are-tried-out-before-they-are-on.md) | Mail, company sign-in, semantic search and Notion: tried out, then on | Accepted |
+| [3215](3215-settings-of-the-screen-as-lines-for-the-file.md) | What was set on the screen, as lines for the file | Accepted |
+| [3216](3216-what-to-do-next.md) | What to do next: the first steps, what is to be fixed, a new version | Accepted |

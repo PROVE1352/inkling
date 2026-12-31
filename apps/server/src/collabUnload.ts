@@ -1,4 +1,4 @@
-import type { Document, Hocuspocus } from '@hocuspocus/server'
+import type { Connection, Document, Hocuspocus } from '@hocuspocus/server'
 
 /**
  * One document in memory per page. Hocuspocus 2.15.3 takes a document out of memory by its name, some time
@@ -49,4 +49,23 @@ export function keepOneDocument(h: Hocuspocus): void {
     })
     return create(...args)
   }
+}
+
+/** Hocuspocus's ConnectionTimeout */
+const NO_PONG = 4408
+
+/**
+ * A line that does not answer ends for every page on it (docs/adr/3045-*). Each page of a browser's one socket has a ping of its own,
+ * and Hocuspocus lets go only of the page whose ping stayed unanswered; the socket is closed with the last one. When the line
+ * came back in between, that page was gone here while the browser took it for connected: nothing typed there was
+ * taken, and nothing of others arrived, until the socket ended for another reason. The browser is told by the end of the socket.
+ */
+export function endSilentLines(h: Hocuspocus): void {
+  h.configuration.extensions.push({
+    async connected({ connectionInstance }: { connectionInstance: Connection }) {
+      connectionInstance.onClose((_document, event) => {
+        if (event?.code === NO_PONG) connectionInstance.webSocket.close(event.code, event.reason)
+      })
+    },
+  })
 }

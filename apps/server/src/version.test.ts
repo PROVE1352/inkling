@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
-import { isNewerRelease, normalizeVersion, parseRelease, parseReleaseList, readBuildId, sanitizeBuild } from './version'
+import { isNewerRelease, normalizeVersion, parseRelease, parseReleaseList, readBuildId, releasePoints, sanitizeBuild } from './version'
 
 describe('build id', () => {
   it('reads WEB_DIST/build.json before the env fallback', () => {
@@ -68,6 +68,16 @@ describe('release check', () => {
     assert.equal(parseReleaseList([rel('v1.0.0', ''), rel('v0.9.0', null)], '0.8.0').securityFix, null) // no notes to read
     assert.equal(parseReleaseList([rel('v1.0.0', '### 보안\n- 수정')], '0.8.0').securityFix, true)
     assert.equal(parseReleaseList([rel('v1.0.0', 'Security: see below')], '0.8.0').securityFix, false)
-    assert.deepEqual(parseReleaseList({ message: 'Not Found' }, '0.8.0'), { latest: null, securityFix: null })
+    assert.deepEqual(parseReleaseList({ message: 'Not Found' }, '0.8.0'), { latest: null, securityFix: null, notes: [] })
+  })
+
+  it('the points of release notes: top-level bullets with their next lines, without markup, a few', () => {
+    const notes = '# 1.0.0\n\nMigration 0090.\n\n### Added\n- **Groups** in [your list](https://example.com) of `things`,\n  up to three\n  - a detail\n* Second\n\nText\n  indented text\n'
+    assert.deepEqual(releasePoints(notes), ['Groups in your list of things, up to three', 'Second'])
+    assert.equal(releasePoints(Array.from({ length: 30 }, (_, i) => `- point ${i}`).join('\n')).length, 8)
+    assert.equal(releasePoints(`- ${'x'.repeat(400)}`)[0].length, 241)
+    assert.deepEqual([releasePoints(null), releasePoints('nothing listed')], [[], []])
+    const rel = (tag: string, body: string) => ({ tag_name: tag, html_url: '', body })
+    assert.deepEqual(parseReleaseList([rel('v1.0.0', '- old'), rel('v1.1.0', '- new')], '1.0.0').notes, ['new'])
   })
 })

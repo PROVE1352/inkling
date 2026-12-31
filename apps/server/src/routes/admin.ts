@@ -33,6 +33,7 @@ import { newSignupKey, newTempPassword } from '../util'
 import { resolveLocale } from '../i18n'
 import { disableTwoFactor } from '../twoFactor'
 import { HASH_RE, hashSignupKey, protectSecret, signupKeyHint, tryRevealSecret } from '../secretsAtRest'
+import { registerServerSettingsRoutes } from '../settings/routes'
 import { registerAdminStatusRoutes } from '../status/routes'
 
 /**
@@ -63,6 +64,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
   const log = (msg: string) => app.log.info(msg)
   // Server status summary for admins (docs/adr/1230-*)
   await registerAdminStatusRoutes(app)
+  await registerServerSettingsRoutes(app)
 
   /** Load the target user; 404 if missing */
   const loadUser = async (id: string) => {

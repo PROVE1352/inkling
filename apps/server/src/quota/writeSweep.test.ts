@@ -222,6 +222,12 @@ const ROUTES: Record<string, Entry> = {
   'POST /admin/signup-keys/:key/send-invite': { open: ADMIN },
   'POST /admin/ip-bans': { open: ADMIN },
   'POST /admin/backups/run': { open: ADMIN },
+  'PUT /admin/settings': { open: ADMIN },
+  'POST /admin/settings/effect': { open: READS },
+  'POST /admin/settings/changes/:id/undo': { open: ADMIN },
+  'POST /admin/settings/test/:service': { open: ADMIN },
+  'POST /admin/setup/close': { open: ADMIN },
+  'POST /server-test/confirm': { open: 'the button in the test mail of an administrator; nothing is stored' },
   'POST /admin/plugins/:id/approve': { open: ADMIN },
   'POST /admin/plugins/:id/disable': { open: ADMIN },
 }

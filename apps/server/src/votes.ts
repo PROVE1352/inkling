@@ -17,6 +17,7 @@ import { isAiRequest } from './aiScope'
 import { assertAgentAllowed } from './agentAccess'
 import { getUser, requireUser } from './auth'
 import { broadcastToUser } from './collab'
+import { OPEN_MS } from './liveRows'
 import { db, retryOnDeadlock } from './db/index'
 import { collections, rowVotes } from './db/schema'
 import { assertPageCommentable, assertPageEditable, CAP_COMMENT } from './editLock'
@@ -75,8 +76,7 @@ export function openVotes(fields: CollectionField[]): CollectionField[] {
 // who has the database open (docs/adr/2904-*)
 // ---------------------------------------------------------------------------
 
-/** Three polls of an open screen. */
-const WATCH_MS = 45_000
+
 /**
  * Votes close together are one message: half a second, more in a long database, since each message makes every open
  * screen read all its rows again (2,000 rows are about 75 ms and 1.4 MB): 1 ms a row, at most 5 s.
@@ -93,7 +93,8 @@ export function watchVotes(collectionId: string, userId: string, fields: Collect
   let who = watchers.get(collectionId)
   if (!who && watchers.size >= 1000) forgetWatchers(now)
   if (!who) watchers.set(collectionId, (who = new Map()))
-  who.set(userId, now + WATCH_MS)
+  // a screen that is told of changes asks rarely (docs/adr/3183-*)
+  who.set(userId, now + OPEN_MS)
   if (rows !== undefined) sizes.set(collectionId, rows)
 }
 

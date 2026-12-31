@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { PageMetaDTO } from '@inkling/shared'
+import type { BookmarkDTO, PageMetaDTO } from '@inkling/shared'
 import { aiRequestsToAnswer } from '../aiAccessApi'
 import {
   ApiError,
+  qk,
   triggerDownload,
-  useBookmarks,
   useDuplicatePage,
   useExpandToCanvas,
   useToggleBookmark,
@@ -131,7 +131,6 @@ export function usePageMenu({
   const updatePage = useUpdatePage(wsId)
   const duplicatePage = useDuplicatePage(wsId)
   const expandCanvas = useExpandToCanvas(wsId)
-  const bookmarks = useBookmarks(wsId)
   const toggleBookmark = useToggleBookmark(wsId)
   // Sidebar order (docs/adr/2590-*..2592-*): pin for everyone, title order of the subpages, agents' default place.
   const pinPage = usePinPage(wsId)
@@ -139,7 +138,9 @@ export function usePageMenu({
   const setAgentDefault = useSetAgentDefaultParent(wsId)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const close = () => setDialog(null)
-  // read when the menu opens: a sidebar has hundreds of rows, none of them listens for requests
+  // Read when the menu opens: a sidebar has thousands of rows, none of them listens for requests or favorites.
+  // A query a row holds without reading it in its render draws the row again for anything about the query, such as
+  // its data growing old, one commit for each row (docs/PERFORMANCE.md, 0.46).
   const qc = useQueryClient()
   const waiting = () => aiRequestsToAnswer(qc, wsId, page.id).length
   const failed = (err: unknown) => toast({ message: err instanceof ApiError ? err.message : t('tree.orderFailed') })
@@ -221,7 +222,7 @@ export function usePageMenu({
 
   // Built when the menu opens: a sidebar has hundreds of rows and none of them needs it before.
   const groups = (): MenuEntry[][] => {
-    const bookmarked = (bookmarks.data ?? []).some((b) => b.pageId === page.id)
+    const bookmarked = !!qc.getQueryData<BookmarkDTO[]>(qk.bookmarks(wsId))?.some((b) => b.pageId === page.id)
     const more: Partial<Record<PageMenuId, Partial<MenuItem>>> = {
       rename: { shortcut: place === 'row' ? 'tree.rename' : 'page.renameTitle' },
       favorite: { label: t(bookmarked ? 'rowMenu.removeFavorite' : 'rowMenu.addFavorite') },

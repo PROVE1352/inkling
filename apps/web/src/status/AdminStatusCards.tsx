@@ -1,18 +1,19 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { ApiError } from '../api'
-import { ChevronDownIcon, ChevronRightIcon, ClockIcon, DatabaseIcon, LockIcon, MonitorIcon, RefreshIcon, UploadIcon } from '../components/Icons'
+import { ChevronDownIcon, ChevronRightIcon, ClockIcon, DatabaseIcon, LockIcon, MonitorIcon, RefreshIcon, UploadIcon, WarningIcon } from '../components/Icons'
 import { Spinner } from '../components/Spinner'
 import { Button } from '../components/ui/Button'
-import { Group, RowText } from '../components/ui/Group'
+import { Group } from '../components/ui/Group'
 import { Notice } from '../components/ui/Notice'
 import { fmtDateTime, fmtNumber, fmtRelative, useT } from '../i18n'
 import { useAdminStatus, useRecheckStatus, type AdminStatusDTO, type AgentUsage, type StatusGroup, type StatusGroupId, type StatusItem } from './api'
+import { Fix } from './fixes'
 import { isUrgent } from './seen'
 import { fmtBytes, groupTitle, itemLabel, itemValue, problemText } from './text'
 
-// Admin › Server status (docs/adr/1230-*, 2945-*). First what has to be looked at now (status/seen.ts isUrgent: it
-// failed, was missed or runs full), then what was merely never set up, without a warning colour, then every area as a
-// row that opens to its values. A value has a colour only when it is urgent.
+// Admin › Server status (docs/adr/1230-*, 2945-*, 3216-*). First what has to be put right (status/seen.ts isUrgent: it
+// failed, was missed or runs full) with how, then every area as a row that opens to its values, then what was merely never
+// set up, without a warning colour. A value has a colour only when it is urgent.
 
 const AREA_ICONS: Record<StatusGroupId, ReactNode> = {
   backup: <DatabaseIcon size={16} />,
@@ -88,6 +89,34 @@ function Area({ g }: { g: StatusGroup }) {
         </dl>
       )}
     </div>
+  )
+}
+
+/** One thing to put right; opens to how (fixes.tsx). */
+function Problem({ it, open: first }: { it: StatusItem; open: boolean }) {
+  const [open, setOpen] = useState(first)
+  const id = useId()
+  const tone = urgentCls(it)
+  return (
+    <li data-testid={`fix-${it.key}`} data-level={it.level}>
+      <button type="button" className="nd-row items-start! py-1.5!" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        {tone && (
+          <span className="flex h-6 w-5 shrink-0 items-center justify-center">
+            <WarningIcon size={16} className={tone} />
+          </span>
+        )}
+        <span className="flex min-w-0 flex-1 flex-col text-left">
+          <span className="leading-6">{itemLabel(it)}</span>
+          <span className="whitespace-normal text-xs leading-5 text-sub [overflow-wrap:anywhere]">{itemValue(it)}</span>
+        </span>
+        <span className="flex h-6 shrink-0 items-center text-sub">{open ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}</span>
+      </button>
+      {open && (
+        <div id={id} className={`flex flex-col gap-3 pb-4 pr-2 pt-1 ${tone ? 'pl-[2.375rem]' : 'pl-2'}`}>
+          <Fix it={it} />
+        </div>
+      )}
+    </li>
   )
 }
 
@@ -189,27 +218,33 @@ export function AdminStatusCards() {
   const q = useAdminStatus(true)
   const recheck = useRecheckStatus()
   const d = q.data
+  const urgent = (d?.issues ?? []).filter(isUrgent)
   const unset = (d?.issues ?? []).filter((it) => !isUrgent(it))
-  const calm = !!d && !d.issues.some(isUrgent)
+  const again = (
+    <Button size="sm" variant="quiet" icon={<RefreshIcon size={13} />} busy={recheck.pending} disabled={q.isFetching} onClick={() => void recheck.run().catch(() => {})}>
+      {tr('adminStatus.recheck')}
+    </Button>
+  )
   return (
     <div className="flex flex-col gap-2" data-testid="admin-status">
       {q.isLoading && <Spinner />}
       {q.error && <Notice tone="danger">{q.error instanceof ApiError ? q.error.message : tr('adminStatus.loadError')}</Notice>}
-      <AdminUrgent />
       {d && (
         <>
-          <Group
-            title={tr('adminStatus.areas')}
-            action={
-              <Button size="sm" variant="quiet" icon={<RefreshIcon size={13} />} busy={recheck.pending} disabled={q.isFetching} onClick={() => void recheck.run().catch(() => {})}>
-                {tr('adminStatus.recheck')}
-              </Button>
-            }
-          >
+          {urgent.length > 0 && (
+            <Group title={tr('adminStatus.toFix')} count={urgent.length} testId="admin-urgent" action={again}>
+              <ul>
+                {urgent.map((it, i) => (
+                  <Problem key={it.key} it={it} open={i < 2} />
+                ))}
+              </ul>
+            </Group>
+          )}
+          <Group title={tr('adminStatus.areas')} action={urgent.length ? undefined : again}>
             <p className="flex items-center gap-2 px-2 pb-1 pt-1.5 text-xs text-sub">
               <ClockIcon size={14} className="shrink-0" />
               <span>
-                {calm && `${tr('adminStatus.nothingUrgent')} · `}
+                {urgent.length === 0 && `${tr('adminStatus.nothingUrgent')} · `}
                 {tr('adminStatus.checkedAt', { time: fmtRelative(Date.parse(d.generatedAt) - d.cache.ageSec * 1000) })}
               </span>
             </p>
@@ -221,9 +256,7 @@ export function AdminStatusCards() {
             <Group title={tr('adminStatus.unset')} testId="status-unset">
               <ul>
                 {unset.map((it) => (
-                  <li key={it.key} className="nd-row py-1.5!">
-                    <RowText title={itemLabel(it)} sub={<span className="whitespace-normal leading-5 [overflow-wrap:anywhere]">{itemValue(it)}</span>} />
-                  </li>
+                  <Problem key={it.key} it={it} open={false} />
                 ))}
               </ul>
             </Group>

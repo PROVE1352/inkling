@@ -88,7 +88,32 @@ export interface ReleaseCheck {
    * or null when no newer release has notes to read (the release body is empty).
    */
   securityFix: boolean | null
+  /** The newest release in a few lines, as plain text; empty when its notes have no list. */
+  notes: string[]
 }
+
+const NOTES_MAX = 8
+const NOTE_LENGTH = 240
+
+/** The points of release notes: each top-level bullet with the lines that go on, without its markup. */
+export function releasePoints(body: unknown): string[] {
+  if (typeof body !== 'string') return []
+  const points: string[] = []
+  let open = false
+  for (const line of body.slice(0, 50_000).split(/\r?\n/)) {
+    if (/^[-*] +\S/.test(line)) {
+      if (points.length === NOTES_MAX) break
+      open = !!points.push(line.slice(2).trim())
+    } else if (open && /^ +[^\s*-]/.test(line)) points[points.length - 1] += ` ${line.trim()}`
+    else open = false
+  }
+  return points.map((p) => {
+    const text = p.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|`/g, '').replace(/\p{Cc}/gu, ' ').trim()
+    return text.length > NOTE_LENGTH ? `${text.slice(0, NOTE_LENGTH).trimEnd()}…` : text
+  })
+}
+
+const NO_CHECK: ReleaseCheck = { latest: null, securityFix: null, notes: [] }
 
 /** A "## Security" / "### Security" heading (Keep a Changelog) or the Korean "보안" in release notes. */
 const SECURITY_HEADING_RE = /^#{2,4}\s*(?:Security\b|보안)/im
@@ -98,25 +123,28 @@ const SECURITY_HEADING_RE = /^#{2,4}\s*(?:Security\b|보안)/im
  * newer than `current` carries a Security section. Drafts and pre-releases are ignored.
  */
 export function parseReleaseList(body: unknown, current: string): ReleaseCheck {
-  if (!Array.isArray(body)) return { latest: null, securityFix: null }
+  if (!Array.isArray(body)) return NO_CHECK
+  let notes: unknown
   let latest: LatestRelease | null = null
   let securityFix: boolean | null = null
   for (const item of body) {
     const r = parseRelease(item)
     if (!r) continue
-    if (!latest || compareSemver(r.version, latest.version) > 0) latest = r
+    if (!latest || compareSemver(r.version, latest.version) > 0) {
+      latest = r
+      notes = (item as { body?: unknown }).body
+    }
     if (!isNewerRelease(r.version, current)) continue
-    const notes = (item as { body?: unknown }).body
-    if (typeof notes !== 'string' || !notes.trim()) continue
-    if (SECURITY_HEADING_RE.test(notes)) securityFix = true
+    const text = (item as { body?: unknown }).body
+    if (typeof text !== 'string' || !text.trim()) continue
+    if (SECURITY_HEADING_RE.test(text)) securityFix = true
     else if (securityFix === null) securityFix = false
   }
-  return { latest, securityFix }
+  return { latest, securityFix, notes: releasePoints(notes) }
 }
 
 let cached: { at: number; ttl: number; check: ReleaseCheck } | null = null
 let inflight: Promise<ReleaseCheck> | null = null
-const NO_CHECK: ReleaseCheck = { latest: null, securityFix: null }
 
 async function fetchReleases(repo: string): Promise<ReleaseCheck> {
   if (!REPO_RE.test(repo)) return NO_CHECK
@@ -152,6 +180,11 @@ export async function releaseCheck(now = Date.now()): Promise<ReleaseCheck> {
   return inflight
 }
 
+/** "Check again" on the admin screen, at most once a minute: GitHub counts requests per address. */
+function forgetCheck(now = Date.now()): void {
+  if (cached && now - cached.at > 60_000) cached = null
+}
+
 /** Latest release, cached for a day (an hour after a failure). Failures resolve to null. */
 export async function latestRelease(now = Date.now()): Promise<LatestRelease | null> {
   return (await releaseCheck(now)).latest
@@ -174,9 +207,10 @@ export function registerVersionRoutes(api: FastifyInstance): void {
     version: SERVER_VERSION,
     updateMode: updateEnv.mode,
   }))
-  api.get('/version/latest', { preHandler: requireAdmin }, async () => {
-    if (updateEnv.check !== 'github') return { enabled: false, current: SERVER_VERSION, latest: null, updateAvailable: false, securityFix: false }
-    const { latest, securityFix } = await releaseCheck()
+  api.get('/version/latest', { preHandler: requireAdmin }, async (req) => {
+    if (updateEnv.check !== 'github') return { enabled: false, current: SERVER_VERSION, latest: null, updateAvailable: false, securityFix: false, notes: [], checkedAt: null }
+    if ((req.query as { refresh?: unknown } | undefined)?.refresh === '1') forgetCheck()
+    const { latest, securityFix, notes } = await releaseCheck()
     const updateAvailable = isNewerRelease(latest?.version ?? null, SERVER_VERSION)
     return {
       enabled: true,
@@ -184,6 +218,8 @@ export function registerVersionRoutes(api: FastifyInstance): void {
       latest,
       updateAvailable,
       securityFix: updateAvailable ? securityFix : false,
+      notes: updateAvailable ? notes : [],
+      checkedAt: cached ? new Date(cached.at).toISOString() : null,
     }
   })
 }

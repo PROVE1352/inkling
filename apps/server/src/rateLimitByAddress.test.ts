@@ -12,7 +12,7 @@ import path from 'node:path'
 import { describe, it } from 'node:test'
 import ts from 'typescript'
 
-const SRC = path.dirname(new URL(import.meta.url).pathname)
+const SRC = import.meta.dirname // also on Windows
 const METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all'])
 
 type Found = { file: string; line: number; path: string; keyed: boolean; signedIn: boolean }

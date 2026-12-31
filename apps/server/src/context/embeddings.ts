@@ -62,8 +62,8 @@ export function inBackoff(now = Date.now()): boolean {
   return now < embeddingHealth.backoffUntil
 }
 
-/** Tests only. */
-export function resetEmbeddingHealthForTests(): void {
+/** Another endpoint (semanticIndexer.ts forgetSemanticState), and tests. */
+export function resetEmbeddingHealth(): void {
   embeddingHealth.lastError = null
   embeddingHealth.lastSuccessAt = null
   embeddingHealth.consecutiveFailures = 0

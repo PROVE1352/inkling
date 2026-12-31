@@ -3,7 +3,8 @@ import { DISABLED_FEATURE_NAMES, isDisabledFeatureName, type DisabledFeatureName
 
 /**
  * Restricted mode settings (0.22, docs/adr/2500-*): limits, features turned off, sign-in IDs, sign-up
- * consent, account lifetime. Read once at import, like agentUploads.ts.
+ * consent, account lifetime. Read at import, like agentUploads.ts, and again when the admin screen saves one of them
+ * (settings/store.ts, docs/adr/3211-*): `limits` is changed in place, so read it where it is used.
  *
  * Inert by default: with none of these variables set (or set to an empty string) every value is
  * "no limit" / off and the server behaves as 0.21.1. A value that cannot be taken as written (not a
@@ -380,9 +381,15 @@ export function accountLifetimeLine(l: Limits, existing: number): string | null 
 
 /**
  * The process's settings. A bad value throws here, at import, so the server never starts with a
- * setting it could not read. Mutable only through setLimitsForTests.
+ * setting it could not read. Changed only by replaceLimits, and by setLimitsForTests.
  */
 export const limits: Limits = parseLimitsEnv(process.env)
+
+/** Puts `next` in the place of every setting, absent keys included, in one step (nothing awaits in between). */
+export function replaceLimits(next: Limits): void {
+  for (const k of Object.keys(limits) as (keyof Limits)[]) if (!(k in next)) delete limits[k]
+  Object.assign(limits, next)
+}
 
 /** Tests change settings without restarting; returns the function that puts the old values back. */
 export function setLimitsForTests(partial: Partial<Limits>): () => void {

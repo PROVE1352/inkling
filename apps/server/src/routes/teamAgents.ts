@@ -4,7 +4,9 @@ import type { OldSuggestionDTO, TeamAgentsDTO, WorkspaceConnectionDTO } from '@i
 import { getUser, requireUser } from '../auth'
 import { forbidden, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
+import { currentConnectionKey } from '../agentAccess'
 import { markRunSeen, readRuns } from '../agentRuns'
+import { rowsRead } from '../liveRows'
 import { findVisiblePage } from '../pageDto'
 import { readTeamAgents, workspaceConnections } from '../teamAgents'
 import { suggestOnlyStates } from '../agentTaint'
@@ -46,9 +48,12 @@ export async function registerTeamAgentRoutes(app: FastifyInstance): Promise<voi
       const id = idParam(req.params)
       const q = teamAgentsQuerySchema.parse(req.query)
       await requireMembership(id, user.id)
+      const began = performance.now()
       const now = Date.now()
       const since = q.since ? Date.parse(q.since) : now - 24 * 60 * 60 * 1_000
       const [board, runs] = await Promise.all([readTeamAgents(id, user.id, Math.min(since, now), now), readRuns(id, user, Math.min(since, now), now)])
+      // what is drawn of the goals follows their databases (docs/adr/3183-*)
+      if (currentConnectionKey() === null) for (const db of new Set(runs.map((r) => r.boardId))) rowsRead(db, user.id, performance.now() - began)
       // additive (docs/adr/2042-*): which of the members' live connections are suggest-only here now
       const keys = board.people.flatMap((p) => p.agents.flatMap((a) => a.connections))
       const states = await suggestOnlyStates([...new Set(keys)], id)

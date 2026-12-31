@@ -55,7 +55,7 @@ the reasoning in [ADR 2624](adr/2624-tokens-of-the-cli-and-of-mcp.md).
 - **Images.** The estimator counts base64 as four characters a token. Real tokenizers need more, so 68,340 is a lower bound.
 - **An edit without reading first.** The command line prints the section before it changes it, so there it costs more, not less.
 - **Other programs.** This is one app. A command that prints long output, or an MCP server that takes a file by its path, will come out differently.
-- **0.29 had 49 tools; 0.45 has 50.** The fixed cost was not measured again for this page.
+- **0.29 had 49 tools; 0.47 has 50.** The fixed cost was not measured again for this page.
 
 ## What to do about it
 

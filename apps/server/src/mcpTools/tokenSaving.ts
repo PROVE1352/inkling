@@ -162,11 +162,12 @@ export async function readChangedSections(
     )
   }
   if (bodies.length) countReads([pageId])
-  // the caller has every section now: those of its versions, and those that come here
+  // the caller has every section now: those that come here, and those it says it has, as far as it was given them (docs/adr/3180-*)
   const cut = new Set(bodies.filter((b) => b.truncated).map((b) => b.section.anchor))
   const came = new Map(bodies.map((b) => [b.section.anchor, b.section.version]))
-  const at = (part: boolean) => outline.sections.filter((s) => cut.has(s.anchor) === part).map((s) => ({ pageId, anchor: s.anchor, version: came.get(s.anchor) ?? s.version }))
-  const ac = await loadAgentContext(ctx, [pageId], { read: true, gave: [{ sections: at(false), gone: { pageId, anchors: gone.map(([a]) => a) } }, { sections: at(true), part: true }] })
+  const oldOf = new Map(renames.map((r) => [r.to, known.get(r.from)]))
+  const at = (which: (anchor: string) => boolean) => outline.sections.filter((s) => which(s.anchor)).map((s) => ({ pageId, anchor: s.anchor, version: came.get(s.anchor) ?? s.version, was: oldOf.get(s.anchor) }))
+  const ac = await loadAgentContext(ctx, [pageId], { read: true, gave: [{ sections: at((a) => !came.has(a)), known: true }, { sections: at((a) => came.has(a) && !cut.has(a)), gone: { pageId, anchors: gone.map(([a]) => a) } }, { sections: at((a) => cut.has(a)), part: true }] })
   const f = pageFacts(ac, pageId)
   const large = largeLine(ac, pageId)
   const dates = await sectionDatesFor(bodies.map((b) => ({ pageId, anchor: b.section.anchor })))

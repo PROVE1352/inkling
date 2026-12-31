@@ -20,7 +20,7 @@ import { recordTokenRead } from '../agentTaint'
 import { recordAudit, roleMeets } from '../workspaceAdmin'
 import { exportPageCanvas, exportPageMd, exportZip } from '../md/exporter'
 import { createMarkdownPage, importEntries, importMarkdown, importZip, loadZip } from '../md/importer'
-import { AGENT_IMPORT_MAX_ZIP_BYTES, agentImportRules } from '../agentImport'
+import { agentImportMaxZipBytes, agentImportRules } from '../agentImport'
 import type { ImportEntry, ImportStats } from '../md/importer'
 import { importLimits, mbLabel } from '../md/importLimits'
 import { importNotionZip } from '../md/notionImport'
@@ -512,7 +512,7 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
     // A zip sent through a connection (MCP import_zip, an API token) is an upload: at most
     // AGENT_UPLOAD_MAX_MB, and its attachments follow the upload rules (docs/adr/2162-*).
     const viaConnection = req.authVia === 'bearer' && isZip
-    const maxBytes = viaConnection ? AGENT_IMPORT_MAX_ZIP_BYTES : MAX_FILE_BYTES
+    const maxBytes = viaConnection ? agentImportMaxZipBytes() : MAX_FILE_BYTES
     const tooLarge = () =>
       new AppError(
         413,

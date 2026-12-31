@@ -323,7 +323,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       return new AppError(403, 'INVALID_SIGNUP_KEY', 'Signup key is invalid or expired')
     }
     const signupKey = setupCode ? '' : body.signupKey?.trim() || ''
-    if (env.signupRequireKey && !setupCode) {
+    // read once: the admin screen may change it while this request waits, and a key is spent and given back by the same rule
+    const needsKey = env.signupRequireKey
+    if (needsKey && !setupCode) {
       if (!signupKey) {
         throw new AppError(400, 'SIGNUP_KEY_REQUIRED', 'Signup key required')
       }
@@ -333,7 +335,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
 
     // Between looking at the key and spending it: a busy server refuses here (429) with the key unspent.
     const passwordHash = await hashPassword(body.password, req)
-    if (env.signupRequireKey && !setupCode && !(await consumeSignupKey(signupKey))) throw await invalidKey()
+    if (needsKey && !setupCode && !(await consumeSignupKey(signupKey))) throw await invalidKey()
     // Only accounts created while verification is enforced are blocked before verifying (not retroactive).
     // The first admin made with the setup code is not: the code already proves who runs the server,
     // and a mail misconfiguration must not lock the only admin out (the mail still goes out).
@@ -357,7 +359,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
             passwordHash,
             origin: 'local',
             // Record only a key that was actually consumed and verified (key → signup tracing, basis for single-use-key resets).
-            signupKey: env.signupRequireKey && signupKey ? hashSignupKey(signupKey) : null,
+            signupKey: needsKey && signupKey ? hashSignupKey(signupKey) : null,
             mustVerifyEmail: mustVerify,
             // the language the sign-up screen was in, for this person's mail; not a guess when none was sent
             locale: headerLocale(req),
@@ -398,7 +400,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       })
     } catch (err) {
       // If signup failed, give the key back as unused.
-      if (env.signupRequireKey && signupKey) await refundSignupKey(signupKey)
+      if (needsKey && signupKey) await refundSignupKey(signupKey)
       if (setupCode && err instanceof AppError && err.code === 'SETUP_CLOSED') closeFirstAdminSetup()
       if (isUniqueViolation(err)) {
         // counted per address while SIGNUP_PER_IP_PER_DAY is set (0.22 security fix F10)

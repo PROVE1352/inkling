@@ -10,6 +10,7 @@ import { batchUpdateRows } from '../../lib/collectionApi'
 import { applyGridPaste } from '../../lib/collectionPaste'
 import { newRowPropsFor } from '../../lib/newRowProps'
 import { OPTION_COLORS } from '../../lib/optionColors'
+import { holdRows } from '../../lib/rowsNotices'
 import { qkRowTemplates, useCreateRow } from '../../lib/rowTemplatesApi'
 import { toast } from '../../lib/toast'
 import { RowInputsModal } from './RowTemplateMenus'
@@ -71,7 +72,11 @@ export function useRowEditing(o: {
   const writes = useRef(new Set<Promise<unknown>>())
   const track = <T,>(p: Promise<T>): Promise<T> => {
     writes.current.add(p)
-    const end = () => writes.current.delete(p)
+    const free = holdRows()
+    const end = () => {
+      writes.current.delete(p)
+      free()
+    }
     p.then(end, end)
     return p
   }
@@ -248,7 +253,10 @@ export function useRowEditing(o: {
       }
       if (next.some((p) => TITLE_KEY in p.patch)) qc.invalidateQueries({ queryKey: ['pages'] })
     }
-    steps.current = steps.current.then(step).catch(onError)
+    steps.current = steps.current.then(() => {
+      const free = holdRows()
+      return step().finally(free)
+    }).catch(onError)
   }
 
   const onAddOption = (fieldId: string, name: string): string => {

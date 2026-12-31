@@ -19,6 +19,7 @@ import type {
 } from '@inkling/shared'
 import { fmtDate, fmtMonthYear, useT, weekdayNames } from '../../i18n'
 import { applyView } from '../../lib/collection'
+import { useHoldRows } from '../../lib/rowsNotices'
 import { toISODate, todayISODate } from '../../lib/time'
 import { useIsPhone } from '../../lib/useMediaQuery'
 import { ChevronRightIcon, PlusIcon } from '../Icons'
@@ -176,6 +177,7 @@ export function CalendarView({
   const readOnly = useCollectionReadOnly()
   const [day, setDay] = useState(todayISODate)
   const [activeId, setActiveId] = useState<string | null>(null)
+  useHoldRows(activeId !== null)
   const [overDay, setOverDay] = useState<string | null>(null)
   const sensors = useSensors(
     // Touch needs a long press to drag, so finger scrolling isn't swallowed as a card drag (same rule as AppDnd).

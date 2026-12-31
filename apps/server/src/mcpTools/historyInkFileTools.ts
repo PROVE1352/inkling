@@ -29,9 +29,9 @@ import { recordFlaggedFile } from '../agentTaint'
 import { getBearerUser } from '../oauth'
 import { scanInjection, suspiciousNote } from '../context/injectionScan'
 import { extractPdfText, parsePageRange, PDF_LIMITS } from '../pdfText'
-import { AGENT_UPLOAD_MAX_BYTES, agentUploadMime } from '../uploadCheck'
+import { agentUploadMaxBytes, agentUploadMime } from '../uploadCheck'
 import { agentUploadEnv, assertAgentUploadsAllowed, mbText } from '../agentUploads'
-import { AGENT_IMPORT_MAX_ZIP_BYTES } from '../agentImport'
+import { agentImportMaxZipBytes } from '../agentImport'
 
 /**
  * MCP tools of 0.12 (docs/adr/1510-* .. 1514-*): handwriting as pictures (read_ink), version
@@ -579,7 +579,7 @@ async function readPdf(ctx: ToolCtx, meta: FileMeta, head: string, pages: string
 // The handler measures the decoded size and answers with the limit; the schema cap only bounds the
 // string (the request body limit is reached first).
 /** Longest text/base64 argument: what fits in the /mcp body that upload_file requests get (docs/adr/2065-*). */
-const UPLOAD_ARG_MAX = agentUploadEnv.mcpUploadBodyBytes
+const uploadArgMax = () => agentUploadEnv.mcpUploadBodyBytes
 
 export function registerFileTools(server: McpServer, ctx: ToolCtx): void {
   server.registerTool(
@@ -646,13 +646,13 @@ export function registerFileTools(server: McpServer, ctx: ToolCtx): void {
       title: 'Upload attachment',
       description:
         // LIMIT_FILE_MB lowers the cap (docs/adr/2505-*); unset, the text is the 0.21.1 one
-        `Attach a file you made (png, jpg, gif, webp, pdf, txt, csv, md, json; max ${mbText(uploadCapBytes(AGENT_UPLOAD_MAX_BYTES))}) to a page ` +
+        `Attach a file you made (png, jpg, gif, webp, pdf, txt, csv, md, json; max ${mbText(uploadCapBytes(agentUploadMaxBytes()))}) to a page ` +
         'and link it at the end of the page or of section (images inline). The link follows the page\'s edit rules.',
       inputSchema: {
         pageId: idArg('page').describe('Page to attach to'),
         name: z.string().trim().min(1).max(200).describe('File name with extension'),
-        text: z.string().max(UPLOAD_ARG_MAX).optional().describe('Text file content'),
-        base64: z.string().max(UPLOAD_ARG_MAX).optional().describe('Other files: base64'),
+        text: z.string().max(uploadArgMax()).optional().describe('Text file content'),
+        base64: z.string().max(uploadArgMax()).optional().describe('Other files: base64'),
         section: z.string().trim().min(1).max(500).optional().describe('Section anchor to link in'),
         attachOnly: z.boolean().optional().describe('Store without a link'),
       },
@@ -669,10 +669,10 @@ export function registerFileTools(server: McpServer, ctx: ToolCtx): void {
           : err
       })
       const b64 = base64?.replace(/\s+/g, '')
-      const cap = uploadCapBytes(AGENT_UPLOAD_MAX_BYTES) // min(AGENT_UPLOAD_MAX_MB, LIMIT_FILE_MB)
+      const cap = uploadCapBytes(agentUploadMaxBytes()) // min(AGENT_UPLOAD_MAX_MB, LIMIT_FILE_MB)
       const tooBig = (n: number) =>
         new ToolError(
-          fileLimitApplies(AGENT_UPLOAD_MAX_BYTES)
+          fileLimitApplies(agentUploadMaxBytes())
             ? `the file is too large for this server (LIMIT_FILE): ${humanSize(n)}, at most ${humanSize(cap)} per file. ` +
                 'Nothing was stored; do not retry with the same file. Make it smaller or split it, or put the content into the page as Markdown'
             : `the file is ${humanSize(n)}; upload_file takes at most ${humanSize(cap)} ` +
@@ -743,10 +743,10 @@ export function registerFileTools(server: McpServer, ctx: ToolCtx): void {
     {
       title: 'Import zip',
       description:
-        `Import a zip of a folder (max ${mbText(AGENT_IMPORT_MAX_ZIP_BYTES)}): folders become folder pages, .md documents, .canvas canvases; ` +
+        `Import a zip of a folder (max ${mbText(agentImportMaxZipBytes())}): folders become folder pages, .md documents, .canvas canvases; ` +
         'files under assets/ become attachments (the upload rules apply). Structure is kept. Not for Notion exports (web app).',
       inputSchema: {
-        base64: z.string().max(UPLOAD_ARG_MAX).describe('The .zip file, base64'),
+        base64: z.string().max(uploadArgMax()).describe('The .zip file, base64'),
         workspaceId: idArg('workspace').optional().describe("Default: the parent's workspace, or your only one" + WORKSPACE_REQUIRED_IF_MANY),
         parentId: idArg('page').optional().describe('Import under this page'),
         source: z.enum(['auto', 'markdown']).optional().describe('markdown = import even if it looks like a Notion export'),
@@ -755,7 +755,7 @@ export function registerFileTools(server: McpServer, ctx: ToolCtx): void {
     wrapWrite(ctx, async ({ base64, workspaceId: wsRef, parentId, source }) => {
       const workspaceId = await inferWorkspace(ctx, wsRef, parentId)
       const b64 = base64.replace(/\s+/g, '')
-      const cap = AGENT_IMPORT_MAX_ZIP_BYTES
+      const cap = agentImportMaxZipBytes()
       const tooBig = (n: number) =>
         new ToolError(
           `the zip is ${humanSize(n)}; import_zip takes at most ${humanSize(cap)} (set by the server admin). ` +

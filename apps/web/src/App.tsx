@@ -46,6 +46,7 @@ const Connections = lazyNamed(() => import('./pages/Connections'), 'Connections'
 const Register = lazyNamed(() => import('./pages/Register'), 'Register')
 const ResetPassword = lazyNamed(() => import('./pages/ResetPassword'), 'ResetPassword')
 const VerifyEmail = lazyNamed(() => import('./pages/VerifyEmail'), 'VerifyEmail')
+const ServerTest = lazyNamed(() => import('./pages/ServerTest'), 'ServerTest')
 const Settings = lazyNamed(() => import('./pages/Settings'), 'Settings')
 const PublicView = lazyNamed(() => import('./pages/PublicView'), 'PublicView')
 const PublicForm = lazyNamed(() => import('./pages/PublicForm'), 'PublicForm')
@@ -110,6 +111,7 @@ export function App() {
       <Route path="/setup" element={<Page><Register /></Page>} />
       <Route path="/reset" element={<Page><ResetPassword /></Page>} />
       <Route path="/verify" element={<Page><VerifyEmail /></Page>} />
+      <Route path="/server-test" element={<Page><ServerTest /></Page>} />
       <Route path="/terms" element={<Page><TermsPage /></Page>} />
       <Route path="/privacy" element={<Page><PrivacyPage /></Page>} />
       <Route path="/join/:code" element={<Page><JoinWorkspace /></Page>} />

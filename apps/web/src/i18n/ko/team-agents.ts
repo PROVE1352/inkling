@@ -53,6 +53,10 @@ export default {
   'oldSuggestions.gone': '섹션이 없어짐',
   'oldSuggestions.notYours': '편집할 수 있는 사람만 처리',
   // who is at work on a database row (docs/adr/3100-*)
+  'agentNow.own': '내 {client}, 방금',
+  'agentNow.of': '{name}님의 {client}, 방금',
+  'agentNow.some': 'AI 에이전트, 방금',
+  'agentNow.short': '방금',
   'rowClaim.by': '맡은 AI',
   'rowClaim.agent': 'AI 에이전트',
   'rowClaim.of': '{name}님의 AI',

@@ -1,3 +1,4 @@
+import { noteProperties } from '../basis'
 import { SYNC_CLIENT_OUTDATED } from '@inkling/shared'
 import { hidesPagesHere, assertNothingHiddenBelow } from '../aiRules'
 import { settleCreated } from '../aiAccess'
@@ -533,7 +534,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
       // (3) compare-and-write on the live document in ONE synchronous Yjs section
       let mismatch = false
       let rewrote = false
-      let updated: MetaRow | undefined
+      let updated: (MetaRow & { scope: string }) | undefined
       const conn = await hocuspocus.openDirectConnection(id)
       try {
         // Echo of the current blocks (async, before the synchronous section): lets the minimal
@@ -584,6 +585,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
               kind: pages.kind,
               properties: pages.properties,
               aliases: pages.aliases,
+              scope: pages.scope,
             })
         }
       } finally {
@@ -594,6 +596,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
       if (rewrote) await bumpDocGen(id)
 
       if (!updated) return stale()
+      noteProperties(user, updated, page.properties, updated.properties) // docs/adr/3180-*
       const result = await renderPage(updated, user.id)
       return { ...result, droppedFrontmatterKeys: droppedKeys(fm, meta.properties) }
     },

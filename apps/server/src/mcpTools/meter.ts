@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { MAX_WORKER_CHARS, resolveWorker } from '../agentRun'
 import { connectionKey } from '../leases'
 import { runAsRowCall } from '../rowHistory/call'
+import { withChanges } from './changedSince'
 import type { ToolCtx } from './core'
 
 /**
@@ -23,7 +24,7 @@ export function meterTools(server: McpServer, ctx: ToolCtx): void {
     // one tool call = one undoable call in the row history, whatever routes it uses (docs/adr/2821-*)
     const asCall = async (...args: unknown[]) => {
       const worker = await resolveWorker((args[0] as { as?: unknown } | undefined)?.as, ctx.user, connectionKey(ctx.user) || null)
-      return runAsRowCall({ source: 'mcp', ...worker }, () => handler(...args))
+      return runAsRowCall({ source: 'mcp', ...worker }, async () => withChanges(ctx, name, await handler(...args)))
     }
     return register(name, withWorkerArg(name, config), key ? (...args: unknown[]) => runMetered(key, () => asCall(...args), measure) : asCall)
   }

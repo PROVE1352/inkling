@@ -28,7 +28,7 @@ describe('[db] optional semantic search', { skip: !HAS_DB }, async () => {
   const { blocksToStateBuffer } = await import('../md/convert')
   type AnyBlock = import('../md/convert').AnyBlock
   const { resetSemanticConfigForTests } = await import('./semanticConfig')
-  const { embeddingHealth, resetEmbeddingHealthForTests } = await import('./embeddings')
+  const { embeddingHealth, resetEmbeddingHealth } = await import('./embeddings')
   const sem = await import('./semantic')
   const idx = await import('./semanticIndexer')
   const { startFakeEmbeddings } = await import('./semanticTestServer')
@@ -41,9 +41,9 @@ describe('[db] optional semantic search', { skip: !HAS_DB }, async () => {
     for (const k of Object.keys(process.env)) if (k.startsWith('EMBEDDING_')) delete process.env[k]
     Object.assign(process.env, vars)
     resetSemanticConfigForTests()
-    sem.resetSemanticCachesForTests()
-    resetEmbeddingHealthForTests()
-    idx.resetIndexerForTests()
+    sem.resetSemanticCaches()
+    resetEmbeddingHealth()
+    idx.resetIndexer()
   }
   const on = (extra: Record<string, string> = {}) =>
     setEnv({

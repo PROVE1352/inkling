@@ -17,27 +17,31 @@ import { fmtMailDateTime, resolveLocale, type Locale } from './i18n'
  * the mail is written in DEFAULT_LOCALE (docs/adr/0903-*).
  */
 
-let transporter: Transporter | null = null
+type SmtpEnv = typeof env.smtp
+
+const transportTo = (smtp: SmtpEnv): Transporter =>
+  nodemailer.createTransport({
+    host: smtp.host ?? undefined,
+    port: smtp.port,
+    secure: smtp.secure,
+    auth: smtp.user ? { user: smtp.user, pass: smtp.pass ?? '' } : undefined,
+    // so a slow SMTP server cannot hold up the request
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+    logger: false,
+    debug: false,
+  })
+
+/** The transport of `for`, which the admin screen replaces with every save (env.ts useServiceEnv). */
+let current: { for: SmtpEnv; transport: Transporter } | null = null
 
 function getTransport(): Transporter {
   if (!mailEnabled) {
     throw new AppError(501, 'MAIL_DISABLED', 'Mail is not configured')
   }
-  if (!transporter) {
-    transporter = nodemailer.createTransport({
-      host: env.smtp.host ?? undefined,
-      port: env.smtp.port,
-      secure: env.smtp.secure,
-      auth: env.smtp.user ? { user: env.smtp.user, pass: env.smtp.pass ?? '' } : undefined,
-      // so a slow SMTP server cannot hold up the request
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 15_000,
-      logger: false,
-      debug: false,
-    })
-  }
-  return transporter
+  if (current?.for !== env.smtp) current = { for: env.smtp, transport: transportTo(env.smtp) }
+  return current.transport
 }
 
 /** Origin of links in mail: configured values only (APP_URL → PUBLIC_URL), never the Host header (origin.ts, C-M1). */
@@ -351,4 +355,46 @@ export async function sendMail(
     log?.(`[mail] failed → *@${domain} (${reason})`)
     throw new AppError(502, 'MAIL_FAILED', `Failed to send mail (${reason})`)
   }
+}
+
+/** Why a test mail did not go out. The server's own words stay out: they can repeat what was typed. */
+export type MailFault = 'MAIL_TEST_SIGN_IN' | 'MAIL_TEST_NO_ANSWER' | 'MAIL_TEST_TLS' | 'MAIL_TEST_REFUSED'
+
+function faultOf(err: unknown): MailFault {
+  const { code, responseCode } = err as { code?: string; responseCode?: number }
+  if (code === 'EAUTH' || code === 'ENOAUTH') return 'MAIL_TEST_SIGN_IN'
+  if (code === 'ETLS' || code === 'ESOCKET') return code === 'ETLS' || !/ECONN|EHOST|ENET|ETIMEDOUT/.test(String((err as Error).message)) ? 'MAIL_TEST_TLS' : 'MAIL_TEST_NO_ANSWER'
+  return responseCode || code === 'EENVELOPE' || code === 'EMESSAGE' ? 'MAIL_TEST_REFUSED' : 'MAIL_TEST_NO_ANSWER'
+}
+
+/** One mail through settings that are not in use yet (settings/services.ts). null = the server took it. */
+export async function tryMail(smtp: SmtpEnv, from: string, to: string, content: MailContent): Promise<MailFault | null> {
+  const transport = transportTo(smtp)
+  try {
+    await transport.sendMail({ from, to, subject: content.subject, text: content.text, html: content.html })
+    return null
+  } catch (err) {
+    return faultOf(err)
+  } finally {
+    transport.close()
+  }
+}
+
+/** The mail an administrator sends to themselves to try the settings out (docs/adr/3214-*). */
+export function testMail(o: { token: string; origin: string; locale?: Locale | null }): MailContent {
+  const m = {
+    en: {
+      subject: '[Inkling] Test mail',
+      lines: ['Mail from your Inkling server arrives. Click the button to confirm it, then turn mail on in Server admin.', 'The link works once and expires in an hour.'],
+      linkLabel: 'It arrived',
+      footer: "If you didn't ask for this, ignore this email.",
+    },
+    ko: {
+      subject: '[Inkling] 시험 메일',
+      lines: ['Inkling 서버가 보낸 메일이 잘 도착했습니다. 단추를 눌러 확인한 다음 서버 관리에서 메일을 켜세요.', '링크는 한 시간 동안 한 번만 쓸 수 있습니다.'],
+      linkLabel: '받았습니다',
+      footer: '보낸 적이 없다면 이 메일을 무시하세요.',
+    },
+  }[resolveLocale(o.locale)]
+  return compose({ subject: m.subject, lines: m.lines, link: { label: m.linkLabel, url: `${o.origin}/server-test#mail=${encodeURIComponent(o.token)}` }, footer: m.footer })
 }

@@ -2577,6 +2577,7 @@ Migration 0075 (table `comment_questions`, `user_notification_settings.questions
   oldest first (at most 50). They count towards `unread` and are not in `threads`.
 - **`GET /api/pages/:id/collection`** and `GET /api/pages/:id/row?raw=1`: `openQuestions?: number` on a row while a question about it waits.
   `GET /api/pages/:id/collection/query`: `questionOpen?: string[]`, row ids.
+- **`GET /api/pages/:id/collection`**: `agentEdit?: { at, client?, person?, own? }` on a row that an agent changed within about a minute ([ADR 3182](adr/3182-the-screen-says-where-an-agent-wrote-a-moment-ago.md)). `own`: an agent of the reader; otherwise `person` is whose. A page guest gets only `at`, an agent connection none of it.
 - **`GET /api/connections/questions`** → `{ off: string[] }`, `PUT` `{ connection, on }`: which of my connections may not ask me. Browser session
   only (403); a connection that is not mine: 404.
 - `NotificationType` `agent_question` (bell, push group `approval`, mail; passes mute) and `question_answer` (inbox kind `reply`; lists `threadId` and
@@ -2627,3 +2628,25 @@ to 3018-*. All routes here are **browser session only** (tokens and AI connectio
   still knows that answer, otherwise the whole one; the parts mean what they do for a database (v0.36.0). `applyListDelta` in `packages/shared` puts it together. Without `since`
   nothing changes (docs/adr/3155-*).
 - The ETag of `GET /api/workspaces/:id/pages` changes only when the answer does (docs/adr/3156-*).
+
+## v0.47.0 additions: server settings
+
+Administrators of the server with a browser session; bearer tokens get 403 (docs/adr/3210-* to 3216-*). A setting is named by its environment variable, a value is the text the variable
+would have, `null` = the default.
+
+- `GET /api/admin/settings` → `{ settings: [{ name, section, kind, value, default, stored, lockedBy, broken, rev, min?, max?, options?, confirm }], file: [{ name, group, state }], mailEnabled }`. `value` is what the server uses now; `lockedBy` the variable
+  of the file that decides it; `file` says of settings that only the file has whether they are set (`set | default | missing | unknown`), never the value.
+- `PUT /api/admin/settings` `{ changes: [{ name, value, rev }], password?, code?, agreed?: { trashPages, workspaces, versions } }` → the same answer, in use at once; all changes or none. 400 `SETTING_INVALID`, 409 `SETTING_LOCKED`, 409 `SETTINGS_CHANGED` with `names` (`rev` is
+  not the present one), 409 `SETTINGS_WOULD_DELETE` with `trashPages`, `workspaces` and `versions` (more would be deleted than `agreed`), 409 `SETTING_LOCKS_YOU_OUT`; with `confirm` settings also 400 `PASSWORD_REQUIRED`, `INVALID_PASSWORD`, `TOTP_REQUIRED`,
+  401 `REAUTH_REQUIRED` as for connecting a sign-in service.
+- `POST /api/admin/settings/effect` `{ changes }` → `{ trashPages, workspaces, versions }`; saves nothing.
+- `GET /api/admin/settings/usage` → what is used now (`users`, `storageBytes`, `biggestFileBytes`, `workspaces`, `topStorage`, `topPages`, `topMembers`, `trash`, `deletedWorkspaces`, `companyOnly`), counted at most every five minutes.
+- `GET /api/admin/settings/changes?before=<id>` → `{ changes: [{ id, name, before, after, at, by, undo, secret }], next }`, 50 at a time. `POST /api/admin/settings/changes/:id/undo` `{ password?, code?, agreed? }` takes the newest change of a setting back; 409 `SETTINGS_CHANGED` when
+  the setting changed since.
+- `GET /api/admin/status`: new item `app.settings` with `{ stored, broken, names }`, only while something is set on the screen.
+- `services` in the same answer: `[{ id: mail | oidc | search | notion, on, lockedBy, needs, test, tested }]`, and `canSeal` (`APP_SECRET_KEY` is there). A value of a service has `service`, and `target` when a stored secret does not follow it. A `secret` has `value: null` always and `set`.
+  `mail.on`, `oidc.on` and `search.on` are the switches. Saving can also answer 409 `SETTING_NOT_TESTED` with `service`, `SETTING_SECRET_AGAIN` with `names`, `SETTING_NEEDS_KEY`, `SETTING_NEEDS_URL`, `SETTING_MAIL_NEEDED`, `SETTING_YOUR_SIGN_IN` and 400 `SETTING_INCOMPLETE` with `names` (docs/adr/3214-*).
+- `POST /api/admin/settings/test/:service` `{ changes }` → `{ test: { id, state, at, detail, current }, url? }`. `state`: `waiting | passed | failed`; `detail`: what answered, or a code. `url`: where to sign in (oidc). Saves nothing. 429 `TOO_MANY_TESTS`: ten in ten minutes, five of them mail.
+- `POST /api/server-test/confirm` `{ token }` (no sign-in; the button in the test mail) → `{ ok }`; 400 `TEST_LINK_OVER`.
+- `GET /api/admin/setup` → `{ open }`: the first steps open by themselves. `POST /api/admin/setup/close` ends that (docs/adr/3216-*).
+- `GET /api/version/latest` adds `notes: string[]` and `checkedAt`; `?refresh=1` asks GitHub again, at most once a minute.

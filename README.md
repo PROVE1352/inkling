@@ -124,6 +124,8 @@ task before the ones it waits for are done:
 - **Agents hear of each other's work.** One that puts up a goal is told which other goals are in progress. One that makes
   a page or a database is told if another agent made one like it in the last 24 hours. Only pages that every member can
   see are named.
+- **An agent hears when something it read has changed.** The end of its next answer says what, once. If it sets a task to done
+  without having seen such a change, it is refused once and shown it first.
 - **What an agent cannot decide, it asks you.** The question stands on the task with up to four answers to pick from, and
   your answer goes to the agent that asked.
 - **A value can say where it comes from.** When an agent names the pages it wrote something from, whoever reads it later
@@ -273,7 +275,10 @@ docker compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
 The way back to an older version is to restore the backup. Coming from 0.18 or older needs one
 more setting: [docs/OPERATIONS.md](docs/OPERATIONS.md#upgrades).
 
-Every setting, mail, single sign-on, semantic search and your own proxy: [deploy/DEPLOY.md](deploy/DEPLOY.md).
+Sign-up, limits, mail, single sign-on and semantic search can also be set on the admin screen, without a restart. What is in `.env` wins.
+The screen also says what is wrong with the server and how to fix it.
+
+Every setting and your own proxy: [deploy/DEPLOY.md](deploy/DEPLOY.md).
 Portainer and Coolify: [docs/OPERATIONS.md](docs/OPERATIONS.md#installing-from-a-panel-portainer-coolify).
 
 ## Before you choose it

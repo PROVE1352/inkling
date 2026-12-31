@@ -18,6 +18,7 @@ import pagePicker from './en/page-picker'
 import slack from './en/slack'
 import apiTokens from './en/api-tokens'
 import adminStatus from './en/admin-status'
+import serverSettings from './en/server-settings'
 import pageAccess from './en/page-access'
 import roles from './en/roles'
 import shortcuts from './en/shortcuts'
@@ -86,6 +87,7 @@ export const en = {
   ...slack,
   ...apiTokens,
   ...adminStatus,
+  ...serverSettings,
   ...pageAccess,
   ...roles,
   ...shortcuts,

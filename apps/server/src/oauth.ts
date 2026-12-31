@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { and, eq, gt, lt, sql } from 'drizzle-orm'
 import { hasGrantsSql } from './pageGrants'
 import { aiHiddenAnywhereSql } from './aiScope'
+import { usedBefore } from './changeRing'
 import type { FastifyRequest } from 'fastify'
 import { configuredPublicOrigin } from './origin'
 import { db } from './db/index'
@@ -11,6 +12,9 @@ import type { AuthUser } from './auth'
 import { agentMembershipsSql, rootWorkspaceSql, scopeFromColumns } from './tokenRange'
 import { forgetOwners } from './rateLimitKey'
 import { plainLine } from './notify/plainText'
+
+/** When this process began. */
+const BEGAN = Date.now() - process.uptime() * 1_000
 
 // ---------------------------------------------------------------------------
 // Shared OAuth 2.1 helpers for the remote MCP connector (routes in routes/oauth.ts, MCP in mcp.ts)
@@ -246,6 +250,8 @@ export async function getBearerUser(token: string): Promise<AuthUser | null> {
   // counting as that use.
   const issuedAt = row.kind === 'oauth' ? row.accessExpiresAt.getTime() - ACCESS_TOKEN_TTL_MS : 0
   const firstUse = used < issuedAt
+  // what it read before this process began is not known any more (docs/adr/3180-*)
+  if (used && used < BEGAN && BEGAN - used < 24 * 60 * 60 * 1_000) usedBefore(`grant:${row.grantId}`)
   if (firstUse || now - used > 60_000) {
     await db
       .update(oauthGrants)

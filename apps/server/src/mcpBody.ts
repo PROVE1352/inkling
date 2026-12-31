@@ -1,3 +1,4 @@
+import { pipeline, Transform, type Readable } from 'node:stream'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { AppError } from './errors'
 import { MCP_BASE_BODY_BYTES } from './agentUploads'
@@ -86,6 +87,29 @@ export function registerMcpJsonParser(scope: FastifyInstance): void {
       done(null, value)
     })
   })
+}
+
+/**
+ * The body, refused past `limit` bytes the way Fastify does it past the limit of the route: by its declared length before
+ * it is read, or, sent in chunks, as soon as more has arrived.
+ */
+export function bodyWithin(req: FastifyRequest, payload: Readable, limit: number): Readable {
+  const tooLarge = () => Object.assign(new Error('Request body is too large'), { code: 'FST_ERR_CTP_BODY_TOO_LARGE', statusCode: 413 })
+  if (req.headers['content-length'] !== undefined) {
+    if (Number(req.headers['content-length']) > limit) throw tooLarge()
+    return payload
+  }
+  let n = 0
+  const counted = new Transform({
+    transform(chunk: Buffer, _enc, done) {
+      n += chunk.length
+      if (n > limit) done(tooLarge())
+      else done(null, chunk)
+    },
+  })
+  // an aborted request ends the copy too; its error reaches Fastify through `counted`
+  pipeline(payload, counted, () => {})
+  return counted
 }
 
 /** Tools whose one argument carries a file as base64 (docs/adr/2065-*, 2162-*). */

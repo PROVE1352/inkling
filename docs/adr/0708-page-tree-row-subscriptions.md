@@ -44,3 +44,13 @@ Remaining cost scales with the number of expanded rows' DOM; see the virtualizat
 - apps/web/src/components/PageTree.tsx:52 (`createRowStore`), :105 (`useTreeRow`), :179 (`buildTreeShared`)
 - apps/web/src/components/PageTreeItem.tsx (memo, `useTreeRow`, `nav.navigate`)
 - apps/web/src/components/dnd/AppDnd.tsx:74 (sensor options), :351 (context value)
+
+## Amended in 0.46 and 0.47.1
+- 0.46: a row holds no query it does not read while it renders. react-query redraws a component for any change of a
+  query whose result was not read, so the favorites, read only by the row's menu, drew every row once more when they
+  grew old, in a commit of its own for each. The menu reads the cache when it opens. The signs of pages shared to the
+  web come from one query of the tree through the row store.
+- 0.47.1: the drag state is a store in `AppDnd` (`useTreeRowDrag`, `useTreeDrag`), no longer the memoized context value
+  above, which changed at every step of a drag. dnd-kit's own context cannot be read in part, so its two hooks are in
+  `RowDnd`, a component beside each row that draws nothing. Every row is still a drop target of its own: one target
+  for the whole tree would save more, but what screen readers are told names the target.

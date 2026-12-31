@@ -93,7 +93,7 @@ function assertEditable(
 ): Promise<void> {
   return assertCan(tx, pageId, actorFor(userId, role), opts)
 }
-import { noteOwnProperties } from '../basis'
+import { noteProperties } from '../basis'
 import { recordPageEvents } from '../context/changeLog'
 import { applyFieldsUpdate, FieldConfigError, lockFieldTargets } from '../collectionRelations'
 import { openVotes } from '../votes'
@@ -842,7 +842,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       if (events.length) await recordPageEvents(events, actorOf(user), tx)
       return { row, privatized, logged: events.length > 0, properties: { was: page.properties, now: props } }
     })
-    if (properties.now) noteOwnProperties(user, id, properties.was, properties.now) // docs/adr/3161-*
+    if (properties.now) noteProperties(user, row, properties.was, properties.now) // docs/adr/3161-*
     if (body.parentId !== undefined || body.sortOrder !== undefined) bumpTreeEpoch(visible.workspaceId)
     if (logged) outboxCommitted(['change'])
 

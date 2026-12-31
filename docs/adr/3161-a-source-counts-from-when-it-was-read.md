@@ -24,6 +24,7 @@ changed what and when. It was never meant to prove that nothing happened.
   the source is kept as changed from the start. Nothing is refused.
 - Each tool says whose text its answer held. An outline, a list of versions, a count or a sum gives no text and leaves the earlier read as it is. So does a text that was cut, a result of
   `find_context` (it may be a piece of the section), or a row without all of its columns: it counts only for what was never given in full.
+  Of such a row the properties are kept that were shown, and a later list with at least those brings it up to date. A version the caller says it has (`known`, `knownSections`) is a read in full only when that version was given in full.
 - Its own edits are no change for a connection. For text the index pass knows whose each edit is, and the edit moves the mark on, but only from the very text the connection was
   given. For cells the connection's own lines in the row history since the read are taken back one by one: when that ends at what it read, nobody else had a hand in it.
 - Not counted: a section it was not given, comments, places, titles, links between rows. For a source that is one section, neither the other sections nor the headings above it.
@@ -39,7 +40,8 @@ changed what and when. It was never meant to prove that nothing happened.
 
 ## Consequences
 - After a restart, for a page that was read more than a day or many pages ago, or for one the connection never read itself, the moment of the write counts. The same is true of reads over REST (`inklingctl`): they are not remembered.
-- After "changed since you read it", another `find_context` does not settle it: read the page or the section. A section that is gone is settled by an answer that says so (`removed:` with
+- After "changed since you read it", another `find_context` does not settle it, nor does the notice at the end of an answer
+  ([3180](3180-an-agent-hears-what-others-changed-of-what-it-read.md)), whatever it shows: read the page or the section. A section that is gone is settled by an answer that says so (`removed:` with
   `knownSections`) or by a read of the whole page, which the line names (`read_page full=true`).
 - The text of a state is made once and kept, so a page that is typed in between two reads is made anew for each: about 1.1 s for `full=true` of 300 sections, as the
   first read of any text that long, and 70 ms when nothing changed. Its outline and its sections do not pay that.
@@ -49,7 +51,7 @@ changed what and when. It was never meant to prove that nothing happened.
 - Subagents share a connection. What one of them read again counts as read for the others, unless they name themselves (`as`), and then only for their own changes.
 
 ## Limits
-- "The same connection" is the person and the name of the app for text, as the change log has them. Two sessions of one app of one person take each other's edits of a text for their own.
+- (Until [3180](3180-an-agent-hears-what-others-changed-of-what-it-read.md): "the same connection" was the person and the name of the app for text.)
 - Of a whole page the text with its headings counts: another name of one heading makes the page changed.
 - Of a database read as a whole table the rows are kept up to 5,000. Rows of a larger one count as changed until `query_rows` lists them.
   The hashes of 5,000 rows take 76 to 129 ms, twice for each read of the table.

@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { CollectionField, CollectionViewDTO, RowDTO, ViewConfig } from '@inkling/shared'
 import { fmtDate, monthNames } from '../../i18n'
 import { applyView } from '../../lib/collection'
+import { useHoldRows } from '../../lib/rowsNotices'
 import { useIsPhone } from '../../lib/useMediaQuery'
 import { useWindowedRows } from '../../lib/useWindowedRows'
 import { Button } from '../ui/Button'
@@ -175,6 +176,7 @@ export function TimelineView({
 
   // ---- drag ----
   const [drag, setDrag] = useState<Drag | null>(null)
+  useHoldRows(drag !== null)
   const dragRef = useRef<Drag | null>(null)
   dragRef.current = drag
 

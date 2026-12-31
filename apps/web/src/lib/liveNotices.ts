@@ -30,6 +30,10 @@ const IN_FLIGHT_MS = 5_000
 export const INBOX = 'inbox'
 /** The list of pages of a workspace, announced on the inbox. */
 export const pagesOf = (wsId: string) => `pages:${wsId}`
+/** An open database, announced on the inbox (docs/adr/3183-*). */
+export const rowsOf = (id: string) => `rows:${id}`
+/** What is announced on the inbox by an id of its own: one name for each. */
+const NAMED: Record<string, (id: string) => string> = { pages: pagesOf, rows: rowsOf }
 
 type Watch = { kinds: Set<string>; since: number }
 // name → connections that are watched. The same page can be open in two panes, each with a connection.
@@ -63,7 +67,7 @@ export function watchConnection(name: string): { payload: (payload: string) => v
   return {
     down: drop,
     payload(text) {
-      let msg: { t?: unknown; k?: unknown; ws?: unknown }
+      let msg: { t?: unknown; k?: unknown; ws?: unknown; db?: unknown }
       try {
         msg = JSON.parse(text)
       } catch {
@@ -82,15 +86,16 @@ export function watchConnection(name: string): { payload: (payload: string) => v
         if (had) window.setTimeout(() => kinds.forEach((k) => announce(name, k)), Math.random() * BACK_SPREAD_MS)
         had = null
       } else if (msg?.t === 'changed') {
-        for (const k of strings(msg.k)) announce(name, k, strings(msg.ws))
+        for (const k of strings(msg.k)) announce(name, k, strings(k === 'rows' ? msg.db : msg.ws))
       }
     },
   }
 }
 
-/** Passes a notice to whoever listens; the list of pages has a name for each workspace (`ws`: only these). */
-export function announce(name: string, kind: string, ws?: string[]): void {
-  const names = kind === 'pages' ? (ws ? ws.map(pagesOf) : noticeNames(pagesOf(''))) : [name]
+/** Passes a notice to whoever listens; the list of pages has a name for each workspace, and a database its own (`ids`: only these). */
+export function announce(name: string, kind: string, ids?: string[]): void {
+  const named = NAMED[kind]
+  const names = named ? (ids ? ids.map(named) : noticeNames(named(''))) : [name]
   for (const n of names) emitPageNotice(n, JSON.stringify({ t: kind }))
 }
 

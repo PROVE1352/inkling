@@ -16,8 +16,9 @@ import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { after, before, describe, it, mock } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { pace, paceSent } from './liveChanges'
+import { pace, paceSent, rowsPace } from './liveChanges'
 import type { Paced } from './liveChanges'
+import { changedLinks } from './liveRows'
 
 const HAS_DB = !!process.env.DATABASE_URL
 mkdirSync(path.join(process.env.DATA_DIR!, 'uploads'), { recursive: true })
@@ -56,6 +57,15 @@ describe('how often a screen is told', () => {
     assert.deepEqual(sent(every(2_000, 60_000, true), 70_000), [0, 20_000, 40_000, 60_000])
     const both = sent([...every(2_000, 60_000, true), { at: 30_000 }], 60_000)
     assert.ok(both.includes(30_000), String(both))
+  })
+  it('a database: the longer it takes to read for all who have it open, the longer the pause, never longer than the old one', () => {
+    assert.deepEqual([rowsPace(5), rowsPace(100), rowsPace(500), rowsPace(3_000)].map((r) => [r.min, r.every]), [[1_000, 5_000], [1_000, 5_000], [5_000, 10_000], [15_000, 15_000]])
+  })
+  it('which links changed: also the last one taken away, and one that stays in another property', () => {
+    assert.deepEqual(changedLinks('', '{"a": ["x", "y"]}'), ['x', 'y'])
+    assert.deepEqual(changedLinks('{"a": ["x"]}', ''), ['x'])
+    assert.deepEqual(changedLinks('{"a": ["x"], "b": ["x"]}', '{"a": ["x"]}'), ['x'])
+    assert.deepEqual(changedLinks('{"a": ["x", "y"]}', '{"a": ["y", "x"]}'), [])
   })
 })
 
@@ -182,7 +192,7 @@ describe('[db] open screens are told what to ask for again', { skip: !HAS_DB }, 
     const s = await scene()
     const [a, g, i] = [openTab(s.cid, s.id), openTab(s.gus, s.id), openTab(s.ada, `inbox:${s.ada.id}`)]
     await until(() => !!a.live() && !!g.live() && !!i.live(), 'live')
-    assert.deepEqual([a.live(), g.live(), i.live()], [['comments', 'suggestions', 'sections'], ['comments'], ['pages', 'notifications', 'threads', 'later']])
+    assert.deepEqual([a.live(), g.live(), i.live()], [['comments', 'suggestions', 'sections'], ['comments'], ['pages', 'notifications', 'threads', 'later', 'rows']])
   })
 
   it('nothing changes: nothing is told', async () => {
@@ -645,6 +655,214 @@ describe('[db] open screens are told what to ask for again', { skip: !HAS_DB }, 
     assert.ok(times() <= 1, String(times()))
     // the last edit is not left out
     await until(() => times() > 0, 'word of the edits', 25_000)
+  })
+
+  // -------------------------------------------------------------------------
+  // open databases (docs/adr/3183-*)
+  // -------------------------------------------------------------------------
+  type Scene = Awaited<ReturnType<typeof scene>>
+  const STATUS = { id: 'st', name: 'Status', type: 'select', options: [{ id: 'a', name: 'A', color: 'gray' }, { id: 'b', name: 'B', color: 'blue' }] }
+  const table = async (s: Scene, title: string, more: Json = {}, fields: Json[] = [STATUS]) => {
+    const id = await s.page(s.ada, title, { kind: 'collection', ...more })
+    await ok(s.ada, 'PUT', `/pages/${id}/collection/fields`, { fields })
+    return id
+  }
+  const read = (u: U, db: string) => ok(u, 'GET', `/pages/${db}/collection?since=0`)
+  const rowsTold = (t: Tab): string[] => t.told.flatMap((m) => (m.t === 'changed' && m.k.includes('rows') ? (m.db as string[]) : []))
+  const cell = (u: U, row: string, props: Json) => ok(u, 'PATCH', `/pages/${row}/props`, { props })
+  /** `role` for bob, not for cid. */
+  const execs = async (s: Scene) => {
+    const role = (await ok(s.ada, 'POST', `/workspaces/${s.ws}/roles`, { name: 'Execs' })).role.id as string
+    await ok(s.ada, 'PUT', `/workspaces/${s.ws}/members/${s.bob.id}/roles`, { roleIds: [role] })
+    return role
+  }
+
+  it('an open database: whatever changes in it, by whatever statement, reaches the members who have it open and nobody else', async () => {
+    const s = await scene()
+    const id = await table(s, 'Tasks', { parentId: s.id })
+    const other = await table(s, 'Other')
+    let row = await s.page(s.ada, 'zzrow', { parentId: id })
+    await read(s.bob, id)
+    await read(s.gus, id)
+    await read(s.cid, other)
+    await s.settle()
+    const heard: string[] = []
+    const step = async (what: string, run: () => Promise<unknown>) => {
+      await run()
+      await until(() => rowsTold(s.inbox.bob).length > 0, what, 20_000)
+      assert.deepEqual([s.inbox.ada, s.inbox.cid, s.inbox.gus].flatMap(rowsTold), [], what)
+      heard.push(...rowsTold(s.inbox.bob))
+      await s.settle()
+    }
+    await step('a cell', () => cell(s.ada, row, { st: 'a' }))
+    await step('a cell by a statement', () => db.execute(sql`UPDATE pages SET props = props || '{"st":"b"}' WHERE id = ${row}`))
+    await step('its name', () => ok(s.ada, 'PATCH', `/pages/${row}`, { title: 'zzother' }))
+    await step('its place', () => ok(s.ada, 'PATCH', `/pages/${row}`, { sortOrder: 7 }))
+    await step('its text', () => db.execute(sql`UPDATE pages SET updated_at = now() WHERE id = ${row}`))
+    await step('a property', () => ok(s.ada, 'PUT', `/pages/${id}/collection/fields`, { fields: [STATUS, { id: 'n', name: 'N', type: 'number' }] }))
+    let view = ''
+    await step('a view', async () => (view = (await ok(s.ada, 'POST', `/pages/${id}/collection/views`, { name: 'Board', type: 'board' })).view.id))
+    await step('its settings', () => ok(s.ada, 'PATCH', `/collection-views/${view}`, { configPatch: { groupByFieldId: 'st' } }))
+    await step('a view gone', () => ok(s.ada, 'DELETE', `/collection-views/${view}`))
+    await step('a claim', () => db.execute(sql`INSERT INTO section_leases (page_id, anchor, workspace_id, user_id, connection, expires_at) VALUES (${row}, '(row)', ${s.ws}, ${s.ada.id}, ${`token:${randomUUID()}`}, now() + interval '10 minutes')`).then(async () => {
+      // no such token: nobody holds anything
+      await sleep(1_500)
+      assert.deepEqual(rowsTold(s.inbox.bob), [])
+      const token = randomUUID()
+      await db.execute(sql`INSERT INTO api_tokens (id, user_id, name, token_hash, prefix, scope) VALUES (${token}, ${s.ada.id}, 'zz', ${token}, 'ink_pat_abcd', 'notes')`)
+      await db.execute(sql`UPDATE section_leases SET connection = ${`token:${token}`} WHERE page_id = ${row}`)
+    }))
+    await step('a claim given back', () => db.execute(sql`DELETE FROM section_leases WHERE page_id = ${row}`))
+    let thread = ''
+    await step('a question', async () => {
+      thread = await comment(row, s.ada.id)
+      await db.execute(sql`INSERT INTO comment_questions (thread_id, user_id, connection) VALUES (${thread}, ${s.ada.id}, 'token:x')`)
+    })
+    await step('answered', () => db.execute(sql`UPDATE comments SET resolved = '1' WHERE id = ${thread}`))
+    await step('in the trash', () => ok(s.ada, 'DELETE', `/pages/${row}`))
+    await step('back', () => ok(s.ada, 'POST', `/pages/${row}/restore`))
+    await step('moved away', () => ok(s.ada, 'PATCH', `/pages/${row}`, { parentId: null }))
+    await step('moved in', () => ok(s.ada, 'PATCH', `/pages/${row}`, { parentId: id }))
+    await step('gone for good', () => db.execute(sql`DELETE FROM pages WHERE id = ${row}`))
+    await step('several new ones', () => ok(s.ada, 'POST', `/pages/${id}/collection/rows/batch`, { rows: [{ title: 'one' }, { title: 'two' }] }))
+    assert.deepEqual([...new Set(heard)], [id], 'it names the database that is open and nothing else')
+    // written without anything to see
+    row = (await read(s.ada, id)).rows[0].id
+    await s.settle()
+    await db.execute(sql`UPDATE pages SET props = props WHERE id = ${row}`)
+    await sleep(1_500)
+    assert.deepEqual(rowsTold(s.inbox.bob), [])
+  })
+
+  it('a database that shows rows of another: told when those change, or their properties', async () => {
+    const s = await scene()
+    const projects = await table(s, 'Projects')
+    const tasks = await table(s, 'Tasks', {}, [STATUS, { id: 'pr', name: 'Project', type: 'relation', relation: { targetPageId: projects } }, { id: 'ro', name: 'State', type: 'rollup', rollup: { relationFieldId: 'pr', targetFieldId: 'st', fn: 'showUnique' } }])
+    const p = await s.page(s.ada, 'zzproject', { parentId: projects })
+    const t = await s.page(s.ada, 'zztask', { parentId: tasks })
+    await cell(s.ada, t, { pr: [p] })
+    await read(s.bob, tasks)
+    await read(s.cid, projects)
+    await s.settle()
+    await cell(s.ada, p, { st: 'b' })
+    await until(() => rowsTold(s.inbox.bob).length > 0 && rowsTold(s.inbox.cid).length > 0, 'both')
+    assert.deepEqual([new Set(rowsTold(s.inbox.bob)), new Set(rowsTold(s.inbox.cid))], [new Set([tasks]), new Set([projects])])
+    await s.settle()
+    await ok(s.ada, 'PUT', `/pages/${projects}/collection/fields`, { fields: [{ ...STATUS, options: [{ id: 'a', name: 'zzA', color: 'gray' }, { id: 'b', name: 'zzB', color: 'blue' }] }] })
+    await until(() => rowsTold(s.inbox.bob).includes(tasks), 'the names it shows')
+    await s.settle()
+    await cell(s.ada, t, { st: 'a' })
+    await until(() => rowsTold(s.inbox.bob).includes(tasks), 'its own')
+    await sleep(1_300)
+    assert.deepEqual(rowsTold(s.inbox.cid), [], 'the other way there is nothing to see')
+  })
+
+  it('rows somebody does not see are made, written, claimed, linked and deleted: not a word reaches them, and those who see them hear it', async () => {
+    const s = await scene()
+    const role = await execs(s)
+    const open = await table(s, 'Open')
+    const shut = await table(s, 'Shut', {}, [STATUS, { id: 'to', name: 'To', type: 'relation', relation: { targetPageId: open, twoWay: true } }])
+    const own = await table(s, 'Own', { scope: 'private' })
+    const [seen, hidden] = [await s.page(s.ada, 'zzseen', { parentId: open }), await s.page(s.ada, 'zzhidden', { parentId: open })]
+    await ok(s.ada, 'PUT', `/pages/${shut}/limit`, { roleIds: [role] })
+    await ok(s.ada, 'PUT', `/pages/${hidden}/limit`, { roleIds: [role] })
+    const secret = await s.page(s.ada, 'zzsecret', { parentId: shut })
+    for (const u of [s.bob, s.cid]) assert.equal((await read(u, open)).rows.length, u === s.bob ? 2 : 1)
+    await read(s.ada, own)
+    await s.settle()
+    const step = async (what: string, run: () => Promise<unknown>) => {
+      await run()
+      await until(() => rowsTold(s.inbox.bob).includes(open), what, 20_000)
+      await sleep(1_300)
+      assert.deepEqual([s.inbox.cid, s.inbox.gus].flatMap(rowsTold), [], what)
+      await s.settle()
+    }
+    await step('a cell', () => cell(s.ada, hidden, { st: 'a' }))
+    await step('its name', () => ok(s.ada, 'PATCH', `/pages/${hidden}`, { title: 'zz' }))
+    await step('a question', async () => db.execute(sql`INSERT INTO comment_questions (thread_id, user_id, connection) VALUES (${await comment(hidden, s.ada.id)}, ${s.ada.id}, 'token:x')`))
+    // written into the row everybody sees, but only as the other side of a link from one they do not
+    await step('linked from a row of another database', () => cell(s.ada, secret, { to: [seen] }))
+    const links = ((await db.execute(sql`SELECT props::text AS p FROM pages WHERE id = ${seen}`)) as unknown as { p: string }[])[0].p
+    assert.ok(links.includes(secret), 'the other side was written')
+    assert.ok(!JSON.stringify(await read(s.cid, open)).includes(secret))
+    await s.settle()
+    await step('the link taken away', () => cell(s.ada, secret, { to: [] }))
+    await step('in the trash', () => ok(s.ada, 'DELETE', `/pages/${hidden}`))
+    await step('back', () => ok(s.ada, 'POST', `/pages/${hidden}/restore`))
+    // a private one: its author alone
+    await s.page(s.ada, 'zz', { parentId: own })
+    await until(() => rowsTold(s.inbox.ada).includes(own), 'the author')
+    assert.deepEqual([s.inbox.bob, s.inbox.cid, s.inbox.gus].flatMap(rowsTold), [])
+    await s.settle()
+    // what they do see goes on being told, and a row that is kept from them from now on goes
+    await cell(s.ada, seen, { st: 'b' })
+    await until(() => rowsTold(s.inbox.cid).includes(open), 'the row they see')
+    await s.settle()
+    await ok(s.ada, 'PUT', `/pages/${seen}/limit`, { roleIds: [role] })
+    await until(() => rowsTold(s.inbox.cid).includes(open), 'the row that left')
+    assert.deepEqual((await read(s.cid, open)).rows, [])
+  })
+
+  it('somebody who closed the database long ago, or left the workspace, hears no more of it', async () => {
+    const s = await scene()
+    const id = await table(s, 'Tasks')
+    const row = await s.page(s.ada, 'zzrow', { parentId: id })
+    const { OPEN_MS, rowsRead } = await import('./liveRows')
+    await read(s.bob, id)
+    await read(s.cid, id)
+    rowsRead(id, s.cid.id, undefined, Date.now() - OPEN_MS - 1)
+    await s.settle()
+    await cell(s.ada, row, { st: 'a' })
+    await until(() => rowsTold(s.inbox.bob).length > 0, 'bob')
+    assert.deepEqual(rowsTold(s.inbox.cid), [])
+    await db.execute(sql`DELETE FROM workspace_members WHERE workspace_id = ${s.ws} AND user_id = ${s.bob.id}`)
+    await s.settle()
+    await cell(s.ada, row, { st: 'b' })
+    await sleep(2_500)
+    assert.deepEqual(rowsTold(s.inbox.bob), [])
+  })
+
+  it('who has read the database since the change is told, and their question is a 304', async () => {
+    const s = await scene()
+    const id = await table(s, 'Tasks')
+    const row = await s.page(s.ada, 'zzrow', { parentId: id })
+    const ask = (tag?: string) => apps.app.inject({ method: 'GET', url: `/api/pages/${id}/collection?since=0`, headers: { cookie: s.bob.cookie, ...(tag ? { 'if-none-match': tag } : {}) } })
+    await ask()
+    await s.settle()
+    await cell(s.bob, row, { st: 'a' })
+    const tag = String((await ask()).headers.etag)
+    await until(() => rowsTold(s.inbox.bob).includes(id), 'bob')
+    assert.equal((await ask(tag)).statusCode, 304)
+  })
+
+  for (const later of ['another cell', 'a page put in the trash', 'an hour away from the tab'] as const) it(`a write that ended after ${later} is in the answer to the message, not hidden behind the same ETag`, async () => {
+    const s = await scene()
+    const id = await table(s, 'Tasks')
+    const [one, two] = [await s.page(s.ada, 'one', { parentId: id }), await s.page(s.ada, 'two', { parentId: id })]
+    const { OPEN_MS, openDatabases, rowsRead } = await import('./liveRows')
+    const forget = () => (rowsRead(id, s.bob.id, undefined, Date.now() - OPEN_MS - 1), openDatabases(new Set([s.bob.id])))
+    if (later === 'an hour away from the tab') forget()
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    const slow = db.transaction(async (tx) => {
+      await tx.execute(sql`UPDATE pages SET props = '{"st":"b"}', updated_at = now() WHERE id = ${one}`)
+      await held
+    })
+    await sleep(50)
+    if (later === 'a page put in the trash') await ok(s.ada, 'DELETE', `/pages/${two}`)
+    else await cell(s.ada, two, { st: 'a' })
+    const ask = (tag?: string) => apps.app.inject({ method: 'GET', url: `/api/pages/${id}/collection?since=0`, headers: { cookie: s.bob.cookie, ...(tag ? { 'if-none-match': tag } : {}) } })
+    await ask()
+    await s.settle()
+    const tag = String((await ask()).headers.etag)
+    assert.equal((await ask(tag)).statusCode, 304)
+    release()
+    await slow
+    await until(() => rowsTold(s.inbox.bob).includes(id), 'the slow one')
+    if (later === 'an hour away from the tab') forget()
+    const r = await ask(tag)
+    assert.equal(r.statusCode, 200)
+    assert.equal(r.json().rows.find((x: Json) => x.id === one).props.st, 'b')
   })
 
   it('looks that fail for a while: the screens are told to ask by themselves, and later what they missed', async () => {

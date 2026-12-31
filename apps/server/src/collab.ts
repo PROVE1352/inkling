@@ -21,7 +21,7 @@ import { isTwoFactorBlocked } from './twoFactorPolicy'
 import { docIndexIdle, flushDocIndex, flushDocIndexes, indexPassSeq, indexStoredBody, scheduleDocIndex } from './docIndexer'
 import { noteLiveEdit, returnEdits, takeEdits, trackEdits } from './context/attribution'
 import type { Edits, Step } from './context/attribution'
-import { keepOneDocument } from './collabUnload'
+import { endSilentLines, keepOneDocument } from './collabUnload'
 import { maybeAutoSnapshotStored, storeBodiesFirst } from './snapshotStore'
 import { collabStorageReadOnly, noteBodyStore, noteBodyStoreWritten } from './quota/storage'
 import {
@@ -780,6 +780,7 @@ export const hocuspocus = new Hocuspocus({
   },
 })
 keepOneDocument(hocuspocus)
+endSilentLines(hocuspocus)
 
 async function accessVersionOfPage(pageId: string): Promise<number> {
   const [r] = (await db.execute(sql`

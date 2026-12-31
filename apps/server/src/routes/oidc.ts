@@ -17,7 +17,7 @@ import {
 } from '../auth'
 import { db } from '../db/index'
 import { oidcLoginStates, sessions, totpLoginChallenges, userIdentities, users, workspaceMembers, workspaces } from '../db/schema'
-import { env } from '../env'
+import { env, type OidcEnv } from '../env'
 import { AppError, forbidden, notFound } from '../errors'
 import { assertNotBanned, recordFailure } from '../guard'
 import { generateInviteCodeColumns } from '../helpers'
@@ -46,6 +46,7 @@ import { createLoginChallenge, twoFactorEnabled } from '../twoFactor'
 import { assertWorkspacesTotalRoom } from '../quota/room'
 import { instanceFullError, isInstanceFull } from '../quota/instance'
 import { addressKey, forgetAccount } from '../rateLimitKey'
+import { settleTrialSignIn, takeTrialSignIn, type TrialSignIn } from '../settings/services'
 import { hashSessionToken } from '../sessionTokens'
 
 /**
@@ -122,7 +123,7 @@ async function startFlow(returnTo: string, linkUserId: string | null): Promise<P
   return { url, browserToken }
 }
 
-function setStateCookie(reply: FastifyReply, token: string): void {
+export function setStateCookie(reply: FastifyReply, token: string): void {
   reply.setCookie(OIDC_COOKIE, token, {
     httpOnly: true,
     // Lax, not Strict: the provider sends the browser back with a cross-site top-level GET, and a
@@ -161,15 +162,56 @@ const accountCols = {
 }
 
 /** OIDC_ALLOWED_DOMAINS applies to every sign-in and link with the provider. */
-function assertDomainAllowed(claims: IdTokenClaims): void {
-  const domains = env.oidc.allowedDomains
+function assertDomainAllowed(claims: IdTokenClaims, cfg: OidcEnv = env.oidc): void {
+  const domains = cfg.allowedDomains
   if (domains.length === 0) return
   const email = emailClaim(claims)
   if (!email) throw new OidcError('OIDC_NO_EMAIL')
   // An unverified address proves nothing about the domain (anyone can type any address at some providers).
-  if (!emailVerifiedClaim(claims) && !env.oidc.trustEmail) throw new OidcError('OIDC_EMAIL_UNVERIFIED')
+  if (!emailVerifiedClaim(claims) && !cfg.trustEmail) throw new OidcError('OIDC_EMAIL_UNVERIFIED')
   const domain = email.slice(email.lastIndexOf('@') + 1)
   if (!domains.includes(domain)) throw new OidcError('OIDC_DOMAIN_NOT_ALLOWED', `domain ${domain} not allowed`)
+}
+
+/** What the provider sent back instead of a code, or the code. */
+function codeOf(q: Record<string, unknown>): string {
+  const str = (v: unknown) => (typeof v === 'string' && v.length <= 4096 ? v : '')
+  const error = str(q.error)
+  if (error) throw new OidcError(error === 'access_denied' ? 'OIDC_CANCELLED' : 'OIDC_PROVIDER_ERROR', `provider error ${error.slice(0, 40)}`)
+  const code = str(q.code)
+  if (!code) throw new OidcError('OIDC_PROVIDER_ERROR', 'no code')
+  return code
+}
+
+/** An id_token the provider signed for this sign-in, of somebody these settings let in. */
+async function claimsOf(code: string, p: { verifier: string; nonce: string }, cfg: OidcEnv): Promise<IdTokenClaims> {
+  const claims = await verifyIdToken(await exchangeCode(code, p.verifier, cfg), { nonce: p.nonce }, cfg)
+  if (cfg.requireMfa && !showsSecondFactor(claims, cfg)) throw new OidcError('OIDC_MFA_REQUIRED', 'id_token shows no second factor (amr/acr)')
+  assertDomainAllowed(claims, cfg)
+  return claims
+}
+
+/**
+ * The end of a trial sign-in from the admin screen (settings/services.ts): nobody is signed in and nothing is linked.
+ * Only the browser that started it, still signed in as the same administrator, can finish it.
+ */
+async function finishTrial(req: FastifyRequest, w: TrialSignIn, q: Record<string, unknown>, browserToken: string): Promise<string> {
+  let error: string | null = null
+  let email: string | null = null
+  try {
+    const cookie = req.cookies?.[SESSION_COOKIE]
+    const me = cookie ? await getSessionUser(cookie) : null
+    if (!browserToken || sha256hex(browserToken) !== w.browserHash || me?.id !== w.userId || !me.isAdmin || w.test.until < Date.now()) {
+      throw new OidcError('OIDC_STATE_INVALID', 'trial finished in another browser, or too late')
+    }
+    const claims = await claimsOf(codeOf(q), w, w.cfg)
+    email = emailClaim(claims) ?? displayNameClaim(claims, null)
+  } catch (err) {
+    error = err instanceof OidcError ? err.code : 'OIDC_UNAVAILABLE'
+    req.log.warn(`[oidc] trial sign-in failed: ${err instanceof OidcError ? err.detail : 'internal error'}`)
+  }
+  settleTrialSignIn(w, error, email)
+  return `/server-test#oidc=${error ?? 'ok'}`
 }
 
 async function touchIdentity(issuer: string, subject: string, email: string | null): Promise<void> {
@@ -394,9 +436,11 @@ export async function registerOidcRoutes(app: FastifyInstance): Promise<void> {
     }
 
     try {
+      const state = str(q.state)
+      const trial = state ? takeTrialSignIn(state) : null
+      if (trial) return reply.redirect(await finishTrial(req, trial, q, browserToken), 302)
       if (!oidcEnabled()) throw new OidcError('OIDC_DISABLED')
       assertNotBanned(req)
-      const state = str(q.state)
       if (!state) {
         await recordFailure(req, 'oidc-state')
         throw new OidcError('OIDC_STATE_INVALID', 'no state')
@@ -416,22 +460,7 @@ export async function registerOidcRoutes(app: FastifyInstance): Promise<void> {
         throw new OidcError('OIDC_STATE_INVALID', 'state started in another browser')
       }
 
-      const providerError = str(q.error)
-      if (providerError) {
-        throw new OidcError(
-          providerError === 'access_denied' ? 'OIDC_CANCELLED' : 'OIDC_PROVIDER_ERROR',
-          `provider error ${providerError.slice(0, 40)}`,
-        )
-      }
-      const code = str(q.code)
-      if (!code) throw new OidcError('OIDC_PROVIDER_ERROR', 'no code')
-
-      const idToken = await exchangeCode(code, pending.codeVerifier)
-      const claims = await verifyIdToken(idToken, { nonce: pending.nonce })
-      if (env.oidc.requireMfa && !showsSecondFactor(claims)) {
-        throw new OidcError('OIDC_MFA_REQUIRED', 'id_token shows no second factor (amr/acr)')
-      }
-      assertDomainAllowed(claims)
+      const claims = await claimsOf(codeOf(q), { verifier: pending.codeVerifier, nonce: pending.nonce }, env.oidc)
 
       // --- Connect to the signed-in account (from Settings) ---
       if (pending.linkUserId) {

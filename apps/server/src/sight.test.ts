@@ -17,7 +17,7 @@ const files = readdirSync(SRC, { recursive: true })
   .sort()
 
 /** Doors, and what stands on one. */
-const DOORS = ['visibleTo', 'findVisiblePage', 'visibleOne', 'seesPageCond', 'seesOneCond', 'seesPageSql', 'seesLogSql', 'openToAllSql', 'openToAllCond', 'openOrOwnCond', 'openToAll', 'targetVisibleSql', 'feedRowScopeSql', 'readableLines', 'loadSharedSubtree']
+const DOORS = ['visibleTo', 'mayOpen', 'findVisiblePage', 'visibleOne', 'seesPageCond', 'seesOneCond', 'seesPageSql', 'seesLogSql', 'openToAllSql', 'openToAllCond', 'openOrOwnCond', 'openToAll', 'targetVisibleSql', 'feedRowScopeSql', 'readableLines', 'loadSharedSubtree']
 const READS = /\b(?:FROM|JOIN)\s+"?(?:pages|page_texts|page_docs|page_chunks|page_changes|page_links|page_tags|page_tasks|page_snapshots|row_changes)"?\b/i
 const BUILDER = /\.(?:from|innerJoin|leftJoin|rightJoin)\(\s*(?:pages|pageTexts|pageDocs|pageChunks|pageChanges|pageLinks|pageTags|pageTasks|pageSnapshots)\b/
 
@@ -87,7 +87,7 @@ const LISTED: Record<string, [number, string]> = {
   'aiSections.ts': [7, TREE],
   'automations/queue.ts': [3, JOB],
   'automations/runner.ts': [2, JOB],
-  'basis.ts': [12, AMONG],
+  'basis.ts': [13, AMONG],
   'catchUp.ts': [1, AMONG],
   'charts/publicCharts.ts': [2, PUBLIC],
   'collab.ts': [4, JOB],
@@ -114,9 +114,11 @@ const LISTED: Record<string, [number, string]> = {
   'housekeeping.ts': [2, JOB],
   'linkIslands.ts': [1, AMONG],
   'liveAccess.ts': [5, TREE],
+  'liveRows.ts': [2, 'finds claims and questions on the rows of open databases, to decide per person who is told that the database changed (docs/adr/3183-*); nothing of a row is told'],
   'liveChanges.ts': [4, 'finds the workspaces guests have a page in, and which pages changed, to decide per person who is told that the list did (docs/adr/3126-*); nothing of a page is told'],
   'liveConnections.ts': [6, TREE],
   'mcp.ts': [3, AFTER],
+  'mcpTools/changedSince.ts': [1, AFTER],
   'mcpTools/commentMentions.ts': [1, AFTER],
   'mcpTools/commentTools.ts': [2, AFTER],
   'mcpTools/contextTools.ts': [1, AMONG],
@@ -184,6 +186,8 @@ const LISTED: Record<string, [number, string]> = {
   'routes/workspaces.ts': [3, AMONG],
   'rowKeys.ts': [1, AMONG],
   'rowTemplates.ts': [1, TREE],
+  'settings/store.ts': [2, TREE],
+  'settings/usage.ts': [3, TREE],
   'sight.ts': [1, 'a door: whether the page of a line in the change log is still there'],
   'slack/notify.ts': [1, AMONG],
   'snapshotStore.ts': [10, AFTER],
@@ -194,6 +198,7 @@ const LISTED: Record<string, [number, string]> = {
   'templates/structure.ts': [2, AMONG],
   'threadAnchors.ts': [2, JOB],
   'tokenRange.ts': [3, 'the range itself; and which of the pages above one that was read stand in it'],
+  'unseen.ts': [1, AMONG],
   'verification.ts': [2, AMONG],
   'versions.ts': [1, TREE],
   'votes.ts': [2, TREE],

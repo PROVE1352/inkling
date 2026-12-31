@@ -471,6 +471,7 @@ Push diffs the live database against `schema.ts` and drops anything not declared
 | `hocuspocus.documents` | open Yjs documents | open documents | unloaded when the last client leaves |
 | `context/contextCache.ts` | find_context results per person (ADR 1550), single queries and merged bundles (ADR 1721) | 1,000 LRU + 32 MB (shared) | 5 min; key includes access version, page marker and section index epoch of every searched workspace; a bundle key also the query list, a digest of the extra ranked lists and, with semantic search on, each workspace's vector epoch (ADR 1723) |
 | `md/stateMarkdown.ts` | Markdown of whole pages and versions (ADR 3121) | 500 LRU + 16 MB | 10 min; key is a digest of the page's bytes, or page id + version id; asked after the permission check |
+| `changeRing.ts` | where the newest changes of a workspace are, for its agents (ADR 3180) | 1,024 cells a workspace, 16 MB, 2,000 workspaces / 16 MB, 5,000 connections / 5,000 rows changed within a minute | 1 day after the last read; lost on restart (by design): agents are told once |
 | `basisMarks.ts` | hashes of what each connection was given of a page or row (ADR 3161) | 20,000 pages + 32 MB | 1 day; lost on restart (by design): then the moment of a write counts |
 | `context/semantic.ts` | semantic search only (off by default): chunk vectors per workspace, query vectors (ADR 1741) | `EMBEDDING_CACHE_MB` (128 MB) for all workspaces; a workspace that does not fit is scored in SQL / 256 query vectors | loaded on the first query, updated after indexer writes / 10 min |
 | `context/embeddings.ts`, `semanticIndexer.ts` | endpoint health and backoff, refused chunks (ADR 1742) | one state / 10,000 refused chunk hashes | backoff 5 s → 10 min; refused chunks until restart |
@@ -1708,3 +1709,91 @@ one that does not apply is left out. Until the first account exists, `account` c
 
 ### Windows
 Docker Desktop is enough, for this computer and the tunnel. A server with a domain means Linux. Undoing a failed update and `restore` need bash: open the folder in WSL (or Git Bash) and run `bash deploy/inkling.sh rollback`.
+
+## 23. Server settings on the screen (0.47)
+**Server admin › Server settings** sets the values below without editing a file or starting the server again. Only
+administrators of the server see it, in a browser: AI connections, API tokens and the owner of a workspace are refused.
+
+- **The file wins.** A variable that has a value in `.env` (or in a compose file) counts, and the screen shows it with a
+  lock. An empty one leaves the setting to the screen. To set it on the screen, empty the line and start the server again:
+  until something is saved there, the default counts, not what the file had.
+- An `.env` copied from the `.env.example` of 0.46 or older has `REQUIRE_EMAIL_VERIFICATION=0`, the five `AUTH_GUARD_*` lines,
+  `OIDC_AUTO_CREATE=0`, `OIDC_LINK_EXISTING=0` and `OIDC_REQUIRE_MFA=0` filled in, so these are locked until the lines are emptied.
+- **Mail, company sign-in, semantic search and Notion** are tried out before they can be turned on: a mail to yourself whose
+  button you press, a sign-in in a second tab, a short sentence, the name behind the token. If the file has the name, the address
+  or the secret of one of them, it has all of it, and the screen shows it with a lock.
+- **Passwords and keys** are stored encrypted and never shown again. That needs `APP_SECRET_KEY`. With another server or port
+  they are typed again. If `APP_SECRET_KEY` is lost or changed, **Server status** names the ones to type again; until then mail is not
+  sent and nobody signs in with a company account. If every administrator signs in that way, write `OIDC_ISSUER`, `OIDC_CLIENT_ID` and
+  `OIDC_CLIENT_SECRET` into `.env` and start the server again: the file needs no `APP_SECRET_KEY`.
+- Nothing counts before **Save**. Sign-up and sign-in settings ask for the password again, and the two-step code if it is on.
+- A shorter time in the trash says how many pages would go, and counts again when it is saved. The hourly cleanup deletes them.
+  A lower `LIMIT_VERSIONS_PER_PAGE` does the same for old versions, which go when their page is saved next.
+- **Change log** has every change with who made it, and takes the newest one of a setting back. Nothing in it is deleted.
+- Values are kept in the database (`server_settings`): a backup has them, and restoring it brings back the ones of that day.
+- **Before going back to a version older than 0.47**, copy the lines under **Settings file › Set on this screen** into `.env` and
+  fill in the secrets (with `OIDC_CLIENT_SECRET` empty the server does not start): that version does not read the database's settings, and a limit or closed sign-up made only on the screen
+  would be open again.
+
+A stored value that cannot be read (changed by hand, or by another version) does not stop the server. The value in the
+column "If unreadable" is used for it, never one that opens sign-up or lifts a limit, and **Server status** says so until it is
+saved again. A value in the file is stricter, as before: one that cannot be read stops the start (section 17).
+
+| Setting | Values on the screen | Default | If unreadable | What it does |
+|---|---|---|---|---|
+| `INSTANCE_LABEL` | up to 20 characters | none | none | A name every screen shows |
+| `INSTANCE_CONTACT` | up to 300 characters | none | none | “Contact” for the operator: an email address or an `https://` URL |
+| `DEFAULT_LOCALE` | `en` · `ko` | none | none | Language of people who picked none, and of their mail; none = each browser’s own |
+| `INSTANCE_NOTICE` | up to 500 characters | none | none | A notice on the sign-in screens and above the app |
+| `SIGNUP_REQUIRE_KEY` | `0` · `1` | `1` | `1` | `1`: sign-up needs a signup key (outside production the default is `0`) |
+| `REQUIRE_EMAIL_VERIFICATION` | `0` · `1` | `0` | `1` | `1`: whoever signs up from then on confirms the email first |
+| `SIGNUP_MAX_USERS` | 1–1000000 | none | `1` | Accounts in total |
+| `SIGNUP_PER_HOUR` | 1–1000000 | none | `1` | Accounts the server makes in an hour |
+| `SIGNUP_PER_IP_PER_DAY` | 1–1000000 | none | `1` | Accounts one address makes in a day |
+| `OIDC_ISSUER` | https address, http only for localhost | none | none | Address of the company sign-in server |
+| `OIDC_CLIENT_ID` | up to 300 characters | none | none | ID of this server there |
+| `OIDC_CLIENT_SECRET` | secret, stored encrypted | none | none | Its secret |
+| `OIDC_ALLOWED_DOMAINS` | domains | none | `unreadable.invalid` | Whose email may come in; none = everybody with an account there |
+| `OIDC_NAME` | up to 40 characters | `SSO` | `SSO` | Name on the button |
+| `OIDC_AUTO_CREATE` | `0` · `1` | `0` | `0` | Accounts for newcomers, without a signup key |
+| `OIDC_LINK_EXISTING` | `0` · `1` | `0` | `0` | Connect to the account with the same verified email |
+| `OIDC_REQUIRE_MFA` | `0` · `1` | `0` | `1` | Only sign-ins that show a second step |
+| `AUTH_GUARD_MAX_FAILURES` | 3–1000 | `10` | `10` | Failed sign-ins that block an IP |
+| `AUTH_GUARD_WINDOW_MINUTES` | 1–1440 | `15` | `15` | Minutes over which they are counted |
+| `AUTH_GUARD_BAN_MINUTES` | 1–1440 | `15` | `15` | Minutes of the first block |
+| `AUTH_GUARD_BAN_MAX_HOURS` | 1–720 | `24` | `24` | Hours of the longest one |
+| `AUTH_GUARD_ACCOUNT_FAILURES` | 2–1000 | `5` | `5` | Failures on one account before each try waits longer |
+| `SMTP_HOST` | server name or IP | none | `unreadable.invalid` | Mail server |
+| `SMTP_PORT` | 1–65535 | none | none | Its port; none = 587, or 465 with `SMTP_SECURE` |
+| `SMTP_SECURE` | `0` · `1` | `0` | `1` | TLS from the start instead of STARTTLS |
+| `SMTP_USER` | up to 320 characters | none | none | User name there |
+| `SMTP_PASS` | secret, stored encrypted | none | none | Password there |
+| `MAIL_FROM` | address, or `Name <address>` | none | `unreadable@unreadable.invalid` | Sender |
+| `LIMIT_INSTANCE_STORAGE_MB` | 1–100000000 MB | none | `1` | Database and files of the whole server |
+| `LIMIT_FILE_MB` | 0.1–25 MB | none | `0.1` | One uploaded file |
+| `LIMIT_WORKSPACES_TOTAL` | 1–1000000 | none | `1` | Workspaces on the server |
+| `LIMIT_WORKSPACES_PER_USER` | 1–1000000 | none | `1` | Workspaces one person owns |
+| `LIMIT_WORKSPACE_STORAGE_MB` | 1–100000000 MB | none | `1` | Storage of one workspace |
+| `LIMIT_PAGES_PER_WORKSPACE` | 1–100000000 | none | `1` | Pages of one workspace |
+| `LIMIT_MEMBERS_PER_WORKSPACE` | 1–1000000 | none | `1` | Members of one workspace |
+| `LIMIT_TRASH_DAYS` | 7–3650 | none | none | Days pages stay in the trash at most |
+| `WORKSPACE_RESTORE_DAYS` | 1–3650 | `30` | `3650` | Days a deleted workspace can be restored |
+| `LIMIT_VERSIONS_PER_PAGE` | 1–50 | none | none | Versions kept per page |
+| `DISABLED_FEATURES` | feature names | none | all off | Features turned off (section 17) |
+| `ONBOARDING` | `off` · `on` | `on` | `on` | Tour, checklist and sample page for new accounts |
+| `AGENT_UPLOADS` | `on` · `off` · `never` | `on` | `never` | Uploads by AI connections |
+| `AGENT_UPLOAD_MAX_MB` | 0.1–64 MB | `5` | `0.1` | One file of theirs |
+| `AGENT_UPLOAD_DAILY_MB` | 0–100000000 MB | `200` | `1` | All of one person’s connections in 24 hours; `0` = no limit |
+| `OAUTH_UNUSED_CLIENT_HOURS` | 1–87600 | none | none | Hours after which an app that registered and was never used is deleted |
+| `OAUTH_UNUSED_CLIENT_MAX` | 1–1000000 | none | `500` | How many of them are kept |
+| `EMBEDDING_URL` | http(s) address | none | none | OpenAI-style embedding server |
+| `EMBEDDING_MODEL` | up to 200 characters | none | none | Model |
+| `EMBEDDING_API_KEY` | secret, stored encrypted | none | none | Its key |
+| `EMBEDDING_DIMENSIONS` | 1–16384 | none | none | Length of the vectors, for models that offer several |
+| `NOTION_TOKEN` | secret, stored encrypted | none | none | Integration token for the export to Notion |
+| `UPDATE_CHECK` | `off` · `github` | `off` | `off` | Look for a new release on GitHub once a day |
+| `UPDATE_MODE` | `prompt` · `force` | `prompt` | `prompt` | Tabs open during an update: ask, or reload by themselves |
+
+Everything else stays in the file: addresses and ports, `APP_SECRET_KEY`, the database and backup passwords, delegated sign-in, sign-in IDs, account
+lifetime, trial accounts, push keys, experimental features and the backup container. **Settings file** on the same screen shows
+which of the important ones are set, never their values.

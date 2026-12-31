@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import type { Readable } from 'node:stream'
 import { eq } from 'drizzle-orm'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -16,9 +17,9 @@ import { chargeExtra, credentialChecked, credentialRefused } from './requestLimi
 import { hasRequestGates, runRequestGates } from './requestGates'
 import { agentTokenBanMs, agentTokenBanned, isAgentTokenShaped, noteAgentTokenFailure } from './agentTokens'
 import type { AuthUser } from './auth'
-import { registerMcpJsonParser } from './mcpBody'
+import { bodyWithin, registerMcpJsonParser } from './mcpBody'
 import { SERVER_VERSION } from './version'
-import { agentUploadEnv, mbText } from './agentUploads'
+import { agentUploadEnv, MCP_BODY_CEILING_BYTES, mbText } from './agentUploads'
 import { rangeInstruction } from './tokenRange'
 import { findVisiblePage } from './pageDto'
 import { reviewFactsFor } from './review'
@@ -584,12 +585,13 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
         if ('sections' in r) return withLinks(await renderSectionList(ctx, r, maxChars), false, r.sections.map((s) => s.section.anchor))
         // only this section was handed over: a flag elsewhere on the page does not count (0.24.1)
         const shown = [{ pageId: r.page.id, anchor: r.section.anchor }]
-        const ac = await loadAgentContext(ctx, [r.page.id], { read: true, anchors: shown, gave: [{ sections: [{ ...shown[0], version: r.section.version }], part: r.truncated }] })
+        // the section the caller already has (docs/adr/1540-*); a renamed heading is never "unchanged"
+        const isKnown = !!known && known === r.section.version && !r.movedFrom
+        const ac = await loadAgentContext(ctx, [r.page.id], { read: true, anchors: shown, gave: [{ sections: [{ ...shown[0], version: r.section.version }], part: r.truncated, known: isKnown }] })
         const claim = r.claim ? cleanText(claimLine(r.claim)) : null
-        // The section the caller already has (docs/adr/1540-*); a renamed heading is never "unchanged".
-        if (known && known === r.section.version && !r.movedFrom) {
+        if (isKnown) {
           // a live claim is said even when the text is unchanged (docs/adr/1654-*)
-          return withLinks(unchangedText(ac, r.page.id, known, r.section.anchor, claim), false, [r.section.anchor])
+          return withLinks(unchangedText(ac, r.page.id, r.section.version, r.section.anchor, claim), false, [r.section.anchor])
         }
         countReads([r.page.id]) // read counters (docs/adr/0953-*)
         const f = pageFacts(ac, r.page.id)
@@ -637,7 +639,7 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
       // Live section claims (docs/adr/1535-*, 1654-*): not part of the version, said on every read.
       const claimsLine = await pageClaimsLine(ctx, meta)
       if (known && known === version) {
-        return withLinks(unchangedText(await loadAgentContext(ctx, [meta.id], { read: true, gave: [{ whole: [meta.id], before }] }), meta.id, version, undefined, claimsLine))
+        return withLinks(unchangedText(await loadAgentContext(ctx, [meta.id], { read: true, gave: [{ whole: [meta.id], before, versions: new Map([[meta.id, version]]), known: true }] }), meta.id, version, undefined, claimsLine))
       }
       if (!whole && meta.kind === 'doc' && mayBeLong(estimateTokens(body))) {
         const o = await long()
@@ -650,7 +652,7 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
       if (cut) {
         body = `${body.slice(0, maxChars)}\n\n[truncated: ${maxChars} of ${body.length} chars; use outline=true and section=… for the rest]`
       }
-      const ac = await loadAgentContext(ctx, [meta.id], { read: true, gave: [{ whole: [meta.id], before, part: cut }] })
+      const ac = await loadAgentContext(ctx, [meta.id], { read: true, gave: [{ whole: [meta.id], before, versions: new Map([[meta.id, version]]), part: cut }] })
       const facts = pageFacts(ac, meta.id)
       const flagLine = pageSuspiciousLine(ac, meta.id)
       const inkStrokes = (await inkStrokeCounts([meta.id])).get(meta.id) // docs/adr/1512-*
@@ -1194,9 +1196,11 @@ export async function registerMcpRoutes(scope: FastifyInstance, rootApp: Fastify
       earlyUsers.set(req, user)
       if (!user) return handler(req, reply) // 401 without reading or parsing the body
     }
+    // The route's own limit is fixed when it is made; what counts is AGENT_UPLOAD_MAX_MB as it is now (docs/adr/3211-*).
+    const withinLimit = async (req: FastifyRequest, _reply: FastifyReply, payload: Readable) => bodyWithin(req, payload, agentUploadEnv.mcpUploadBodyBytes)
     // import_folder sends many files at once; the default 1 MB limit overflows even for small folders.
     // Above 12 MB only upload_file / import_zip calls get in (AGENT_UPLOAD_MAX_MB, mcpBody.ts, docs/adr/2065-*, 2162-*).
-    inner.post('/mcp', { bodyLimit: agentUploadEnv.mcpUploadBodyBytes, onRequest: authFirst }, handler)
+    inner.post('/mcp', { bodyLimit: MCP_BODY_CEILING_BYTES, onRequest: authFirst, preParsing: withinLimit }, handler)
     inner.get('/mcp', handler)
     inner.delete('/mcp', handler)
   })

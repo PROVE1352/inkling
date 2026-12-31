@@ -13,6 +13,7 @@
 import { readFile, stat, statfs } from 'node:fs/promises'
 import { agentUploadEnv } from '../agentUploads'
 import { limits } from '../limits'
+import { settingsFact } from '../settings/store'
 import path from 'node:path'
 import { sql } from 'drizzle-orm'
 import { BACKUP_DIR, currentAlert, isConfigured, isStale, readStatus } from '../backup/store'
@@ -243,6 +244,7 @@ export async function gatherFacts(opts: { refresh?: boolean } = {}): Promise<{ f
     migrations: h.facts.migrations,
     push: await safe(pushFacts),
     automations: await safe(automationFacts),
+    settings: settingsFact(),
     security: { ...securityEnvFacts(), plaintextSecrets: h.facts.plaintextSecrets, sealedSecrets: h.facts.sealedSecrets },
     update: {
       enabled: updateEnv.check === 'github',

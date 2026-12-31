@@ -96,12 +96,13 @@ export async function folderDiskBytes(dir: string): Promise<number> {
 
 /** Measure now (no cache). Updates the cached state and tells the listeners when "full" changed. */
 export async function measureInstanceStorage(): Promise<InstanceStorage> {
-  const limit = instanceStorageLimitBytes() ?? Number.POSITIVE_INFINITY
   const { db } = await import('../db/index') // lazily: the collab path imports this module
   const [r] = (await db.execute(sql`SELECT pg_database_size(current_database())::bigint AS n`)) as unknown as { n: string | number }[]
   const dbBytes = Number(r?.n ?? 0)
   const fileBytes = await folderDiskBytes(path.resolve(env.dataDir))
   const total = dbBytes + fileBytes
+  // read after the walk: the admin screen may have changed the limit meanwhile (docs/adr/3211-*)
+  const limit = instanceStorageLimitBytes() ?? Number.POSITIVE_INFINITY
   const was = last?.full ?? false
   last = { dbBytes, fileBytes, total, limit, full: total >= limit, at: Date.now() }
   if (last.full !== was) {
@@ -119,6 +120,14 @@ export async function measureInstanceStorage(): Promise<InstanceStorage> {
     }
   }
   return last
+}
+
+/**
+ * LIMIT_INSTANCE_STORAGE_MB changed while the server runs: measured at once. Without a limit nothing asks again, so a
+ * server that was full has to be told here that it no longer is.
+ */
+export async function instanceLimitChanged(): Promise<void> {
+  if (instanceStorageLimitBytes() != null || last) await measureInstanceStorage()
 }
 
 function refresh(): Promise<InstanceStorage> {

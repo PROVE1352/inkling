@@ -46,6 +46,7 @@ import { ToastContainer } from './Toast'
 import { AppDnd } from './dnd/AppDnd'
 import { AppErrorBoundary } from './AppErrorBoundary'
 import { OnboardingHost } from '../onboarding/Host'
+import { ServerSetupHost } from '../onboarding/ServerSetup'
 import { InstanceBadge } from './InstanceBadge'
 import { InstanceNotice } from './InstanceNotice'
 import { AccountExpiry } from './AccountExpiry'
@@ -389,6 +390,7 @@ export function AppLayout() {
       <ShortcutsModal open={helpOpen} onClose={() => setHelpOpen(false)} />
       <ConfirmDialog />
       <OnboardingHost wsId={wsId} />
+      <ServerSetupHost />
       <OfflineUploads />
       <QuickNoteHost wsId={wsId} />
       <ToastContainer />

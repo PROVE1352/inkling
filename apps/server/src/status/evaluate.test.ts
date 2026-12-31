@@ -280,6 +280,17 @@ describe('admin status: evaluator', () => {
   })
 })
 
+describe('admin status: settings of the admin screen (docs/adr/3212-*)', () => {
+  const item = (f: StatusFacts) => evaluateStatus(f).groups.flatMap((g) => g.items).find((i) => i.key === 'app.settings')
+  it('no line without any; ok with some; an error with the names when one cannot be read', () => {
+    assert.equal(item(healthy()), undefined)
+    assert.equal(item({ ...healthy(), settings: { stored: 3, broken: [] } })?.level, 'ok')
+    const bad = evaluateStatus({ ...healthy(), settings: { stored: 3, broken: ['SIGNUP_MAX_USERS', 'LIMIT_FILE_MB'] } })
+    assert.equal(bad.level, 'error')
+    assert.deepEqual(bad.issues[0], { key: 'app.settings', group: 'app', level: 'error', data: { stored: 3, broken: 2, names: 'SIGNUP_MAX_USERS, LIMIT_FILE_MB' } })
+  })
+})
+
 describe('admin status: boot log and error counter', () => {
   it('records how the previous process ended', () => {
     let log = addBoot({ boots: [] }, new Date(NOW - 5 * H))

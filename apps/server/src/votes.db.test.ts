@@ -513,9 +513,12 @@ describe('[db] votes', { skip: !HAS_DB }, async () => {
       assert.deepEqual(votesWatchedBy(p.id), [bob.id])
       await req(cho, 'GET', `/pages/${p.rows[0]}/row?raw=1`)
       assert.deepEqual(votesWatchedBy(p.id).sort(), [bob.id, cho.id].sort())
-      watchVotes(p.id, bob.id, null, Date.now() + 60_000)
-      assert.deepEqual(votesWatchedBy(p.id, Date.now() + 60_000), [bob.id])
-      assert.deepEqual(votesWatchedBy(p.id, Date.now() + 200_000), [])
+      // a screen that is told of changes asks every three minutes (docs/adr/3183-*)
+      const min = 60_000
+      assert.deepEqual(votesWatchedBy(p.id, Date.now() + 6 * min).sort(), [bob.id, cho.id].sort())
+      watchVotes(p.id, bob.id, null, Date.now() + 5 * min)
+      assert.deepEqual(votesWatchedBy(p.id, Date.now() + 8 * min), [bob.id])
+      assert.deepEqual(votesWatchedBy(p.id, Date.now() + 13 * min), [])
     })
   })
 

@@ -73,8 +73,9 @@ import { assertNoFlowLoop, assertNoSubItemCycle, assertOrderHasNoLoop } from '..
 import { assertHiddenPairsStay, fieldsForAi, guestPeopleNames, hideParent, redactHiddenTargets, redactViews, restoreHiddenTargets, restoreViewFilters, viewsForAi } from '../collectionQuery/guestView'
 import { definedConfig, keepUnseen, serveProps } from '../collectionQuery/servedProps'
 import { sinceAnswer } from '../collectionDelta'
+import { rowsMark, rowsRead } from '../liveRows'
 import { assertWorkspaceGrowth, jsonBytes } from '../quota/room'
-import { rowClaimsMark, rowClaimsShown, writingRows } from '../rowClaims'
+import { recentEditsMark, rowClaimsMark, rowClaimsShown, rowEditsShown, writingRows } from '../rowClaims'
 import { assertMayStart, sayWhatCanStart, startsRow } from '../taskOrder'
 import { openQuestionCounts, openQuestionsMark } from '../questions'
 import { versionArg } from '../versionArg'
@@ -179,11 +180,13 @@ export async function rowsForViewer(
   const { refs } = await resolveRelations(page.workspaceId, fields, dtos, userId)
   // questions of agents about these rows (docs/adr/3074-*)
   const ids = dtos.map((d) => d.id)
-  const [asked, claims] = await Promise.all([openQuestionCounts(ids), rowClaimsShown(ids, user, page.role)])
+  const [asked, claims, edits] = await Promise.all([openQuestionCounts(ids), rowClaimsShown(ids, user, page.role), rowEditsShown(ids, user, page.role)])
   for (const d of dtos) {
     if (asked.has(d.id)) d.openQuestions = asked.get(d.id)
     const claim = claims.get(d.id)
     if (claim) d.claim = claim
+    const edit = edits.get(d.id)
+    if (edit) d.agentEdit = edit
   }
   // last: without the values nobody sees on the screen, for a guest and for a connection (docs/adr/2905-*)
   serveProps(fields, dtos, page.role)
@@ -221,9 +224,11 @@ export async function collectionEtag(
   rowsParam: string,
 ): Promise<string> {
   const votes = voteEpoch(pageId)
-  const [questions, claims, ws, views] = await Promise.all([
+  const told = rowsMark(pageId, userId)
+  const [questions, claims, edits, ws, views] = await Promise.all([
     openQuestionsMark(pageId, userId),
     rowClaimsMark(pageId, userId),
+    recentEditsMark(pageId, userId),
     workspaceVersion(workspaceId),
     db.execute(sql`
       SELECT coalesce(md5(string_agg(
@@ -234,7 +239,7 @@ export async function collectionEtag(
   ])
   const h = createHash('sha1')
     // what is shared with a guest decides which links they see, and changes without any page changing
-    .update(`${userId}|${aiCacheKey(userId)}|${pageId}|${rowsParam}|${ws}|${views[0]?.v ?? ''}|${votes}|${questions}|${claims}|${guestCacheKey(userId)}`)
+    .update(`${userId}|${aiCacheKey(userId)}|${pageId}|${rowsParam}|${ws}|${views[0]?.v ?? ''}|${votes}|${questions}|${claims}|${edits}|${guestCacheKey(userId)}${told ? `|${told}` : ''}`)
     .digest('base64url')
   return `W/"col-${h}"`
 }
@@ -265,6 +270,10 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     // workspace) and this collection's views. The web app polls this every 15 s; when nothing
     // changed we answer 304 before loading/serialising up to 10k rows (~4.4 MB).
     const rowsParam = (req.query as { rows?: string } | undefined)?.rows === '0' ? '0' : '1'
+    // a member's screen hears of changes from here on (docs/adr/3183-*)
+    const told = page.role !== 'guest' && rowsParam === '1' && currentConnectionKey() === null
+    const began = performance.now()
+    if (told) rowsRead(id, user.id)
     const etag = await collectionEtag(page.workspaceId, id, user.id, rowsParam)
     reply.header('Cache-Control', 'private, no-cache')
     reply.header('ETag', etag)
@@ -296,7 +305,9 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     const body = { collection: { ...collection, fields, views }, ...seen, ...version }
     // ?since=<rev of the answer the screen has, or 0>: only what changed (docs/adr/3118-*). Without it, as ever.
     const { since } = z.object({ since: z.string().max(64).optional() }).parse(req.query)
-    return since === undefined ? body : sinceAnswer(`${user.id}|${page.role}|${aiViewerKey(user.id)}|${guestCacheKey(user.id)}|${id}`, since, body)
+    const answer = since === undefined ? body : sinceAnswer(`${user.id}|${page.role}|${aiViewerKey(user.id)}|${guestCacheKey(user.id)}|${id}`, since, body)
+    if (told) rowsRead(id, user.id, performance.now() - began)
+    return answer
   })
 
   // Replace all fields

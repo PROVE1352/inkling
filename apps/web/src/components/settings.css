@@ -69,6 +69,34 @@
     scroll-margin-top: -1px;
   }
 
+  /* What was changed and is not saved yet, over the foot of the open section (admin/settings/parts.tsx Bar). */
+  .nd-set[data-bar] {
+    position: relative;
+  }
+  .nd-set-bar {
+    position: absolute;
+    inset: auto 0.75rem 0.75rem;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.625rem 0.625rem 0.625rem 1rem;
+    border-radius: var(--radius-lg);
+  }
+  .nd-set-window > .nd-set-bar {
+    inset: auto 2rem 1.25rem 19rem;
+  }
+  /* the last row can still be scrolled free of it, and a field that is gone to does not end up under it */
+  .nd-set[data-bar] .nd-set-body::after {
+    content: '';
+    display: block;
+    height: 5rem;
+  }
+  .nd-set[data-bar] [data-setting] {
+    scroll-margin-block: 1rem 7rem;
+  }
+
   /* found by the search: a wash that goes away */
   .nd-set-found {
     position: relative;

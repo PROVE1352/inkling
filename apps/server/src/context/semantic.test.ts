@@ -15,7 +15,7 @@ import {
   normalize,
   recordFailure,
   redact,
-  resetEmbeddingHealthForTests,
+  resetEmbeddingHealth,
 } from './embeddings'
 import { startFakeEmbeddings } from './semanticTestServer'
 import type { FakeEmbeddingServer } from './semanticTestServer'
@@ -202,7 +202,7 @@ describe('/embeddings client against a local fake server', () => {
 
 describe('backoff and redaction', () => {
   it('backs off exponentially up to 10 minutes, honours Retry-After, not for refused inputs', () => {
-    resetEmbeddingHealthForTests()
+    resetEmbeddingHealth()
     const now = 1_000_000
     recordFailure(new EmbeddingError('x', 500), now)
     assert.equal(embeddingHealth.backoffUntil, now + 5_000)
@@ -212,12 +212,12 @@ describe('backoff and redaction', () => {
     assert.equal(embeddingHealth.backoffUntil, now + 60_000)
     for (let i = 0; i < 20; i++) recordFailure(new EmbeddingError('x', null), now)
     assert.equal(embeddingHealth.backoffUntil, now + BACKOFF_MAX_MS)
-    resetEmbeddingHealthForTests()
+    resetEmbeddingHealth()
     recordFailure(new EmbeddingError('too long', 400), now)
     assert.equal(embeddingHealth.backoffUntil, 0)
     assert.equal(inBackoff(now), false)
     assert.equal(embeddingHealth.lastError?.message, 'too long')
-    resetEmbeddingHealthForTests()
+    resetEmbeddingHealth()
   })
 
   it('redacts keys and bearer tokens', () => {

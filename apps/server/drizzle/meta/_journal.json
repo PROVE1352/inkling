@@ -561,6 +561,13 @@
       "when": 1798692412233,
       "tag": "0080_workspace_group_parent",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798708864722,
+      "tag": "0081_server_settings",
+      "breakpoints": true
     }
   ]
 }

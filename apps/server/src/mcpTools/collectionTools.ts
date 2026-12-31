@@ -25,6 +25,7 @@ import { connectionKey } from '../leases'
 import { rowClaimLine, rowClaims } from '../rowClaims'
 import type { McpServer, ToolCtx } from './core'
 import { contextAfterWrite, loadAgentContext, pageFacts, runAsConnection, withApplies } from './agentContext'
+import { beforeClosing } from './changedSince'
 import { cleanText, wrapUntrusted } from './trust'
 import { loadCollection, viewLines } from './chartTools'
 import { noteAgentRead } from '../basis'
@@ -92,6 +93,14 @@ function rowLines(columns: string[], cells: string[]): string {
 
 /** A cell printed shorter than it is (collectionQuery/values.ts: cleanCell, list), or one that may be. */
 const isCut = (cell: string) => cell.endsWith('…') || / more\)$/.test(cell)
+/** Undefined: every property, uncut. Else the ids of those that were; one whose name another has as well is none of them (docs/adr/3180-*). */
+function shownInFull(fields: readonly { id: string; name: string }[], columns: readonly string[], cells: readonly string[]): string[] | undefined {
+  if (columns.length > fields.length && !cells.some(isCut)) return undefined
+  const names = new Set(columns.filter((_, i) => i > 0 && !isCut(cells[i])))
+  const byName = new Map<string, string | null>()
+  for (const f of fields) if (names.has(f.name)) byName.set(f.name, byName.has(f.name) ? null : f.id)
+  return [...byName.values()].filter((id) => id !== null)
+}
 
 /** Automatic values an agent never asked for and can query: who and when. */
 const QUIET = new Set(['createdTime', 'editedTime', 'createdBy', 'editedBy', 'formula', 'rollup'])
@@ -138,7 +147,7 @@ async function getRow(ctx: ToolCtx, rowId: string): Promise<CollectionRowDTO> {
  * (C-mcp M4), and recorded as read like query_rows does (taint record on the collection, docs/adr/2040-*).
  */
 async function conflictError(ctx: ToolCtx, rowId: string, base: string, cur: CollectionRowDTO): Promise<ToolError> {
-  await loadAgentContext(ctx, [cur.collection.id], { read: true, gave: [{ rows: [{ id: rowId, version: cur.row.version }], part: cur.row.cells.some(isCut) }] })
+  await loadAgentContext(ctx, [cur.collection.id], { read: true, gave: [{ rows: [{ id: rowId, version: cur.row.version, only: shownInFull(cur.fields, cur.columns, cur.row.cells) }] }] })
   return new ToolError(
     `Version conflict: row ${rowId} changed since you read it (your baseVersion ${base}, current ${cur.row.version}). Nothing was written.\n` +
       `Current values:\n${wrapUntrusted(rowLines(cur.columns, cur.row.cells), { source: 'rows', id: rowId })}\n` +
@@ -430,9 +439,6 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       const can = pageFacts(ac, r.collection.id).can
       const about = `collection ${r.collection.id}; can: ${can}${/\badd\b/.test(can) ? ' (rows, properties and views; changing cells or removing properties needs a person)' : ''}`
       if (r.groups) return text(withApplies(ac, [about, ...groupLines(head, r.collection.id, r.groups)].join('\n')))
-      // docs/adr/3161-*: rows with all their cells, and those of which some were left out
-      const all = r.columns.length > r.fields.length
-      const isPart = (x: (typeof r.rows)[number]) => !all || x.cells.some(isCut)
       const data = [head]
       if (!cursor) data.push(`Fields: ${r.fields.map((f) => describeField(f, 10)).join('; ') || '(none)'}`)
       data.push(['id', 'version', ...r.columns].join(' | '))
@@ -444,8 +450,8 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       const [claims, basis] = await Promise.all([
         runAsConnection(ctx, () => rowClaims(ids, ctx.user)),
         rowBasisLines(ctx, ids),
-        noteAgentRead(ctx.user, { rows: r.rows.filter((x) => !isPart(x)) }),
-        noteAgentRead(ctx.user, { rows: r.rows.filter(isPart), part: true }),
+        // docs/adr/3161-*: with all their cells, or with some
+        noteAgentRead(ctx.user, { rows: r.rows.map((x) => ({ id: x.id, version: x.version, only: shownInFull(r.fields, r.columns, x.cells) })) }),
       ])
       const lines = [
         about,
@@ -501,6 +507,7 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       if (mapped.title !== undefined) throw new ToolError('update_row does not change the title; use rename_page. Nothing was written.')
       assertSanitized(cur.fields, mapped.props)
       const rel = await resolveRelationRefs(ctx, mapped, cur.fields)
+      const closed = await beforeClosing(ctx, { id: rowId, workspaceId: cur.workspaceId, collectionId: cur.collection.id, fields: cur.fields }, mapped.props, from) // docs/adr/3181-*
       let res
       try {
         res = await call(ctx, 'PATCH', `/api/pages/${rowId}/props`, { json: { props: { ...mapped.props, ...rel }, baseVersion, ...(from ? { from } : {}) } })
@@ -510,6 +517,7 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
         }
         throw err
       }
+      closed()
       const out = res.json() as { row: { props: Record<string, unknown> }; version: string; basisChanged?: BasisSourceDTO[] }
       const done = new AfterWrite()
       const status = await done.read('statuses of the people assigned', () => assignedStatusLine(cur.workspaceId, cur.fields, mapped.props, out.row.props, ctx.user.id), null)

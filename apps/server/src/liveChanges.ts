@@ -5,13 +5,16 @@ import { db } from './db/index'
 import { errorText } from './errors'
 import { liveConnectionsOf, openPages, peopleOnline } from './liveConnections'
 import type { LiveConnection } from './liveConnections'
+import { cellColumns, cellsOf, changedLinks, editedAt, forgetRows, lookBeside, markRows, openDatabases, readCost, shownIn, watchRows } from './liveRows'
+import type { Beside, Cells } from './liveRows'
 import { pageColumns } from './pageDto'
-import { notPrivateSql, openToAll, seesPageSql } from './sight'
+import { isLimited, notPrivateSql, openToAll, seesPageSql } from './sight'
+import type { StoredScope } from './sight'
 import { twoFactorBlockedSql } from './twoFactorPolicy'
 
 /**
  * Open screens are told that something changed and ask for it then, instead of asking every 15 to 60 seconds
- * (docs/adr/3125-*, 3126-*, 3127-*).
+ * (docs/adr/3125-*, 3126-*, 3127-*, 3183-*).
  *
  * Nobody who writes calls anything here. Once a second, while somebody has the app open, the database is asked
  * whether any transaction has committed since the last look (one snapshot, no table). If so, the rows written since are
@@ -19,23 +22,24 @@ import { twoFactorBlockedSql } from './twoFactorPolicy'
  * found the same way, and one of a transaction that is still open is found when it commits.
  *
  *   page document   comments, suggestions, sections   for everyone who has the page open
- *   inbox           pages, notifications, threads, later   for the person
+ *   inbox           pages, notifications, threads, later, rows   for the person
  *
  * A message names what to ask for again, never what changed. The list of pages goes to people who can see a page that
- * changed, or could before the change: that a page they may not see was written stays unknown to them.
+ * changed, or could before the change: that a page they may not see was written stays unknown to them. `rows` is an open database,
+ * told by the same rule for its rows.
  *
  * A connection hears `{t:'live', k:[…]}` once it is watched, and `{t:'live', k:[]}` when the looks fail: a client asks
  * rarely only in between. On only with the single-instance guard (index.ts); otherwise clients ask as they always did.
  */
 
 export type PageKind = 'comments' | 'suggestions' | 'sections'
-export type PersonKind = 'pages' | 'notifications' | 'threads' | 'later'
+export type PersonKind = 'pages' | 'notifications' | 'threads' | 'later' | 'rows'
 type Kind = PageKind | PersonKind
 
 const PAGE_KINDS: PageKind[] = ['comments', 'suggestions', 'sections']
 /** What a page guest may read of a page (the routes of the others answer members only). */
 const GUEST_KINDS: PageKind[] = ['comments']
-const PERSON_KINDS: PersonKind[] = ['pages', 'notifications', 'threads', 'later']
+const PERSON_KINDS: PersonKind[] = ['pages', 'notifications', 'threads', 'later', 'rows']
 
 const LOOK_MS = 1_000
 /** After a message of our own went out (kickLive): the change is there already. */
@@ -59,6 +63,8 @@ export const PACE: Record<Kind, Rule> = {
   notifications: { min: 1_000, burst: 8, every: 10_000, quiet: 10_000 },
   threads: { min: 1_000, burst: 6, every: 20_000, quiet: 20_000 },
   later: { min: 1_000, burst: 8, every: 10_000, quiet: 10_000 },
+  // a database: `min` and `every` are for a small one (rowsPace)
+  rows: { min: 1_000, burst: 8, every: 5_000, quiet: 15_000 },
 }
 
 export interface Rule {
@@ -66,6 +72,18 @@ export interface Rule {
   burst: number
   every: number
   quiet: number
+}
+/** How often an open database was asked for before there were messages. */
+const ROWS_POLL_MS = 15_000
+/**
+ * A changed database is read whole on the server for everybody who has it open (docs/adr/3118-*). `cost`: what that takes together, in ms.
+ * The reads that messages cause may keep the server busy a tenth of the time while changes begin to come and a twentieth when they go on,
+ * and never more often than the screens asked by themselves.
+ */
+export function rowsPace(cost: number): Rule {
+  const r = PACE.rows
+  const slow = (least: number, ms: number) => Math.max(least, Math.min(ROWS_POLL_MS, Math.round(ms)))
+  return { ...r, min: slow(r.min, 10 * cost), every: slow(r.every, 20 * cost) }
 }
 export interface Paced {
   last: number
@@ -105,14 +123,16 @@ export function paceSent(s: Paced, rule: Rule, now: number): void {
 // state of the watch
 // ---------------------------------------------------------------------------
 
-interface PageSeen {
+interface PageSeen extends Cells {
   look: string
+  /** It is a database. */
+  db: boolean
   scope: string
   parent: string | null
   owner: string | null
   gone: boolean
-  /** A look has seen it open to every member. */
-  open: boolean
+  /** A look has seen it open to every member. Null: it was limited when it was first seen, and nobody knows what it was before. */
+  open: boolean | null
 }
 /** What stands on a page itself: its level for AI, and its limits (`own`: their ids). */
 interface Mark {
@@ -142,11 +162,17 @@ let seen = new Map<string, { n: number; d: string | null }>()
 let members = new Map<string, Member>()
 /** Workspace → its pages as last looked at: what tells an edit of the text from a change of the list, and who saw a page before. */
 const lists = new Map<string, Map<string, PageSeen>>()
+/** Workspace → the last edit in it or page put in the trash, as far as looked at: what `workspaceVersion` (versions.ts) says. */
+const newest = new Map<string, number>()
 let marks = new Map<string, Mark>()
 let pageRowsTold = new Set<string>()
 /** Changes of the lists found but not told yet: kept when a statement in between fails. */
 let changed: Changed[] = []
-const paced = new Map<string, { kind: Kind; to: string; ws?: string; state: Paced }>()
+let beside: Beside[] = []
+/** Somebody opened a database nobody had open: look although nothing was committed, so that there is a "before". */
+let opened = false
+/** `of`: the workspace of a list of pages, or a database. */
+const paced = new Map<string, { kind: Kind; to: string; of?: string; state: Paced }>()
 
 /** Looks that read tables, looks that found nothing committed, messages (diagnostics, tests). */
 export const liveStats = { looks: 0, quietLooks: 0, told: 0, lookMs: 0, quietMs: 0 }
@@ -155,6 +181,10 @@ const apart = AsyncLocalStorage.snapshot()
 
 export function startLiveChanges(): void {
   on = true
+  watchRows(() => {
+    opened = true
+    kickLive()
+  })
   plan(0)
 }
 
@@ -163,6 +193,7 @@ export function stopLiveChanges(): void {
   if (timer) clearTimeout(timer)
   timer = null
   newcomers.clear()
+  watchRows(null)
   forget()
 }
 
@@ -200,9 +231,12 @@ function forget(): void {
   seen = new Map()
   members = new Map()
   lists.clear()
+  newest.clear()
   marks = new Map()
   pageRowsTold = new Set()
   changed = []
+  beside = []
+  forgetRows()
   paced.clear()
 }
 
@@ -226,7 +260,8 @@ async function run(): Promise<void> {
     const now = await snapshot()
     liveStats.quietMs += performance.now() - t0
     // everyone is new to a watch that begins
-    if (was === null || now !== was || arrived.length) {
+    if (was === null || now !== was || arrived.length || opened) {
+      opened = false
       await look(was ?? now, docs, people)
       liveStats.looks++
       liveStats.lookMs += performance.now() - t0
@@ -238,6 +273,7 @@ async function run(): Promise<void> {
     failingSince = null
     toldOff = false
   } catch (err) {
+    opened = true
     for (const c of arrived) newcomers.add(c)
     failingSince ??= Date.now()
     if (!toldOff && Date.now() - failingSince >= FAILING_MS) {
@@ -386,8 +422,8 @@ const LOOKS = sql`md5(ROW(${sql.join(
     .map(([, c]) => sql`${c}`),
   sql`, `,
 )})::text)`
-const listColumns = sql`pages.id, pages.workspace_id AS ws, pages.scope, pages.parent_id AS parent, pages.created_by AS owner, pages.deleted_at IS NOT NULL AS gone, ${LOOKS} AS look`
-type ListRow = { id: string; ws: string; scope: string; parent: string | null; owner: string | null; gone: boolean; look: string; x?: string }
+const listColumns = () => sql`pages.id, pages.workspace_id AS ws, pages.scope, pages.parent_id AS parent, pages.created_by AS owner, pages.deleted_at IS NOT NULL AS gone, date_part('epoch', pages.deleted_at) AS gone_at, ${LOOKS} AS look, pages.kind = 'collection' AS db, ${cellColumns}`
+type ListRow = { id: string; ws: string; scope: string; parent: string | null; owner: string | null; gone: boolean; gone_at: number | null; look: string; db: boolean; props: string; touch: string; x?: string }
 
 async function lookAtLists(since: string, people: string[]): Promise<void> {
   const now = new Map<string, Member>()
@@ -414,15 +450,16 @@ async function lookAtLists(since: string, people: string[]): Promise<void> {
     marks = new Map()
     pageRowsTold = new Set()
     changed = []
+    beside = []
     return
   }
 
   const known = [...wss].filter((ws) => lists.has(ws))
   if (known.length) {
     const rows = await ask<ListRow & { n: number | null }>(sql`
-      SELECT ${listColumns}, pages.xmin::text AS x, NULL::int AS n FROM pages WHERE pages.workspace_id = ANY(${uuids(known)}) AND ${fresh(sql`pages`, since)}
+      SELECT ${listColumns()}, pages.xmin::text AS x, NULL::int AS n FROM pages WHERE pages.workspace_id = ANY(${uuids(known)}) AND ${fresh(sql`pages`, since)}
       UNION ALL
-      SELECT NULL, workspace_id, NULL, NULL, NULL, false, NULL, NULL, count(*)::int FROM pages WHERE workspace_id = ANY(${uuids(known)}) AND deleted_at IS NULL GROUP BY 2
+      SELECT NULL, workspace_id, NULL, NULL, NULL, false, NULL, NULL, false, NULL, NULL, NULL, count(*)::int FROM pages WHERE workspace_id = ANY(${uuids(known)}) AND deleted_at IS NULL GROUP BY 2
     `)
     const told = new Set<string>()
     const counts = new Map(known.map((ws) => [ws, 0]))
@@ -446,6 +483,11 @@ async function lookAtLists(since: string, people: string[]): Promise<void> {
       if ([...list.values()].reduce((s, p) => s + (p.gone ? 0 : 1), 0) === n) continue
       const there = await readList(ws)
       for (const [id, had] of list) if (!there.has(id)) changed.push({ id, ws, had, is: null, own: ownBefore(id), quiet: false })
+      // and what was committed since the statement above: from here on it is known as it is now
+      for (const [id, is] of there) {
+        const had = list.get(id)
+        if (!had || had.look !== is.look || had.cells !== is.cells || had.links !== is.links || had.touch !== is.touch) changed.push({ id, ws, had, is, own: ownBefore(id), quiet: had?.look === is.look })
+      }
       lists.set(ws, there)
     }
   }
@@ -462,21 +504,29 @@ async function lookAtLists(since: string, people: string[]): Promise<void> {
   for (const id of new Set([...nowMarks.keys(), ...marks.keys()])) {
     const m = nowMarks.get(id) ?? marks.get(id)!
     const page = lists.get(m.ws)?.get(id)
-    if (page && nowMarks.get(id)?.d !== marks.get(id)?.d) changed.push({ ...(noted.get(id) ?? { id, ws: m.ws, had: page, is: page, own: ownBefore(id) }), quiet: false })
+    if (page && nowMarks.get(id)?.d !== marks.get(id)?.d) changed.push({ ...(noted.get(id) ?? { id, ws: m.ws, had: page, is: page, own: ownBefore(id) }), quiet: false, mark: true })
   }
   marks = nowMarks
 
   for (const ws of wss) if (!lists.has(ws)) lists.set(ws, await readList(ws))
+  const databases = openDatabases(new Set(people))
+  beside.push(...(await lookBeside(ask, [...databases.keys()], (alias) => fresh(alias, since))))
   if (changed.length) await tellLists(changed)
+  if (databases.size && (changed.length || beside.length)) await tellRows(changed, beside, databases)
   changed = []
+  beside = []
 }
 
-const seenNow = (r: ListRow, had: PageSeen | undefined): PageSeen => ({ look: r.look, scope: r.scope, parent: r.parent, owner: r.owner, gone: r.gone, open: !!had?.open || openToAll(r) })
+function seenNow(r: ListRow, had: PageSeen | undefined): PageSeen {
+  const cells = cellsOf(r)
+  newest.set(r.ws, Math.max(newest.get(r.ws) ?? 0, editedAt(cells), r.gone_at ?? 0))
+  return { look: r.look, scope: r.scope, parent: r.parent, owner: r.owner, gone: r.gone, open: openToAll(r) || (had ? had.open : isLimited({ scope: r.scope as StoredScope }) ? null : false), db: r.db, ...cells }
+}
 /** The limits on the page itself at the last look; only until `marks` is replaced. */
 const ownBefore = (id: string) => marks.get(id)?.own ?? []
 
 /**
- * Did a look ever see page `id` open to every member? null: no look has seen the page yet; undefined: nobody looks at that workspace
+ * Did a look ever see page `id` open to every member? null: no look has seen the page yet, or none before it was limited; undefined: nobody looks at that workspace
  * (liveAccess.ts: was it seen before it was hidden?).
  */
 export function seenOpen(ws: string, id: string): boolean | null | undefined {
@@ -485,7 +535,7 @@ export function seenOpen(ws: string, id: string): boolean | null | undefined {
 }
 
 async function readList(ws: string): Promise<Map<string, PageSeen>> {
-  const rows = await ask<ListRow>(sql`SELECT ${listColumns} FROM pages WHERE pages.workspace_id = ${ws}`)
+  const rows = await ask<ListRow>(sql`SELECT ${listColumns()} FROM pages WHERE pages.workspace_id = ${ws}`)
   return new Map(rows.map((r) => [r.id, seenNow(r, lists.get(ws)?.get(r.id))]))
 }
 
@@ -497,6 +547,27 @@ interface Changed {
   /** The limits that stood on it when it was as in `had`. */
   own: string[]
   quiet: boolean
+  /** What stands on it changed, its level for AI or a limit. */
+  mark?: true
+}
+
+/** Whether the limits of a page let a person pass: `now` where it is, or as it `was`. */
+interface Pass {
+  page: string
+  person: string
+  now: boolean
+  was: { parent: string | null; own: string[] } | null
+}
+const passKey = (p: Pass) => `${p.page} ${p.person} ${p.now} ${!!p.was}`
+
+const whereItWas = (c: Changed) => (c.is && c.had && !c.had.gone && c.had.scope === 'limited' ? { parent: c.had.parent, own: c.own } : null)
+
+/** `m` sees the page in one of these states of it, not in the trash; 'ask': its limits decide. */
+function sees(states: (PageSeen | null | undefined)[], m: Member): boolean | 'ask' {
+  const there = states.filter((s): s is PageSeen => !!s && !s.gone)
+  if (there.some((s) => s.scope === 'shared' || (s.scope === 'private' && s.owner === m.person))) return true
+  if (!there.some((s) => s.scope === 'limited')) return false
+  return m.role === 'owner' || m.role === 'admin' ? true : 'ask'
 }
 
 /**
@@ -507,74 +578,158 @@ interface Changed {
 async function tellLists(changed: Changed[]): Promise<void> {
   const inWs = new Map<string, Member[]>()
   for (const m of members.values()) inWs.set(m.ws, [...(inWs.get(m.ws) ?? []), m])
-  const limited: { page: string; person: string; quiet: boolean; ws: string; was: { parent: string | null; own: string[] } | null }[] = []
+  const limited: (Pass & { quiet: boolean; ws: string })[] = []
   for (const c of changed) {
-    const states = [c.had, c.is].filter((s): s is PageSeen => !!s && !s.gone) // in the trash it is on no list
     for (const m of inWs.get(c.ws) ?? []) {
-      if (states.some((s) => s.scope === 'shared' || (s.scope === 'private' && s.owner === m.person))) note('pages', m.person, c.quiet, c.ws)
-      else if (states.some((s) => s.scope === 'limited')) {
-        if (m.role === 'owner' || m.role === 'admin') note('pages', m.person, c.quiet, c.ws)
-        else limited.push({ page: c.id, person: m.person, quiet: c.quiet, ws: c.ws, was: !c.quiet && c.is && c.had && !c.had.gone && c.had.scope === 'limited' ? { parent: c.had.parent, own: c.own } : null })
-      }
+      const may = sees([c.had, c.is], m)
+      if (may === true) note('pages', m.person, c.quiet, c.ws)
+      else if (may) limited.push({ page: c.id, person: m.person, now: true, quiet: c.quiet, ws: c.ws, was: c.quiet ? null : whereItWas(c) })
     }
   }
-  if (!limited.length) return
+  const pass = await passes(limited)
+  for (const l of limited) if (pass.has(passKey(l))) note('pages', l.person, l.quiet, l.ws)
+}
+
+async function passes(asked: Pass[]): Promise<Set<string>> {
+  if (!asked.length) return new Set()
+  const once = [...new Map(asked.map((p) => [passKey(p), p])).values()]
   const past = (place: SQL) => sql`NOT EXISTS (SELECT 1 FROM inkling_limits_from(${place}) l WHERE NOT inkling_limit_lets(l.id, l.page_id, l.origin, l.set_at, o.person))`
   // The limits themselves, not the page's section: a page its author took to Private keeps them, and those they let pass saw it.
   // As it was: a limit that is gone since cannot be asked. Then nobody passes here, and the route that lifted it tells (liveAccess.ts).
-  const pass = new Set(
+  return new Set(
     (
-      await ask<{ page: string; person: string }>(sql`
-        SELECT o.page, o.person FROM jsonb_to_recordset(${JSON.stringify(limited.map((l) => ({ page: l.page, person: l.person, before: !!l.was, ...l.was })))}::jsonb)
-               AS o(page uuid, person uuid, before boolean, parent uuid, own uuid[])
-         WHERE EXISTS (SELECT 1 FROM pages p WHERE p.id = o.page) AND (${past(sql`o.page`)}
+      await ask<{ key: string }>(sql`
+        SELECT o.key FROM jsonb_to_recordset(${JSON.stringify(once.map((l) => ({ key: passKey(l), page: l.page, person: l.person, now: l.now, before: !!l.was, ...l.was })))}::jsonb)
+               AS o(key text, page uuid, person uuid, now boolean, before boolean, parent uuid, own uuid[])
+         WHERE EXISTS (SELECT 1 FROM pages p WHERE p.id = o.page) AND ((o.now AND ${past(sql`o.page`)})
             OR (o.before AND (o.parent IS NOT NULL OR cardinality(o.own) > 0)
                 AND (o.parent IS NULL OR EXISTS (SELECT 1 FROM pages f WHERE f.id = o.parent AND ${notPrivateSql(sql`f`)})) AND ${past(sql`o.parent`)}
                 AND cardinality(o.own) = (SELECT count(*) FROM page_limits l WHERE l.id = ANY(o.own) AND inkling_limit_lets(l.id, l.page_id, l.origin, l.set_at, o.person))))
       `)
-    ).map((r) => `${r.page} ${r.person}`),
+    ).map((r) => r.key),
   )
-  for (const l of limited) if (pass.has(`${l.page} ${l.person}`)) note('pages', l.person, l.quiet, l.ws)
+}
+
+/**
+ * Whom an open database is told to (docs/adr/3183-*): people who have it open and see something in it that changed, now or before.
+ * What a row links to counts as a part of it that has readers of its own: a link to a row somebody does not see is put on the other side
+ * without an edit there, and is not told to them. The databases that show the row in a relation or a rollup are told to those who see
+ * the row and that database.
+ */
+async function tellRows(changed: Changed[], beside: Beside[], open: Map<string, string[]>): Promise<void> {
+  /** Told when each of `all` is seen; of a list, one of them. */
+  type Part = (m: Member) => boolean | Pass
+  const waiting: { person: string; db: string; quiet: boolean; hidden: boolean; all: Pass[][] }[] = []
+  const done = new Set<string>()
+  const told = (person: string, db: string, quiet: boolean, hidden: boolean) => {
+    if (hidden) markRows(db, person)
+    note('rows', person, quiet, db)
+  }
+  /** `hidden`: an answer from before the change may have the same ETag as one from after it. */
+  const tell = (db: string, ws: string, quiet: boolean, hidden: boolean, all: Part[][]) => {
+    for (const person of open.get(db) ?? []) {
+      const m = members.get(`${person} ${ws}`)
+      const key = `${person} ${db} ${hidden}`
+      if (!m || done.has(key) || (quiet && done.has(`${key} quiet`))) continue
+      const asks: Pass[][] = []
+      const may = all.every((some) => {
+        const answers = some.map((part) => part(m))
+        if (answers.includes(true)) return true
+        const ask = answers.filter((a): a is Pass => typeof a === 'object')
+        asks.push(ask)
+        return ask.length > 0
+      })
+      if (!may) continue
+      if (asks.length) waiting.push({ person, db, quiet, hidden, all: asks })
+      else {
+        done.add(`${key}${quiet ? ' quiet' : ''}`)
+        told(person, db, quiet, hidden)
+      }
+    }
+  }
+  /** The page as it is now. */
+  const pageNow = (ws: string, id: string): Part => (m) => {
+    const may = sees([lists.get(ws)?.get(id)], m)
+    return may === 'ask' ? { page: id, person: m.person, now: true, was: null } : may
+  }
+  for (const c of changed) {
+    // `workspaceVersion` is the newest edit and the number of pages. It shows neither an edit that began before the newest one and was committed
+    // after it, nor a write that is no edit (the other side of a link).
+    const hidden = !!c.had && !!c.is && c.had.gone === c.is.gone && (c.had.touch === c.is.touch || editedAt(c.is) < (newest.get(c.ws) ?? 0))
+    for (const db of new Set([c.had, c.is].flatMap((s) => (s?.parent && !s.gone ? [s.parent] : [])))) {
+      if (!lists.get(c.ws)?.get(db)?.db) continue
+      const [had, is] = [c.had, c.is].map((s) => (s && !s.gone && s.parent === db ? s : null))
+      // moved away: who sees it where it is now need not have seen it here
+      const here = !!is || c.is?.parent === db
+      const row: Part = (m) => {
+        const may = sees([had, is], m)
+        return may === 'ask' ? { page: c.id, person: m.person, now: here, was: had ? whereItWas(c) : null } : may
+      }
+      const links = had && is ? changedLinks(had.links, is.links) : []
+      if (links.length) tell(db, c.ws, false, hidden, [[row], links.map((id) => pageNow(c.ws, id))])
+      if (had && is && !c.mark && had.look === is.look && had.cells === is.cells) {
+        if (had.touch !== is.touch) tell(db, c.ws, true, hidden, [[row]])
+        continue
+      }
+      tell(db, c.ws, false, hidden, [[row]])
+      for (const other of shownIn(db, open.keys())) tell(other, c.ws, false, hidden, [[row], [pageNow(c.ws, other)]])
+    }
+  }
+  for (const b of beside) {
+    const ws = [...lists].find(([, list]) => list.has(b.page))?.[0]
+    if (!ws) continue
+    const def = b.page === b.db // the marks on rows are in the ETag themselves
+    tell(b.db, ws, b.quiet, def, [[pageNow(ws, b.page)]])
+    if (def) for (const other of shownIn(b.db, open.keys())) tell(other, ws, false, true, [[pageNow(ws, b.db)], [pageNow(ws, other)]])
+  }
+  const pass = await passes(waiting.flatMap((w) => w.all.flat()))
+  for (const w of waiting) if (w.all.every((some) => some.some((p) => pass.has(passKey(p))))) told(w.person, w.db, w.quiet, w.hidden)
 }
 
 // ---------------------------------------------------------------------------
 // telling
 // ---------------------------------------------------------------------------
 
-function note(kind: Kind, to: string, quiet: boolean, ws?: string): void {
-  const key = `${kind} ${to} ${ws ?? ''}`
+const paceOf = (p: { kind: Kind; of?: string }): Rule => (p.kind === 'rows' ? rowsPace(readCost(p.of!)) : PACE[p.kind])
+
+function note(kind: Kind, to: string, quiet: boolean, of?: string): void {
+  const key = `${kind} ${to} ${of ?? ''}`
   const p = paced.get(key)
-  const state = pace(p?.state, PACE[kind], quiet, Date.now())
-  if (!p) paced.set(key, { kind, to, ws, state })
+
+  const state = pace(p?.state, paceOf({ kind, of }), quiet, Date.now())
+  if (!p) paced.set(key, { kind, to, of, state })
 }
 
 function tellDue(docs: Set<string>, people: Set<string>): void {
   const now = Date.now()
-  const personal = new Map<string, { k: Set<PersonKind>; ws: Set<string> }>()
+  const personal = new Map<string, { k: Set<PersonKind>; ws: Set<string>; db: Set<string> }>()
   for (const [key, p] of paced) {
     if (!docs.has(p.to) && !people.has(p.to)) {
       paced.delete(key)
       continue
     }
+    const rule = paceOf(p)
     if (p.state.due === null) {
-      if (now - p.state.last > PACE[p.kind].every * PACE[p.kind].burst) paced.delete(key)
+      if (now - p.state.last > rule.every * rule.burst) paced.delete(key)
       continue
     }
     if (p.state.due > now) continue
-    paceSent(p.state, PACE[p.kind], now)
+    paceSent(p.state, rule, now)
     if (docs.has(p.to)) {
       // spelled out: every message to a socket is on the list of docs/adr/3017-*. Older web apps know the first two.
       if (p.kind === 'comments') tellScreens(p.to, { t: 'comments' })
       else if (p.kind === 'suggestions') tellScreens(p.to, { t: 'suggestions' }, true)
       else tellScreens(p.to, { t: 'sections' }, true)
     } else {
-      const m = personal.get(p.to) ?? { k: new Set(), ws: new Set() }
+      const m = personal.get(p.to) ?? { k: new Set(), ws: new Set(), db: new Set() }
       personal.set(p.to, m)
       m.k.add(p.kind as PersonKind)
-      if (p.ws) m.ws.add(p.ws)
+      if (p.of) (p.kind === 'rows' ? m.db : m.ws).add(p.of)
     }
   }
-  for (const [person, m] of personal) tellScreens(`inbox:${person}`, { t: 'changed', k: [...m.k], ...(m.ws.size ? { ws: [...m.ws] } : {}) })
+  for (const [person, m] of personal) {
+    tellScreens(`inbox:${person}`, { t: 'changed', k: [...m.k], ...(m.ws.size ? { ws: [...m.ws] } : {}), ...(m.db.size ? { db: [...m.db] } : {}) })
+  }
 }
 
 function tellScreens(name: string, msg: object, membersOnly = false): void {

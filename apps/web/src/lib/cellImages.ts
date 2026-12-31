@@ -198,9 +198,10 @@ export function pickPicturesForCell(editor: InklingEditor): void {
   input.click()
 }
 
-/** The place in the cell of this editor's own table under a drop, else null. */
-function dropPlace(view: View, e: DragEvent): number | null {
-  const el = e.target as Node | null
+/** The place in the cell of this editor's own table that `el`, the element under a drop, is in, else null. */
+export function placeInCell(editor: InklingEditor, el: Node | null, x: number, y: number): number | null {
+  const view = viewOf(editor)
+  if (!view) return null
   const cell = (el?.nodeType === 1 ? (el as Element) : el?.parentElement)?.closest('td, th')
   if (!cell || !view.dom.contains(cell)) return null
   try {
@@ -211,7 +212,7 @@ function dropPlace(view: View, e: DragEvent): number | null {
     // a table drawn inside a block (a database view) is no cell of the document
     const own = within(view.state.doc.resolve(view.posAtDOM(cell, 0)))
     if (own === null) return null
-    const at = view.posAtCoords({ left: e.clientX, top: e.clientY })
+    const at = view.posAtCoords({ left: x, top: y })
     const $at = at && view.state.doc.resolve(at.pos)
     if ($at && isCellText($at) && within($at) === own) return $at.pos
     // beside or below the text of the cell: at its end
@@ -231,8 +232,7 @@ export function cellImages() {
         'drop',
         (e) => {
           const files = editor.isEditable ? onlyImages(e.dataTransfer?.files) : null
-          const view = viewOf(editor)
-          const at = files && view ? dropPlace(view, e) : null
+          const at = files ? placeInCell(editor, e.target as Node | null, e.clientX, e.clientY) : null
           if (at === null) return
           e.preventDefault()
           e.stopPropagation()

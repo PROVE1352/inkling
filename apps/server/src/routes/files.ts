@@ -20,7 +20,7 @@ import { memberOrGuestSql } from '../pageGrants'
 import { findVisiblePage } from '../pageDto'
 import { keepFile, tempUploadPath } from '../storedFiles'
 import { cutUploadError, streamToFile } from './exportImport'
-import { AGENT_UPLOAD_MAX_BYTES, agentUploadMime } from '../uploadCheck'
+import { agentUploadMaxBytes, agentUploadMime } from '../uploadCheck'
 import { assertAgentUploadsAllowed, assertDailyUploadBudget, mbText, recheckDailyUploadBudget } from '../agentUploads'
 import { currentConnectionKey } from '../agentAccess'
 
@@ -96,7 +96,7 @@ export async function registerFileRoutes(app: FastifyInstance): Promise<void> {
     // an empty file counts its smallest size, review N2).
     await assertWorkspaceRoom(db, workspaceId, { bytes: Math.max(1, fileStorageBytes(0)), reserve: false })
     // LIMIT_FILE_MB lowers both caps (docs/adr/2505-*); without it the caps are as before
-    const defaultCap = bearer ? AGENT_UPLOAD_MAX_BYTES : MAX_FILE_BYTES
+    const defaultCap = bearer ? agentUploadMaxBytes() : MAX_FILE_BYTES
     const cap = uploadCapBytes(defaultCap)
     const capped = fileLimitApplies(defaultCap)
     // a connection's cap may be above the browser's 25 MB (AGENT_UPLOAD_MAX_MB, docs/adr/2065-*)
@@ -114,7 +114,7 @@ export async function registerFileRoutes(app: FastifyInstance): Promise<void> {
     const name = path.basename(mp.filename || 'file').slice(0, 200)
     const maxBytes = cap
     const tooLarge = () =>
-      capped ? fileLimitError(cap, cap + 1) : new AppError(413, 'PAYLOAD_TOO_LARGE', bearer ? `File is too large (max ${mbText(AGENT_UPLOAD_MAX_BYTES)} through a connection)` : 'File is too large (max 25MB)')
+      capped ? fileLimitError(cap, cap + 1) : new AppError(413, 'PAYLOAD_TOO_LARGE', bearer ? `File is too large (max ${mbText(agentUploadMaxBytes())} through a connection)` : 'File is too large (max 25MB)')
 
     // Stream straight to a temp file next to the final location (docs/adr/0751-*).
     // Previously toBuffer() held the whole file (up to 25 MB) per concurrent upload.

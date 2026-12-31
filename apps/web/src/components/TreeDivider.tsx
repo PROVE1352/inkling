@@ -103,7 +103,7 @@ export function TreeDivider({
  */
 export function DividerGap({ depth, onAdd, onMiss }: { depth: number; onAdd: () => void; onMiss: () => void }) {
   return (
-    <div className="group/gap absolute inset-x-0 -top-[3px] z-10 h-1.5 pointer-coarse:hidden" onClick={onMiss} data-testid="divider-gap">
+    <div className="group/gap absolute inset-x-0 -top-[3px] z-10 h-1.5 group-data-dragging/tree:hidden pointer-coarse:hidden" onClick={onMiss} data-testid="divider-gap">
       <div
         className="pointer-events-none absolute inset-x-0 top-[2px] flex h-px items-center opacity-0 transition-opacity duration-150 group-hover/gap:opacity-100 group-hover/gap:delay-200"
         style={{ paddingLeft: depth * 14 }}

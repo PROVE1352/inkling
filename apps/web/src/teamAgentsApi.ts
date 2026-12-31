@@ -1,7 +1,10 @@
+import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { agentPropKey, agentRefOfCell } from '@inkling/shared'
 import type { OldSuggestionDTO, SuggestionDTO, SuggestOnlyDTO, TeamAgentsDTO, WorkspaceConnectionDTO } from '@inkling/shared'
 import { api, ApiError, useMemberScope } from './api'
+import { refresh, rowsOf } from './lib/liveNotices'
+import { onPageNotice } from './lib/pageNotices'
 
 // Team agents (docs/adr/1860-* .. 1866-*): the members' live agent connections (mention and assignee
 // pickers) and the workspace board. Kept out of api.ts like suggestionsApi.ts.
@@ -30,15 +33,39 @@ export function startOfToday(now = new Date()): string {
   return d.toISOString()
 }
 
+/** The board is made of much more than the goals: it is read again for them at most this often. */
+const GOALS_MS = 5_000
+
 export function useTeamAgents(wsId: string | undefined, since: string) {
+  const qc = useQueryClient()
   const member = useMemberScope(wsId)
-  return useQuery({
+  const board = useQuery({
     queryKey: qkTeamAgents.board(wsId ?? '', since),
     queryFn: () => api<TeamAgentsDTO>(`/api/workspaces/${wsId}/team-agents?since=${encodeURIComponent(since)}`),
     enabled: !!wsId && member,
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
   })
+  // the goals and their little flows follow the databases they stand in (docs/adr/3183-*); everything else waits for the clock
+  const databases = [...new Set(board.data?.runs?.map((r) => r.boardId))].sort().join(' ')
+  useEffect(() => {
+    if (!databases || !wsId) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let last = 0
+    const heard = () => {
+      timer ??= setTimeout(() => {
+        timer = null
+        last = Date.now()
+        refresh(qc, qkTeamAgents.board(wsId, since))
+      }, Math.max(200 + Math.random() * 300, last + GOALS_MS - Date.now()))
+    }
+    const off = databases.split(' ').map((id) => onPageNotice(rowsOf(id), heard))
+    return () => {
+      for (const f of off) f()
+      if (timer) clearTimeout(timer)
+    }
+  }, [databases, qc, since, wsId])
+  return board
 }
 
 /** The reader has looked at a result (docs/adr/3163-*). When it does not arrive the result is new again on the next visit, which is right. */

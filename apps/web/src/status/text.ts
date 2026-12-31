@@ -77,6 +77,8 @@ export function itemValue(it: StatusItem): string {
       return tk(d.full ? `${k}.full` : `${k}.ok`, { used: fmtBytes(d.used), limit: fmtBytes(d.limit), db: fmtBytes(d.db), files: fmtBytes(d.files) })
     case 'app.uptime':
       return tk(`${k}.ok`, { duration: fmtDuration(num(d.seconds)), version: String(d.version ?? '') })
+    case 'app.settings':
+      return num(d.broken) > 0 ? tk(`${k}.broken`, { names: String(d.names ?? '') }) : tk(`${k}.ok`, { count: num(d.stored) })
     case 'app.restarts':
       if (it.level === 'off') return tk(`${k}.off`)
       return num(d.unclean) > 0

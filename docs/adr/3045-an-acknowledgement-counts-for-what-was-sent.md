@@ -44,5 +44,22 @@ attempts, which grows to 30 s (`lib/reconnect.ts`): within a second, each device
 - **Trusting 0 only after `synced`**: `synced` is set by the same count.
 - **Asking the server for its state vector before clearing the mark**: a request per page and still the wrong moment to let go.
 
+## Amended in 0.46: a silent line ends for every page on it
+`ackCount.test.ts` failed once on a busy machine: everything acknowledged, and the server without the text. The pages of a browser share a
+socket, and the server pings each page on its own. When one ping stays unanswered (30 s; 0.4 s in that test) Hocuspocus lets go of that page
+only, and closes the socket with the last one. If the line comes back in between, the socket lives on and the browser is not told.
+
+- In that test nobody had to sign in, and there was no database. The next edit then opened the page again, empty, and was acknowledged
+  although what it was typed into was missing.
+- In the app signing in is required, so the edits wait in a queue of the server and are never acknowledged: the page stays "not uploaded yet",
+  and gets nothing of what others write, until the socket ends. Nothing is lost: the text and its mark stay on the device, and a page that was let
+  go of has been stored.
+
+The server now closes the whole socket when a ping stays unanswered (`endSilentLines`, `collabUnload.ts`), as it does already for a page that needs a
+newer app or a full workspace. The browser connects again and syncs every page on it.
+
+The test requires signing in and stores what leaves memory, like the app, and only what is about the time to sign in runs with the short time.
+
 ## References
-- apps/web/src/lib/ackCount.ts, reconnect.ts, collabSocket.ts; apps/server/src/ackCount.test.ts, apps/web/src/lib/reconnect.test.ts
+- apps/web/src/lib/ackCount.ts, reconnect.ts, collabSocket.ts; apps/server/src/collabUnload.ts, ackCount.test.ts,
+  apps/web/src/lib/reconnect.test.ts

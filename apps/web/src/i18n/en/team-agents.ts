@@ -54,6 +54,10 @@ export default {
   'oldSuggestions.gone': 'Section is gone',
   'oldSuggestions.notYours': 'Only people who can edit the page decide',
   // who is at work on a database row (docs/adr/3100-*)
+  'agentNow.own': 'Your {client}, just now',
+  'agentNow.of': "{name}'s {client}, just now",
+  'agentNow.some': 'An AI agent, just now',
+  'agentNow.short': 'just now',
   'rowClaim.by': 'AI at work',
   'rowClaim.agent': 'An AI agent',
   'rowClaim.of': "{name}'s AI",

@@ -53,6 +53,8 @@ import { connectionKey } from '../leases'
 import { serverToday } from '../serverDay'
 import { agentCellLabels } from '../teamAgents'
 import { waitingAmong } from '../taskOrder'
+import { currentConnectionKey } from '../agentAccess'
+import { rowsRead } from '../liveRows'
 import { watchVotes } from '../votes'
 
 export const QUERY_DEFAULT_LIMIT = 25
@@ -582,6 +584,8 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
       throw new AppError(400, 'NOT_A_ROW', 'This page is not a row of a collection')
     }
     if (wantsRaw) {
+      // an open row page is told with its database (docs/adr/3183-*)
+      if (role !== 'guest' && currentConnectionKey() === null) rowsRead(parent.id, user.id)
       // polled by an open row page: the same conditional GET as the collection (docs/adr/0752-*)
       const etag = await collectionEtag(page.workspaceId, parent.id, user.id, `row:${id}`)
       reply.header('Cache-Control', 'private, no-cache')

@@ -28,10 +28,10 @@ import { AppError, errorText } from './errors'
  * RATE_LIMITED response shape.
  */
 
-const cfg = env.authGuard
-const WINDOW_MS = cfg.windowMinutes * 60_000
-const BAN_BASE_MS = cfg.banMinutes * 60_000
-const BAN_MAX_MS = cfg.banMaxHours * 3_600_000
+// read at each use: the admin screen changes them while the server runs (docs/adr/3211-*)
+const windowMs = () => env.authGuard.windowMinutes * 60_000
+const banBaseMs = () => env.authGuard.banMinutes * 60_000
+const banMaxMs = () => env.authGuard.banMaxHours * 3_600_000
 const LADDER = [1, 4, 24, 96] // 15m → 1h → 6h → 24h (with the defaults)
 const STRIKE_MEMORY_MS = 7 * 24 * 3_600_000
 const ACCOUNT_BACKOFF_MAX_MS = 5 * 60_000
@@ -150,7 +150,7 @@ function put<V>(map: Map<string, V>, key: string, value: V): void {
 function bump(map: Map<string, Counter>, key: string, now: number): Counter {
   const cur = map.get(key)
   const c: Counter =
-    cur && now - cur.windowStart < WINDOW_MS
+    cur && now - cur.windowStart < windowMs()
       ? { count: cur.count + 1, windowStart: cur.windowStart, lastFail: now }
       : { count: 1, windowStart: now, lastFail: now }
   put(map, key, c)
@@ -158,15 +158,15 @@ function bump(map: Map<string, Counter>, key: string, now: number): Counter {
 }
 
 /** The failures of an IP that still count. */
-const recentIpFails = (key: string, now: number) => (ipFails.get(key) ?? []).filter((f) => now - f.at < WINDOW_MS)
+const recentIpFails = (key: string, now: number) => (ipFails.get(key) ?? []).filter((f) => now - f.at < windowMs())
 
 let sweeper: NodeJS.Timeout | null = null
 
 function sweep(): void {
   const now = Date.now()
-  for (const [k, list] of ipFails) if (now - list[list.length - 1].at >= WINDOW_MS) ipFails.delete(k)
-  for (const [k, c] of acctFails) if (now - c.windowStart >= WINDOW_MS) acctFails.delete(k)
-  for (const [k, c] of secondFactorFails) if (now - c.windowStart >= WINDOW_MS) secondFactorFails.delete(k)
+  for (const [k, list] of ipFails) if (now - list[list.length - 1].at >= windowMs()) ipFails.delete(k)
+  for (const [k, c] of acctFails) if (now - c.windowStart >= windowMs()) acctFails.delete(k)
+  for (const [k, c] of secondFactorFails) if (now - c.windowStart >= windowMs()) secondFactorFails.delete(k)
   for (const [k, until] of bans) if (until <= now) bans.delete(k)
   for (const [k, s] of strikes) if (now - s.lastBanAt >= STRIKE_MEMORY_MS) strikes.delete(k)
 }
@@ -222,8 +222,8 @@ export function assertNotBanned(req: FastifyRequest): void {
 export function assertAccount(account: string | null | undefined, opts: { secondFactor?: boolean } = {}): void {
   if (!account) return
   const c = accountMap(opts.secondFactor).get(account.toLowerCase())
-  if (!c || Date.now() - c.windowStart >= WINDOW_MS) return
-  const over = c.count - cfg.accountFailures
+  if (!c || Date.now() - c.windowStart >= windowMs()) return
+  const over = c.count - env.authGuard.accountFailures
   if (over < 0) return
   const wait = Math.min(1000 * 2 ** over, ACCOUNT_BACKOFF_MAX_MS)
   const left = c.lastFail + wait - Date.now()
@@ -252,7 +252,7 @@ export async function recordFailure(
   if (what !== undefined && recent.some((f) => f.guess === what)) return
   const list = [...recent, { at: now, account: account ? failKey(account, secondFactor) : null, ...(what !== undefined ? { guess: what } : {}) }]
   put(ipFails, key, list)
-  if (list.length >= cfg.maxFailures) {
+  if (list.length >= env.authGuard.maxFailures) {
     await banIp(key, `auto:${reason}`, list.length, undefined, (m) => req.log.warn(m))
   }
 }
@@ -287,7 +287,7 @@ export async function banIp(
   const now = Date.now()
   const prev = strikes.get(key)
   const level = prev && now - prev.lastBanAt < STRIKE_MEMORY_MS ? prev.level : 0
-  const dur = durationMs ?? Math.min(BAN_BASE_MS * LADDER[Math.min(level, LADDER.length - 1)], BAN_MAX_MS)
+  const dur = durationMs ?? Math.min(banBaseMs() * LADDER[Math.min(level, LADDER.length - 1)], banMaxMs())
   const until = now + dur
   bans.set(key, until)
   put(strikes, key, { level: level + 1, lastBanAt: now })
@@ -321,13 +321,7 @@ export async function listBans(limit = 200) {
   }))
 }
 
-export const guardPolicy = () => ({
-  windowMinutes: cfg.windowMinutes,
-  maxFailures: cfg.maxFailures,
-  banMinutes: cfg.banMinutes,
-  banMaxHours: cfg.banMaxHours,
-  accountFailures: cfg.accountFailures,
-})
+export const guardPolicy = () => ({ ...env.authGuard })
 
 /**
  * Paths covered by the onRequest hook that cuts off banned IPs before expensive work.

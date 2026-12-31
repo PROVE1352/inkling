@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useHoldRows } from '../../../lib/rowsNotices'
 
 /** Fields open now that hold something not saved yet (docs/adr/2834-*). */
 const open = new Set<() => boolean>()
@@ -18,6 +19,7 @@ if (typeof window !== 'undefined')
  */
 export function useCellDraft(value: string, onSave: (next: string) => void) {
   const [draft, setDraft] = useState<string | null>(null)
+  useHoldRows(draft !== null)
   const now = useRef<{ from: string; text: string } | null>(null)
   const saveRef = useRef(onSave)
   saveRef.current = onSave

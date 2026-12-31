@@ -963,6 +963,16 @@ export interface RowDTO extends PageMetaDTO {
   openQuestions?: number
   /** The agent at work on this row, or stopped at it within a day; absent when there is none. Additive (docs/adr/3100-*). */
   claim?: RowClaimDTO
+  /** An agent changed cells of this row within a minute; for screens only. Additive (docs/adr/3182-*). */
+  agentEdit?: RowAgentEditDTO
+}
+/** Whose agent, as far as the reader may be told: a page guest hears only that it was one. */
+export interface RowAgentEditDTO {
+  at: string
+  client?: string
+  person?: string
+  /** An agent of the reader. */
+  own?: true
 }
 
 // ---------------------------------------------------------------------------
@@ -1402,3 +1412,5 @@ export * from './roles'
 export * from './questions'
 
 export * from './collectionDelta'
+// Server settings on the admin screen (docs/adr/3210-*)
+export * from './serverSettings'

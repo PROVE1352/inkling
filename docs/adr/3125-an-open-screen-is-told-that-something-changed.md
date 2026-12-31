@@ -37,7 +37,7 @@ Notices exist for comments, suggestions and the bell. Each is a call in the code
 ## Consequences
 - With `SINGLE_INSTANCE=0` it is off and tabs ask as before. It would find the writes of another process too, but such a setup is not tested.
 - Not covered, and as before: the rows of an open database (15 s) and one row's properties: they depend on formulas, votes, links and
-  questions of other databases, so there is no short list of rows to look at. Also the board of team agents, which is asked only while it is
+  questions of other databases, so there is no short list of rows to look at (covered since [3183](3183-an-open-database-is-told-that-it-changed.md)). Also the board of team agents, which is asked only while it is
   open, and requests for AI access (5 minutes).
 - The name of a person or the title of a page inside a notification follows with the next answer, three minutes later at the latest.
 - A look costs one or two statements over indexes and a pass over the pages of the workspaces in use. Numbers in docs/PERFORMANCE.md.

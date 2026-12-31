@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from 'react'
+import { useHoldRows } from '../../../lib/rowsNotices'
 import { Popover } from '../../Popover'
 import { useInGrid } from '../gridContext'
 
@@ -10,5 +11,6 @@ export function CellPopup(props: {
   children: ReactNode
 }) {
   const inGrid = useInGrid()
+  useHoldRows(true)
   return <Popover {...props} trapTab={!inGrid} data-cell-popup="" />
 }

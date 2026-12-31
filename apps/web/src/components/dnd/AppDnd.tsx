@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -27,37 +28,70 @@ import { orderPageTree } from '@inkling/shared'
 import { useMovePages, usePages, useUpdatePage, useWorkspaces } from '../../api'
 import { useMoveDivider } from '../../sidebarOrderApi'
 import { PageIconGlyph } from '../PageIconGlyph'
+import { usePointerAt } from './pointer'
 import { toast } from '../../lib/toast'
 import { mayComeUnderLimit } from '../../lib/askLimit'
 import { comesUnderLimit } from '../../lib/pageLimit'
 import { getActiveEditor } from '../../lib/activeEditor'
 import { getActiveCanvas } from '../../lib/activeCanvas'
+import { dropPageLink } from '../../lib/dropPageLink'
 import { requestTreeExpand } from '../../lib/treeExpand'
 import { useT } from '../../i18n'
 
 // ---------------------------------------------------------------------------
-// Drag state context (each tree row subscribes to draw its own indicator).
-// Lifted out of PageTree — the app-level DndContext owns it now; PageTree/PageTreeItem only
-// consume it through useTreeDnd.
+// Drag state store. Lifted out of PageTree — the app-level DndContext owns it now. A row subscribes to
+// its own part (useTreeRowDrag): in a context, every step of the pointer drew all rows again, 600 ms a
+// step with 1,100 of them (docs/PERFORMANCE.md, 0.47.1).
 // ---------------------------------------------------------------------------
 
 export type DropPosition = 'before' | 'after' | 'child'
 export type OverState = { id: string; position: DropPosition } | null
 
-// dragIds: every row dragged together (multi-select drag). [activeId] for a single row.
-const TreeDndContext = createContext<{
+type TreeDrag = {
   activeId: string | null
+  /** every row dragged together (multi-select drag), [activeId] for a single row */
   dragIds: string[]
-  over: OverState
   /** the page whose divider line is being moved (docs/adr/2767-*) */
   divider: string | null
-}>({
-  activeId: null,
-  dragIds: [],
-  over: null,
-  divider: null,
-})
-export const useTreeDnd = () => useContext(TreeDndContext)
+}
+const NO_DRAG: TreeDrag = { activeId: null, dragIds: [], divider: null }
+
+function createTreeDragStore() {
+  const listeners = new Set<() => void>()
+  const store = {
+    /** replaced when a drag starts and ends, the same object while the pointer moves */
+    drag: NO_DRAG,
+    over: null as OverState,
+    subscribe: (l: () => void) => {
+      listeners.add(l)
+      return () => {
+        listeners.delete(l)
+      }
+    },
+    set: (drag: TreeDrag, over: OverState) => {
+      if (drag === store.drag && over?.id === store.over?.id && over?.position === store.over?.position) return
+      store.drag = drag
+      store.over = over
+      for (const l of listeners) l()
+    },
+  }
+  return store
+}
+const TreeDragContext = createContext(createTreeDragStore())
+
+/** What a drag does to one row: it is dragged, or this is where the drop would go. Redraws only this row. */
+export function useTreeRowDrag(id: string): DropPosition | 'dragged' | null {
+  const store = useContext(TreeDragContext)
+  return useSyncExternalStore(store.subscribe, () =>
+    store.drag.dragIds.includes(id) ? 'dragged' : store.over?.id === id ? store.over.position : null,
+  )
+}
+
+/** The drag that is on, without where it is: changes when one starts and ends. */
+export function useTreeDrag(): TreeDrag {
+  const store = useContext(TreeDragContext)
+  return useSyncExternalStore(store.subscribe, () => store.drag)
+}
 
 // Cross-boundary drop target ids (must match the useDroppable ids in PageView / CanvasView)
 export const EDITOR_DROP_ID = 'editor-drop'
@@ -85,6 +119,26 @@ function parseSectionRoot(id: string): PageScope | null {
 // draggable sidebar row on each navigation (docs/adr/0708-*).
 const MOUSE_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } }
 const TOUCH_SENSOR_OPTIONS = { activationConstraint: { delay: 250, tolerance: 8 } }
+
+// Collision detection uses the pointer (not the overlay rect) — consistent with resolve, which
+// computes before/after/child from the pointer Y. Falls back to rect intersection when the
+// pointer is over no drop zone.
+// A row the pointer is on is asked of the browser first: looking through the rectangles of 1,100 rows took
+// 25 ms each step (docs/PERFORMANCE.md, 0.47.1). All elements there, as the box of the preview is the topmost.
+const rowOrZone: CollisionDetection = (args) => {
+  const at = args.pointerCoordinates
+  if (at && document.elementsFromPoint)
+    for (const el of document.elementsFromPoint(at.x, at.y)) {
+      const row = el.closest<HTMLElement>('[role="tree"] [data-row-id]')?.dataset.rowId
+      if (row && args.droppableRects.has(row)) return [{ id: row }]
+    }
+  const hits = pointerWithin(args)
+  return hits.length ? hits : rectIntersection(args)
+}
+
+/** The row on the screen: on a phone the sidebar of wide screens is there too, not shown, with the same rows. */
+const rowElement = (id: string) =>
+  [...document.querySelectorAll<HTMLElement>(`[data-row-id="${id}"]`)].find((el) => el.getBoundingClientRect().height > 0)
 
 export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }) {
   const t = useT()
@@ -183,20 +237,12 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
     [byId, visualOrder],
   )
 
-  const [activeId, setActiveId] = useState<string | null>(null)
-  const [dragIds, setDragIds] = useState<string[]>([])
+  const [store] = useState(createTreeDragStore)
+  const { activeId, dragIds, divider } = useSyncExternalStore(store.subscribe, () => store.drag)
   // Also kept in a ref so resolve/onDragEnd read the latest drag group synchronously.
   const dragIdsRef = useRef<string[]>([])
-  const [over, setOver] = useState<OverState>(null)
-  const [divider, setDivider] = useState<string | null>(null)
 
-  // Collision detection uses the pointer (not the overlay rect) — consistent with resolve, which
-  // computes before/after/child from the pointer Y. Falls back to rect intersection when the
-  // pointer is over no drop zone.
-  const collisionDetection: CollisionDetection = useCallback((args) => {
-    const hits = pointerWithin(args)
-    return hits.length ? hits : rectIntersection(args)
-  }, [])
+  const [collisionDetection, pointer] = usePointerAt(rowOrZone)
 
   // Mouse (and pen) drags after 5px of movement; a finger must long-press (250 ms, staying within 8px).
   // With a single PointerSensor, swiping the tree up/down on touch started a drag after 5px and
@@ -217,10 +263,10 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
         // A line stays in its list: it goes above the row under the pointer, or above the next one.
         const src = byId.get(aId.slice(DIVIDER_PREFIX.length))
         let row = oId ? byId.get(oId) : undefined
-        const el = oId ? document.querySelector<HTMLElement>(`[data-row-id="${oId}"]`) : null
+        const el = oId ? rowElement(oId) : null
         if (!src || !row || !el) return null
         const box = el.getBoundingClientRect()
-        const y = ((e.activatorEvent as PointerEvent | null)?.clientY ?? box.top) + e.delta.y
+        const y = pointer.current?.y ?? box.top
         let below = y > box.top + box.height / 2
         while (row && (row.parentId !== src.parentId || row.scope !== src.scope)) {
           row = row.parentId ? byId.get(row.parentId) : undefined
@@ -233,13 +279,10 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
       }
       if (!oId || oId === aId) return null
       const moving = dragIdsRef.current.length ? dragIdsRef.current : [aId]
-      const el = document.querySelector<HTMLElement>(`[data-row-id="${oId}"]`)
+      const el = rowElement(oId)
       if (!el) return null
       const rect = el.getBoundingClientRect()
-      const ev = e.activatorEvent as PointerEvent
-      const baseY = typeof ev?.clientY === 'number' ? ev.clientY : rect.top
-      const ptrY = baseY + e.delta.y
-      const rel = (ptrY - rect.top) / rect.height
+      const rel = ((pointer.current?.y ?? rect.top) - rect.top) / rect.height
       const position: DropPosition = rel < 0.3 ? 'before' : rel > 0.7 ? 'after' : 'child'
       // Moving items and their descendants cannot be the drop target/new parent (prevents cycles → no-op).
       const bad = new Set<string>(moving)
@@ -254,13 +297,13 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
       }
       return { id: oId, position }
     },
-    [byId, childrenMap, descendantsOf, sortedByTitle, alreadyThere],
+    [byId, childrenMap, descendantsOf, sortedByTitle, alreadyThere, pointer],
   )
 
   const onDragStart = (e: DragStartEvent) => {
     const aId = String(e.active.id)
     if (aId.startsWith(DIVIDER_PREFIX)) {
-      setDivider(aId.slice(DIVIDER_PREFIX.length))
+      store.set({ ...NO_DRAG, divider: aId.slice(DIVIDER_PREFIX.length) }, null)
       return
     }
     // If the row is part of a multi-selection, data.ids carries the whole selection (otherwise just itself).
@@ -268,30 +311,19 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
     const ids = normalizeIds(raw.includes(aId) ? raw : [aId])
     const next = ids.length ? ids : [aId]
     dragIdsRef.current = next
-    setDragIds(next)
-    setActiveId(aId)
+    store.set({ ...NO_DRAG, activeId: aId, dragIds: next }, null)
   }
-  const onDragMove = (e: DragMoveEvent) => setOver(resolve(e))
+  const onDragMove = (e: DragMoveEvent) => {
+    // a last step can come after Esc: the sign of where it would go must not stay
+    if (store.drag !== NO_DRAG) store.set(store.drag, resolve(e))
+  }
 
-  // ---- Editor drop: insert a wikilink after the block at the drop point ----
-  const insertIntoEditor = (page: PageMetaDTO, x: number, y: number) => {
+  // ---- Editor drop: a link to the page, in the block at the drop point ----
+  const insertIntoEditor = (page: PageMetaDTO, at: { x: number; y: number }) => {
     const active = getActiveEditor()
     if (!active) return
     if (page.id === active.pageId) return // a page dropped into its own body → no-op
-    const editor = active.editor
-    const el = document.elementFromPoint(x, y)?.closest('[data-id]')
-    const blockId = el?.getAttribute('data-id')
-    if (blockId) {
-      editor.setTextCursorPosition(blockId, 'end')
-    } else {
-      const last = editor.document.at(-1)
-      if (last) editor.setTextCursorPosition(last.id, 'end')
-    }
-    editor.insertInlineContent([
-      { type: 'link', href: `/w/${wsId}/p/${page.id}`, content: page.title || t('common.untitled') },
-      ' ',
-    ])
-    editor.focus()
+    dropPageLink(active.editor, { href: `/w/${wsId}/p/${page.id}`, title: page.title || t('common.untitled') }, at)
   }
 
   // Send the computed moves. One → the single-page hook (optimistic + rollback); several → the
@@ -329,8 +361,7 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
     const res = resolve(e)
     if (aId.startsWith(DIVIDER_PREFIX)) {
       const from = byId.get(aId.slice(DIVIDER_PREFIX.length))
-      setDivider(null)
-      setOver(null)
+      store.set(NO_DRAG, null)
       if (from && res) moveDivider.mutate({ from, to: res.id })
       return
     }
@@ -339,9 +370,7 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
       byId.has(id),
     )
     dragIdsRef.current = []
-    setDragIds([])
-    setActiveId(null)
-    setOver(null)
+    store.set(NO_DRAG, null)
     const movingSet = new Set(moving)
 
     // Cross-boundary drop (editor/canvas): the page meta comes from the drag data. The
@@ -349,12 +378,10 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
     // (editor: activeEditor store, canvas: CanvasInner).
     if (overId === EDITOR_DROP_ID || overId === CANVAS_DROP_ID) {
       const page = e.active.data.current?.page as PageMetaDTO | undefined
-      if (!page) return
-      const ev = e.activatorEvent as PointerEvent | null
-      const x = (ev?.clientX ?? 0) + e.delta.x
-      const y = (ev?.clientY ?? 0) + e.delta.y
-      if (overId === EDITOR_DROP_ID) insertIntoEditor(page, x, y)
-      else getActiveCanvas()?.addPageNodeAt(page.id, { x, y })
+      const at = pointer.current
+      if (!page || !at) return
+      if (overId === EDITOR_DROP_ID) insertIntoEditor(page, at)
+      else getActiveCanvas()?.addPageNodeAt(page.id, at)
       return
     }
 
@@ -427,19 +454,13 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
 
   const onDragCancel = () => {
     dragIdsRef.current = []
-    setDragIds([])
-    setActiveId(null)
-    setDivider(null)
-    setOver(null)
+    store.set(NO_DRAG, null)
   }
 
   const activePage = activeId ? byId.get(activeId) : undefined
-  // Stable value: every sidebar row consumes this context, so a new object per AppDnd render
-  // (e.g. each navigation) re-rendered the whole tree (docs/adr/0708-*).
-  const treeDndValue = useMemo(() => ({ activeId, dragIds, over, divider }), [activeId, dragIds, over, divider])
 
   return (
-    <TreeDndContext.Provider value={treeDndValue}>
+    <TreeDragContext.Provider value={store}>
       <DndContext
         sensors={sensors}
         collisionDetection={collisionDetection}
@@ -473,6 +494,6 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
           document.body,
         )}
       </DndContext>
-    </TreeDndContext.Provider>
+    </TreeDragContext.Provider>
   )
 }

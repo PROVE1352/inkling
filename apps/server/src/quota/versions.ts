@@ -9,8 +9,7 @@ const DEFAULT = { total: 50, perClient: 20, perPage: 30 }
  * client, 60 % over all clients, at least 1 each), so an agent writing in a loop still cannot push the
  * people's versions out. No setting → 50 / 20 / 30 as before.
  */
-export function snapshotBudget(): { total: number; perClient: number; perPage: number } {
-  const total = limits.versionsPerPage
+export function snapshotBudget(total: number | null = limits.versionsPerPage): { total: number; perClient: number; perPage: number } {
   if (total == null || total >= DEFAULT.total) return DEFAULT
   return {
     total,

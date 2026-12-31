@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SectionProvenanceDTO } from '@inkling/shared'
 import { fmtRelative, tMaybe, useT } from '../i18n'
+import { isNow, nowText } from '../lib/agentNow'
 import { markLabel, revertBlocker } from '../lib/sectionProvenance'
 import { AgentIcon } from './Icons'
 
@@ -10,8 +11,10 @@ import { AgentIcon } from './Icons'
 // change". Plain sub-coloured text: an agent sign + client name, or a person's initials in a faint
 // circle; no border, no accent colour, nothing drawn along the section.
 
-export function ProvenanceMark({ item, onOpen }: { item: SectionProvenanceDTO; onOpen: (anchor: HTMLElement) => void }) {
+/** `own`: the reader's agent. For a minute the mark of an agent says whose it is and that it wrote here just now (docs/adr/3182-*). */
+export function ProvenanceMark({ item, own, onOpen }: { item: SectionProvenanceDTO; own: boolean; onOpen: (anchor: HTMLElement) => void }) {
   const t = useT()
+  const now = item.agent && isNow(item.changedAt)
   const l = markLabel(item)
   return (
     <button
@@ -22,13 +25,14 @@ export function ProvenanceMark({ item, onOpen }: { item: SectionProvenanceDTO; o
       aria-haspopup="dialog"
       data-testid="section-provenance"
       data-kind={l.kind}
+      data-now={now || undefined}
       // on a narrow line the client name gives way (down to the sign); initials keep their size
       className={`flex items-center gap-0.5 overflow-hidden rounded px-0.5 py-0.5 text-xs leading-none text-sub transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${l.kind === 'agent' ? 'min-w-[16px] shrink-[20]' : 'shrink-0'}`}
     >
       {l.kind === 'agent' ? (
         <>
           <AgentIcon size={12} className="shrink-0" />
-          <span className="min-w-0 max-w-[7rem] truncate">{l.short}</span>
+          <span className={`min-w-0 truncate ${now ? 'max-w-[16rem] text-ink' : 'max-w-[7rem]'}`}>{now ? nowText({ client: item.via, person: item.actor?.name, own }) : l.short}</span>
         </>
       ) : (
         <span className="flex h-[1.125rem] min-w-[1.125rem] shrink-0 items-center justify-center rounded-full bg-hover px-1 text-xs font-medium">{l.short}</span>

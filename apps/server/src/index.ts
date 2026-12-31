@@ -9,7 +9,7 @@ import { closeDb, db, runMigrations } from './db/index'
 import { sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { enabledExperimentalFeatures } from './features'
-import { semanticConfig, semanticConfigWarning } from './context/semanticConfig'
+import { onSemanticConfigChange, semanticConfig, semanticConfigWarning } from './context/semanticConfig'
 import { lifecycle, withTimeout } from './lifecycle'
 import { assertOriginConfigured } from './origin'
 import { hashLegacySessionTokens } from './sessionTokens'
@@ -41,6 +41,7 @@ import { registerTwoFactorRoutes } from './routes/twoFactor'
 import { registerOidcRoutes } from './routes/oidc'
 import { assertOidcConfig, oidcEnabled } from './oidc'
 import { accountLifetimeLine, assertLimitsCompatible, limits, limitsBootLines } from './limits'
+import { loadServerSettings } from './settings/store'
 import { registerBookmarkRoutes } from './routes/bookmarks'
 import { registerCollectionRoutes } from './routes/collections'
 import { registerIcalApiRoutes, registerIcalFeedRoute } from './routes/ical'
@@ -212,6 +213,7 @@ async function shutdown(reason: string, exitCode = 0): Promise<void> {
   // buffered page read counts (docs/adr/0953-*) — after HTTP so in-flight reads are counted
   if (stopReadFlusher) await step('read counter flush', () => stopReadFlusher!(), 3_000)
   // optional semantic indexer (docs/adr/1742-*): an embedding request in flight is abandoned
+  onSemanticConfigChange(null)
   if (stopSemanticIndexer) await step('semantic indexer stop', () => stopSemanticIndexer!(), 2_000)
   // bodies of a large create_rows batch still being indexed (docs/adr/2643-*); the next boot indexes the rest
   await step('row indexing', () => rowIndexingIdle(), 3_000)
@@ -270,13 +272,10 @@ async function main(): Promise<void> {
   if (semanticWarning) console.warn(`[inkling] ${semanticWarning}`)
   //    Uploads by AI agents (docs/adr/2065-*): an unknown AGENT_UPLOADS counts as off, a too large cap is cut.
   for (const w of agentUploadEnv.warnings) console.warn(`[inkling] ${w}`)
-  const uploadLimits = agentUploadLimitsLine(agentUploadEnv)
-  if (uploadLimits) console.log(`[inkling] ${uploadLimits}`)
   //    Restricted mode (docs/adr/2500-*): the values were read (and a bad one refused) at import; here
-  //    the combination with the other settings, then one line for the limits and one for the features.
+  //    the combination with the other settings.
   assertLimitsCompatible(limits, { delegated: !!env.delegatedAuthUrl, oidc: oidcEnabled(), mail: mailEnabled })
   for (const w of limits.warnings) console.warn(`[inkling] ${w}`)
-  for (const line of limitsBootLines(limits)) console.log(`[inkling] ${line}`)
 
   // 1) Prepare the upload directory
   await mkdir(path.join(env.dataDir, 'uploads'), { recursive: true })
@@ -355,6 +354,17 @@ async function main(): Promise<void> {
     console.error('[inkling] Workspace access versions could not be reconciled; the server cannot start', err)
     process.exit(1)
   }
+  //    Settings made on the admin screen (docs/adr/3210-*), before anything else reads one; then the boot lines of what
+  //    is in use, wherever it was set: the limits of uploads by AI agents, the other limits, the features turned off.
+  try {
+    await loadServerSettings((m) => console.log(m))
+  } catch (err) {
+    console.error('[inkling] The stored server settings could not be read from the database; the server cannot start', err)
+    process.exit(1)
+  }
+  const uploadLimits = agentUploadLimitsLine(agentUploadEnv)
+  if (uploadLimits) console.log(`[inkling] ${uploadLimits}`)
+  for (const line of limitsBootLines(limits)) console.log(`[inkling] ${line}`)
   //    Account lifetime (docs/adr/2500-*): existing accounts have no expiry date and are never affected.
   if (limits.accountLifetimeDays !== null) {
     const [r] = (await db.execute(sql`select count(*)::int as n from users where expires_at is null`)) as unknown as { n: number }[]
@@ -679,10 +689,24 @@ async function main(): Promise<void> {
   stopFlagPass = startFlagPass((msg) => app.log.info(msg))
   //      + optional chunk embeddings (docs/adr/1740-*, 1742-*): only with EMBEDDING_URL and
   //        EMBEDDING_MODEL set; otherwise the module is not even loaded
-  if (semanticConfig()) {
+  const startIndexer = async () => {
+    if (!semanticConfig()) return
     const { startSemanticIndexer } = await import('./context/semanticIndexer')
     stopSemanticIndexer = startSemanticIndexer((msg) => app.log.info(msg))
   }
+  await startIndexer()
+  //        set up, changed or turned off on the admin screen (docs/adr/3214-*): one after the other
+  let indexer: Promise<unknown> = Promise.resolve()
+  onSemanticConfigChange(() => {
+    indexer = indexer
+      .then(async () => {
+        await stopSemanticIndexer?.()
+        stopSemanticIndexer = null
+        ;(await import('./context/semanticIndexer')).forgetSemanticState()
+        await startIndexer()
+      })
+      .catch((err: unknown) => app.log.error(err))
+  })
 
   // 9.6) M17 due-date reminder scheduler: one delayed scan after boot + a rescan every hour.
   //      shutdown calls stop to clear the timer.

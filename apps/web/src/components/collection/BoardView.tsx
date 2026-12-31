@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useState } from 'react'
 import {
   DndContext,
   MouseSensor,
+  rectIntersection,
   TouchSensor,
   useDraggable,
   useDroppable,
@@ -22,9 +23,11 @@ import { useT } from '../../i18n'
 import { formatUniqueId, parentOf, subItemsField, taskStateOf } from '@inkling/shared'
 import { applyView, orderedFields } from '../../lib/collection'
 import { useCollectionRefs } from './refsContext'
+import { useHoldRows } from '../../lib/rowsNotices'
 import { midOrder } from '../../lib/sortOrder'
 import { OPTION_DOT_CLASS } from '../../lib/optionColors'
 import { PlusIcon } from '../Icons'
+import { usePointerAt } from '../dnd/pointer'
 import { IconButton } from '../ui/Button'
 import { CardProps } from './CardProps'
 import { VoteCell } from './cells/VoteCell'
@@ -236,7 +239,9 @@ export function BoardView({
   const t = useT()
   const setupLocked = useCollectionSetupLocked()
   const [activeId, setActiveId] = useState<string | null>(null)
+  useHoldRows(activeId !== null)
   const [overCol, setOverCol] = useState<string | null>(null)
+  const [collisionDetection, pointer] = usePointerAt(rectIntersection)
   const sensors = useSensors(
     // Touch needs a long press to drag, so finger scrolling isn't swallowed as a card drag (same rule as AppDnd).
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -342,10 +347,7 @@ export function BoardView({
     const el = document.querySelector<HTMLElement>(`[data-card-id="${oId}"]`)
     if (!el) return { colKey, beforeId: oId }
     const rect = el.getBoundingClientRect()
-    const ev = e.activatorEvent as PointerEvent
-    const baseY = typeof ev?.clientY === 'number' ? ev.clientY : rect.top
-    const ptrY = baseY + e.delta.y
-    const after = (ptrY - rect.top) / rect.height > 0.5
+    const after = ((pointer.current?.y ?? rect.top) - rect.top) / rect.height > 0.5
     const colRows = columns.find((c) => c.key === colKey)!.rows
     const idx = colRows.findIndex((r) => r.id === oId)
     if (!after) return { colKey, beforeId: oId }
@@ -393,6 +395,7 @@ export function BoardView({
     <BoardDnd.Provider value={{ activeId, overCol }}>
       <DndContext
         sensors={sensors}
+        collisionDetection={collisionDetection}
         onDragStart={onDragStart}
         onDragMove={onDragMove}
         onDragEnd={onDragEnd}

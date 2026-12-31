@@ -152,10 +152,11 @@ export const NO_PAGES: [string, string[]][] = [
     'POST /push/subscriptions', 'DELETE /push/subscriptions', 'DELETE /push/devices/:id', 'PATCH /push/settings', 'POST /push/test', 'POST /me/ical', 'DELETE /me/ical', 'PUT /me/status', 'DELETE /me/status', 'DELETE /me/slack-links/:id',
     'POST /slack/link/confirm', 'POST /slack/link/preview',
   ]],
-  ['administrators of the server: accounts, keys, addresses, plugins, backup jobs', [
+  ['administrators of the server: accounts, keys, addresses, plugins, backup jobs, settings', [
     'DELETE /admin/api-tokens/:id', 'POST /admin/backups/run', 'POST /admin/ip-bans', 'DELETE /admin/ip-bans/:id', 'DELETE /admin/plugins/:id', 'POST /admin/plugins/:id/approve', 'POST /admin/plugins/:id/disable', 'POST /admin/reset-requests/:id/dismiss',
     'POST /admin/signup-keys', 'DELETE /admin/signup-keys/:key', 'POST /admin/signup-keys/:key/send-invite', 'DELETE /admin/users/:id', 'PATCH /admin/users/:id', 'DELETE /admin/users/:id/2fa', 'DELETE /admin/users/:id/api-tokens',
     'PATCH /admin/users/:id/expiry', 'POST /admin/users/:id/reset-code', 'POST /admin/users/:id/send-credential', 'POST /admin/users/:id/send-verification', 'POST /admin/users/:id/temp-password', 'POST /admin/users/:id/verify',
+    'PUT /admin/settings', 'POST /admin/settings/effect', 'POST /admin/settings/changes/:id/undo', 'POST /admin/settings/test/:service', 'POST /server-test/confirm', 'POST /admin/setup/close',
   ]],
   ['connections and tokens of the person', [
     'DELETE /agent-tokens/:id', 'DELETE /tokens/:id', 'POST /oauth/authorize', 'DELETE /oauth/grants/:id', 'POST /oauth/register', 'POST /oauth/token',
@@ -182,7 +183,7 @@ export const NO_PAGES: [string, string[]][] = [
 /** Messages on the collaboration socket. None carries a title or a text. */
 export const SOCKET_MESSAGES: Record<string, string> = {
   access: 'the workspace whose pages have to be read again, to the person',
-  changed: 'to the person: which of their lists to ask for again; the list of pages only when a page changed that they see or saw (docs/adr/3126-*)',
+  changed: 'to the person: which of their lists to ask for again; the list of pages only when a page changed that they see or saw (docs/adr/3126-*), and the ids of databases they have open, by the same rule for the rows (docs/adr/3183-*)',
   comments: 'on the page itself, to those who have it open',
   gen: 'on the page itself',
   ink: 'on the page itself',

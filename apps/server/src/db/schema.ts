@@ -1198,3 +1198,5 @@ export * from './schema-aiAccess'
 export * from './schema-roles'
 // Results of agents a person has looked at (docs/adr/3163-*)
 export * from './schema-runs'
+// Server settings made on the admin screen (docs/adr/3210-*)
+export * from './schema-serverSettings'

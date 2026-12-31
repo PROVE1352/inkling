@@ -3,6 +3,7 @@ import { agentContextFor } from '../routes/editLock'
 import type { AgentContextDTO } from '../routes/editLock'
 import { runAsAgent } from '../agentAccess'
 import type { AgentScope } from '../agentAccess'
+import type { AuthUser } from '../auth'
 import { getBearerUser } from '../oauth'
 import { runInRange } from '../tokenRange'
 import { peopleScopeFor, runAsGuest } from '../pageGrants'
@@ -38,21 +39,32 @@ const scopes = new WeakMap<ToolCtx, Promise<ToolScopes | null>>()
 function agentScopeOf(ctx: ToolCtx): Promise<ToolScopes | null> {
   let p = scopes.get(ctx)
   if (!p) {
-    p = (async () => {
-      const u = ctx.user.grantId && ctx.user.clientId && ctx.user.range !== undefined ? ctx.user : await getBearerUser(ctx.token)
-      if (!u?.grantId || !u.clientId) return null
-      return {
-        agent: { userId: u.id, grantId: u.grantId, clientId: u.clientId, clientName: u.via ?? null },
-        // the connection range (docs/adr/1200-*), entered here exactly as requireUser does
-        range: u.range ?? null,
-        aiHidden: u.aiHidden,
-        guest: await peopleScopeFor(u.id, !!u.hasGrants, true),
-      }
-    })()
+    p = (async () => scopesOf(ctx.user.grantId && ctx.user.clientId && ctx.user.range !== undefined ? ctx.user : await getBearerUser(ctx.token)))()
     scopes.set(ctx, p)
     p.catch(() => scopes.delete(ctx)) // asked again by whoever comes next
   }
   return p
+}
+
+async function scopesOf(u: AuthUser | null): Promise<ToolScopes | null> {
+  if (!u?.grantId || !u.clientId) return null
+  return {
+    agent: { userId: u.id, grantId: u.grantId, clientId: u.clientId, clientName: u.via ?? null },
+    // the connection range (docs/adr/1200-*), entered here exactly as requireUser does
+    range: u.range ?? null,
+    aiHidden: u.aiHidden,
+    guest: await peopleScopeFor(u.id, !!u.hasGrants, true),
+  }
+}
+
+/**
+ * As runAsConnection, with the rights the connection has at this moment: the call may have waited for half a minute (docs/adr/3180-*). Null when it
+ * is not one any more.
+ */
+export async function runAsConnectionNow<T>(ctx: ToolCtx, fn: (user: AuthUser) => Promise<T>): Promise<T | null> {
+  const user = await getBearerUser(ctx.token)
+  const scope = await scopesOf(user)
+  return user && scope && user.grantId === ctx.user.grantId ? inScopes(scope, () => fn(user)) : null
 }
 
 /**

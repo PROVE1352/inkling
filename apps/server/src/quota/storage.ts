@@ -298,9 +298,17 @@ export function recountSoon(workspaceId: string): void {
 // a live update refused for the workspace's use recounts it (the cache may hold upper bounds)
 setCollabRecountHook(recountSoon)
 
-/** Hourly housekeeping: recount every live workspace while a storage limit is set. */
-export async function recountAllWorkspaces(): Promise<number> {
-  if (storageLimitBytes() == null) return 0
+/**
+ * LIMIT_WORKSPACE_STORAGE_MB changed while the server runs: every workspace is counted again, also when the limit went
+ * away, so the ones that were full (or are now) let their open pages go (docs/adr/3211-*).
+ */
+export async function workspaceLimitChanged(): Promise<void> {
+  await recountAllWorkspaces(true)
+}
+
+/** Hourly housekeeping: recount every live workspace while a storage limit is set (`always`: also without one). */
+export async function recountAllWorkspaces(always = false): Promise<number> {
+  if (!always && storageLimitBytes() == null) return 0
   const ids = (await db.execute(sql`SELECT id FROM workspaces ORDER BY storage_checked_at NULLS FIRST`)) as unknown as { id: string }[]
   let n = 0
   for (const { id } of ids) {

@@ -27,6 +27,7 @@ const NOT_SWEPT: [RegExp, string][] = [
   [/^\/me\/(onboarding|status|sidebar|notification-settings|delete-preview|workspace-groups|ical|agent-pending-workspaces)/, 'about the person'],
   [/^\/(tokens|agent-tokens|page-invites|workspace-invites|clip|link-preview)(\/|$)/, 'credentials, invites, outside pages'],
   [/^\/slack\//, 'Slack app, browser only'],
+  [/^\/server-test\/confirm$/, 'the button in the test mail of an administrator (settings/routes.ts): takes a token, answers ok, no page data'],
 ]
 
 describe('[db] pages hidden from AI: leaks', { skip: !HAS_DB }, async () => {

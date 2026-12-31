@@ -7,6 +7,64 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.47.1] - 2026-12-31
+
+No migration.
+
+### Changed
+- **Dragging a page in the sidebar of a large workspace is about ten times lighter.** Only the dragged row and the rows it passes are drawn, not every row at every step.
+
+### Fixed
+- After the sidebar or a board had scrolled under a drag, the page or card could go one place below the one pointed at.
+- A page dropped on a document put its link at the end of the document. The link now goes to the block under the pointer, in a table to the cell; a picture, a line or code
+  is kept and the link gets a line of its own below it.
+- On a phone a page could not be dropped into another page or a folder, and always went below the row under the finger. Cards of a board had the same fault with a finger.
+- The mark of where a page would go could stay after Esc.
+
+## [0.47.0] - 2026-12-31
+
+Migration 0081: two tables (`server_settings`, `server_setting_changes`). 0.46 runs on the database as it is afterwards, but does not read
+what was set on the screen.
+
+**Before going back to an older version,** copy the lines under Server admin › Settings file › "Set on this screen" into `.env` and fill in the
+secrets (with `OIDC_CLIENT_SECRET` empty the server does not start). An older version knows no sign-up rule or limit that was made on the screen only.
+
+### Added
+- **Server settings on the admin screen:** name and notice, sign-up, sign-in, limits, features, uploads by AI, mail, company sign-in, semantic search and
+  Notion. What is saved counts at once, without a restart. The change log says who changed what and takes the newest change of a setting back.
+  Only an administrator of the server in a browser can see or change them; AI connections and API tokens cannot.
+- **Mail, company sign-in, semantic search and Notion are tried out before they are on:** a mail to yourself whose button you press, a sign-in in a second tab,
+  one short sentence. Passwords and keys are stored encrypted, which needs `APP_SECRET_KEY`, and are never shown again.
+- **Shorter times and lower numbers say what they delete** before they are saved: pages in the trash, deleted workspaces, old versions.
+- **Server status says how to fix what it finds,** with the command to copy or a button to the right place. **Updates** shows what is new in the next version and
+  the command for it.
+- **First steps of a new server:** its first administrator is asked once about inviting people, backups and connecting an AI. A server that has people already
+  does not show it; it can be opened under General.
+
+### Changed
+- A value in `.env` still wins and is shown with a lock. An `.env` copied from an older example file has `REQUIRE_EMAIL_VERIFICATION`, the `AUTH_GUARD_*` lines
+  and three of the `OIDC_*` switches filled in: empty these lines to change them on the screen. The new example file leaves them empty.
+
+## [0.46.0] - 2026-12-31
+
+No migration.
+
+### Added
+- **AI agents hear what changed after they read it.** When somebody else changes a section or row an agent has read, the end of its next answer says so once, with
+  the new text or value where there is room. Only what the agent may still open is named.
+- **A task is not closed over a change its agent has not seen.** Setting it to done is refused once, with what changed since; the same call then goes through.
+- **The screen marks where an agent wrote a moment ago,** at the section or row, for a minute. Only writes the server has recorded are marked.
+
+### Changed
+- **Tables, boards and databases inside a page show what others and agents change after about a second,** instead of asking every 15 seconds. They wait while you edit a
+  cell or drag a card. Changes in rows you cannot see are not announced; page guests still ask every 15 seconds.
+
+### Fixed
+- In a workspace with many pages the screen was busy for about ten seconds, ten seconds after opening it. A change to one page now draws only its own row of the
+  sidebar again.
+- After a line that was silent for 30 seconds and came back, one page could stay "not uploaded yet" and miss what others wrote until the connection ended for another
+  reason. The browser now connects again and syncs.
+
 ## [0.45.0] - 2026-12-31
 
 No migration. There is no 0.44.

@@ -16,7 +16,7 @@ globalThis.window = globalThis
 window.addEventListener ??= () => {}
 window.removeEventListener ??= () => {}
 const { QueryClient, QueryObserver, focusManager } = await import('@tanstack/react-query')
-const { announce, INBOX, liveSince, pagesOf, pollEvery, refresh, SAFETY_MS, watchConnection, watchNotices } = await import('./liveNotices')
+const { announce, INBOX, liveSince, pagesOf, pollEvery, refresh, rowsOf, SAFETY_MS, watchConnection, watchNotices } = await import('./liveNotices')
 const { emitPageNotice } = await import('./pageNotices')
 
 const KINDS = [
@@ -27,6 +27,7 @@ const KINDS = [
   ['notifications', 30_000, INBOX],
   ['threads', 60_000, INBOX],
   ['later', 60_000, INBOX],
+  ['rows', 15_000, INBOX],
 ]
 const live = (...k) => JSON.stringify({ t: 'live', k })
 
@@ -54,7 +55,7 @@ const pass = async (ms) => {
 /** A component that shows `kind`: counts how often it asked. */
 async function screen(kind, usual, channel, { expires, answer = () => ({}) } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const name = kind === 'pages' ? pagesOf('w1') : channel
+  const name = kind === 'pages' ? pagesOf('w1') : kind === 'rows' ? rowsOf('d1') : channel
   let asked = 0
   const options = () => ({
     queryKey: [kind],
@@ -80,7 +81,7 @@ async function screen(kind, usual, channel, { expires, answer = () => ({}) } = {
     },
   }
 }
-const tell = (kind, channel) => (channel === INBOX ? watchConnection(INBOX).payload(JSON.stringify({ t: 'changed', k: [kind], ws: ['w1'] })) : emitPageNotice(channel, JSON.stringify({ t: kind })))
+const tell = (kind, channel) => (channel === INBOX ? watchConnection(INBOX).payload(JSON.stringify({ t: 'changed', k: [kind], ws: ['w1'], db: ['d1'] })) : emitPageNotice(channel, JSON.stringify({ t: kind })))
 
 describe('a query whose changes are announced', () => {
   for (const [kind, usual, channel] of KINDS) {
@@ -237,6 +238,19 @@ describe('a query whose changes are announced', () => {
     announce(INBOX, 'pages')
     await pass(1_000)
     assert.deepEqual(heard.slice(1).sort(), ['pages:w1', 'pages:w2'])
+    off.forEach((f) => f())
+  })
+
+  it('open databases: only those named, also when a list of pages is in the same message', async () => {
+    const heard = []
+    const qc = new QueryClient()
+    const off = ['d1', 'd2'].map((d) => watchNotices(qc, rowsOf(d), 'rows', () => heard.push(d)))
+    watchConnection(INBOX).payload(JSON.stringify({ t: 'changed', k: ['pages', 'rows'], ws: ['d1'], db: ['d2'] }))
+    await pass(1_000)
+    assert.deepEqual(heard, ['d2'])
+    announce(INBOX, 'rows')
+    await pass(1_000)
+    assert.deepEqual(heard.slice(1).sort(), ['d1', 'd2'])
     off.forEach((f) => f())
   })
 

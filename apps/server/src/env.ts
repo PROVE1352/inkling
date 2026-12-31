@@ -16,6 +16,8 @@ function localeEnv(v: string | undefined): 'en' | 'ko' | null {
   return null
 }
 
+export const AUTH_GUARD_DEFAULTS = { windowMinutes: 15, maxFailures: 10, banMinutes: 15, banMaxHours: 24, accountFailures: 5 } as const
+
 /** Comma/space separated list, trimmed, lower-cased, empty entries dropped. */
 function listEnv(v: string | undefined): string[] {
   return (v ?? '')
@@ -48,33 +50,100 @@ export interface OidcEnv {
   alg: 'RS256' | 'PS256' | 'ES256'
 }
 
-function readOidcEnv(): OidcEnv {
-  const algRaw = (process.env.OIDC_ID_TOKEN_ALG?.trim().toUpperCase() || 'RS256') as OidcEnv['alg']
+function readOidcEnv(e: Env): OidcEnv {
+  const algRaw = (e.OIDC_ID_TOKEN_ALG?.trim().toUpperCase() || 'RS256') as OidcEnv['alg']
   return {
-    issuer: process.env.OIDC_ISSUER?.trim() || null,
-    clientId: process.env.OIDC_CLIENT_ID?.trim() || null,
-    clientSecret: process.env.OIDC_CLIENT_SECRET?.trim() || null,
-    name: process.env.OIDC_NAME?.trim() || 'SSO',
-    allowedDomains: listEnv(process.env.OIDC_ALLOWED_DOMAINS),
-    autoCreate: process.env.OIDC_AUTO_CREATE?.trim() === '1',
-    linkExisting: process.env.OIDC_LINK_EXISTING?.trim() === '1',
-    trustEmail: process.env.OIDC_TRUST_EMAIL?.trim() === '1',
-    requireMfa: process.env.OIDC_REQUIRE_MFA?.trim() === '1',
-    acrValues: (process.env.OIDC_ACR_VALUES ?? '').split(/[\s,]+/).map((s) => s.trim()).filter(Boolean),
-    scopes: process.env.OIDC_SCOPES?.trim() || 'openid email profile',
+    issuer: e.OIDC_ISSUER?.trim() || null,
+    clientId: e.OIDC_CLIENT_ID?.trim() || null,
+    clientSecret: e.OIDC_CLIENT_SECRET?.trim() || null,
+    name: e.OIDC_NAME?.trim() || 'SSO',
+    allowedDomains: listEnv(e.OIDC_ALLOWED_DOMAINS),
+    autoCreate: e.OIDC_AUTO_CREATE?.trim() === '1',
+    linkExisting: e.OIDC_LINK_EXISTING?.trim() === '1',
+    trustEmail: e.OIDC_TRUST_EMAIL?.trim() === '1',
+    requireMfa: e.OIDC_REQUIRE_MFA?.trim() === '1',
+    acrValues: (e.OIDC_ACR_VALUES ?? '').split(/[\s,]+/).map((s) => s.trim()).filter(Boolean),
+    scopes: e.OIDC_SCOPES?.trim() || 'openid email profile',
     alg: algRaw,
   }
 }
 
+type Env = Record<string, string | undefined>
+
+/**
+ * The variables the admin screen may set (settings/registry.ts, docs/adr/3210-*), read here at import and again whenever
+ * one is saved: `env` is changed in place, so its fields are read where they are used and never copied into a constant.
+ */
+export function readScreenEnv(e: Env) {
+  return {
+    /**
+     * DEFAULT_LOCALE: language for emails/templates of users without a saved locale, and the web
+     * UI default before the browser language (docs/adr/0901-*). Default 'en'.
+     */
+    defaultLocale: localeEnv(e.DEFAULT_LOCALE) ?? ('en' as const),
+    /** Whether DEFAULT_LOCALE was set explicitly (only then does /auth/mode override the browser). */
+    defaultLocaleConfigured: localeEnv(e.DEFAULT_LOCALE) !== null,
+    /**
+     * Whether signup requires an Inkling signup key. Always required in delegated mode (the site
+     * is public); in local development (no delegation) turn it on with SIGNUP_REQUIRE_KEY=1.
+     */
+    signupRequireKey:
+      e.SIGNUP_REQUIRE_KEY === '1' ||
+      !!process.env.DELEGATED_AUTH_URL?.trim() ||
+      // Production default (C-M10): a public instance must not let the first stranger who signs up
+      // become admin. Only an explicit SIGNUP_REQUIRE_KEY=0 opens public signup.
+      (process.env.NODE_ENV === 'production' && e.SIGNUP_REQUIRE_KEY?.trim() !== '0'),
+    /**
+     * With 1, accounts created after email verification was introduced cannot sign in until
+     * verified. Ignored when mail is disabled, since there is no way to verify (default 0 = warning
+     * banner only).
+     */
+    requireEmailVerification: e.REQUIRE_EMAIL_VERIFICATION === '1',
+    /** Brute-force protection policy (guard.ts) */
+    authGuard: {
+      windowMinutes: posNum(e.AUTH_GUARD_WINDOW_MINUTES, AUTH_GUARD_DEFAULTS.windowMinutes),
+      maxFailures: posNum(e.AUTH_GUARD_MAX_FAILURES, AUTH_GUARD_DEFAULTS.maxFailures),
+      banMinutes: posNum(e.AUTH_GUARD_BAN_MINUTES, AUTH_GUARD_DEFAULTS.banMinutes),
+      banMaxHours: posNum(e.AUTH_GUARD_BAN_MAX_HOURS, AUTH_GUARD_DEFAULTS.banMaxHours),
+      accountFailures: posNum(e.AUTH_GUARD_ACCOUNT_FAILURES, AUTH_GUARD_DEFAULTS.accountFailures),
+    },
+  }
+}
+
+/**
+ * What the server reaches out with, which the admin screen may set too (settings/services.ts, docs/adr/3214-*): read at
+ * import, and again whenever something is saved there.
+ */
+export function readServiceEnv(e: Env) {
+  const secure = e.SMTP_SECURE === '1' || e.SMTP_SECURE === 'true'
+  return {
+    /**
+     * Outgoing mail (SMTP). On only when both SMTP_HOST and MAIL_FROM are set; otherwise every
+     * mail feature (admin "Send by email", email verification, automatic reset mail) is disabled.
+     */
+    smtp: {
+      host: e.SMTP_HOST?.trim() || null,
+      secure,
+      port: Number(e.SMTP_PORT || (secure ? 465 : 587)),
+      user: e.SMTP_USER || null,
+      pass: e.SMTP_PASS || null,
+    },
+    mailFrom: e.MAIL_FROM?.trim() || null,
+    /**
+     * Sign-in with an OpenID Connect provider (docs/adr/1160-*, 1161-*, 1162-*). On when OIDC_ISSUER,
+     * OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are all set (the boot check refuses a half-filled set and
+     * requires PUBLIC_URL). The client secret is only ever sent to the token endpoint.
+     */
+    oidc: readOidcEnv(e),
+    /** Notion internal integration token; without it Notion upload is disabled (501) */
+    notionToken: e.NOTION_TOKEN || null,
+  }
+}
+
 export const env = {
+  ...readScreenEnv(process.env),
+  ...readServiceEnv(process.env),
   port: Number(process.env.PORT ?? 3001),
-  /**
-   * DEFAULT_LOCALE: language for emails/templates of users without a saved locale, and the web
-   * UI default before the browser language (docs/adr/0901-*). Default 'en'.
-   */
-  defaultLocale: localeEnv(process.env.DEFAULT_LOCALE) ?? 'en',
-  /** Whether DEFAULT_LOCALE was set explicitly (only then does /auth/mode override the browser). */
-  defaultLocaleConfigured: localeEnv(process.env.DEFAULT_LOCALE) !== null,
   databaseUrl:
     process.env.DATABASE_URL ?? 'postgres://inkling:inkling@localhost:55432/inkling',
   dataDir: process.env.DATA_DIR ?? './data',
@@ -85,8 +154,6 @@ export const env = {
   cookieSecure:
     process.env.COOKIE_SECURE === '1' || /^https:\/\//i.test(process.env.PUBLIC_URL?.trim() || ''),
   isProd: process.env.NODE_ENV === 'production',
-  /** Notion internal integration token; without it Notion upload is disabled (501) */
-  notionToken: process.env.NOTION_TOKEN || null,
   /**
    * When set, "delegated login" is on: signing in with an ID Inkling does not know delegates the
    * check to the external auth server at this URL (contract in deploy/DEPLOY.md). Coexists with
@@ -109,12 +176,6 @@ export const env = {
     .replace(/^@/, '')
     .toLowerCase(),
   /**
-   * Sign-in with an OpenID Connect provider (docs/adr/1160-*, 1161-*, 1162-*). On when OIDC_ISSUER,
-   * OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are all set (the boot check refuses a half-filled set and
-   * requires PUBLIC_URL). The client secret is only ever sent to the token endpoint.
-   */
-  oidc: readOidcEnv(),
-  /**
    * Public site origin (e.g. https://notes.example.com). Used for the issuer and endpoint URLs of
    * the MCP OAuth metadata, resource_metadata in WWW-Authenticate, and og:url.
    * The Host header is never trusted for these (origin.ts): unset (and no APP_URL) is only
@@ -128,40 +189,9 @@ export const env = {
    * recovery code and set 2FA up again. Keep it out of database backups.
    */
   appSecretKey: process.env.APP_SECRET_KEY?.trim() || null,
-  /**
-   * Whether signup requires an Inkling signup key. Always required in delegated mode (the site
-   * is public); in local development (no delegation) turn it on with SIGNUP_REQUIRE_KEY=1.
-   */
-  signupRequireKey:
-    process.env.SIGNUP_REQUIRE_KEY === '1' ||
-    !!process.env.DELEGATED_AUTH_URL?.trim() ||
-    // Production default (C-M10): a public instance must not let the first stranger who signs up
-    // become admin. Only an explicit SIGNUP_REQUIRE_KEY=0 opens public signup.
-    (process.env.NODE_ENV === 'production' && process.env.SIGNUP_REQUIRE_KEY?.trim() !== '0'),
-  /**
-   * Outgoing mail (SMTP). On only when both SMTP_HOST and MAIL_FROM are set; otherwise every
-   * mail feature (admin "Send by email", email verification, automatic reset mail) is disabled.
-   */
-  smtp: {
-    host: process.env.SMTP_HOST?.trim() || null,
-    secure: process.env.SMTP_SECURE === '1' || process.env.SMTP_SECURE === 'true',
-    port: Number(
-      process.env.SMTP_PORT ||
-        (process.env.SMTP_SECURE === '1' || process.env.SMTP_SECURE === 'true' ? 465 : 587),
-    ),
-    user: process.env.SMTP_USER || null,
-    pass: process.env.SMTP_PASS || null,
-  },
-  mailFrom: process.env.MAIL_FROM?.trim() || null,
   /** Origin of links in emails (e.g. https://notes.example.com). Falls back to PUBLIC_URL. */
   appUrl:
     (process.env.APP_URL || process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '') || null,
-  /**
-   * With 1, accounts created after email verification was introduced cannot sign in until
-   * verified. Ignored when mail is disabled, since there is no way to verify (default 0 = warning
-   * banner only).
-   */
-  requireEmailVerification: process.env.REQUIRE_EMAIL_VERIFICATION === '1',
   /**
    * Front proxies whose X-Forwarded-For is trusted (comma-separated CIDR/IP, or the loopback /
    * linklocal / uniquelocal presets). Default 'loopback,uniquelocal' covers both Caddy on the same
@@ -191,18 +221,24 @@ export const env = {
   changeFeedRetentionDays: posNum(process.env.CHANGE_FEED_RETENTION_DAYS, 30),
   /** Old and new values of database cells, for the history and undo of rows (docs/adr/2820-*). */
   rowHistoryRetentionDays: posNum(process.env.ROW_HISTORY_RETENTION_DAYS, 90),
-  /** Brute-force protection policy (guard.ts) */
-  authGuard: {
-    windowMinutes: posNum(process.env.AUTH_GUARD_WINDOW_MINUTES, 15),
-    maxFailures: posNum(process.env.AUTH_GUARD_MAX_FAILURES, 10),
-    banMinutes: posNum(process.env.AUTH_GUARD_BAN_MINUTES, 15),
-    banMaxHours: posNum(process.env.AUTH_GUARD_BAN_MAX_HOURS, 24),
-    accountFailures: posNum(process.env.AUTH_GUARD_ACCOUNT_FAILURES, 5),
-  },
 }
 
-/** Whether mail can be sent */
-export const mailEnabled = !!(env.smtp.host && env.mailFrom)
+/** Whether mail can be sent. A live binding: importers see it change when the admin screen sets mail up. */
+export let mailEnabled = !!(env.smtp.host && env.mailFrom)
+
+/** Puts the services of the admin screen into use (settings/store.ts). */
+export function useServiceEnv(e: Env): void {
+  Object.assign(env, readServiceEnv(e))
+  mailEnabled = !!(env.smtp.host && env.mailFrom)
+}
+
+/** UPDATE_MODE and UPDATE_CHECK, which the admin screen may set too (readScreenEnv). */
+export function readUpdateEnv(e: Env) {
+  return {
+    mode: (e.UPDATE_MODE?.trim().toLowerCase() === 'force' ? 'force' : 'prompt') as 'prompt' | 'force',
+    check: e.UPDATE_CHECK?.trim().toLowerCase() === 'github' ? ('github' as const) : null,
+  }
+}
 
 /**
  * Client update policy and optional release check (docs/adr/0991-*, 0994-*).
@@ -214,10 +250,7 @@ export const mailEnabled = !!(env.smtp.host && env.mailFrom)
  * - INKLING_BUILD: build id fallback when WEB_DIST has no build.json (web served elsewhere).
  */
 export const updateEnv = {
-  mode: (process.env.UPDATE_MODE?.trim().toLowerCase() === 'force' ? 'force' : 'prompt') as
-    | 'prompt'
-    | 'force',
-  check: process.env.UPDATE_CHECK?.trim().toLowerCase() === 'github' ? ('github' as const) : null,
+  ...readUpdateEnv(process.env),
   checkRepo: process.env.UPDATE_CHECK_REPO?.trim() || 'PROVE1352/inkling',
   buildOverride: process.env.INKLING_BUILD?.trim() || null,
 }

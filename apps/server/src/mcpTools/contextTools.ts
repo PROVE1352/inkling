@@ -485,8 +485,11 @@ export function registerContextTools(server: McpServer, ctx: ToolCtx): void {
       const given = [...read.pages, ...(read.outlines ?? [])].map((p) => p.id)
       countReads(given) // read counters (docs/adr/0953-*)
       const shown = [...(read.unchanged ?? []).map((u) => u.id), ...given]
-      const whole = [...(read.unchanged ?? []), ...read.pages.filter((p) => !p.truncated)].map((p) => p.id)
-      const ac = await loadAgentContext(ctx, shown, { read: true, gave: [{ whole, before }, { whole: read.pages.filter((p) => p.truncated).map((p) => p.id), before, part: true }] })
+      const gave = (list: readonly { id: string; version?: string }[], how: { part?: true; known?: true } = {}) => ({ whole: list.map((p) => p.id), versions: new Map(list.flatMap((p) => (p.version ? [[p.id, p.version] as const] : []))), before, ...how })
+      const ac = await loadAgentContext(ctx, shown, {
+        read: true,
+        gave: [gave(read.pages.filter((p) => !p.truncated)), gave(read.unchanged ?? [], { known: true }), gave(read.pages.filter((p) => p.truncated), { part: true })],
+      })
       return text(renderReadPages(read, ac, await basisLinesOf(ctx, shown)))
     }),
   )

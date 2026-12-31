@@ -19,6 +19,7 @@ import pagePicker from './ko/page-picker'
 import slack from './ko/slack'
 import apiTokens from './ko/api-tokens'
 import adminStatus from './ko/admin-status'
+import serverSettings from './ko/server-settings'
 import pageAccess from './ko/page-access'
 import roles from './ko/roles'
 import shortcuts from './ko/shortcuts'
@@ -86,6 +87,7 @@ export const ko: Partial<Record<MessageKey, string>> = {
   ...slack,
   ...apiTokens,
   ...adminStatus,
+  ...serverSettings,
   ...pageAccess,
   ...roles,
   ...shortcuts,

@@ -39,6 +39,9 @@ export const AGENT_UPLOAD_HARD_MAX_MB = 64
 export const MCP_BASE_BODY_BYTES = 12 * 1024 * 1024
 export const AGENT_UPLOAD_DAILY_DEFAULT_MB = 200
 
+/** The largest body /mcp can ever take: a file of AGENT_UPLOAD_HARD_MAX_MB. What it takes now is mcpUploadBodyBytes. */
+export const MCP_BODY_CEILING_BYTES = base64Size(AGENT_UPLOAD_HARD_MAX_MB * 1024 * 1024) + 1024 * 1024
+
 export interface AgentUploadEnv {
   mode: AgentUploadsMode
   maxBytes: number
@@ -111,7 +114,7 @@ export function agentUploadLimitsLine(e: AgentUploadEnv): string | null {
   return `uploads by AI agents: up to ${mbText(e.maxBytes)} per file${body}; ${e.dailyBytes === null ? 'no daily budget' : `${mbText(e.dailyBytes)} per account per 24 hours`}`
 }
 
-/** The process's settings, read once at import. Mutable only through setAgentUploadModeForTests. */
+/** The process's settings, read at import and again when the admin screen saves one (settings/store.ts). Read it where it is used. */
 export const agentUploadEnv: AgentUploadEnv = parseAgentUploadEnv(process.env)
 
 /** Tests switch the server default without restarting (never used by the app). */

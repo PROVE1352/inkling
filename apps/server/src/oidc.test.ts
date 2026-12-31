@@ -154,6 +154,27 @@ describe('oidc helpers', async () => {
     assert.deepEqual(o.assertOidcConfig({ ...env.oidc, issuer: null, clientId: null, clientSecret: null }), [])
     assert.equal(o.assertOidcConfig({ ...env.oidc, allowedDomains: [], autoCreate: true }).length, 1)
   })
+
+  it('asks no provider over plain http, wherever its address came from', async () => {
+    const { discover } = await import('./oidc')
+    const { env } = await import('./env')
+    const real = globalThis.fetch
+    const asked: string[] = []
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
+      asked.push(String(input))
+      const issuer = new URL(String(input)).origin
+      return Response.json({ issuer, authorization_endpoint: `${issuer.replace('http:', 'https:')}/a`, token_endpoint: `${issuer.replace('http:', 'https:')}/t`, jwks_uri: `${issuer.replace('http:', 'https:')}/k` })
+    }) as typeof fetch
+    try {
+      for (const issuer of ['http://sso.example.com', 'http://10.0.0.5:8080', 'http://localhost.example.com']) {
+        await assert.rejects(discover({ ...env.oidc, issuer }), { code: 'OIDC_UNAVAILABLE' }, issuer)
+      }
+      assert.deepEqual(asked, [])
+      assert.equal((await discover({ ...env.oidc, issuer: 'https://sso.example.com' })).issuer, 'https://sso.example.com')
+    } finally {
+      globalThis.fetch = real
+    }
+  })
 })
 
 // ---------------------------------------------------------------------------

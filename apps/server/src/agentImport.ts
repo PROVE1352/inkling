@@ -3,7 +3,7 @@ import { AppError } from './errors'
 import { assertAgentUploadsAllowed, assertDailyUploadBudget } from './agentUploads'
 import type { AgentImportRules } from './md/importer'
 import { importLimits } from './md/importLimits'
-import { AGENT_UPLOAD_MAX_BYTES, agentUploadMime } from './uploadCheck'
+import { agentUploadMaxBytes, agentUploadMime } from './uploadCheck'
 
 /**
  * Imports through a connection (MCP import_zip, a bearer POST /workspaces/:id/import or
@@ -18,7 +18,7 @@ import { AGENT_UPLOAD_MAX_BYTES, agentUploadMime } from './uploadCheck'
 export function agentImportRules(workspaceId: string, userId: string): AgentImportRules {
   return {
     via: currentConnectionKey() ?? 'bearer',
-    maxFileBytes: AGENT_UPLOAD_MAX_BYTES,
+    maxFileBytes: agentUploadMaxBytes(),
     typeOf: (name, bytes) => agentUploadMime(name, bytes),
     beforeAttachments: async () => {
       await assertAgentUploadsAllowed(workspaceId)
@@ -40,4 +40,4 @@ export function agentImportRules(workspaceId: string, userId: string): AgentImpo
  * The one zip a connection sends is itself an upload: at most AGENT_UPLOAD_MAX_MB, and never above the
  * import route's own cap (IMPORT_MAX_UPLOAD_MB), so the tool's precheck and the route agree.
  */
-export const AGENT_IMPORT_MAX_ZIP_BYTES = Math.min(AGENT_UPLOAD_MAX_BYTES, importLimits.maxUploadBytes)
+export const agentImportMaxZipBytes = () => Math.min(agentUploadMaxBytes(), importLimits.maxUploadBytes)

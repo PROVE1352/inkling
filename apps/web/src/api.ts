@@ -28,6 +28,7 @@ import * as offline from './lib/offline/runtime'
 import { clearCommentDrafts } from './lib/commentDrafts'
 import { watchInkNotices } from './lib/inkNotices'
 import { INBOX, pagesOf, pollEvery, refresh, useLiveSince, watchNotices } from './lib/liveNotices'
+import { useRowsNotices } from './lib/rowsNotices'
 import { withRead } from './lib/notificationItems'
 import { toast } from './lib/toast'
 import { noteCollection, readCollection } from './lib/collectionPoll'
@@ -1699,14 +1700,22 @@ export function collectionQuery(queryClient: QueryClient, pageId: string) {
   }
 }
 
-// Collection fields + views + rows. 15 s polling + refresh on focus picks up concurrent team edits.
+/** Since when a member hears of changes in open databases (docs/adr/3183-*); null for a page guest, who asks as ever. */
+function useRowsSince(): number | null {
+  const since = useLiveSince(INBOX, 'rows')
+  return useMemberScope() ? since : null
+}
+
+// Collection fields + views + rows. Read again when the server says that they changed, else every 15 s, and on focus.
 export function useCollection(pageId: string | undefined) {
   const queryClient = useQueryClient()
+  const since = useRowsSince()
+  useRowsNotices(queryClient, pageId, qk.collection)
   return useQuery({
     ...collectionQuery(queryClient, pageId ?? ''),
     // page guests open collections shared with them too (0.17, docs/adr/2146-*); others answer 404
     enabled: !!pageId,
-    refetchInterval: 15_000,
+    refetchInterval: pollEvery(15_000, since),
     refetchOnWindowFocus: true,
   })
 }
@@ -1718,6 +1727,8 @@ export function useCollection(pageId: string | undefined) {
  */
 export function useRowDetail(rowId: string, collectionId: string | undefined) {
   const queryClient = useQueryClient()
+  const since = useRowsSince()
+  useRowsNotices(queryClient, collectionId, qk.collection)
   return useQuery({
     ...pollingQuery<RowDetail>(queryClient, qk.collectionRow(collectionId ?? '', rowId), `/api/pages/${rowId}/row?raw=1`),
     enabled: !!collectionId,
@@ -1725,7 +1736,7 @@ export function useRowDetail(rowId: string, collectionId: string | undefined) {
       collectionId ? rowDetailFrom(queryClient.getQueryData<CollectionBundle>(qk.collection(collectionId)), rowId) : undefined,
     // old by definition: the row itself is always asked for once
     initialDataUpdatedAt: 0,
-    refetchInterval: 15_000,
+    refetchInterval: pollEvery(15_000, since),
     refetchOnWindowFocus: true,
   })
 }

@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
-import type { RowClaimDTO, RowDTO } from '@inkling/shared'
+import type { RowAgentEditDTO, RowClaimDTO, RowDTO } from '@inkling/shared'
 import { useRowDetail, useWorkspaces } from '../../api'
 import { fmtDate, useT } from '../../i18n'
+import { isNow, nowText, useNowEnds } from '../../lib/agentNow'
 import { claimLeft, useClaimClock, workerName } from '../../lib/rowClaim'
 import { useReleaseRow } from '../../teamAgentsApi'
 import { AgentIcon, ClockIcon, MessageIcon } from '../Icons'
@@ -46,10 +47,34 @@ function ClaimMark({ claim, wide }: { claim: RowClaimDTO; wide: boolean }) {
   )
 }
 
-/** Beside the name of a row in a table or a list. Nothing for most rows. `wide`: on a card, where a line is free, whose agent and for how long. */
-export function RowMarks({ row, className = '', wide = false }: { row: Pick<RowDTO, 'claim' | 'openQuestions'>; className?: string; wide?: boolean }) {
+/** For a minute after an agent changed the row: whose, and that it was just now (docs/adr/3182-*). It stands where the claim does, which says less. */
+function NowMark({ edit, wide }: { edit: RowAgentEditDTO; wide: boolean }) {
   const t = useT()
-  if (!row.claim && !row.openQuestions) return null
+  const text = nowText(edit)
+  return (
+    <span
+      title={text}
+      data-testid="row-agent-now"
+      className={`inline-flex h-5 min-w-5 shrink-[99] items-center gap-1 overflow-hidden text-xs font-normal leading-5 text-ink ${wide ? '' : 'max-w-52 rounded-full bg-hover px-1 max-sm:shrink-0'}`}
+    >
+      {ICON(false, 12)}
+      {/* on a phone the name of the row needs the room */}
+      {!wide && (
+        <span aria-hidden className="shrink-0 pr-0.5 sm:hidden">
+          {t('agentNow.short')}
+        </span>
+      )}
+      <span className={`truncate pr-0.5 ${wide ? '' : 'max-sm:sr-only'}`}>{text}</span>
+    </span>
+  )
+}
+
+/** Beside the name of a row in a table or a list. Nothing for most rows. `wide`: on a card, where a line is free, whose agent and for how long. */
+export function RowMarks({ row, className = '', wide = false }: { row: Pick<RowDTO, 'claim' | 'openQuestions' | 'agentEdit'>; className?: string; wide?: boolean }) {
+  const t = useT()
+  const edit = row.agentEdit && isNow(row.agentEdit.at) ? row.agentEdit : null
+  useNowEnds(edit ? [edit.at] : [])
+  if (!row.claim && !row.openQuestions && !edit) return null
   const asked = row.openQuestions ? t('questions.onRow', { count: row.openQuestions }) : ''
   return (
     <span className={`flex ${row.openQuestions ? 'min-w-14' : 'min-w-5'} shrink-[99] items-center gap-1 ${className}`}>
@@ -60,7 +85,7 @@ export function RowMarks({ row, className = '', wide = false }: { row: Pick<RowD
           <span className="sr-only">{asked}</span>
         </span>
       ) : null}
-      {row.claim && <ClaimMark claim={row.claim} wide={wide} />}
+      {edit ? <NowMark edit={edit} wide={wide} /> : row.claim && <ClaimMark claim={row.claim} wide={wide} />}
     </span>
   )
 }

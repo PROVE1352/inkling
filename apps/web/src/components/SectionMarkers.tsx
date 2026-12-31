@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { workerTag } from '@inkling/shared'
 import type { SectionProvenanceDTO } from '@inkling/shared'
 import { FOLDS_EVENT } from '../lib/headingFolds'
+import { useNowEnds } from '../lib/agentNow'
 import { toRevertSource, visibleMarks } from '../lib/sectionProvenance'
 import { useMe } from '../api'
 import { qkSectionProvenance, useSectionProvenance } from '../sectionProvenanceApi'
@@ -75,6 +76,7 @@ export function SectionMarkers({
   const key = [...byBlock.values()]
     .map((m) => `${m.blockId}:${m.suggestions}:${m.claim?.by ?? ''}:${m.claim?.until ?? ''}:${m.provenance?.seq ?? ''}`)
     .join(',')
+  useNowEnds((prov.data?.sections ?? []).filter((p) => p.agent).map((p) => p.changedAt))
   const openItem = open ? (byBlock.get(open.blockId)?.provenance ?? null) : null
 
   // A decided suggestion is a server write: its change row lands about a second later.
@@ -205,7 +207,7 @@ export function SectionMarkers({
                 className="nd-pop z-10 flex min-w-0 -translate-y-1/2 items-center gap-1 overflow-hidden py-0.5"
                 data-testid="section-marker"
               >
-                {m.provenance && <ProvenanceMark item={m.provenance} onOpen={(el) => openPopover(m.blockId, el)} />}
+                {m.provenance && <ProvenanceMark item={m.provenance} own={m.provenance.actor?.id === meId} onOpen={(el) => openPopover(m.blockId, el)} />}
                 {m.suggestions > 0 && (
                   <button
                     type="button"

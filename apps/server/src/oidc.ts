@@ -69,6 +69,8 @@ function isLoopbackUrl(u: URL): boolean {
   return h === 'localhost' || h.endsWith('.localhost') || h === '::1' || /^127\.\d+\.\d+\.\d+$/.test(h)
 }
 
+export const isSecureUrl = (u: URL): boolean => u.protocol === 'https:' || (u.protocol === 'http:' && isLoopbackUrl(u))
+
 /** https only; plain http is accepted for loopback addresses (local test providers). */
 function assertSecureUrl(raw: unknown, what: string): URL {
   let u: URL
@@ -77,7 +79,7 @@ function assertSecureUrl(raw: unknown, what: string): URL {
   } catch {
     throw new OidcError('OIDC_UNAVAILABLE', `${what} is not a URL`)
   }
-  if (u.protocol === 'https:' || (u.protocol === 'http:' && isLoopbackUrl(u))) return u
+  if (isSecureUrl(u)) return u
   throw new OidcError('OIDC_UNAVAILABLE', `${what} must use https`)
 }
 
@@ -188,6 +190,7 @@ export function _resetOidcCaches(): void {
 
 export async function discover(cfg: OidcEnv = env.oidc): Promise<ProviderMetadata> {
   if (!cfg.issuer) throw new OidcError('OIDC_DISABLED')
+  assertSecureUrl(cfg.issuer, 'OIDC_ISSUER') // the boot check sees only the file, not what the admin screen has
   const now = Date.now()
   if (discoveryCache && discoveryCache.key === cfg.issuer && now - discoveryCache.at < DISCOVERY_TTL_MS) {
     return discoveryCache.meta

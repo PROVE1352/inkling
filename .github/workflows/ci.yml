@@ -65,7 +65,8 @@ jobs:
   db:
     name: Database tests (Postgres 16)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 0.42: 3,700 tests take 12 minutes, and the files that need the database for themselves come after them
+    timeout-minutes: 45
     services:
       postgres:
         # Same major as compose.yaml. The official image ships contrib (pg_trgm, used by

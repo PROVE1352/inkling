@@ -1,6 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { WorkspaceAvatar } from './WorkspaceAvatar'
-import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { usePages, useWorkspaces } from '../api'
 import { PageIconGlyph } from './PageIconGlyph'
@@ -10,7 +9,8 @@ import { useWorkspaceGroups } from '../workspaceListingApi'
 import { getActiveEditor } from '../lib/activeEditor'
 import { onCommandsChanged, useShortcutKeys } from '../lib/shortcuts'
 import { loadRecent, rememberCommand, scoreText, searchCommands } from '../lib/shortcuts/search'
-import { SearchIcon } from './Icons'
+import { SearchWindow, searchGroup, searchRow } from './SearchWindow'
+import { highlight } from '../lib/highlight'
 import { useDismiss } from '../lib/useDismiss'
 import { usePluginCommandItems } from '../plugins/integration'
 import { useT } from '../i18n'
@@ -161,114 +161,89 @@ export function CommandPalette({ open, onClose, wsId }: { open: boolean; onClose
     setSelected(Math.max(0, Math.min(items.length - 1, to)))
   }
 
-  return createPortal(
-    <div
-      className="nd-backdrop fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-2 pt-3 sm:p-4 sm:pt-[12dvh]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
+  return (
+    <SearchWindow
+      boxRef={boxRef}
+      label={t('shortcuts.commandPalette')}
+      data-testid="command-palette"
+      onClose={onClose}
+      input={{
+        ref: inputRef,
+        value: query,
+        onChange: (e) => setQuery(e.target.value),
+        role: 'combobox',
+        'aria-expanded': true,
+        'aria-controls': listId,
+        'aria-autocomplete': 'list',
+        'aria-activedescendant': items.length ? optionId(selected) : undefined,
+        'aria-label': t('palette.placeholder'),
+        placeholder: t('palette.placeholder'),
+        onKeyDown: (e) => {
+          // Enter that ends a Korean syllable belongs to the IME
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            onClose()
+          } else if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            move(selected + 1)
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            move(selected - 1)
+          } else if (e.key === 'PageDown') {
+            e.preventDefault()
+            move(selected + 8)
+          } else if (e.key === 'PageUp') {
+            e.preventDefault()
+            move(selected - 8)
+          } else if ((e.key === 'Home' || e.key === 'End') && (e.ctrlKey || e.metaKey || !query)) {
+            e.preventDefault()
+            move(e.key === 'Home' ? 0 : items.length - 1)
+          } else if (e.key === 'Enter') {
+            e.preventDefault()
+            const item = items[selected]
+            if (item) runAndClose(item)
+          }
+        },
       }}
     >
-      <div
-        ref={boxRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('shortcuts.commandPalette')}
-        data-testid="command-palette"
-        className="nd-dialog flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg sm:max-h-[70dvh] flex-col overflow-hidden rounded-xl border border-line bg-app shadow-xl"
-      >
-        <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-          <SearchIcon size={18} className="shrink-0 text-sub" />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-activedescendant={items.length ? optionId(selected) : undefined}
-            aria-label={t('palette.placeholder')}
-            onKeyDown={(e) => {
-              // Enter that ends a Korean syllable belongs to the IME
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                onClose()
-              } else if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                move(selected + 1)
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault()
-                move(selected - 1)
-              } else if (e.key === 'PageDown') {
-                e.preventDefault()
-                move(selected + 8)
-              } else if (e.key === 'PageUp') {
-                e.preventDefault()
-                move(selected - 8)
-              } else if ((e.key === 'Home' || e.key === 'End') && (e.ctrlKey || e.metaKey || !query)) {
-                e.preventDefault()
-                move(e.key === 'Home' ? 0 : items.length - 1)
-              } else if (e.key === 'Enter') {
-                e.preventDefault()
-                const item = items[selected]
-                if (item) runAndClose(item)
-              }
-            }}
-            placeholder={t('palette.placeholder')}
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-sub focus-visible:outline-none"
-          />
-        </div>
-
-        <div ref={listRef} id={listId} role="listbox" aria-label={t('shortcuts.commandPalette')} className="min-h-0 flex-1 overflow-y-auto p-1.5">
-          {items.length === 0 ? (
-            <p role="presentation" className="px-3 py-6 text-center text-xs text-sub">
-              {t('common.noResults')}
-            </p>
-          ) : (
-            sections.map((sec, si) => (
-              <div key={sec.title} role="group" aria-labelledby={`${listId}-sec-${si}`}>
-                <div
-                  id={`${listId}-sec-${si}`}
-                  role="presentation"
-                  className={`px-2 pb-0.5 pt-1.5 text-xs font-semibold uppercase tracking-wide text-sub ${
-                    si > 0 ? 'mt-1 border-t border-line pt-2' : ''
-                  }`}
-                >
-                  {sec.title}
-                </div>
-                {items.slice(sec.from, sec.to).map((item, k) => {
-                  const i = sec.from + k
-                  return (
-                    <div
-                      key={item.key}
-                      id={optionId(i)}
-                      role="option"
-                      aria-selected={i === selected}
-                      data-index={i}
-                      data-command={item.command}
-                      onMouseMove={() => i !== selected && setSelected(i)}
-                      // keep the focus (and the caret) in the input
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => runAndClose(item)}
-                      className={`nd-menu-row flex cursor-pointer items-center gap-2.5 py-2 text-left text-sm ${
-                        i === selected ? 'bg-active text-ink' : 'text-ink hover:bg-hover'
-                      }`}
-                    >
-                      <span className="flex w-4 shrink-0 items-center justify-center text-[15px] leading-none text-sub">
-                        {item.icon}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                      {item.hint && <span className="shrink-0 text-xs text-sub">{item.hint}</span>}
-                    </div>
-                  )
-                })}
+      <div ref={listRef} id={listId} role="listbox" aria-label={t('shortcuts.commandPalette')} className="nd-scroll min-h-0 flex-1">
+        {items.length === 0 ? (
+          <p role="presentation" className="px-3 py-6 text-center text-sm text-sub">
+            {t('common.noResults')}
+          </p>
+        ) : (
+          sections.map((sec, si) => (
+            <div key={sec.title} role="group" aria-labelledby={`${listId}-sec-${si}`} className="[&:not(:first-child)]:mt-2">
+              <div id={`${listId}-sec-${si}`} role="presentation" className={searchGroup}>
+                {sec.title}
               </div>
-            ))
-          )}
-        </div>
+              {items.slice(sec.from, sec.to).map((item, k) => {
+                const i = sec.from + k
+                return (
+                  <div
+                    key={item.key}
+                    id={optionId(i)}
+                    role="option"
+                    aria-selected={i === selected}
+                    data-index={i}
+                    data-command={item.command}
+                    onMouseMove={() => i !== selected && setSelected(i)}
+                    // keep the focus (and the caret) in the input
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => runAndClose(item)}
+                    className={searchRow(i === selected)}
+                  >
+                    <span className="flex w-5 shrink-0 items-center justify-center text-[15px] leading-none text-sub">{item.icon}</span>
+                    <span className="min-w-0 flex-1 truncate">{highlight(item.label, query)}</span>
+                    {item.hint && <span className={`shrink-0 text-xs text-sub ${item.command ? 'pointer-coarse:hidden' : ''}`}>{item.hint}</span>}
+                  </div>
+                )
+              })}
+            </div>
+          ))
+        )}
       </div>
-    </div>,
-    document.body,
+    </SearchWindow>
   )
 }

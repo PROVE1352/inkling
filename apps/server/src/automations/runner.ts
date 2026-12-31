@@ -19,14 +19,17 @@ import { db } from '../db/index'
 import { automationRuns, collectionAutomations, pages, users, workspaceMembers } from '../db/schema'
 import { hasGrantsSql } from '../pageGrants'
 import { findVisiblePage } from '../pageDto'
+import { notLimitedAwaySql } from '../sight'
+import { limitedApartFrom } from '../pageLimits'
 import { assertPageEditable } from '../editLock'
-import { AppError } from '../errors'
+import { AppError, errorText } from '../errors'
 import { isAgentVia, PUBLIC_FORM_VIA } from '../agentVia'
 import { backoffMs, enqueue, kickOutbox, outboxCommitted, ownedOrOrphaned, registerOutboxHandler, wakeAt } from '../outbox'
 import type { Exec } from '../outbox'
 import { enqueueNotify } from '../notify/engine'
 import { autoSourceColumns, fillAuto } from '../collectionQuery/autoValues'
 import { AUTOMATION_RUN_HEADER, withRunToken } from './context'
+import { runAsRowCall } from '../rowHistory/call'
 import { collectionFields } from './rules'
 import { liveWorkspace } from '../workspaceLive'
 import type { RuleRow } from './rules'
@@ -163,7 +166,7 @@ async function runPass(): Promise<number> {
       await runJob(r)
       await finish(r) // the runs that leave no record; a recorded one is finished already
     } catch (err) {
-      log(`[automations] run ${r.id} (attempt ${r.attempts}) put back: ${String(err)}`)
+      log(`[automations] run ${r.id} (attempt ${r.attempts}) put back: ${errorText(err)}`)
       await putBack(r, err instanceof BusyError).catch((e: unknown) => log(`[automations] run ${r.id} waits for its lease to end: ${String(e)}`))
     }
   }
@@ -176,8 +179,9 @@ registerOutboxHandler('automation', runAutomationPass, BATCH)
  * Records the run and finishes its outbox row in one transaction: neither without the other. Writes nothing when
  * another process has taken the row over.
  */
-async function record(r: Claimed, rule: Pick<RuleRow, 'id' | 'name' | 'collectionId' | 'workspaceId' | 'createdBy'>, status: 'ok' | 'failed' | 'skipped', opts: { failedAction?: number; error?: string; /** false: not a failure of the rule */ counts?: boolean } = {}): Promise<void> {
+async function record(r: Claimed, rule: Pick<RuleRow, 'id' | 'name' | 'collectionId' | 'workspaceId' | 'createdBy'>, status: 'ok' | 'failed' | 'skipped', opts: { failedAction?: number; error?: string; /** for everyone but the author, when `error` is not a sentence of ours */ shown?: string; /** false: not a failure of the rule */ counts?: boolean } = {}): Promise<void> {
   const job = r.payload
+  const shown = opts.shown ?? opts.error
   const told = await db.transaction(async (tx) => {
     if (!(await finish(r, tx))) return false
     await tx.insert(automationRuns).values({
@@ -186,6 +190,8 @@ async function record(r: Claimed, rule: Pick<RuleRow, 'id' | 'name' | 'collectio
       status,
       failedAction: opts.failedAction ?? null,
       error: opts.error ? opts.error.slice(0, 300) : null,
+      errorShown: shown?.slice(0, 300) ?? null,
+      ranAs: rule.createdBy,
       actorId: job.actorId,
       depth: Math.min(job.depth, 32767),
     })
@@ -214,7 +220,7 @@ async function record(r: Claimed, rule: Pick<RuleRow, 'id' | 'name' | 'collectio
           actorId: null,
           via: automationVia(rule.name),
           recipients: [{ userId: rule.createdBy, kind: 'doc_mention', reason: 'direct' }],
-          excerpt: `Automation "${rule.name}" was turned off after ${AUTOMATION_DISABLE_AFTER} failed runs: ${opts.error ?? ''}`.slice(0, 280),
+          excerpt: `Automation "${rule.name}" was turned off after ${AUTOMATION_DISABLE_AFTER} failed runs: ${shown ?? ''}`.slice(0, 280),
         })
         return true
       }
@@ -236,7 +242,7 @@ async function record(r: Claimed, rule: Pick<RuleRow, 'id' | 'name' | 'collectio
           actorId: null,
           via: automationVia(rule.name),
           recipients: [{ userId: rule.createdBy, kind: 'doc_mention', reason: 'direct' }],
-          excerpt: `Automation "${rule.name}" is still on, but its last ${AUTOMATION_DISABLE_AFTER} runs failed: ${opts.error ?? ''}`.slice(0, 280),
+          excerpt: `Automation "${rule.name}" is still on, but its last ${AUTOMATION_DISABLE_AFTER} runs failed: ${shown ?? ''}`.slice(0, 280),
         })
         return true
       }
@@ -247,7 +253,15 @@ async function record(r: Claimed, rule: Pick<RuleRow, 'id' | 'name' | 'collectio
 }
 
 /** A failure the author can fix (a target gone, lost rights, a webhook off): counts toward turning the rule off. */
-class ActionError extends Error {}
+class ActionError extends Error {
+  /** `shown`: for a message that is not one of ours. A route answers the author, and may name what only they see (docs/adr/3018-*). */
+  constructor(
+    message: string,
+    readonly shown?: string,
+  ) {
+    super(message)
+  }
+}
 /**
  * Nothing to do for this row, or the trigger may not do it (docs/adr/2241-*, 2243-*): recorded as
  * skipped with the reason and never counted, so outsiders (form answers, guests) or empty cells
@@ -300,7 +314,7 @@ async function inject(c: RunCtx, method: 'POST' | 'PATCH', url: string, payload:
       // Fastify's own answer once it closes: the request reached no route
       if (res.statusCode === 503 && msg === 'HTTP 503' && res.body.includes('"Service Unavailable"')) throw new Stopping()
       if (res.statusCode >= 500) throw new ServerError(`HTTP ${res.statusCode}`)
-      throw new ActionError(msg)
+      throw new ActionError(msg, `this action was refused (${code && /^[A-Z][A-Z0-9_]{1,59}$/.test(code) ? code : `HTTP ${res.statusCode}`})`)
     }
     return res.json()
   })
@@ -341,7 +355,12 @@ function today(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-async function runJob(r: Claimed): Promise<void> {
+/** One run of a rule is one call in the row history, never part of the call that started it (docs/adr/2821-*). */
+function runJob(r: Claimed): Promise<void> {
+  return runAsRowCall({ source: 'automation' }, () => runRule(r))
+}
+
+async function runRule(r: Claimed): Promise<void> {
   const job = r.payload
   const rule = (await db.select().from(collectionAutomations).where(eq(collectionAutomations.id, job.ruleId)).limit(1))[0]
   if (!rule) return
@@ -354,6 +373,13 @@ async function runJob(r: Claimed): Promise<void> {
   // rules are as they were when an owner restores it (docs/adr/2810-*).
   const [live] = (await db.execute(sql`SELECT 1 AS x WHERE ${liveWorkspace(sql`${rule.workspaceId}::uuid`)}`)) as unknown as unknown[]
   if (!live) return
+  // A row its author does not see is no row for the rule (docs/adr/3012-*): it does nothing there, or what it does would tell others that the
+  // row is there, and it counts nothing, or changes of hidden rows would turn the rule off. An author who lost the whole database is told as before.
+  if (rule.createdBy) {
+    const [hidden] = (await db.execute(sql`
+      SELECT 1 AS x WHERE NOT (${notLimitedAwaySql(sql`${job.rowId}::uuid`, rule.createdBy)}) AND ${notLimitedAwaySql(sql`${rule.collectionId}::uuid`, rule.createdBy)}`)) as unknown as unknown[]
+    if (hidden) return
+  }
   if (r.attempts > MAX_ATTEMPTS) return record(r, rule, 'failed', { counts: false, error: `nothing was done: the server could not begin the run in ${MAX_ATTEMPTS} attempts` })
   // loop marker (docs/adr/2242-*)
   if (job.depth > AUTOMATION_MAX_DEPTH) return record(r, rule, 'skipped', { error: `loop: more than ${AUTOMATION_MAX_DEPTH} automation steps in a row` })
@@ -408,10 +434,10 @@ async function runJob(r: Claimed): Promise<void> {
     } catch (err) {
       if (err instanceof TakenOver) return
       if (err instanceof SkipAction) return record(r, rule, 'skipped', { failedAction: i, error: err.message })
-      if (err instanceof ActionError) return record(r, rule, 'failed', { failedAction: i, error: err.message })
+      if (err instanceof ActionError) return record(r, rule, 'failed', { failedAction: i, error: err.message, shown: err.shown })
       const didNothing = !begun || err instanceof BusyError
       if (didNothing && i === 0) throw err
-      log(`[automations] rule ${rule.id} action ${i + 1}: ${String(err)}`)
+      log(`[automations] rule ${rule.id} action ${i + 1}: ${errorText(err)}`)
       const error = didNothing
         ? `not done: ${err instanceof BusyError ? err.message : 'the server was interrupted'}. The actions before it were done; the run is not repeated`
         : `the server could not finish this action (${err instanceof ServerError ? err.message : 'error'}); it may or may not have been done. The run is not repeated`
@@ -463,6 +489,11 @@ async function runAction(a: AutomationAction, c: RunCtx): Promise<void> {
       const cap = await triggerMayReach(c.job, c.rule, a.collectionId)
       if (cap) throw new SkipAction(cap)
       const target = a.collectionId === c.rule.collectionId ? c.fields : await collectionFields(a.collectionId)
+      // {{page}} would carry the title of a row only some people see into a database others read (docs/adr/3012-*)
+      if (/\{\{\s*page\s*\}\}/i.test(JSON.stringify([a.title, a.props]))) {
+        const [r] = (await db.execute(sql`SELECT ${limitedApartFrom(sql`${c.row.id}::uuid`, a.collectionId)} AS apart`)) as unknown as { apart: boolean }[]
+        if (r?.apart) throw new SkipAction('only some people see this row, and other people see the database it would be named in')
+      }
       const props = resolveActionProps(target, a.props, c.ctx)
       await inject(c, 'POST', `/api/pages/${a.collectionId}/collection/rows`, {
         template: a.templateId ?? null,
@@ -541,7 +572,7 @@ export function startAutomationScheduler(): void {
       const { queueDateRuns } = await import('./queue')
       if ((await queueDateRuns(today())) > 0) kickOutbox('automation')
     } catch (err) {
-      log(`[automations] date tick failed: ${String(err)}`)
+      log(`[automations] date tick failed: ${errorText(err)}`)
     }
   }
   timer = setInterval(() => void tick(), AUTOMATION_DATE_TICK_MS)

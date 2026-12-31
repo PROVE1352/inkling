@@ -5,10 +5,10 @@ import { useT } from '../../i18n'
 import type { MessageKey } from '../../i18n/en'
 import { usePages } from '../../api'
 import { useCollectionDef } from '../../lib/collectionApi'
+import { PANEL_FIELD } from './panel'
 import { ROLLUP_LABEL, S } from './strings'
 
-const SELECT =
-  'min-w-0 flex-1 rounded border border-line bg-app px-1.5 py-1 text-sm text-ink outline-none focus-visible:border-accent'
+const SELECT = `${PANEL_FIELD} flex-1`
 
 /** Which rollup functions make sense for a target property type. */
 function fnsFor(type: CollectionField['type'] | 'title' | undefined): RollupFn[] {
@@ -21,6 +21,7 @@ function fnsFor(type: CollectionField['type'] | 'title' | undefined): RollupFn[]
       return ['count', 'percentChecked']
     case 'relation':
     case 'rollup':
+    case 'files':
       return ['count']
     default:
       return ['count', 'showUnique']
@@ -42,7 +43,7 @@ export function RelationEditor({
   const cols = (pages.data ?? []).filter((p) => p.kind === 'collection' && !p.deletedAt)
   const rel = field.relation
   return (
-    <div className="mt-2 flex flex-col gap-1.5 rounded-md border border-line p-2">
+    <div className="flex flex-col gap-1.5">
       <label className="flex items-center gap-2 text-xs text-sub">
         <span className="w-28 shrink-0">{S.relationTarget}</span>
         <select
@@ -100,7 +101,7 @@ export function RollupEditor({
   const fns = fnsFor(tType)
 
   if (relations.length === 0) {
-    return <p className="mt-2 text-xs text-sub">{S.rollupNeedsRelation}</p>
+    return <p className="text-xs text-sub">{S.rollupNeedsRelation}</p>
   }
   const set = (p: Partial<NonNullable<CollectionField['rollup']>>) => {
     const next = {
@@ -116,7 +117,7 @@ export function RollupEditor({
     onChange({ rollup: next })
   }
   return (
-    <div className="mt-2 flex flex-col gap-1.5 rounded-md border border-line p-2">
+    <div className="flex flex-col gap-1.5">
       <label className="flex items-center gap-2 text-xs text-sub">
         <span className="w-20 shrink-0">{S.rollupRelation}</span>
         <select
@@ -186,7 +187,7 @@ export function FormulaEditor({
   const error = compiled?.byId.get(field.id)?.error ?? null
   const type = compiled && !error ? formulaResultType(draft, field.id, compiled) : null
   return (
-    <div className="mt-2 flex flex-col gap-1.5 rounded-md border border-line p-2">
+    <div className="flex flex-col gap-1.5">
       <label className="flex flex-col gap-1 text-xs text-sub">
         <span>{t('formula.expression')}</span>
         <textarea
@@ -195,7 +196,7 @@ export function FormulaEditor({
           placeholder={t('formula.placeholder')}
           rows={2}
           spellCheck={false}
-          className="min-w-0 resize-y rounded border border-line bg-app px-1.5 py-1 font-mono text-sm text-ink outline-none focus-visible:border-accent"
+          className="nd-field resize-y font-mono"
         />
       </label>
       {error ? (
@@ -227,7 +228,7 @@ export function UniqueIdEditor({
   const prefix = field.uniqueId?.prefix ?? ''
   const ok = uniqueIdPrefixValid(prefix)
   return (
-    <div className="mt-2 flex flex-col gap-1.5 rounded-md border border-line p-2">
+    <div className="flex flex-col gap-1.5">
       <label className="flex items-center gap-2 text-xs text-sub">
         <span className="w-20 shrink-0">{t('fields.uniqueIdPrefix')}</span>
         <input
@@ -236,7 +237,7 @@ export function UniqueIdEditor({
           onChange={(e) => onChange({ uniqueId: { prefix: e.target.value.replace(/\s/g, '') } })}
           placeholder="TASK"
           aria-invalid={!ok || undefined}
-          className={`${SELECT} font-mono ${ok ? '' : 'border-red-500'}`}
+          className={`${SELECT} font-mono ${ok ? '' : 'border-red-500!'}`}
         />
       </label>
       <p className={`text-xs ${ok ? 'text-sub' : 'text-red-600'}`}>
@@ -266,7 +267,7 @@ export function VotesEditor({
   const set = (p: Partial<VotesConfig>) => onChange({ votes: { ...v, ...p } })
   const check = 'flex items-start gap-2 text-[13px] text-ink pointer-coarse:min-h-11 pointer-coarse:items-center'
   return (
-    <div className="mt-2 flex flex-col gap-2 rounded-md border border-line p-2.5">
+    <div className="flex flex-col gap-2">
       <label className="flex items-center gap-2 text-[13px] text-sub">
         <span className="w-36 shrink-0">{t('votes.set.choices')}</span>
         <select value={v.single ? 'single' : 'several'} onChange={(e) => set({ single: e.target.value === 'single', ...(e.target.value === 'single' ? { max: undefined } : {}) })} className={SELECT}>

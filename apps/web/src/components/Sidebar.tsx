@@ -12,6 +12,7 @@ import {
 import { useDailyNote } from '../lib/dailyNote'
 import { useDismiss } from '../lib/useDismiss'
 import { useNewPage } from '../lib/newPage'
+import { useQuickNote } from './quickNote/QuickNote'
 import { openNewDatabase } from '../lib/newDatabase'
 import { PageIconGlyph } from './PageIconGlyph'
 import { useShortcutKeys, withShortcut } from '../lib/shortcuts'
@@ -43,30 +44,22 @@ import { AiRequestsNotice } from './AiAccessModal'
 import { PageTree } from './PageTree'
 import { TrashModal } from './TrashModal'
 import { Spinner } from './Spinner'
+import './sidebar.css'
 import { TitleHints } from './TitleHints'
 import { useLaterList, useThreads } from '../laterApi'
 import { OnboardingSidebarEntry } from '../onboarding/SidebarEntry'
 import {
-  AlarmIcon,
-  ClockIcon,
-  MessageIcon,
-  HistoryIcon,
-  CalendarDayIcon,
-  CalendarIcon,
   CanvasIcon,
   DatabaseIcon,
-  GraphIcon,
-  TagIcon,
-  GlobeIcon,
   TemplateIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   FileTextIcon,
   FolderPlusIcon,
   MoreHorizontalIcon,
+  NotePlusIcon,
   PlusIcon,
   SearchIcon,
-  StarIcon,
   SettingsIcon,
   TrashIcon,
 } from './Icons'
@@ -99,6 +92,7 @@ export function Sidebar({
   const dueBadge = dueOverdue + (due.data?.counts.today ?? 0)
   const calendarActive = location.pathname === `/w/${wsId}/calendar`
   const activityActive = location.pathname === `/w/${wsId}/activity`
+  const teamAgentsActive = location.pathname === `/w/${wsId}/team-agents`
   // Later list and followed threads (docs/adr/1410-*, 1412-*): badges = reminders due / threads with new replies.
   const laterActive = location.pathname === `/w/${wsId}/later`
   const threadsActive = location.pathname === `/w/${wsId}/threads`
@@ -145,6 +139,7 @@ export function Sidebar({
 
   // "New page" — follows the new-page location setting (top level / under current / same folder); shared with ⌘N.
   const { create: newPage, isPending: newPagePending } = useNewPage(wsId)
+  const { openNote } = useQuickNote()
 
   // Per-section [＋]: creates a root page in that scope (shared/private). The split button at the top defaults to shared.
   const newPageInScope = (scope: PageScope) => {
@@ -175,8 +170,14 @@ export function Sidebar({
   // Top menus (docs/adr/1020-*): saved order/visibility from the server, merged with this build's menus.
   const sidebarPrefs = useSidebarPrefs()
   const saveSidebar = useSaveSidebarPrefs()
-  const defaultHidden = useSidebarDefaultHidden() // + activity once an agent is connected (docs/adr/2390-*)
-  const visibleMenus = visibleSidebarMenu(sidebarPrefs, SIDEBAR_MENU_IDS, defaultHidden) as SidebarMenuId[]
+  const defaultHidden = useSidebarDefaultHidden() // + activity and team agents once an agent is connected (docs/adr/2390-*)
+  // A question of an agent that waits for me brings Threads up, also where it is hidden (docs/adr/3074-*)
+  const asked = !!threadList.data?.questions?.length
+  const chosenMenus = visibleSidebarMenu(sidebarPrefs, SIDEBAR_MENU_IDS, defaultHidden, asked ? ['threads'] : []) as SidebarMenuId[]
+  // Search is a tile beside "New page" (docs/adr/2950-*): hidden like the others, its place in the order is not used.
+  const searchTile = chosenMenus.includes('search')
+  // Templates opens a window, and only for who may make pages here
+  const visibleMenus = chosenMenus.filter((id) => id !== 'search' && !(guest && id === 'templates'))
   const [menuCtx, setMenuCtx] = useState<MenuCtx | null>(null)
   const closeMenuCtx = useCallback(() => setMenuCtx(null), [])
   const menuTrigger = useMenuContextTrigger(setMenuCtx)
@@ -270,6 +271,7 @@ export function Sidebar({
     due: dueActive,
     calendar: calendarActive,
     activity: activityActive,
+    'team-agents': teamAgentsActive,
   }
   const menuBadge: Partial<Record<SidebarMenuId, boolean>> = { later: laterDue > 0, threads: threadsUnread > 0, due: dueBadge > 0 }
   // "More" open (docs/adr/1643-*): every menu shows and the tree gives way down to a smaller minimum.
@@ -343,210 +345,66 @@ export function Sidebar({
   }, [newMenuOpen])
 
   const footerIcon =
-    'flex items-center justify-center rounded-md p-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink pointer-coarse:p-2'
+    'flex items-center justify-center rounded-md p-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink pointer-coarse:size-11'
 
-  const menuButtons: Record<SidebarMenuId, ReactNode> = {
-    search: (
-      <button
-        key="search"
-        data-sidebar-menu="search"
-        {...menuTrigger('search')}
-        type="button"
-        onClick={onOpenSearch}
-        className="flex w-full items-center gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-md px-2 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-      >
-        <SearchIcon size={16} />
-        {t('common.search')}
-        <MenuShortcut id="app.search" />
-      </button>
-    ),
-    later: (
-      <button
-        key="later"
-        data-sidebar-menu="later"
-        {...menuTrigger('later')}
-        type="button"
-        onClick={() => navigate(`/w/${wsId}/later`)}
-        aria-current={laterActive ? 'page' : undefined}
-        className={`flex w-full items-center gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${
-          laterActive ? 'bg-active font-medium text-ink' : 'text-sub hover:bg-hover hover:text-ink'
+  /** A number at the end of a menu: red when something is late or due. */
+  const count = (n: number, tone: 'red' | 'accent' | 'plain', testId?: string, title?: string) =>
+    n > 0 && (
+      <span
+        data-testid={testId}
+        title={title}
+        className={`min-w-5 rounded-full px-1.5 text-center text-xs font-medium tabular-nums ${
+          tone === 'red'
+            ? 'bg-red-500/10 text-red-800 dark:bg-red-500/15 dark:text-red-300'
+            : tone === 'accent'
+              ? 'bg-accent-fill text-white'
+              : 'text-sub'
         }`}
       >
-        <ClockIcon size={16} />
-        <span className="flex-1 text-left">{t('sidebar.later')}</span>
-        {laterDue > 0 && (
-          <span data-testid="later-badge" className="min-w-5 rounded-full bg-red-500/10 px-1.5 text-center text-xs font-medium text-red-800 dark:bg-red-500/15 dark:text-red-300">
-            {laterDue}
-          </span>
-        )}
-      </button>
-    ),
-    threads: (
-      <button
-        key="threads"
-        data-sidebar-menu="threads"
-        {...menuTrigger('threads')}
-        type="button"
-        onClick={() => navigate(`/w/${wsId}/threads`)}
-        aria-current={threadsActive ? 'page' : undefined}
-        className={`flex w-full items-center gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${
-          threadsActive ? 'bg-active font-medium text-ink' : 'text-sub hover:bg-hover hover:text-ink'
-        }`}
-      >
-        <MessageIcon size={16} />
-        <span className={`flex-1 text-left ${threadsUnread > 0 ? 'font-medium text-ink' : ''}`}>{t('sidebar.threads')}</span>
-        {threadsUnread > 0 && (
-          <span data-testid="threads-badge" className="min-w-5 rounded-full bg-accent px-1.5 text-center text-xs font-medium text-white">
-            {threadsUnread}
-          </span>
-        )}
-      </button>
-    ),
-    graph: (
-      <button
-        key="graph"
-        data-sidebar-menu="graph"
-        {...menuTrigger('graph')}
-        type="button"
-        onClick={() => navigate(`/w/${wsId}/graph`)}
-        aria-current={graphActive ? 'page' : undefined}
-        className={`flex w-full items-center gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${
-          graphActive
-            ? 'bg-active font-medium text-ink'
-            : 'text-sub hover:bg-hover hover:text-ink'
-        }`}
-      >
-        <GraphIcon size={16} />
-        {t('sidebar.graph')}
-        <MenuShortcut id="app.graph" />
-      </button>
-    ),
-    tags: (
-      <button
-        key="tags"
-        data-sidebar-menu="tags"
-        {...menuTrigger('tags')}
-        type="button"
-        onClick={() => navigate(`/w/${wsId}/tags`)}
-        aria-current={tagsActive ? 'page' : undefined}
-        className={`flex w-full items-center gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${
-          tagsActive
-            ? 'bg-active font-medium text-ink'
-            : 'text-sub hover:bg-hover hover:text-ink'
-        }`}
-      >
-        <TagIcon size={16} />
-        {t('sidebar.tags')}
-      </button>
-    ),
-    shared: (
-      <button
-        key="shared"
-        data-sidebar-menu="shared"
-        {...menuTrigger('shared')}
-        type="button"
-        onClick={() => navigate(`/w/${wsId}/shared`)}
-        aria-current={sharedActive ? 'page' : undefined}
-        title={t('sidebar.webSharesTitle')}
-        className={`flex w-full items-center gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${
-          sharedActive
-            ? 'bg-active font-medium text-ink'
-            : 'text-sub hover:bg-hover hover:text-ink'
-        }`}
-      >
-        <GlobeIcon size={16} />
-        <span className="flex-1 text-left">{t('sidebar.webShares')}</span>
-        {sharedCount > 0 && <span className="text-xs text-sub">{sharedCount}</span>}
-      </button>
-    ),
-    due: (
-      <button
-        key="due"
-        data-sidebar-menu="due"
-        {...menuTrigger('due')}
-        type="button"
-        onClick={() => navigate(`/w/${wsId}/due`)}
-        aria-current={dueActive ? 'page' : undefined}
-        title={t('sidebar.dueTitle')}
-        className={`flex w-full items-center gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${
-          dueActive
-            ? 'bg-active font-medium text-ink'
-            : 'text-sub hover:bg-hover hover:text-ink'
-        }`}
-      >
-        <AlarmIcon size={16} />
-        <span className="flex-1 text-left">{t('sidebar.due')}</span>
-        {dueBadge > 0 && (
-          <span
-            data-testid="due-badge"
-            title={
-              dueOverdue > 0
-                ? t('sidebar.dueBadgeOverdue', { overdue: dueOverdue, today: dueBadge - dueOverdue })
-                : t('sidebar.dueBadgeToday', { today: dueBadge })
-            }
-            className={`min-w-5 rounded-full px-1.5 text-center text-xs font-medium ${
-              dueOverdue > 0 ? 'bg-red-500/10 text-red-800 dark:bg-red-500/15 dark:text-red-300' : 'bg-hover text-sub'
-            }`}
-          >
-            {dueBadge}
-          </span>
-        )}
-      </button>
-    ),
-    calendar: (
-      <button
-        key="calendar"
-        data-sidebar-menu="calendar"
-        {...menuTrigger('calendar')}
-        type="button"
-        onClick={() => navigate(`/w/${wsId}/calendar`)}
-        aria-current={calendarActive ? 'page' : undefined}
-        title={t('sidebar.calendarTitle')}
-        className={`flex w-full items-center gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${
-          calendarActive
-            ? 'bg-active font-medium text-ink'
-            : 'text-sub hover:bg-hover hover:text-ink'
-        }`}
-      >
-        <CalendarIcon size={16} />
-        {t('sidebar.calendar')}
-      </button>
-    ),
-    activity: (
-      <button
-        key="activity"
-        data-sidebar-menu="activity"
-        {...menuTrigger('activity')}
-        type="button"
-        onClick={() => navigate(`/w/${wsId}/activity`)}
-        aria-current={activityActive ? 'page' : undefined}
-        title={t('activity.sidebarTitle')}
-        className={`flex w-full items-center gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${
-          activityActive
-            ? 'bg-active font-medium text-ink'
-            : 'text-sub hover:bg-hover hover:text-ink'
-        }`}
-      >
-        <HistoryIcon size={16} />
-        {t('activity.title')}
-      </button>
-    ),
-    today: (
-      <button
-        key="today"
-        data-sidebar-menu="today"
-        {...menuTrigger('today')}
-        type="button"
-        onClick={() => openDaily()}
-        disabled={dailyBusy}
-        title={t('sidebar.todayTitle')}
-        className="flex w-full items-center gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-md px-2 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60"
-      >
-        <CalendarDayIcon size={16} />
-        {t('common.today')}
-      </button>
+        {n}
+      </span>
+    )
+  const menuEnd: Partial<Record<SidebarMenuId, ReactNode>> = {
+    later: count(laterDue, 'red', 'later-badge'),
+    threads: count(threadsUnread, 'accent', 'threads-badge'),
+    shared: count(sharedCount, 'plain'),
+    graph: <MenuShortcut id="app.graph" />,
+    due: count(
+      dueBadge,
+      dueOverdue > 0 ? 'red' : 'plain',
+      'due-badge',
+      dueOverdue > 0
+        ? t('sidebar.dueBadgeOverdue', { overdue: dueOverdue, today: dueBadge - dueOverdue })
+        : t('sidebar.dueBadgeToday', { today: dueBadge }),
     ),
   }
+  const menuTitle: Partial<Record<SidebarMenuId, string>> = {
+    shared: t('sidebar.webSharesTitle'),
+    due: t('sidebar.dueTitle'),
+    calendar: t('sidebar.calendarTitle'),
+    templates: t('sidebar.fromTemplate'),
+    activity: t('activity.sidebarTitle'),
+    'team-agents': t('teamAgents.sidebarTitle'),
+    today: t('sidebar.todayTitle'),
+  }
+  const longPress = 'pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]'
+  const menuButton = (id: SidebarMenuId) => (
+    <button
+      key={id}
+      data-sidebar-menu={id}
+      {...menuTrigger(id)}
+      type="button"
+      onClick={() => (id === 'today' ? openDaily() : id === 'templates' ? onOpenTemplates() : navigate(`/w/${wsId}/${id}`))}
+      disabled={id === 'today' && dailyBusy}
+      aria-current={menuActive[id] ? 'page' : undefined}
+      title={menuTitle[id]}
+      className={`nd-side-row ${longPress}`}
+    >
+      <span className="nd-side-icon">{SIDEBAR_MENU_META[id].icon(16)}</span>
+      <span className="min-w-0 flex-1 truncate">{t(SIDEBAR_MENU_META[id].label)}</span>
+      {menuEnd[id]}
+    </button>
+  )
 
   return (
     <aside ref={asideRef} className="nd-bars flex h-full flex-col bg-side transition-colors duration-200">
@@ -558,10 +416,119 @@ export function Sidebar({
         <TrialBadge />
       </div>
 
+      {/* What is done most, as in the workspace menu that opens over it */}
+      {!guest && (
+        <div className="@container px-2 pb-2">
+          <div className={`grid gap-1.5 ${searchTile ? 'grid-cols-[minmax(0,1fr)_auto]' : ''}`}>
+            <div ref={newMenuRef} className="nd-side-tile relative">
+              <button
+                type="button"
+                onClick={newPage}
+                disabled={createPage.isPending || newPagePending}
+                title={withShortcut(t('sidebar.newPage'), 'app.newPage')}
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-l-lg pl-3 text-left disabled:opacity-60"
+              >
+                {createPage.isPending || newPagePending ? <Spinner size={16} /> : <PlusIcon size={16} className="shrink-0 text-sub" />}
+                <span className="truncate">{t('sidebar.newPage')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewMenuOpen((v) => !v)}
+                disabled={createPage.isPending}
+                aria-label={t('sidebar.newItemKind')}
+                aria-expanded={newMenuOpen}
+                title={t('sidebar.newItemKind')}
+                className="nd-tap grid w-8 shrink-0 place-items-center rounded-r-lg text-sub disabled:opacity-60"
+              >
+                <ChevronDownIcon size={15} />
+              </button>
+          {newMenuOpen && (
+            <div
+              ref={newMenuPopRef}
+              data-testid="sidebar-new-menu"
+              style={{ maxHeight: newMenuPlace?.maxHeight, visibility: newMenuPlace ? 'visible' : 'hidden' }}
+              className={`nd-pop nd-menu absolute left-0 z-40 w-48 overflow-y-auto whitespace-nowrap ${
+                newMenuPlace?.up ? 'bottom-full mb-1 origin-bottom-left' : 'top-full mt-1 origin-top-left'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setNewMenuOpen(false)
+                  newPage()
+                }}
+                className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              >
+                <FileTextIcon size={15} /> {t('palette.newDoc')}
+                <MenuShortcut id="app.newPage" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewMenuOpen(false)
+                  openNote()
+                }}
+                className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              >
+                <NotePlusIcon size={15} /> {t('quick.title')}
+                <MenuShortcut id="app.quickNote" />
+              </button>
+              <button
+                type="button"
+                onClick={newFolder}
+                className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              >
+                <FolderPlusIcon size={15} /> {t('palette.newFolder')}
+              </button>
+              <button
+                type="button"
+                onClick={newDatabase}
+                className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              >
+                <DatabaseIcon size={15} /> {t('palette.newDatabase')}
+              </button>
+              <button
+                type="button"
+                onClick={newCanvas}
+                className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              >
+                <CanvasIcon size={15} /> {t('palette.newCanvas')}
+              </button>
+              <div role="separator" className="nd-menu-sep" />
+              <button
+                type="button"
+                onClick={() => {
+                  setNewMenuOpen(false)
+                  onOpenTemplates()
+                }}
+                className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
+              >
+                <TemplateIcon size={15} /> {t('sidebar.fromTemplate')}
+              </button>
+            </div>
+          )}
+            </div>
+            {searchTile && (
+              <button
+                type="button"
+                data-sidebar-menu="search"
+                {...menuTrigger('search')}
+                onClick={onOpenSearch}
+                title={withShortcut(t('common.search'), 'app.search')}
+                className={`nd-side-tile gap-2 px-3 ${longPress}`}
+              >
+                <SearchIcon size={16} className="shrink-0 text-sub" />
+                <span className="@max-[13rem]:sr-only">{t('common.search')}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Top menus: order and visibility follow the person's saved choice (docs/adr/1020-*). Right-click
           or long-press a menu to hide it; Settings → Sidebar brings it back. */}
       {guest && (
-        <p className="mx-3 mb-1 rounded-md border border-line px-2 py-1.5 text-xs text-sub" data-testid="guest-note">
+        <p className="mx-2 mb-1 rounded-lg bg-hover px-3 py-2 text-xs leading-relaxed text-ink" data-testid="guest-note">
           {t('guest.workspaceNote')}
         </p>
       )}
@@ -576,7 +543,7 @@ export function Sidebar({
                 className={openScrolls ? 'overflow-y-auto overscroll-contain' : undefined}
                 style={openScrolls ? { maxHeight: openLayout!.maxHeight! } : undefined}
               >
-                {visibleMenus.map((id) => menuButtons[id])}
+                {visibleMenus.map(menuButton)}
               </div>
               {openScrolls && (
                 // Height = MENUS_MORE_BELOW_ROW (h-6), which expandedMenusLayout keeps free for it.
@@ -584,11 +551,13 @@ export function Sidebar({
                   type="button"
                   data-testid="sidebar-menus-below"
                   onClick={scrollOpenMenus}
-                  className={`flex h-6 w-full items-center gap-1 rounded-md px-2 text-xs transition-colors duration-150 hover:bg-hover hover:text-ink ${
+                  className={`flex h-6 w-full items-center gap-2 rounded-md pl-[0.9375rem] pr-2 text-xs transition-colors duration-150 hover:bg-hover hover:text-ink ${
                     hiddenOpenMenus.some((id) => menuActive[id]) ? 'font-medium text-ink' : 'text-sub'
                   }`}
                 >
-                  <ChevronDownIcon size={12} className={outOfView.below > 0 ? undefined : 'rotate-180'} />
+                  <span className="nd-side-icon">
+                    <ChevronDownIcon size={12} className={outOfView.below > 0 ? undefined : 'rotate-180'} />
+                  </span>
                   <span className="flex-1 text-left">
                     {outOfView.below > 0
                       ? t('sidebar.menusBelow', { count: outOfView.below })
@@ -599,7 +568,7 @@ export function Sidebar({
               )}
             </>
           ) : (
-            visibleMenus.slice(0, shownMenus).map((id) => menuButtons[id])
+            visibleMenus.slice(0, shownMenus).map(menuButton)
           )}
           {folding && (
             <button
@@ -608,12 +577,14 @@ export function Sidebar({
               aria-expanded={menusExpanded}
               onClick={toggleMenusExpanded}
               title={t('sidebar.moreMenusTitle')}
-              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors duration-150 hover:bg-hover hover:text-ink ${
-                !menusExpanded && foldedMenus.some((id) => menuActive[id]) ? 'font-medium text-ink' : 'text-sub'
+              className={`nd-side-row bg-transparent! hover:bg-hover! ${
+                !menusExpanded && foldedMenus.some((id) => menuActive[id]) ? 'font-medium' : 'text-sub'
               }`}
             >
-              <MoreHorizontalIcon size={16} />
-              <span className="flex-1 text-left">
+              <span className="nd-side-icon">
+                <MoreHorizontalIcon size={16} />
+              </span>
+              <span className="min-w-0 flex-1 truncate">
                 {menusExpanded ? t('sidebar.lessMenus') : t('sidebar.moreMenus', { count: foldedMenus.length })}
               </span>
               {!menusExpanded && foldedMenus.some((id) => menuBadge[id]) && (
@@ -633,104 +604,15 @@ export function Sidebar({
         />
       )}
 
-      {!guest && (
-      <div ref={newMenuRef} className="relative flex gap-0.5 px-2 pb-1 pt-1">
-        <button
-          type="button"
-          onClick={newPage}
-          disabled={createPage.isPending || newPagePending}
-          title={withShortcut(t('sidebar.newPage'), 'app.newPage')}
-          className="flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60"
-        >
-          {createPage.isPending || newPagePending ? <Spinner size={16} /> : <PlusIcon size={16} />}
-          {t('sidebar.newPage')}
-        </button>
-        <button
-          type="button"
-          onClick={() => setNewMenuOpen((v) => !v)}
-          disabled={createPage.isPending}
-          aria-label={t('sidebar.newItemKind')}
-          aria-expanded={newMenuOpen}
-          title={t('sidebar.newItemKind')}
-          className="flex items-center justify-center rounded-md px-1.5 py-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60"
-        >
-          <ChevronDownIcon size={16} />
-        </button>
-        {newMenuOpen && (
-          <div
-            ref={newMenuPopRef}
-            data-testid="sidebar-new-menu"
-            style={{ maxHeight: newMenuPlace?.maxHeight, visibility: newMenuPlace ? 'visible' : 'hidden' }}
-            className={`nd-pop nd-menu absolute right-2 z-40 w-48 overflow-y-auto whitespace-nowrap ${
-              newMenuPlace?.up ? 'bottom-full mb-1 origin-bottom-right' : 'top-full mt-1 origin-top-right'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setNewMenuOpen(false)
-                newPage()
-              }}
-              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
-            >
-              <FileTextIcon size={15} /> {t('palette.newDoc')}
-              <MenuShortcut id="app.newPage" />
-            </button>
-            <button
-              type="button"
-              onClick={newFolder}
-              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
-            >
-              <FolderPlusIcon size={15} /> {t('palette.newFolder')}
-            </button>
-            <button
-              type="button"
-              onClick={newDatabase}
-              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
-            >
-              <DatabaseIcon size={15} /> {t('palette.newDatabase')}
-            </button>
-            <button
-              type="button"
-              onClick={newCanvas}
-              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
-            >
-              <CanvasIcon size={15} /> {t('palette.newCanvas')}
-            </button>
-            <div role="separator" className="nd-menu-sep" />
-            <button
-              type="button"
-              onClick={() => {
-                setNewMenuOpen(false)
-                onOpenTemplates()
-              }}
-              className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
-            >
-              <TemplateIcon size={15} /> {t('sidebar.fromTemplate')}
-            </button>
-          </div>
-        )}
-      </div>
-      )}
-
-      <nav ref={navRef} className="nd-over-foot min-h-0 flex-1 overflow-y-auto px-2 py-1" style={{ minHeight: navMin || undefined }} data-testid="sidebar-tree">
+      <nav ref={navRef} className="nd-over-foot nd-scroll min-h-0 flex-1 px-2 pb-2" style={{ minHeight: navMin || undefined }} data-testid="sidebar-tree">
         <TitleHints rootRef={navRef} />
         {/* Favorites — above the Shared/Private sections. Hidden when empty. */}
         {(bookmarks.data?.length ?? 0) > 0 && (
-          <div className="mb-1 flex flex-col">
-            <button
-              type="button"
-              onClick={toggleFav}
-              className="flex items-center gap-1 rounded px-1 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wide text-sub hover:text-ink"
-            >
-              <span
-                className={`inline-flex transition-transform duration-200 ease-out ${
-                  favCollapsed ? '' : 'rotate-90'
-                }`}
-              >
-                <ChevronRightIcon size={12} />
+          <div className="flex flex-col">
+            <button type="button" onClick={toggleFav} aria-expanded={!favCollapsed} className="nd-side-head hover:text-ink">
+              <span className="nd-tree-fold">
+                <ChevronRightIcon size={12} className="nd-chevron" data-open={!favCollapsed} />
               </span>
-              <StarIcon size={12} className="shrink-0" />
               <span className="truncate">{t('sidebar.favorites')}</span>
             </button>
             {!favCollapsed && (
@@ -742,13 +624,11 @@ export function Sidebar({
                       key={b.pageId}
                       type="button"
                       onClick={() => navigate(`/w/${wsId}/p/${b.pageId}`)}
-                      className={`flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-sm transition-colors pointer-coarse:min-h-10 duration-150 ${
-                        active
-                          ? 'bg-active text-ink'
-                          : 'text-sub hover:bg-hover hover:text-ink'
-                      }`}
+                      aria-current={active ? 'page' : undefined}
+                      data-page
+                      className="nd-side-row"
                     >
-                      <span className="shrink-0 text-[15px] leading-none">
+                      <span className="nd-side-icon text-[15px] leading-none">
                         <PageIconGlyph page={b} size={15} />
                       </span>
                       <span className="min-w-0 flex-1 truncate text-left" data-full-title={b.title || t('common.untitled')}>
@@ -778,7 +658,7 @@ export function Sidebar({
       {compactFooter ? (
         // Short sidebar (a tablet in landscape with the browser's bars, an in-app browser): the footer is
         // one row of icons so the page tree keeps its room (docs/adr/1640-*).
-        <div className="nd-foot flex flex-wrap items-center justify-between gap-0.5 px-2 py-1" data-testid="sidebar-footer-compact">
+        <div className="nd-side-foot flex flex-wrap items-center justify-between gap-0.5 py-1!" data-testid="sidebar-footer-compact">
           {!guest && (
             <button
               type="button"
@@ -804,29 +684,25 @@ export function Sidebar({
         </div>
       ) : (
         // Trash and settings; what is needed less often opens from the name (AccountMenu)
-        <div className="nd-foot px-2 py-1">
+        <div className="nd-side-foot">
           {!guest && (
-            <button
-              type="button"
-              onClick={() => setTrashOpen(true)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-            >
-              <TrashIcon size={16} />
-              {t('sidebar.trash')}
+            <button type="button" onClick={() => setTrashOpen(true)} className="nd-side-row">
+              <span className="nd-side-icon">
+                <TrashIcon size={16} />
+              </span>
+              <span className="min-w-0 flex-1 truncate">{t('sidebar.trash')}</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => navigate(`/w/${wsId}/settings`)}
             aria-current={settingsActive ? 'page' : undefined}
-            className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ${
-              settingsActive
-                ? 'bg-active font-medium text-ink'
-                : 'text-sub hover:bg-hover hover:text-ink'
-            }`}
+            className="nd-side-row"
           >
-            <SettingsIcon size={16} />
-            {t('common.settings')}
+            <span className="nd-side-icon">
+              <SettingsIcon size={16} />
+            </span>
+            <span className="min-w-0 flex-1 truncate">{t('common.settings')}</span>
             <MenuShortcut id="app.settings" />
           </button>
           <AccountMenu wsId={wsId} guest={guest} onOpenHelp={onOpenHelp} />

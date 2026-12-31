@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { LaterItemDTO, LaterListDTO } from '@inkling/shared'
 import { call, estimateTokens, text, wrap, idArg } from './core'
 import type { ToolCtx } from './core'
-import { attr, cleanText, wrapUntrusted } from './trust'
+import { attr, cleanText, quoted, wrapUntrusted } from './trust'
 
 /**
  * Read-only view of the person's Later list (docs/adr/1413-*): what they put aside and when they
@@ -28,7 +28,7 @@ function line(i: LaterItemDTO): string {
       : i.kind === 'thread'
         ? `thread ${i.threadId} on page ${i.pageId} ${title}`
         : `notification (${i.notificationType ?? 'removed'}) on page ${i.pageId} ${title}${i.threadId ? ` thread ${i.threadId}` : ''}`
-  const who = i.actorName ? ` | by ${cleanText(i.actorName)}` : ''
+  const who = i.actorName ? ` | by ${quoted(i.actorName)}` : ''
   const remind = i.remindAt ? ` | remind ${minute(i.remindAt)}${i.reminded ? ' (due)' : ''}` : ''
   const done = i.done && i.doneAt ? ` | done ${minute(i.doneAt)}` : ''
   return `${i.id} | ${i.kind} | ${where}${who}${remind}${done} | saved ${minute(i.createdAt)}`

@@ -1,5 +1,6 @@
 import type { FieldChangesDTO, FieldType } from '@inkling/shared'
 import { useT } from '../../i18n'
+import { Button } from '../ui/Button'
 import { FIELD_TYPE_LABEL } from './strings'
 
 const NAMES = 5
@@ -27,16 +28,16 @@ export function FieldChangeNote({ fieldId, check, onKeep }: { fieldId: string; c
   if (gone) lines.push(t('fields.removedOptions', { count: gone.rows, names: list(gone.options.map((o) => `“${o}”`)) }))
   if (!lines.length) return null
   return (
-    <div role="status" className="mt-1.5 flex flex-col items-start gap-1.5 rounded-md bg-side px-2.5 py-2 text-[13px] leading-relaxed text-ink">
+    <div role="status" className="mt-1.5 flex flex-col items-start gap-1.5 rounded-[var(--radius-sm)] bg-hover px-2.5 py-2 text-[13px] leading-relaxed text-ink">
       {lines.map((l) => (
         <p key={l} className="[overflow-wrap:anywhere]">
           {l}
         </p>
       ))}
       {c && (c.misfits > 0 || c.computed) && (
-        <button type="button" onClick={onKeep} className="rounded-md border border-line bg-app px-2.5 py-1 text-[13px] text-ink hover:bg-hover max-sm:py-2">
+        <Button size="sm" onClick={onKeep}>
           {t('fields.keepType', { from: type(c.from) })}
-        </button>
+        </Button>
       )}
     </div>
   )

@@ -1,3 +1,4 @@
+import { joinTableRows } from '@inkling/shared'
 import { estimateTokens } from './tokens'
 
 /**
@@ -149,6 +150,33 @@ export function diffOps(before: string, after: string, limits = DIFF_LIMITS, sha
     ...mid,
     ...a.slice(a.length - suf).map((s): DiffOp => ({ t: '=', s })),
   ]
+}
+
+/** `| a     | b |` → `| a | b |`: the spaces that line up a table say nothing, and one longer cell moves them in every row. */
+function tightRow(line: string): string {
+  if (!/^\s*\|.*\|\s*$/.test(line)) return line
+  if (/^[\s|:-]+$/.test(line)) return line.trim().replace(/-+/g, '---').replace(/[ \t]+/g, ' ')
+  return line.trim().replace(/((?:^|[^\\])(?:\\\\)*\|)[ \t]+/g, '$1 ').replace(/[ \t]+(?=\|)/g, ' ')
+}
+
+/**
+ * The edit script a person sees (docs/adr/2955-*): whole lines, the app marks the words; tables without the spaces
+ * that line them up. Code keeps every space.
+ */
+export function displayOps(before: string, after: string): DiffOp[] | null {
+  const lines = (text: string) => {
+    let fence: string | null = null
+    return joinTableRows(text)
+      .split('\n')
+      .map((l) => {
+        const f = /^\s*(`{3,}|~{3,})/.exec(l)?.[1]
+        if (f && !fence) fence = f
+        else if (f && fence && f[0] === fence[0] && f.length >= fence.length && l.trim() === f) fence = null
+        return fence || f ? l : tightRow(l)
+      })
+      .join('\n')
+  }
+  return diffOps(lines(before), lines(after), { ...DIFF_LIMITS, longLine: Infinity })
 }
 
 function contextLine(s: string, max: number): string {

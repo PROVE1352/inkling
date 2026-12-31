@@ -6,7 +6,7 @@ import { and, eq, lt, or, sql } from 'drizzle-orm'
 import { db, relaxStatementTimeout } from './db/index'
 import { notifications, sessions } from './db/schema'
 import { env } from './env'
-import { logSafeError } from './errors'
+import { errorText } from './errors'
 import { purgeExpiredOAuth } from './oauth'
 import { purgeExpiredApiTokens } from './apiTokens'
 import { purgeExpiredAccountTokens } from './accounts'
@@ -15,11 +15,13 @@ import { purgeExpiredWorkspaces } from './workspaceDeletion'
 import { limits, workspaceRestoreDays } from './limits'
 import { runRegisteredHousekeepingTasks } from './restrictedExtras'
 import { purgeOldChanges } from './context/changeLog'
+import { purgeRowHistory } from './rowHistory/record'
 import { purgeStaleSuggestionBases } from './suggestionMerge'
 import { scanReviewDigests, scoreAllWorkspaces } from './review'
 import { flushReads, purgeOldReads } from './pageReads'
 import { runNotificationHousekeeping } from './notify/digest'
 import { pruneTaints } from './agentTaint'
+import { pruneQuestions } from './questions'
 
 const AUDIT_PURGE_BATCH = 5_000
 
@@ -57,6 +59,7 @@ export async function purgeOldAuditEvents(now: Date, maxBatches = 20): Promise<n
  *     Same order as manual permanent deletion (routes/pages.ts purge): keep files other pages use (docs/adr/2606-*) -> delete the other file rows + pages -> blobs.
  *   - Workspaces soft-deleted longer ago than WORKSPACE_RESTORE_DAYS (default 30) are permanently deleted (docs/adr/0910-*).
  *   - Change feed rows older than CHANGE_FEED_RETENTION_DAYS (docs/adr/0932-*), in bounded batches.
+ *   - Row history (old cell values) older than ROW_HISTORY_RETENTION_DAYS, and past 500 lines of one row (docs/adr/2820-*).
  *   - Audit events older than their workspace's audit retention (default 90 days, docs/adr/0946-*).
  *   - Page read counters: flush the buffer, purge days older than 90 (docs/adr/0953-*).
  *   - The once-a-day review priority batch and review_due webhook digest (docs/adr/0952-*, 0953-*).
@@ -100,7 +103,7 @@ export async function purgeOldTrash(now: Date, log: (msg: string) => void): Prom
       if (res.refused) log(`[inkling] trash cleanup: deleted ${res.refused} attachment(s) that only pages with a wider audience still name (docs/adr/2606-*)`)
     } catch (err) {
       // One workspace must not keep the others from being cleaned; it is tried again next hour.
-      log(`[inkling] trash cleanup: a workspace was skipped: ${String(logSafeError(err))}`)
+      log(`[inkling] trash cleanup: a workspace was skipped: ${errorText(err)}`)
       continue
     }
     for (const fid of fileIds) {
@@ -140,6 +143,8 @@ export async function runHousekeeping(log: (msg: string) => void): Promise<void>
     const a = await purgeExpiredAccountTokens(now)
     // Change feed log retention (an older cursor gets resync_required)
     const c = await purgeOldChanges(now, env.changeFeedRetentionDays)
+    // Old cell values of database rows (docs/adr/2820-*)
+    const rh = await purgeRowHistory(db, now, env.rowHistoryRetentionDays)
     const e = await purgeOldAuditEvents(now)
     // Section claims that have ended (docs/adr/1535-*; reads already ignore them)
     await sweepExpiredLeases()
@@ -150,9 +155,11 @@ export async function runHousekeeping(log: (msg: string) => void): Promise<void>
     await purgeStaleSuggestionBases()
     // Suggest-only records older than 30 days (docs/adr/2040-*): long past the window
     await pruneTaints()
-    if (s.length || n.length || t || w || o || a || c || e) {
+    // Questions of agents whose thread was deleted (docs/adr/3071-*)
+    await pruneQuestions()
+    if (s.length || n.length || t || w || o || a || c || rh || e) {
       log(
-        `[inkling] cleanup: deleted ${s.length} expired sessions, ${n.length} old read notifications, ${t} trash pages past their workspace's retention, ${w} workspaces deleted more than ${workspaceRestoreDays()} days ago, ${o} expired OAuth items and API tokens, ${a} expired reset/verification tokens, ${c} change feed rows older than ${env.changeFeedRetentionDays} days, ${e} audit events past retention`,
+        `[inkling] cleanup: deleted ${s.length} expired sessions, ${n.length} old read notifications, ${t} trash pages past their workspace's retention, ${w} workspaces deleted more than ${workspaceRestoreDays()} days ago, ${o} expired OAuth items and API tokens, ${a} expired reset/verification tokens, ${c} change feed rows older than ${env.changeFeedRetentionDays} days, ${rh} row history lines past their limits, ${e} audit events past retention`,
       )
     }
     // Page read counters (docs/adr/0953-*): write the buffer, drop days past retention
@@ -165,7 +172,7 @@ export async function runHousekeeping(log: (msg: string) => void): Promise<void>
     // Notification mail sweeps, AI-edit summaries and digest mail (docs/adr/1004-*)
     await runNotificationHousekeeping(now, log)
   } catch (err) {
-    log(`[inkling] cleanup job failed: ${String(err)}`)
+    log(`[inkling] cleanup job failed: ${errorText(err)}`)
   }
   // Jobs the restricted-mode pieces register (restrictedExtras.ts, docs/adr/2503-*), after the work
   // above; each failure is one log line and the next job still runs.

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { TeamRunDTO } from './agentBoard'
 import type { SuggestOnlyDTO } from './taint'
 
 // ---------------------------------------------------------------------------
@@ -108,6 +109,12 @@ export interface TeamClaimDTO {
   expiresAt: string
   /** Seconds left (from the server clock). */
   ttlSeconds: number
+  /** A database row (docs/adr/3080-*): no section. `ended`: it ran out and nobody has taken or given it back. */
+  row?: true
+  ended?: true
+  /** The worker's name inside the connection, and whether its task is known (workerTag). */
+  agent?: string
+  run?: boolean
 }
 
 export interface TeamSuggestionDTO {
@@ -149,9 +156,20 @@ export interface TeamAgentsDTO {
   since: string
   now: string
   people: TeamPersonDTO[]
-  totals: { claims: number; openSuggestions: number; edits: number; created: number; suggestions: number; reverted: number }
+  totals: {
+    claims: number
+    openSuggestions: number
+    /** Additive (docs/adr/3140-*): those of them that have waited longer than OLD_SUGGESTION_DAYS, on pages the caller sees. */
+    oldSuggestions?: number
+    edits: number
+    created: number
+    suggestions: number
+    reverted: number
+  }
   /** Additive (docs/adr/2042-*): connection key → suggest-only state, for the live connections that are suggest-only here now. */
   suggestOnly?: Record<string, SuggestOnlyDTO>
+  /** Additive (docs/adr/3130-*): the goals agents are at work on, what waits for a person first. */
+  runs?: TeamRunDTO[]
 }
 
 export const teamAgentsQuerySchema = z.object({

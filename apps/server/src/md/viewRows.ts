@@ -6,7 +6,7 @@
  * chart aggregate), sorts by option order / number / text (IDs by number, timestamps as ISO text),
  * columns by `columnOrder` with `hiddenFields` left out.
  */
-import { isFormulaErrorCell, matchesViewFilter, viewFilterOf } from '@inkling/shared'
+import { fileItems, isFormulaErrorCell, matchesViewFilter, viewFilterOf } from '@inkling/shared'
 import type { CollectionField, ViewConfig } from '@inkling/shared'
 
 /** Fields in the view's column order, hidden ones left out (web orderedFields). */
@@ -46,6 +46,8 @@ function sortKey(field: CollectionField, value: unknown): number | string {
       return field.options?.find((o) => o.id === value[0])?.name ?? ''
     case 'relation':
       return Array.isArray(value) ? value.length : 0
+    case 'files':
+      return (fileItems(value)[0]?.name ?? '').toLowerCase()
     // 0.17 types, as the web's sortKey (docs/adr/2140-*): IDs by number, timestamps as ISO text
     case 'uniqueId':
     case 'votes':

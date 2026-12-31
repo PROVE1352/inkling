@@ -1,5 +1,6 @@
 import { useIncludeForAgents } from '../agentInclusion'
 import { useT } from '../i18n'
+import { Button } from './ui/Button'
 
 /**
  * "Workspace your agents can't see yet: <name> (added by <person>)" and the Include button (docs/adr/2580-*).
@@ -27,16 +28,15 @@ export function AgentPendingLine({
           ? t('agentInclusion.line', { workspace: workspaceName, actor: actorName })
           : t('agentInclusion.lineNoActor', { workspace: workspaceName })}
       </span>
-      <button
-        type="button"
+      <Button
+        size="sm"
         onClick={() => {
           if (window.confirm(t('agentInclusion.confirm', { workspace: workspaceName }))) include.mutate(workspaceId)
         }}
-        disabled={include.isPending}
-        className={`shrink-0 rounded-md border border-line px-2 py-0.5 ${size} text-ink hover:bg-hover disabled:opacity-60`}
+        busy={include.isPending}
       >
         {t('agentInclusion.include')}
-      </button>
+      </Button>
       {include.isError && <span className={`${size} text-red-600`}>{t('agentInclusion.failed')}</span>}
     </div>
   )

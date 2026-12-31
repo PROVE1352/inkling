@@ -8,6 +8,8 @@ import { Markdown } from './LegalMarkdown'
 import { LegalLanguageSelect, LegalLinks } from './LegalLinks'
 import { useLegalDoc, useLegalMode, type LegalDocName } from './legalApi'
 import { ArrowLeftIcon } from '../Icons'
+import { buttonClass } from '../ui/Button'
+import { Notice } from '../ui/Notice'
 
 /**
  * /terms and /privacy (docs/adr/2519-*): this server's documents, readable without signing in, drawn
@@ -28,7 +30,7 @@ export function LegalDocPage({ doc }: { doc: LegalDocName }) {
 
   const back = me.data ? '/' : '/login'
   return (
-    <div className="min-h-full bg-app px-4 py-8 sm:py-12">
+    <div className="nd-ground min-h-full px-3 py-8 sm:py-12">
       <div className="mx-auto w-full max-w-3xl min-w-0">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
@@ -36,29 +38,27 @@ export function LegalDocPage({ doc }: { doc: LegalDocName }) {
             <span className="text-sm font-semibold text-ink">Inkling</span>
             <InstanceBadge placement="auth" />
           </div>
-          <Link to={back} className="flex shrink-0 items-center gap-1 text-xs text-accent hover:underline">
-            <ArrowLeftIcon size={13} /> {t('legal.back')}
+          <Link to={back} className={buttonClass('quiet', 'sm')}>
+            <ArrowLeftIcon size={14} /> {t('legal.back')}
           </Link>
         </header>
 
-        <article className="rounded-lg border border-line bg-app p-4 sm:p-8" data-testid="legal-doc" lang={q.data?.locale}>
+        <article className="nd-panel p-5! sm:p-8!" data-testid="legal-doc" lang={q.data?.locale}>
           {q.isLoading ? (
             <div className="flex justify-center py-10">
               <Spinner size={20} />
             </div>
           ) : !q.data ? (
-            <p role="alert" className="text-sm text-red-600">
-              {t('legal.loadFailed')}
-            </p>
+            <Notice tone="danger">{t('legal.loadFailed')}</Notice>
           ) : (
             <>
               {q.data.locale !== locale && (
-                <p className="mb-4 rounded-md bg-side px-3 py-2 text-xs text-sub">
-                  {t('legal.onlyIn', { language: LOCALE_NAMES[q.data.locale] })}
-                </p>
+                <div className="mb-4">
+                  <Notice>{t('legal.onlyIn', { language: LOCALE_NAMES[q.data.locale] })}</Notice>
+                </div>
               )}
               <Markdown source={q.data.markdown} />
-              <p className="mt-8 border-t border-line pt-3 text-xs text-sub">{t('legal.version', { version: q.data.version })}</p>
+              <p className="mt-8 text-xs text-sub">{t('legal.version', { version: q.data.version })}</p>
             </>
           )}
         </article>

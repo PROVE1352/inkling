@@ -1,17 +1,18 @@
 import { and, asc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { recordAudit } from '../workspaceAdmin'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { pageChunkIndex, pageChunks, pageDocs, pages } from '../db/schema'
 import type { AnyBlock } from '../md/convert'
 import { stateToBlocks } from '../md/convert'
 import { blocksToPlainText, reindexPageText, TEXT_CUT_MARK } from '../md/textIndex'
 import { bumpChunkEpoch, bumpIndexEpoch } from '../versions'
 import { outboxCommitted } from '../outbox'
+import { ownEdits } from '../basisMarks'
 import { recordSectionChanges } from './changeLog'
 import { INJECTION_RULES_VERSION } from './injectionScan'
 import type { PageSectionDelta, SectionState } from './changeLog'
 import type { Chunk } from './chunker'
-import { CHUNKER_VERSION, chunkBlocks, chunkHash, scanChunk } from './chunker'
+import { CHUNKER_VERSION, chunkBlocks, chunkHash, joinParts, scanChunk } from './chunker'
 
 /**
  * Section index maintenance (docs/adr/0926-*).
@@ -60,12 +61,14 @@ function sectionsOfRows(rows: { anchor: string; headingPath: string; blockId: st
 
 function sectionsOfChunks(chunks: Chunk[]): SectionState[] {
   const out: SectionState[] = []
+  const parts: string[][] = []
   for (const c of chunks) {
     const last = out[out.length - 1]
     if (last && last.anchor === c.anchor) {
-      last.text += `\n${c.text}`
+      parts[parts.length - 1].push(c.text)
       continue
     }
+    parts.push([c.text])
     out.push({
       anchor: c.anchor,
       headingPath: c.headingPath,
@@ -76,6 +79,7 @@ function sectionsOfChunks(chunks: Chunk[]): SectionState[] {
       level: c.level,
     })
   }
+  for (const [i, s] of out.entries()) s.text = joinParts(parts[i], s.headingPath, s.version)
   return out
 }
 
@@ -147,7 +151,16 @@ export async function reindexPageChunks(
         .from(pageChunks)
         .where(and(eq(pageChunks.pageId, pageId), inArray(pageChunks.anchor, staleAnchors)))
         .orderBy(asc(pageChunks.ord))
-      for (const r of rows) oldText.set(r.anchor, oldText.has(r.anchor) ? `${oldText.get(r.anchor)}\n${r.text}` : r.text)
+      const parts = new Map<string, string[]>()
+      for (const r of rows) {
+        const list = parts.get(r.anchor)
+        if (list) list.push(r.text)
+        else parts.set(r.anchor, [r.text])
+      }
+      for (const s of oldSections) {
+        const list = parts.get(s.anchor)
+        if (list) oldText.set(s.anchor, joinParts(list, s.headingPath, s.version))
+      }
     }
 
     // Change-feed entry (docs/adr/0932-*, 1080-*): computed before, queued in the same transaction
@@ -171,7 +184,7 @@ export async function reindexPageChunks(
           after,
         }
       : null
-    await db.transaction(async (tx) => {
+    await writeTx(async (tx) => {
       for (let i = 0; i < changed.length; i += UPSERT_BATCH) {
         const batch = changed.slice(i, i + UPSERT_BATCH)
         await tx
@@ -232,6 +245,7 @@ export async function reindexPageChunks(
       }
     })
     if (delta) outboxCommitted(['change'])
+    if (delta) ownEdits(delta) // docs/adr/3161-*
     // First detection per page and rule goes to the audit log (docs/adr/0977-*); best effort.
     const flagged = [...new Set(chunks.flatMap((c) => c.suspicious))]
     if (flagged.length) await auditSuspicious(pageId, page.workspaceId, flagged, chunks)

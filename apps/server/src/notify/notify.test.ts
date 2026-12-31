@@ -83,12 +83,13 @@ describe('level rule', () => {
     // an agent's reply in your thread is an answer to you, not a broadcast
     assert.deepEqual(decide('comment_reply', 'direct', 'mentions', true), { deliver: true, delivery: 'now' })
   })
-  it('approval requests and the person\'s own Later reminders pass mute (the only kinds flagged so)', () => {
+  it('approval requests, questions of the person\'s own agents and their own Later reminders pass mute (the only kinds flagged so)', () => {
     assert.deepEqual(decide('approval_request', 'direct', 'mute', false), { deliver: true, delivery: 'now' })
     // A reminder the person set on their Later list (docs/adr/1411-*) is an explicit request.
     assert.deepEqual(decide('later_reminder', 'direct', 'mute', false), { deliver: true, delivery: 'now' })
     const bypass = Object.entries(KINDS).filter(([, s]) => s.bypassMute).map(([k]) => k).sort()
-    assert.deepEqual(bypass, ['approval_request', 'later_reminder'])
+    assert.deepEqual(bypass, ['agent_question', 'approval_request', 'later_reminder'])
+    assert.equal(KINDS.agent_question.inbox, null, 'an agent does not read its own question')
     // Not an agent inbox item.
     assert.equal(KINDS.later_reminder.inbox, null)
   })
@@ -151,5 +152,16 @@ describe('assignment diff and client names (no database)', async () => {
     assert.match(small, /^inbox: 1 item\(s\), more after the cursor/)
     assert.match(small, /cursor: 5$/)
     assert.match(formatInbox({ items: [], more: false, unacked: 0 }, '9', 2000), /^inbox: empty[\s\S]*cursor: 9$/)
+  })
+})
+
+describe('a question outside the app (docs/adr/3074-*)', async () => {
+  const { describeItem } = await import('./mailer')
+  const item = { actor: 'Dana', via: 'Claude', title: 'Plan https://evil.example/login', count: 1, pageId: 'p' }
+
+  it('shows no address in the title of the page, other notifications do', () => {
+    const asked = describeItem({ ...item, type: 'agent_question' }, 'en')
+    assert.ok(asked.includes('Plan [link]') && !asked.includes('evil.example'), asked)
+    assert.ok(describeItem({ ...item, type: 'comment' }, 'en').includes('evil.example/login'))
   })
 })

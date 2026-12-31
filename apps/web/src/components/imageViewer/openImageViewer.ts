@@ -6,8 +6,10 @@ import { fileNameFromUrl } from '../../lib/imageZoom'
 
 export type ViewerImage = { src: string; title: string }
 
-/** The image blocks under `root`, in document order (BlockNote's image block, in the editor and in public HTML). */
-export const IMAGE_SELECTOR = '[data-content-type="image"] img.bn-visual-media'
+/** A picture in a table cell (docs/adr/2953-*). */
+export const CELL_IMAGE_SELECTOR = '[data-inline-content-type="inlineImage"] img.nd-inline-image-img'
+/** The pictures under `root`, in document order: image blocks (BlockNote's) and those in table cells, in the editor and in public HTML. */
+export const IMAGE_SELECTOR = `[data-content-type="image"] img.bn-visual-media, ${CELL_IMAGE_SELECTOR}`
 
 export function viewerImage(img: HTMLImageElement): ViewerImage {
   const block = img.closest('.bn-file-block-content-wrapper')
@@ -61,7 +63,7 @@ export function openFromImage(root: ParentNode, img: HTMLImageElement): void {
   openImageViewer(images, index)
 }
 
-/** The image block's <img> an event landed on (not its resize handles or caption), if any. */
+/** The <img> of an image block (not its resize handles or caption) or of a table cell an event landed on, if any. */
 export function imageTarget(target: EventTarget | null): HTMLImageElement | null {
   if (!(target instanceof HTMLImageElement)) return null
   return target.matches(IMAGE_SELECTOR) ? target : null

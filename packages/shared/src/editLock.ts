@@ -36,7 +36,7 @@ export const setPageLockSchema = z
     /** Default 'same' when turning a lock on; unchanged when omitted on an existing lock. */
     agents: z.enum(LOCK_AGENTS).optional(),
     /** Extra members who may edit (besides the page owner and workspace owners/admins). Replaces the list. */
-    editorIds: z.array(z.uuid()).max(MAX_LOCK_EDITORS).optional(),
+    editorIds: z.array(z.uuid().toLowerCase()).max(MAX_LOCK_EDITORS).optional(),
   })
   .strict()
 export type SetPageLockInput = z.infer<typeof setPageLockSchema>

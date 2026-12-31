@@ -136,6 +136,8 @@ export function planRows(table: Table, fields: Field[], map: Map<string, string>
     if (!f) problems.push(`column ${JSON.stringify(col)}: no property ${JSON.stringify(want)}`)
     else if (hits.length > 1) problems.push(`column ${JSON.stringify(col)}: ${hits.length} properties have this name; use --map ${JSON.stringify(`${col}=#<id>`)} (ids: rows <database> --describe)`)
     else if (f.type === 'readonly') problems.push(`column ${JSON.stringify(col)}: the server fills in ${JSON.stringify(f.name)} by itself; leave it out with --map ${JSON.stringify(`${col}=`)}`)
+    // a file belongs to a row that exists (docs/adr/2952-*)
+    else if (f.type === 'files') problems.push(`column ${JSON.stringify(col)}: ${JSON.stringify(f.name)} holds files; add the rows without it (--map ${JSON.stringify(`${col}=`)}), then upload_file to a row and update_row`)
     else if (used.has(f.name)) problems.push(`columns ${JSON.stringify(used.get(f.name))} and ${JSON.stringify(col)} both go to ${JSON.stringify(f.name)}`)
     if (f) {
       used.set(f.name, col)

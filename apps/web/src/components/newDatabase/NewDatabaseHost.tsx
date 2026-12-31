@@ -4,6 +4,10 @@ import { lazy, Suspense, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router'
 import { closeNewDatabase, getNewDatabase, subscribeNewDatabase, type NewDatabaseRequest } from '../../lib/newDatabase'
 import { usePresence } from '../../lib/motion'
+// The styles of every database screen, loaded with the app's shell: a database is drawn on its own page, inside
+// other pages and in this start screen, and the modules that draw it are also loaded by tests that run without a
+// bundler, where a style sheet cannot be imported.
+import '../collection/collection.css'
 
 const StartScreen = lazy(() => import('./NewDatabase'))
 

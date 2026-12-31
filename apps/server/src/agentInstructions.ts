@@ -6,18 +6,20 @@ import type {
   SetAgentInstructionInput,
   WorkspaceRole,
 } from '@inkling/shared'
-import { db } from './db/index'
+import { db, writeTx } from './db/index'
 import { aiVisibleOr } from './aiScope'
 import { agentInstructions, pageDocs, pages, workspaces } from './db/schema'
 import { badRequest, forbidden } from './errors'
 import { applyLockChange, loadLockTarget } from './editLock'
-import { closePageConnections, liveDocState } from './liveConnections'
+import { refreshPageAccess } from './liveAccess'
+import { liveDocState } from './liveConnections'
 import { blocksToMarkdown, stateToBlocks } from './md/convert'
 import { lockTree, TREE_MAX_DEPTH } from './pageTree'
 import { isManagerRole, recordAudit } from './workspaceAdmin'
 import type { AuditActor } from './workspaceAdmin'
 import { BoundedLru } from './lru'
 import { bumpAcl } from './aclVersion'
+import { openToAll, openToAllCond } from './sight'
 
 /**
  * Agent instruction pages (docs/adr/0975-*).
@@ -78,7 +80,7 @@ export async function instructionRows(workspaceIds: string[]): Promise<Instructi
       and(
         inArray(agentInstructions.workspaceId, workspaceIds),
         isNull(pages.deletedAt),
-        eq(pages.scope, 'shared'),
+        openToAllCond(pages.scope),
         eq(pages.kind, 'doc'),
         eq(pages.editLocked, true),
         // hidden from AI connections wins over "published to agents" (docs/adr/2761-*)
@@ -315,11 +317,11 @@ export async function setInstruction(
     throw badRequest('A match instruction needs applyTo: page:<id> subtree roots or title-path globs such as Projects/**')
   }
   const head = await loadLockTarget(db, pageId)
-  const affected = await db.transaction(async (tx) => {
+  const affected = await writeTx(async (tx) => {
     await lockTree(tx, head.workspaceId)
     await bumpAcl(tx, head.workspaceId)
     const target = await loadLockTarget(tx, pageId)
-    if (target.scope !== 'shared') throw badRequest('Only shared pages can be agent instructions')
+    if (!openToAll(target)) throw badRequest('Only shared pages can be agent instructions')
     if (target.kind !== 'doc') throw badRequest('Only document pages can be agent instructions')
     for (const e of applyTo) {
       if (!e.startsWith('page:')) continue
@@ -356,13 +358,13 @@ export async function setInstruction(
     })
     return affected
   })
-  if (affected.length) closePageConnections(affected)
+  if (affected.length) await refreshPageAccess(head.workspaceId, affected)
 }
 
 export async function removeInstruction(pageId: string, actor: AuditActor, role: WorkspaceRole | null): Promise<void> {
   if (!isManagerRole(role)) throw forbidden('Only workspace owners and admins can change agent instructions')
   const head = await loadLockTarget(db, pageId)
-  await db.transaction(async (tx) => {
+  await writeTx(async (tx) => {
     await bumpAcl(tx, head.workspaceId)
     const removed = await tx.delete(agentInstructions).where(eq(agentInstructions.pageId, pageId)).returning({ mode: agentInstructions.mode })
     if (removed.length) {

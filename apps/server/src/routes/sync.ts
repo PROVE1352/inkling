@@ -17,10 +17,11 @@ import { z } from 'zod'
 import type { PageScope } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import { hocuspocus } from '../collab'
+import { liveDoc } from '../liveConnections'
 import { bumpDocGen } from '../docGen'
 import { db } from '../db/index'
 import { pageDocs, pageLinks, pages, pageSyncHashes } from '../db/schema'
-import { AppError, badRequest, notFound } from '../errors'
+import { AppError, badRequest, errorMessage, notFound } from '../errors'
 import { idParam, requireMembership, requireMembershipAcl } from '../helpers'
 import { memberOrGuestSql } from '../pageGrants'
 import { blocksToStateBuffer, blocksToXmlFragment, extractInternalLinks, markdownToBlocks, stateToBlocks } from '../md/convert'
@@ -55,6 +56,7 @@ import { actorOf } from '../context/attribution'
 import { recordPageEvents } from '../context/changeLog'
 import { outboxCommitted } from '../outbox'
 import type { ParsedFrontmatter } from '../md/syncMd'
+import { sectionOf } from '../sight'
 
 /**
  * Obsidian vault two-way sync — server side (experimental `vault-sync`, registered only when the
@@ -81,18 +83,18 @@ const changesQuerySchema = z.object({
   /** the client keeps the files of pages that are missing from an answer marked `complete: false` (docs/adr/2761-*) */
   withheld: z.literal('1').optional(),
 })
-const readBodySchema = z.object({ ids: z.array(z.uuid()).min(1).max(MAX_READ_BATCH) })
+const readBodySchema = z.object({ ids: z.array(z.uuid().toLowerCase()).min(1).max(MAX_READ_BATCH) })
 const writeBodySchema = z.object({
   markdown: z.string().max(MAX_MD_CHARS),
   expectedRevision: z.string().min(1).max(80),
 })
 const createBodySchema = z.object({
-  parentId: z.uuid().nullable().optional(),
+  parentId: z.uuid().toLowerCase().nullable().optional(),
   title: z.string().max(300),
   kind: z.enum(['doc', 'folder']),
   markdown: z.string().max(MAX_MD_CHARS).optional(),
   /** Retry key of this create (docs/adr/2166-*): the same key creates the page once. */
-  clientKey: z.uuid().optional(),
+  clientKey: z.uuid().toLowerCase().optional(),
 })
 const deleteQuerySchema = z.object({ expectedRevision: z.string().min(1).max(80).optional() })
 
@@ -135,11 +137,6 @@ interface MetaRow {
   kind: string
   properties: unknown
   aliases: unknown
-}
-
-/** Live (in-memory) Hocuspocus document for a page, if a browser or direct connection holds it. */
-function liveDoc(pageId: string) {
-  return hocuspocus.documents.get(pageId) ?? null
 }
 
 async function loadState(pageId: string): Promise<Uint8Array | null> {
@@ -322,7 +319,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
       // Pages this token does not see are left out like pages that do not exist. A client from before 0.29 takes
       // a page it once synced and no longer finds for deleted: it would move the note away, or upload an edited
       // one as a new page that every token sees. Such a client gets nothing instead (docs/adr/2761-*).
-      const partial = await hidesPagesHere(db, workspaceId)
+      const partial = await hidesPagesHere(db, workspaceId, user.id)
       if (partial && !withheld) {
         throw new AppError(409, SYNC_CLIENT_OUTDATED, 'This version of inklingctl is too old for this workspace: it would take notes this token cannot see for deleted ones. Nothing was changed. Update inklingctl and run sync again')
       }
@@ -564,7 +561,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
               return
             } catch (err) {
               // validated on a copy first: nothing was written; rewrite as before
-              console.warn(`[vault-sync] minimal replace not applied (${err instanceof Error ? err.message : String(err)}); rewriting the document`)
+              console.warn(`[vault-sync] minimal replace not applied (${errorMessage(err)}); rewriting the document`)
             }
           }
           rewrote = frag.length > 0
@@ -665,7 +662,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
         if (parentId) {
           const chain = await assertPlacement(tx, { workspaceId, parentId, role, userId: user.id, append: true })
           await assertAiAddition(tx, parentId, { title: body.title, blocks })
-          scope = chain[0].scope
+          scope = sectionOf(chain[0])
         }
         const parentCond = parentId ? eq(pages.parentId, parentId) : isNull(pages.parentId)
         const [{ maxSort }] = await tx
@@ -764,7 +761,7 @@ export async function registerSyncRoutes(app: FastifyInstance): Promise<void> {
       let trashed = 0
       await withTreeLock(page.workspaceId, async (tx) => {
         // before the answer below, which asks for sub-pages this connection may not see (docs/adr/2761-*)
-        await assertNothingHiddenBelow(tx, id)
+        await assertNothingHiddenBelow(tx, id, user.id)
         const child = await tx
           .select({ id: pages.id })
           .from(pages)

@@ -9,12 +9,12 @@ import type {
   WorkspaceAccessRole,
   WorkspaceRole,
 } from '@inkling/shared'
-import { db } from './db/index'
+import { db, writeTx } from './db/index'
 import { agentInstructions, pageAccessOverrides, pages, users, workspaceMembers } from './db/schema'
 import { AppError, badRequest, forbidden, notFound } from './errors'
 import { currentAgent } from './agentAccess'
 import { assertNotDemoted } from './agentTaint'
-import { closePageConnections } from './liveConnections'
+import { refreshPageAccess } from './liveAccess'
 import { descendantsCte, lockTree, TREE_MAX_DEPTH } from './pageTree'
 import { isManagerRole, recordAudit } from './workspaceAdmin'
 import type { AuditActor } from './workspaceAdmin'
@@ -34,6 +34,9 @@ import {
   pageAccessError,
   workspaceHasGrants,
 } from './pageGrants'
+import { isPrivate } from './sight'
+import type { StoredScope } from './sight'
+import { assertNothingLimitedBelow } from './pageLimits'
 
 /**
  * Edit lock (docs/adr/0970-*, evaluation order in 0971-*).
@@ -426,10 +429,15 @@ export async function assertCan(
   opts: { subtree?: boolean; bit?: number; acl?: AclState; person?: boolean; append?: boolean } = {},
 ): Promise<void> {
   const acl = opts.acl ?? (await aclForPages(exec, [pageId])).get(pageId)
+  if (opts.subtree) {
+    // what refuses below has a title: first that there is nothing below the person does not see (docs/adr/3014-*)
+    await assertCanWalk(exec, pageId, actor, { ...opts, acl, subtree: false })
+    await assertNothingLimitedBelow(exec, pageId, actor.userId)
+  }
   await assertCanWalk(exec, pageId, actor, { ...opts, acl })
   if (!opts.person) {
     await assertAiMay(exec, pageId, { bit: opts.bit ?? CAP_EDIT, append: opts.append, subtree: opts.subtree, acl })
-    if (opts.subtree) await assertNothingHiddenBelow(exec, pageId)
+    if (opts.subtree) await assertNothingHiddenBelow(exec, pageId, actor.userId)
   }
   // A connection that read flagged content edits nothing directly for a while (docs/adr/2040-*):
   // after the rights above (a write the person may not make keeps its own error). The person check
@@ -478,9 +486,12 @@ export async function assertAllEditable(exec: Exec, pageIds: string[], actor: Ac
   if (!pageIds.length) return
   const ids = [...new Set(pageIds)].sort()
   const states = await aclForPages(exec, ids)
-  const chains = await chainsFor(exec, ids, states)
-  const levels = await grantLevelsFor(exec, ids, actor.userId, states)
-  for (const id of ids) {
+  // no locked page and no people row anywhere in these workspaces: nothing to walk, as in assertCanWalk
+  let walk = false
+  for (const s of new Map([...states.values()].map((s) => [s.workspaceId, s])).values()) walk ||= s.hasLocks || (!knownWithoutRows(actor.userId) && (await workspaceHasGrants(exec, s)))
+  const chains = walk ? await chainsFor(exec, ids, states) : new Map<string, LockNode[]>()
+  const levels = walk ? await grantLevelsFor(exec, ids, actor.userId, states) : new Map<string, PageAccessLevel | null>()
+  for (const id of walk ? ids : []) {
     if (!(grantCaps(actor.role, levels.get(id) ?? null) & CAP_EDIT)) await confirmGrantDenied(exec, id, actor, CAP_EDIT)
     if (!(effectiveCaps(chains.get(id) ?? [], actor) & CAP_EDIT)) await confirmDenied(exec, id, actor, CAP_EDIT)
   }
@@ -538,7 +549,7 @@ export interface LockTarget {
   id: string
   workspaceId: string
   title: string
-  scope: 'shared' | 'private'
+  scope: StoredScope
   kind: 'doc' | 'folder' | 'canvas' | 'collection'
   ownerId: string | null
   editLocked: boolean
@@ -571,7 +582,7 @@ export async function loadLockTarget(exec: Pick<typeof db, 'select' | 'execute'>
  * own level here (page_grants, docs/adr/1251-*) is at least edit: an owner turned read-only is not.
  */
 export function canManageLock(target: LockTarget, chain: LockNode[], userId: string, role: WorkspaceAccessRole | null): boolean {
-  if (target.scope !== 'shared') return false
+  if (isPrivate(target)) return false
   if (isManagerRole(role)) return true
   if (target.ownerId !== userId || (grantCaps(role, target.ownerLevel) & CAP_EDIT) === 0) return false
   return (effectiveCaps(chain, { userId, role, agent: false }) & CAP_EDIT) !== 0
@@ -754,16 +765,16 @@ export async function setPageLock(
   input: SetPageLockInput,
 ): Promise<void> {
   const head = await loadLockTarget(db, pageId)
-  const affected = await db.transaction(async (tx) => {
+  const affected = await writeTx(async (tx) => {
     await lockTree(tx, head.workspaceId)
     const target = await loadLockTarget(tx, pageId)
-    if (target.scope === 'private') throw badRequest('Private pages are already editable by their author only')
+    if (isPrivate(target)) throw badRequest('Private pages are already editable by their author only')
     const chain = (await lockChains(tx, [pageId])).get(pageId) ?? []
     if (!canManageLock(target, chain, user.id, role)) {
       throw forbidden('Only workspace owners and admins, or the page owner, can change the edit lock of this page')
     }
     return applyLockChange(tx, target, input, user)
   })
-  // Live editors re-authenticate and get the new read-only/read-write mode (docs/adr/0970-*).
-  if (affected.length) closePageConnections(affected)
+  // Open tabs become read-only or may write again, and stay connected (docs/adr/3148-*).
+  if (affected.length) await refreshPageAccess(head.workspaceId, affected)
 }

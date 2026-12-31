@@ -16,6 +16,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { after, before, describe, it } from 'node:test'
+import { DOC_SCHEMA_VERSION } from '@inkling/shared'
 
 const HAS_DB = !!process.env.DATABASE_URL
 
@@ -169,6 +170,25 @@ describe('[db] document schema guard: older clients and pages with columns', { s
     assert.match(read.body, /<!-- inkling:columns -->[\s\S]*left[\s\S]*right[\s\S]*<!-- \/inkling:columns -->/)
   })
 
+  it('a client of 0.20 to 0.33 (schema 2) is read-only on a page with a picture in a table cell (2953)', async () => {
+    const cell = [{ type: 'inlineImage', props: { url: '/files/00000000-0000-4000-8000-000000000000', name: 'a.png' } }]
+    const id = await newPage('Cells', [p('before'), { type: 'table', content: { type: 'tableContent', rows: [{ cells: [cell] }] } }])
+    const old = openTab(id, 2)
+    await until(() => old.provider.isSynced, 'old tab synced')
+    assert.deepEqual(old.scopes, ['readonly'])
+    await until(() => old.stateless.some((m) => (m as { t?: string }).t === 'schema'), 'schema notice')
+    assert.deepEqual(old.stateless.find((m) => (m as { t?: string }).t === 'schema'), { t: 'schema', needs: 3 })
+    // its editor deletes the node it does not know
+    const top = old.doc.getXmlFragment('document').get(0) as InstanceType<typeof Y.XmlElement>
+    assert.match(top.toString(), /inlineimage/i)
+    top.delete(1, 1)
+    await pause(400)
+    assert.match(liveXml(id), /<inlineimage[^>]*a\.png/i)
+    const now = openTab(id, 3)
+    await until(() => now.provider.isSynced, 'new tab synced')
+    assert.deepEqual(now.scopes, ['read-write'])
+  })
+
   it('current clients edit the same page; a 0.19 client edits a page without columns', async () => {
     const id = await newPage('Both', [p('top'), group('l', 'r')])
     const a = openTab(id, 2)
@@ -242,7 +262,9 @@ describe('[db] document schema guard: older clients and pages with columns', { s
     const cols = await newPage('SC', [group('a', 'b')])
     const plain = await newPage('SC plain', [p('x')])
     assert.equal((await req(O, 'GET', `/pages/${cols}/sync-check`)).json().needs, undefined)
-    assert.equal((await req(O, 'GET', `/pages/${cols}/sync-check?schema=2`)).json().needs, undefined)
+    assert.equal((await req(O, 'GET', `/pages/${cols}/sync-check?schema=${DOC_SCHEMA_VERSION}`)).json().needs, undefined)
+    // 0.20 to 0.33: columns are known there, so what it wrote may be merged
+    assert.equal((await req(O, 'GET', `/pages/${cols}/sync-check?schema=2`)).json().needs, 2)
     assert.equal((await req(O, 'GET', `/pages/${cols}/sync-check?schema=1`)).json().needs, 2)
     assert.equal((await req(O, 'GET', `/pages/${plain}/sync-check?schema=1`)).json().needs, 1)
   })

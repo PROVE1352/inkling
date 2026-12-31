@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-10
+- Amended by: ADR 3045 (when the count of unacknowledged changes is 0)
 
 ## Context
 Nothing in the browser persists a document (ADR 0992). While the connection is down, edits live only

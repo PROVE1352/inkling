@@ -1,4 +1,5 @@
 import { assertNothingHiddenBelow, hidesFromAi } from '../aiRules'
+import { hasLimited } from '../pageLimits'
 import { currentAi } from '../aiScope'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm } from 'node:fs/promises'
@@ -42,6 +43,7 @@ import type { TemplateContentV2, TemplateMeta, TNode } from '../templates/struct
 import { formatDate, renderString, wallClock, withIsoDate } from '../templates/variables'
 import type { VarContext } from '../templates/variables'
 import { isManagerRole } from '../workspaceAdmin'
+import { isPrivate } from '../sight'
 
 /**
  * Page templates (docs/adr/0920-0925, docs/TEMPLATES.md).
@@ -62,7 +64,7 @@ function templateVisibleTo(userId: string): SQL {
   return currentAi() ? (and(person, eq(templates.aiHidden, false)) as SQL) : person
 }
 
-const tidParam = z.object({ id: z.uuid(), tid: z.string().min(1).max(64) })
+const tidParam = z.object({ id: z.uuid().toLowerCase(), tid: z.string().min(1).max(64) })
 
 function categoryOf(v: unknown): TemplateCategory {
   const r = templateCategorySchema.safeParse(v)
@@ -149,7 +151,7 @@ export async function resolveTemplate(wsId: string, tid: string, userId: string,
       aiHidden: false,
     }
   }
-  if (!z.uuid().safeParse(tid).success) throw notFound('TEMPLATE_NOT_FOUND', 'Template not found')
+  if (!z.uuid().toLowerCase().safeParse(tid).success) throw notFound('TEMPLATE_NOT_FOUND', 'Template not found')
   const row = (
     await db
       .select()
@@ -276,7 +278,8 @@ export async function registerTemplateRoutes(app: FastifyInstance): Promise<void
       const page = await findVisiblePage(body.fromPageId, user.id)
       if (!page || page.workspaceId !== id) throw notFound('PAGE_NOT_FOUND', 'Source page not found')
 
-      await assertNothingHiddenBelow(db, page.id) // docs/adr/2761-*
+      // the page alone leaves nothing out for a person; what lies under it is not told (docs/adr/2761-*, 3014-*)
+      if (body.includeSubpages || body.includeRows || currentAi()) await assertNothingHiddenBelow(db, page.id, user.id)
       const root = await snapshotTree(page.id, user.id, {
         includeSubpages: body.includeSubpages === true,
         includeRows: body.includeRows === true,
@@ -292,8 +295,8 @@ export async function registerTemplateRoutes(app: FastifyInstance): Promise<void
         category: body.category ?? 'custom',
         withDate: false,
         aiHidden: (await hidesFromAi(db, page.id)) || treeHidesRowTemplates(root),
-        // A private page's content never becomes visible to others through a template.
-        scope: page.scope === 'private' || body.private ? 'private' : 'shared',
+        // The content of a private or limited page never becomes visible to others through a template.
+        scope: isPrivate(page) || body.private || (await hasLimited(db, page.id)) ? 'private' : 'shared',
       })
       return { template: rowDTO(row, user.id) }
     },
@@ -474,6 +477,7 @@ export async function registerTemplateRoutes(app: FastifyInstance): Promise<void
         rootTitle,
         rootProperty,
         aiHidden: t.aiHidden,
+        via: user.via,
       })
       await markCreatedVia(result.pages.map((p) => p.id), user)
       const dtos = result.pages.map(toPageDTO)

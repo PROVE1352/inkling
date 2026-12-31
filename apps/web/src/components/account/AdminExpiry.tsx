@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, qk } from '../../api'
 import { useT } from '../../i18n'
+import { askConfirm } from '../../lib/confirm'
+import { Tag } from '../admin/adminParts'
+import { Button } from '../ui/Button'
 
 /**
  * Admin › Users: an account's deletion date (ACCOUNT_LIFETIME_DAYS, docs/adr/2515-*) and "Lift
@@ -17,7 +20,7 @@ export function AdminExpiry({ userId, expiresAt }: { userId: string; expiresAt: 
   const date = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 
   const lift = async () => {
-    if (!window.confirm(t('accountLifecycle.liftConfirm', { date }))) return
+    if (!(await askConfirm(t('accountLifecycle.liftConfirm', { date }), t('accountLifecycle.lift'), { tone: 'plain' }))) return
     setBusy(true)
     setError(null)
     try {
@@ -31,16 +34,11 @@ export function AdminExpiry({ userId, expiresAt }: { userId: string; expiresAt: 
   }
 
   return (
-    <span className="inline-flex items-center gap-1" data-testid="admin-expiry">
-      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-600">{t('accountLifecycle.adminExpires', { date })}</span>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={lift}
-        className="rounded px-1.5 py-0.5 text-xs text-accent hover:bg-hover disabled:opacity-50"
-      >
+    <span className="mt-0.5 flex flex-wrap items-center gap-x-2" data-testid="admin-expiry">
+      <Tag tone="warn">{t('accountLifecycle.adminExpires', { date })}</Tag>
+      <Button size="sm" variant="quiet" busy={busy} onClick={() => void lift()}>
         {t('accountLifecycle.lift')}
-      </button>
+      </Button>
       {error && <span className="text-xs text-red-600">{error}</span>}
     </span>
   )

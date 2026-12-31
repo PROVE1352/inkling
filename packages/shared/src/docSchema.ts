@@ -9,13 +9,14 @@
 // Bump DOC_SCHEMA_VERSION when a release adds a node type to the editor schema, and list the new
 // node names in NODE_SCHEMA with the new version. Clients that send no version (0.19 and older) are 1.
 
-/** The document schema this build knows. 1 = 0.19 and older, 2 = 0.20 (columns). */
-export const DOC_SCHEMA_VERSION = 2
+/** The document schema this build knows. 1 = 0.19 and older, 2 = 0.20 (columns), 3 = pictures in table cells (docs/adr/2953-*). */
+export const DOC_SCHEMA_VERSION = 3
 
 /** Node names (Yjs XmlElement names) that need a schema above 1, with the first version that knows them. */
 export const NODE_SCHEMA: Readonly<Record<string, number>> = {
   columnList: 2,
   column: 2,
+  inlineImage: 3,
 }
 
 /** Query parameter of the collaboration socket URL (and of GET /pages/:id/sync-check) carrying the version. */

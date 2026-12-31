@@ -6,6 +6,9 @@ import { useConfirmSlackLink, useSlackLinkPreview } from '../slackApi'
 import { Spinner } from '../components/Spinner'
 import { authGate } from '../lib/authGate'
 import { AuthWait } from '../components/AuthWait'
+import { AUTH_PANEL, AuthScreen } from '../components/auth/AuthScreen'
+import { Button, buttonClass } from '../components/ui/Button'
+import { Notice } from '../components/ui/Notice'
 import { useT } from '../i18n'
 
 // /slack/link#code=… — links the Slack account that typed `/inkling link` to the signed-in Inkling
@@ -48,24 +51,11 @@ function writeStash(code: string | null): boolean {
 
 function Card({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <img src="/icon.svg" alt="Inkling" className="h-12 w-12" />
-          <h1 className="text-xl font-bold text-ink">Inkling</h1>
-        </div>
-        <div className="flex flex-col items-center gap-4 rounded-lg border border-line bg-app p-6 text-center">
-          {children}
-        </div>
-      </div>
-    </div>
+    <AuthScreen>
+      <div className={`${AUTH_PANEL} text-center`}>{children}</div>
+    </AuthScreen>
   )
 }
-
-const secondaryBtn =
-  'flex-1 rounded-md border border-line px-3 py-2 text-sm text-sub transition duration-150 hover:bg-hover hover:text-ink active:scale-[.98] disabled:opacity-60'
-const primaryBtn =
-  'flex flex-1 items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition duration-150 hover:opacity-90 active:scale-[.98] disabled:opacity-60'
 
 export function SlackLink() {
   const t = useT()
@@ -104,16 +94,14 @@ export function SlackLink() {
   if (gate === 'loading' || gate === 'unreachable') return <AuthWait me={me} />
 
   const goHome = (
-    <button type="button" onClick={() => navigate('/', { replace: true })} className={`${secondaryBtn} mt-1 flex-none`}>
-      {t('verify.toHome')}
-    </button>
+    <Button onClick={() => navigate('/', { replace: true })}>{t('verify.toHome')}</Button>
   )
 
   if (!code && !done) {
     return (
       <Card>
-        <p className="text-sm text-ink">{t('slack.linkNoCode')}</p>
-        <p className="text-xs text-sub">{t('slack.linkNewHint')}</p>
+        <p className="text-base font-semibold text-ink">{t('slack.linkNoCode')}</p>
+        <p className="text-sm leading-relaxed text-sub">{t('slack.linkNewHint')}</p>
         {goHome}
       </Card>
     )
@@ -127,7 +115,7 @@ export function SlackLink() {
       <Card>
         <p className="text-base font-semibold text-ink">{t('slack.linkTitle')}</p>
         <p className="text-sm text-ink">{t('slack.linkSignInFirst')}</p>
-        <Link to={login} replace className={`${primaryBtn} w-full flex-none`}>
+        <Link to={login} replace className={buttonClass('primary')}>
           {t('auth.signIn')}
         </Link>
       </Card>
@@ -138,7 +126,7 @@ export function SlackLink() {
     return (
       <Card>
         <p className="text-base font-semibold text-ink">{t('slack.linkDone')}</p>
-        <Link to={`/w/${done}`} replace className={`${primaryBtn} w-full flex-none`}>
+        <Link to={`/w/${done}`} replace className={buttonClass('primary')}>
           {t('slack.linkOpenWorkspace')}
         </Link>
       </Card>
@@ -148,7 +136,7 @@ export function SlackLink() {
   if (preview.isLoading) {
     return (
       <Card>
-        <div className="py-6">
+        <div className="flex justify-center">
           <Spinner size={24} />
         </div>
       </Card>
@@ -168,8 +156,8 @@ export function SlackLink() {
     const hint = previewStatus === 403 ? t('slack.linkNotMemberHint') : t('slack.linkNewHint')
     return (
       <Card>
-        <p className="text-sm text-ink">{title}</p>
-        <p className="text-xs text-sub">{hint}</p>
+        <p className="text-base font-semibold text-ink">{title}</p>
+        <p className="text-sm leading-relaxed text-sub">{hint}</p>
         {goHome}
       </Card>
     )
@@ -213,30 +201,26 @@ export function SlackLink() {
           workspace: inv.workspaceName,
         })}
       </p>
-      <p className="text-xs text-sub">{t('slack.linkSignedInAs', { email: me.data!.email })}</p>
+      <p className="text-sm leading-relaxed text-sub">{t('slack.linkSignedInAs', { email: me.data!.email })}</p>
       {error && (
-        <div role="alert" className="flex flex-col gap-1">
-          <p className="text-xs text-red-600">{error.title}</p>
-          {error.hint && <p className="text-xs text-sub">{error.hint}</p>}
+        <div className="text-left">
+          <Notice tone="danger">
+            {error.title}
+            {error.hint && <span className="mt-0.5 block text-xs text-sub">{error.hint}</span>}
+          </Notice>
         </div>
       )}
-      <div className="mt-1 flex w-full gap-2">
-        <button type="button" onClick={cancel} disabled={confirm.isPending} className={secondaryBtn}>
+      <div className="flex gap-2">
+        <Button className="flex-1" onClick={cancel} disabled={confirm.isPending}>
           {t('common.cancel')}
-        </button>
-        <button type="button" onClick={submit} disabled={confirm.isPending} className={primaryBtn}>
-          {confirm.isPending && <Spinner size={16} className="border-white/40 border-t-white" />}
+        </Button>
+        <Button className="flex-1" variant="primary" onClick={submit} busy={confirm.isPending}>
           {t('slack.linkConfirm')}
-        </button>
+        </Button>
       </div>
-      <button
-        type="button"
-        onClick={switchAccount}
-        disabled={logout.isPending || confirm.isPending}
-        className="text-xs text-sub underline-offset-2 hover:text-ink hover:underline disabled:opacity-60"
-      >
+      <Button variant="quiet" className="-mb-2" onClick={switchAccount} disabled={logout.isPending || confirm.isPending}>
         {t('slack.linkOtherAccount')}
-      </button>
+      </Button>
     </Card>
   )
 }

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-10
+- Amended by: ADR 3044 (recovery items come back at one press)
 
 ## Context
 A device copy (ADR 2200) holds an old state of a page plus, possibly, edits the server never got.

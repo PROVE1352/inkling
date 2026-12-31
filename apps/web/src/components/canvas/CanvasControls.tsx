@@ -11,7 +11,7 @@ export const FIT_VIEW: FitViewOptions = {
 }
 
 const button =
-  'flex h-8 w-8 items-center justify-center rounded-md text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-40 max-sm:h-10 max-sm:w-10'
+  'flex h-8 w-8 items-center justify-center rounded-md text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:pointer-events-none disabled:opacity-40 max-sm:h-11 max-sm:w-11 pointer-coarse:h-11 pointer-coarse:w-11'
 
 /** Zoom, fit, and "hold still" (nothing moves by accident while looking around). */
 export function CanvasControls({
@@ -34,7 +34,7 @@ export function CanvasControls({
       aria-pressed={extra.pressed}
       aria-label={label}
       title={label}
-      className={`${button} ${extra.pressed ? '!bg-accent-soft !text-accent' : ''}`}
+      className={`${button} ${extra.pressed ? '!bg-active !text-ink' : ''}`}
     >
       {icon}
     </button>
@@ -44,7 +44,7 @@ export function CanvasControls({
       <div
         role="group"
         aria-label={t('canvas.a11yControls')}
-        className="flex flex-col gap-0.5 rounded-lg border border-line bg-app p-1 shadow-md"
+        className="nd-menu flex flex-col gap-0.5 p-1!"
       >
         {item(t('canvas.a11yZoomIn'), <PlusIcon size={16} />, () => void flow.zoomIn({ duration: 150 }), { disabled: atMax })}
         {item(t('canvas.a11yZoomOut'), <MinusIcon size={16} />, () => void flow.zoomOut({ duration: 150 }), { disabled: atMin })}

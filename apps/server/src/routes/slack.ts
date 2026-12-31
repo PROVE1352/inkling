@@ -7,7 +7,7 @@ import { assertSessionLives, getUser, requireUser } from '../auth'
 import type { AuthUser } from '../auth'
 import { db } from '../db/index'
 import { slackIntegrations, slackLinkCodes, slackUserLinks, users, workspaceMembers, workspaces } from '../db/schema'
-import { AppError, forbidden, notFound } from '../errors'
+import { AppError, errorMessage, forbidden, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { slackApi } from '../slack/api'
 import type { AuthTest, ConversationInfo } from '../slack/api'
@@ -53,8 +53,8 @@ function requestOrigin(req: FastifyRequest): string {
   return `${req.protocol}://${req.host}`
 }
 
-const userParams = z.object({ id: z.uuid(), userId: z.uuid() })
-const wsParams = z.object({ workspaceId: z.uuid() })
+const userParams = z.object({ id: z.uuid().toLowerCase(), userId: z.uuid().toLowerCase() })
+const wsParams = z.object({ workspaceId: z.uuid().toLowerCase() })
 
 export async function registerSlackRoutes(app: FastifyInstance): Promise<void> {
   // ---- settings ------------------------------------------------------------
@@ -331,7 +331,7 @@ export async function registerSlackRoutes(app: FastifyInstance): Promise<void> {
         try {
           await handleEventCallback(ok.integ, body, requestOrigin(req))
         } catch (err) {
-          req.log.warn(`[slack] event failed: ${String(err instanceof Error ? err.message : err).slice(0, 200)}`)
+          req.log.warn(`[slack] event failed: ${errorMessage(err).slice(0, 200)}`)
         }
       }
       // Slack wants a 2xx within 3 s; unfurls are answered later through the outbox.

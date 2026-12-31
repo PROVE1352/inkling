@@ -94,7 +94,7 @@ describe('[db] request gates', { skip: !HAS_DB }, async () => {
     assert.equal((await get('/api/workspaces', { authorization: `Bearer ${apiToken}` })).statusCode, 200)
     assert.equal((await get('/api/workspaces', { authorization: `Bearer ${oauthBlocked}`, [MCP_INTERNAL_HEADER]: MCP_INTERNAL_SECRET })).statusCode, 200)
     assert.equal((await mcpInit(oauthBlocked)).statusCode, 200)
-    assert.deepEqual(await collabAuth(blocked), { userId: blocked.id, sessionToken: blocked.cookie.split('=')[1] })
+    assert.deepEqual(await collabAuth(blocked), { userId: blocked.id, name: blocked.name, sessionToken: blocked.cookie.split('=')[1] })
     assert.equal((await get('/api/me/not-exempt', { cookie: blocked.cookie })).statusCode, 200)
   })
 
@@ -123,7 +123,7 @@ describe('[db] request gates', { skip: !HAS_DB }, async () => {
       // somebody the gate lets through is not affected
       assert.equal((await get('/api/workspaces', { cookie: free.cookie })).statusCode, 200)
       assert.equal((await mcpInit(oauthFree)).statusCode, 200)
-      assert.deepEqual(await collabAuth(free), { userId: free.id, sessionToken: free.cookie.split('=')[1] })
+      assert.deepEqual(await collabAuth(free), { userId: free.id, name: free.name, sessionToken: free.cookie.split('=')[1] })
     } finally {
       off()
     }

@@ -90,7 +90,7 @@ export function SaveAsTemplateModal({
               onChange={(e) => setIcon(e.target.value)}
               placeholder="📄"
               maxLength={8}
-              className="w-full rounded-md border border-line bg-transparent px-2 py-1.5 text-center text-base text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+              className="nd-field w-full"
             />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -109,7 +109,7 @@ export function SaveAsTemplateModal({
                 }
               }}
               placeholder={t('saveTemplate.namePlaceholder')}
-              className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+              className="nd-field w-full"
             />
           </div>
         </div>
@@ -129,7 +129,7 @@ export function SaveAsTemplateModal({
               }
             }}
             placeholder={t('saveTemplate.descriptionPlaceholder')}
-            className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+            className="nd-field w-full"
           />
         </div>
 
@@ -141,7 +141,7 @@ export function SaveAsTemplateModal({
             id="tpl-category"
             value={category}
             onChange={(e) => setCategory(e.target.value as TemplateCategory)}
-            className="rounded-md border border-line bg-app px-2 py-1 text-sm text-ink"
+            className="nd-field"
           >
             {TEMPLATE_CATEGORIES.map((c) => (
               <option key={c} value={c}>
@@ -152,7 +152,7 @@ export function SaveAsTemplateModal({
         </div>
 
         <div className="flex flex-col gap-1.5 text-[13px] text-ink">
-          <label className="flex items-start gap-2">
+          <label className="flex items-start gap-2 pointer-coarse:py-3">
             <input
               type="checkbox"
               className="mt-0.5"
@@ -162,7 +162,7 @@ export function SaveAsTemplateModal({
             {t('saveTemplate.includeSubpages')}
           </label>
           {(includeSubpages || page.kind === 'collection') && (
-            <label className="flex items-start gap-2 pl-5">
+            <label className="flex items-start gap-2 pl-5 pointer-coarse:py-3">
               <input
                 type="checkbox"
                 className="mt-0.5"
@@ -175,7 +175,7 @@ export function SaveAsTemplateModal({
           {forcedPrivate ? (
             <p className="text-xs text-sub">{t('saveTemplate.privateForced')}</p>
           ) : (
-            <label className="flex items-start gap-2">
+            <label className="flex items-start gap-2 pointer-coarse:py-3">
               <input type="checkbox" className="mt-0.5" checked={onlyMe} onChange={(e) => setOnlyMe(e.target.checked)} />
               {t('saveTemplate.private')}
             </label>
@@ -188,7 +188,7 @@ export function SaveAsTemplateModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-line px-3 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
+            className="nd-btn"
           >
             {t('common.cancel')}
           </button>
@@ -196,7 +196,7 @@ export function SaveAsTemplateModal({
             type="button"
             onClick={submit}
             disabled={create.isPending}
-            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
+            className="nd-btn nd-btn-primary"
           >
             {create.isPending && <Spinner size={14} />}
             {t('common.save')}

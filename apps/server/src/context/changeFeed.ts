@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { asc, inArray, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
+import { workerTag } from '@inkling/shared'
 import { wrapUntrusted } from '../mcpTools/trust'
 import { db } from '../db/index'
 import { pageChanges, pageChunks } from '../db/schema'
@@ -8,11 +10,13 @@ import { visibleTo } from '../pageDto'
 import { liveWorkspace } from '../workspaceLive'
 import { agentAllowedSql } from '../agentAccess'
 import { reserveCursor } from './changeLog'
+import { joinParts } from './chunker'
 import { diffText } from './diff'
 import type { WorkBudget } from './diff'
 import { estimateTokens, truncateToTokens } from './tokens'
 import { pageInRangeSql } from '../tokenRange'
 import { twoFactorBlockedSql } from '../twoFactorPolicy'
+import { seesLogSql } from '../sight'
 
 /**
  * Change feed reader: `changes_since(cursor)` (docs/adr/0932-*, diff: 0933-*).
@@ -107,6 +111,8 @@ export interface FeedRow {
   smallAfter: string | null
   actorName: string | null
   via: string | null
+  agent?: string | null
+  run?: boolean
   changedAt: number
   visibleNow: boolean
   title: string | null
@@ -158,7 +164,7 @@ interface PageAgg {
   scopeTo?: string | null
   groups: SecGroup[]
   open: Map<string, SecGroup>
-  actors: Map<string, { name: string | null; via: string | null }>
+  actors: Map<string, { name: string | null; via: string | null; worker: string }>
 }
 
 export type UnitKind = 'gone' | 'page_added' | 'rows_added' | 'page' | 'added' | 'modified' | 'removed' | 'renamed' | 'moved'
@@ -226,7 +232,8 @@ export function foldRows(rows: FeedRow[]): FeedUnit[] {
       }
       byPage.set(r.pageId, p)
     }
-    if (r.actorName || r.via) p.actors.set(`${r.actorName ?? ''}\u0000${r.via ?? ''}`, { name: r.actorName, via: r.via })
+    const worker = workerTag(r.agent, r.run)
+    if (r.actorName || r.via) p.actors.set(`${r.actorName ?? ''}\u0000${r.via ?? ''}${worker && `\u0000${worker}`}`, { name: r.actorName, via: r.via, worker })
 
     if (r.anchor === null) {
       p.pageLevelSeq ??= r.seq
@@ -408,9 +415,9 @@ function provenance(p: PageAgg | PageAgg[]): string {
   for (const [key, a] of actors) {
     if (seen.has(key)) continue
     seen.add(key)
-    if (a.name && a.via) parts.push(`by ${a.name} via ${a.via}`)
+    if (a.name && a.via) parts.push(`by ${a.name} via ${a.via}${a.worker}`)
     else if (a.name) parts.push(`by ${a.name}`)
-    else if (a.via) parts.push(`via ${a.via}`)
+    else if (a.via) parts.push(`via ${a.via}${a.worker}`)
   }
   if (parts.length === 0) return ''
   parts.sort(cmp)
@@ -576,7 +583,7 @@ export function feedRowScopeSql(userId: string, workspaceId: string | null): SQL
                 AND ${agentAllowedSql(sql`m.workspace_id`)}
                 -- a workspace whose 2FA requirement blocks the user is left out (docs/adr/1112-*, 1300-*)
                 AND NOT ${twoFactorBlockedSql(sql`m.workspace_id`, userId)})
-       AND (c.scope = 'shared' OR c.owner_id = ${userId})
+       AND ${seesLogSql(sql`c`, userId)}
        -- a range-limited connection sees only changes of pages in its range (docs/adr/1200-*)
        AND ${pageInRangeSql(sql`c.page_id`, sql`c.workspace_id`, userId)}`
 }
@@ -599,7 +606,7 @@ export async function loadRows(
            md5(c.before_text) AS bh, md5(c.after_text) AS ah,
            CASE WHEN c.anchor IS NULL OR c.kind = 'moved' THEN left(c.before_text, 400) END AS "smallBefore",
            CASE WHEN c.anchor IS NULL OR c.kind = 'moved' THEN left(c.after_text, 400) END AS "smallAfter",
-           u.name AS "actorName", c.via_client AS via,
+           u.name AS "actorName", c.via_client AS via, c.agent, c.run_id IS NOT NULL AS run,
            (extract(epoch from c.changed_at) * 1000)::float8 AS "changedAt",
            ${visibleNow} AS "visibleNow",
            CASE WHEN ${visibleNow} THEN pages.title END AS title,
@@ -643,16 +650,19 @@ async function addRenamedVersions(units: FeedUnit[]): Promise<void> {
   const anchors = [...new Set(want.map((u) => u.group!.anchor))]
   const rows = (await db.execute(sql`
     SELECT page_id AS "pageId", anchor, (array_agg(heading_path ORDER BY ord))[1] AS "headingPath",
-           (array_agg(section_hash ORDER BY ord))[1] AS version, md5(string_agg(text, E'\n' ORDER BY ord)) AS h
+           (array_agg(section_hash ORDER BY ord))[1] AS version, array_agg(text ORDER BY ord) AS parts
       FROM page_chunks
      WHERE page_id IN (${sql.join(pages.map((id) => sql`${id}::uuid`), sql`, `)})
        AND anchor IN (${sql.join(anchors.map((a) => sql`${a}`), sql`, `)})
      GROUP BY page_id, anchor
-  `)) as unknown as { pageId: string; anchor: string; headingPath: string; version: string; h: string }[]
+  `)) as unknown as { pageId: string; anchor: string; headingPath: string; version: string; parts: string[] }[]
   const now = new Map(rows.map((r) => [`${r.pageId}\u0000${r.anchor}`, r]))
   for (const u of want) {
     const r = now.get(`${u.page.pageId}\u0000${u.group!.anchor}`)
-    if (r && r.h === u.group!.ah && r.headingPath === u.group!.headingPath) u.version = r.version
+    if (!r || r.headingPath !== u.group!.headingPath) continue
+    // the row has the body, or one from before docs/adr/2938-* with a line break at each cut
+    const texts = [joinParts(r.parts, r.headingPath, r.version), r.parts.join('\n')]
+    if (texts.some((x) => createHash('md5').update(x).digest('hex') === u.group!.ah)) u.version = r.version
   }
 }
 
@@ -672,15 +682,18 @@ export class TextLoader {
         if (v.kind === 'page_added' && !this.content.has(v.page.pageId)) ids.push(v.page.pageId)
       }
       const rows = await db
-        .select({ pageId: pageChunks.pageId, anchor: pageChunks.anchor, headingPath: pageChunks.headingPath, part: pageChunks.part, text: pageChunks.text })
+        .select({ pageId: pageChunks.pageId, anchor: pageChunks.anchor, headingPath: pageChunks.headingPath, part: pageChunks.part, version: pageChunks.sectionHash, text: pageChunks.text })
         .from(pageChunks)
         .where(inArray(pageChunks.pageId, ids))
         .orderBy(asc(pageChunks.pageId), asc(pageChunks.ord))
       const acc = new Map<string, string[]>(ids.map((id) => [id, []]))
-      for (const r of rows) {
+      for (let i = 0; i < rows.length; ) {
+        const r = rows[i]
+        const parts = [r.text]
+        while (rows[++i]?.pageId === r.pageId && rows[i].anchor === r.anchor) parts.push(rows[i].text)
         const lines = acc.get(r.pageId)!
-        if (r.part === 0 && r.headingPath) lines.push(`# ${r.headingPath}`)
-        lines.push(r.text)
+        if (r.headingPath) lines.push(`# ${r.headingPath}`)
+        lines.push(joinParts(parts, r.headingPath, r.version))
       }
       for (const [id, lines] of acc) this.content.set(id, lines.join('\n'))
       return

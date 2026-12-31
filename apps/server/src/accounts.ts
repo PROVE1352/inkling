@@ -144,6 +144,8 @@ interface PasswordChange {
   resolvedBy?: string | null
   expectPasswordHash?: string
   reset?: boolean
+  /** issued by an admin: the person is asked to choose their own */
+  temporary?: boolean
 }
 
 /** A sign-in service that a reset disconnected, as the person knows it. */
@@ -161,7 +163,7 @@ async function replacePassword(
 ): Promise<DisconnectedLogin[]> {
   const changed = await tx
     .update(users)
-    .set({ passwordHash })
+    .set({ passwordHash, passwordTemporary: opts.temporary === true })
     .where(and(eq(users.id, userId), opts.expectPasswordHash === undefined ? undefined : eq(users.passwordHash, opts.expectPasswordHash)))
     .returning({ id: users.id })
   if (opts.expectPasswordHash !== undefined && changed.length === 0) {

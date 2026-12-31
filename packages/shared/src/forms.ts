@@ -28,6 +28,12 @@ export const FORM_LIMITS = {
   url: 2000,
   /** bytes of a public submission body */
   bodyBytes: 32 * 1024,
+  /** characters of a property name in a public submission */
+  name: 100,
+  /** public answers one address may send a minute */
+  perAddressMinute: 10,
+  /** public answers one form takes an hour, whatever their source */
+  perFormHour: 300,
 } as const
 
 /** Property types a form can ask for. Person is for member forms only (public visitors cannot see members). */
@@ -54,6 +60,8 @@ export const formSettingsSchema = z.object({
   successMessage: z.string().max(500).optional(),
   /** The public link takes answers until this moment (docs/adr/2811-*); members are not held to it. */
   closesAt: z.iso.datetime({ offset: true }).optional(),
+  /** Made in "Connect another site" (docs/adr/3165-*), which lists it and takes it away again. Changes nothing about the form. */
+  forSite: z.boolean().optional(),
 })
 export type FormSettings = z.infer<typeof formSettingsSchema>
 
@@ -125,6 +133,10 @@ function option(opts: SelectOption[] | undefined, v: unknown): string | null {
   return (list.find((o) => o.id === s) ?? list.find((o) => o.name.toLowerCase() === s.toLowerCase()))?.id ?? null
 }
 
+/** Characters the database cannot keep: NUL, and half of a surrogate pair. */
+const UNSTORABLE = /[\u0000\p{Cs}]/u
+const unstorable = (v: unknown): boolean => (typeof v === 'string' ? UNSTORABLE.test(v) : Array.isArray(v) && v.some(unstorable))
+
 /**
  * Submitted values → row title and props for the fields the form asks for. Keys the form does not
  * ask for are ignored (a visitor cannot write any other property). Empty answers are left out; a
@@ -139,7 +151,11 @@ export function formSubmissionProps(
 ): FormConversion {
   const out: FormConversion = { title: '', props: {}, problems: {} }
   for (const q of formFields(settings, fields, opts)) {
-    const raw = values[q.fieldId]
+    const raw = Object.hasOwn(values, q.fieldId) ? values[q.fieldId] : undefined
+    if (unstorable(raw)) {
+      out.problems[q.fieldId] = 'invalid'
+      continue
+    }
     const empty = raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '') || (Array.isArray(raw) && raw.length === 0)
     const f = q.field
     if (!f) {
@@ -152,7 +168,8 @@ export function formSubmissionProps(
         out.problems[q.fieldId] = 'invalid'
         continue
       }
-      out.title = raw.trim().replace(/[\r\n]+/g, ' ').slice(0, 300)
+      // cut after a whole character
+      out.title = raw.trim().replace(/[\r\n]+/g, ' ').slice(0, 300).replace(/\p{Cs}$/u, '')
       continue
     }
     if (f.type === 'checkbox') {
@@ -211,6 +228,39 @@ export function formSubmissionProps(
   return out
 }
 
+/** Why a name in a submission by name was not taken: not a question of this form, or more than one. */
+export type FormNameProblem = 'unknown' | 'ambiguous'
+
+const cleanName = (s: string) => s.normalize('NFC').trim()
+
+/** The name a program sends for a question: the property's own, or 'title' for the row title. */
+export const formQuestionName = (q: { field: CollectionField | null }): string => (q.field ? q.field.name : FORM_TITLE_FIELD)
+
+/**
+ * A submission by property name → the same by id (docs/adr/3165-*). A name is looked for among the questions of the form
+ * and nowhere else, so the answer for a property the form does not ask for is that of a name nobody ever used. Upper and
+ * lower case count only when they tell two questions apart.
+ */
+export function formValuesByName(
+  settings: FormSettings | undefined,
+  fields: CollectionField[],
+  byName: Record<string, unknown>,
+  opts: { public: boolean },
+): { values: Record<string, unknown>; problems: Record<string, FormNameProblem> } {
+  const questions = formFields(settings, fields, opts).map((q) => ({ id: q.fieldId, name: cleanName(formQuestionName(q)) }))
+  const values = new Map<string, unknown>()
+  const problems: [string, FormNameProblem][] = []
+  for (const [sent, value] of Object.entries(byName)) {
+    const name = cleanName(sent)
+    const exact = questions.filter((q) => q.name === name)
+    const found = exact.length ? exact : questions.filter((q) => q.name.toLowerCase() === name.toLowerCase())
+    if (!found.length) problems.push([sent, 'unknown'])
+    else if (found.length > 1 || values.has(found[0].id)) problems.push([sent, 'ambiguous'])
+    else values.set(found[0].id, value)
+  }
+  return { values: Object.fromEntries(values), problems: Object.fromEntries(problems) }
+}
+
 // ---------------------------------------------------------------------------
 // public link (members) and public form (visitors)
 // ---------------------------------------------------------------------------
@@ -251,7 +301,11 @@ export interface PublicFormDTO {
 /** POST /api/public/forms/:token */
 export const publicFormSubmitSchema = z
   .object({
-    values: z.record(z.string().max(40), z.unknown()),
+    /** by property id: what the form's own page sends. Ids the form does not ask for are passed over. */
+    values: z.record(z.string().max(40), z.unknown()).optional(),
+    /** by property name, for programs (docs/adr/3165-*). Every name must be a question of the form. */
+    byName: z.record(z.string().max(FORM_LIMITS.name), z.unknown()).optional(),
     [FORM_HONEYPOT_FIELD]: z.string().max(500).optional(),
   })
   .strict()
+  .refine((b) => (b.values === undefined) !== (b.byName === undefined), { message: 'values or byName' })

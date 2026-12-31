@@ -38,13 +38,13 @@ export function problemLines(problems: { row: number; message: string }[], batch
   return [...all.slice(0, 20), ...(all.length > 20 ? [`… ${all.length - 20} more problems`] : [])].join('\n')
 }
 
-export async function writeRows(mcp: Mcp, collectionId: string, rows: InputRow[], template: string, key: string): Promise<{ ids: string[]; notes: string[] }> {
+export async function writeRows(mcp: Mcp, collectionId: string, rows: InputRow[], template: string, key: string, from?: string[]): Promise<{ ids: string[]; notes: string[] }> {
   try {
-    const { text, meta } = await mcp.call('create_rows', { collectionId, rows: rows.map((r) => ({ ...r.properties, Title: r.title })), template, key })
+    const { text, meta } = await mcp.call('create_rows', { collectionId, rows: rows.map((r) => ({ ...r.properties, Title: r.title })), template, key, ...(from ? { from } : {}) })
     const m = metaOf(meta)
     if (m.status !== 'added' && m.status !== 'repeated') throw new CliError(EXIT.FAILED, 'the server did not say whether the rows were added', undefined, true)
     // e.g. links the server ignored
-    return { ids: (m.rows ?? []).map((r) => r.id), notes: text.split('\n').filter((l) => l.startsWith('Note: ')) }
+    return { ids: (m.rows ?? []).map((r) => r.id), notes: text.split('\n').filter((l) => l.startsWith('Note: ') || l.startsWith('Changed since you read it: ')) }
   } catch (err) {
     if (!(err instanceof CliError)) throw err
     // The key was made for this batch alone, so whoever used it added these rows.

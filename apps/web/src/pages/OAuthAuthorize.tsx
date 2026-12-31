@@ -7,6 +7,8 @@ import { AuthWait } from '../components/AuthWait'
 import { fmtList, useT } from '../i18n'
 import type { AccessRange } from '@inkling/shared'
 import { RangePicker } from '../components/RangePicker'
+import { Button, buttonClass } from '../components/ui/Button'
+import { Choice } from '../components/ui/Field'
 
 /**
  * OAuth consent screen for MCP connectors (/oauth/authorize).
@@ -95,7 +97,7 @@ export function OAuthAuthorize() {
         <p className="text-sm text-ink">{t('oauth.allowedPick')}</p>
         <a
           href={loopbackUrl}
-          className="rounded-md bg-accent px-3 py-2 text-center text-sm font-medium text-white hover:opacity-90"
+          className={buttonClass('primary')}
         >
           {t('oauth.backToLocalApp')}
         </a>
@@ -103,18 +105,16 @@ export function OAuthAuthorize() {
           <p className="text-xs text-sub">
             {withBold(t('oauth.sshHint'))}
           </p>
-          <code className="block break-all rounded-md border border-line bg-hover px-2 py-1.5 text-xs text-ink">
+          <code className="nd-code block break-all">
             {cmd}
           </code>
-          <button
-            type="button"
+          <Button
             onClick={() => {
               void navigator.clipboard?.writeText(cmd).then(() => setCopied(true))
             }}
-            className="rounded-md border border-line px-3 py-1.5 text-xs text-ink hover:bg-hover"
           >
             {copied ? t('common.copied') : t('oauth.copyCommand')}
-          </button>
+          </Button>
         </div>
       </>
     )
@@ -136,7 +136,7 @@ export function OAuthAuthorize() {
         </p>
         {doc && (
           // The name comes from the app's own document; the client_id host is what identifies it (docs/adr/2282-*).
-          <div data-testid="oauth-client-host" className="rounded-md border border-line bg-hover px-2.5 py-2 text-xs leading-relaxed">
+          <div data-testid="oauth-client-host" className="rounded-md bg-hover px-3 py-2 text-xs leading-relaxed">
             <p className="font-medium text-ink">
               {t('oauthCimd.identity', { host: doc.host })}
             </p>
@@ -173,32 +173,18 @@ export function OAuthAuthorize() {
                 })}
           </p>
         )}
-        <fieldset className="flex flex-col gap-1.5">
-          <legend className="mb-1 text-xs font-medium text-ink">{t('oauth.accessLabel')}</legend>
+        <fieldset className="flex min-w-0 flex-col gap-0.5">
+          <legend className="mb-1.5 text-xs font-medium text-sub">{t('oauth.accessLabel')}</legend>
           {(['write', 'read'] as const).map((opt) => (
-            <label
+            <Choice
               key={opt}
-              className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${
-                access === opt ? 'border-accent' : 'border-line'
-              } ${opt === 'write' && readOnlyRequested ? 'cursor-not-allowed opacity-50' : ''}`}
-            >
-              <input
-                type="radio"
-                name="oauth-access"
-                className="mt-0.5"
-                checked={access === opt}
-                disabled={opt === 'write' && readOnlyRequested}
-                onChange={() => setAccessChoice(opt)}
-              />
-              <span className="flex flex-col">
-                <span className="font-medium text-ink">
-                  {opt === 'write' ? t('oauth.accessWrite') : t('oauth.accessRead')}
-                </span>
-                <span className="text-sub">
-                  {opt === 'write' ? t('oauth.accessWriteHint') : t('oauth.accessReadHint')}
-                </span>
-              </span>
-            </label>
+              name="oauth-access"
+              checked={access === opt}
+              disabled={opt === 'write' && readOnlyRequested}
+              onChange={() => setAccessChoice(opt)}
+              title={opt === 'write' ? t('oauth.accessWrite') : t('oauth.accessRead')}
+              hint={opt === 'write' ? t('oauth.accessWriteHint') : t('oauth.accessReadHint')}
+            />
           ))}
           {readOnlyRequested && <p className="text-xs text-sub">{t('oauth.accessReadRequested')}</p>}
         </fieldset>
@@ -219,36 +205,25 @@ export function OAuthAuthorize() {
           </p>
         )}
         <div className="mt-1 flex gap-2">
-          <button
-            type="button"
-            onClick={() => decide('deny')}
-            disabled={authorize.isPending}
-            className="flex-1 rounded-md border border-line px-3 py-2 text-sm text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-60"
-          >
+          <Button className="flex-1" disabled={authorize.isPending} onClick={() => decide('deny')}>
             {t('oauth.deny')}
-          </button>
-          <button
-            type="button"
-            onClick={() => decide('allow')}
-            disabled={authorize.isPending || !range}
-            className="flex flex-1 items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-60"
-          >
-            {authorize.isPending && <Spinner size={16} className="border-white/40 border-t-white" />}
+          </Button>
+          <Button className="flex-1" variant="primary" busy={authorize.isPending} disabled={!range} onClick={() => decide('allow')}>
             {t('oauth.allow')}
-          </button>
+          </Button>
         </div>
       </>
     )
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
+    <div className="nd-ground flex min-h-full items-center justify-center px-3 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-2">
           <img src="/icon.svg" alt="Inkling" className="h-12 w-12" />
           <h1 className="text-xl font-bold text-ink">{t('oauth.title')}</h1>
         </div>
-        <div className="flex flex-col gap-3 rounded-lg border border-line bg-app p-6">{body}</div>
+        <div className="nd-panel flex flex-col gap-4 p-5!">{body}</div>
       </div>
     </div>
   )

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { useGraph } from '../../api'
 import { useT } from '../../i18n'
+import { useDialogFocus } from '../../lib/dialogFocus'
 import { setLocalGraphPref, usePrefs } from '../../lib/prefs'
 import { ExpandIcon, GraphIcon, XIcon } from '../Icons'
 import { GraphCanvas } from './GraphCanvas'
@@ -95,14 +96,9 @@ export function LocalGraph({ wsId, focusId }: { wsId: string; focusId: string })
   const onOpen = useCallback((id: string) => navigate(`/w/${wsId}/p/${id}`), [navigate, wsId])
   const openGlobal = () => navigate(`/w/${wsId}/graph?focus=${focusId}`)
 
-  useEffect(() => {
-    if (!expanded) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExpanded(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [expanded])
+  const boxRef = useRef<HTMLDivElement>(null)
+  const shrink = useCallback(() => setExpanded(false), [])
+  const keys = useDialogFocus({ box: boxRef, open: expanded, onClose: shrink })
 
   // Close the modal when navigating to another page
   useEffect(() => setExpanded(false), [focusId])
@@ -153,16 +149,19 @@ export function LocalGraph({ wsId, focusId }: { wsId: string; focusId: string })
       {expanded &&
         createPortal(
           <div
+            {...keys}
             className="nd-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-6"
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) setExpanded(false)
             }}
           >
             <div
+              ref={boxRef}
+              tabIndex={-1}
               role="dialog"
               aria-modal="true"
               aria-label={t('localGraph.title')}
-              className="nd-dialog flex h-full max-h-[900px] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-line bg-app shadow-xl"
+              className="nd-dialog flex h-full max-h-[900px] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-line bg-app shadow-xl outline-none"
             >
               <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
                 <span className="flex items-center gap-1.5 text-sm font-medium text-ink">

@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { INBOX_KINDS } from '@inkling/shared'
 import type { InboxKind } from '@inkling/shared'
+import { answeredBy } from '../routes/inbox'
 import type { InboxItem } from '../routes/inbox'
 import { call, estimateTokens, text, ToolError, uuid, wrap, wrapWrite } from './core'
 import type { ToolCtx } from './core'
@@ -84,16 +85,18 @@ export function formatInbox(
   for (const i of r.items) {
     const by = i.actorName ? `${cleanText(i.actorName)}${i.via ? ` (via ${attr(i.via)})` : ''}` : i.via ? `via ${attr(i.via)}` : 'someone'
     // A hand-off from another member is that member's request, not the person's (docs/adr/2576-*).
-    const other = i.handoff === true && byOthers.has(i.seq)
-    const who = other ? `requested by another person: ${by}` : by
+    const answer = i.type === 'question_answer'
+    const other = !answer && i.handoff === true && byOthers.has(i.seq)
+    const who = answer ? answeredBy(i, by) : other ? `requested by another person: ${by}` : by
     const where = i.pageId
       ? `page ${i.pageId} "${cleanText(i.pageTitle?.trim() || 'Untitled')}"${i.anchor ? ` §${attr(i.anchor)}` : ''}`
       : `workspace ${i.workspaceId ?? '?'}`
     const head =
       // a hand-off to this connection (docs/adr/1863-*) says so; other lines are byte-identical to 0.14
-      `${i.seq} | ${i.kind}${i.type === 'comment_mention' ? ' (comment)' : i.type === 'doc_mention' ? ' (body)' : ''}${i.handoff ? ' → this connection' : ''} | ${where} | ${who}` +
-      `${i.count > 1 ? ` | ×${i.count}` : ''} | can: ${i.can ?? 'n/a'} | ${i.read ? 'seen by person' : 'unseen'} | ${minute(i.createdAt)}`
-    const block = i.excerpt ? `${head}\n${wrapUntrusted(i.excerpt, { source: 'inbox', id: i.seq })}` : head
+      `${i.seq} | ${i.kind}${i.type === 'comment_mention' ? ' (comment)' : i.type === 'doc_mention' ? ' (body)' : answer ? ' (answer)' : ''}${i.handoff ? ' → this connection' : ''} | ${where} | ${who}` +
+      `${i.count > 1 ? ` | ×${i.count}` : ''}${i.threadId ? ` | t:${i.threadId}` : ''} | can: ${i.can ?? 'n/a'} | ${i.read ? 'seen by person' : 'unseen'} | ${minute(i.createdAt)}`
+    const said = i.excerpt && i.question ? `${i.excerpt}\n(answers the question: ${i.question})` : i.excerpt
+    const block = said ? `${head}\n${wrapUntrusted(said, { source: 'inbox', id: i.seq })}` : head
     const cost = estimateTokens(block)
     if (listed > 0 && used + cost > budget) break
     lines.push(block)

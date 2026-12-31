@@ -2,6 +2,7 @@
 // The widths come from the values themselves, estimated from their text, so nothing is measured in the DOM,
 // and they do not change while a long list scrolls.
 import type { CollectionField } from '@inkling/shared'
+import { fileItems, isPictureItem } from '@inkling/shared'
 import { formatValue } from './collection'
 
 export interface ListColumn {
@@ -35,6 +36,11 @@ function valueWidth(f: CollectionField, value: unknown, memberName: (id: string)
   if (f.type === 'checkbox' || typeof value === 'boolean') return MIN
   // the titles behind a relation are not known here
   if (f.type === 'relation') return MAX
+  // three small pictures or names, then how many more (cells/FilesCell.tsx)
+  if (f.type === 'files') {
+    const items = fileItems(value)
+    return items.slice(0, 3).reduce((w, x) => w + (isPictureItem(x) ? 20 : textWidth(x.name) + 16) + 4, items.length > 3 ? 18 : -4)
+  }
   const text = formatValue(f, value, memberName)
   if (f.type === 'select') return text ? textWidth(text) + 14 : 0
   if (f.type === 'multiSelect') return text ? text.split(', ').reduce((w, name) => w + textWidth(name) + 18, -4) : 0

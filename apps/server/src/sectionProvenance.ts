@@ -6,6 +6,7 @@ import { db } from './db/index'
 import type { PageRow } from './pageDto'
 import { revertInfo } from './revert'
 import { pageInRangeSql } from './tokenRange'
+import { seesLogSql } from './sight'
 
 /**
  * Section marks (docs/adr/1627-*): for each current section of a document page, the newest row of
@@ -32,7 +33,7 @@ export async function sectionProvenance(page: PageRow, userId: string): Promise<
       FROM page_changes c
       LEFT JOIN users u ON u.id = c.actor_id
      WHERE c.page_id = ${page.id} AND c.anchor IS NOT NULL
-       AND (c.scope = 'shared' OR c.owner_id = ${userId})
+       AND ${seesLogSql(sql`c`, userId)}
        AND ${pageInRangeSql(sql`c.page_id`, sql`c.workspace_id`, userId)}
      ORDER BY c.anchor, c.seq DESC
   `)) as unknown as {

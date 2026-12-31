@@ -15,4 +15,10 @@ export default {
   'dbView.changeView': 'Change view',
   'dbView.viewDeleted': 'The saved view was deleted; showing “{name}”.',
   'dbView.noViews': 'This database has no views.',
+  'dbView.undoKept': 'Cells changed by someone else since then were left as they are.',
+  'dbView.undoRowKept': 'This row was changed after it was added, so it was left as it is.',
+  'dbView.rowTrashed': 'The row was moved to the trash.',
+  'dbView.rowBack': 'The row is back.',
+  'dbView.rowBeside': 'Row',
+  'dbView.openRowPage': 'Open as page',
 } as const

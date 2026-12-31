@@ -10,7 +10,7 @@ import { isAvailable, runCommand } from './handlers'
 import './overrides'
 
 export { SHORTCUTS, shortcutById, currentKeys, type ShortcutDef } from './registry'
-export { bindCommand, isAvailable, runCommand, useCommand, onCommandsChanged } from './handlers'
+export { bindCommand, holdCommands, isAvailable, runCommand, useCommand, onCommandsChanged } from './handlers'
 export { useShortcutKeys, saveOverrides, getOverrides, onShortcutsChanged } from './overrides'
 
 export const PLATFORM: Platform = isMac ? 'mac' : 'other'
@@ -61,6 +61,14 @@ export function dispatchKeydown(e: KeyboardEvent): boolean {
     }
   }
   return false
+}
+
+/** Would this keydown run an app command? A dialog keeps such a key from the page and from the browser. */
+export function isAppKey(e: KeyboardEvent): boolean {
+  const k = toKeyEvent(e)
+  if (k.isComposing || k.keyCode === 229) return false
+  const kind = targetKind(e.target)
+  return APP_DEFS.some((def) => boundKeys(def.id, PLATFORM).some((spec) => matchKey(spec, k, PLATFORM) && allowedIn(spec, def.inInputs, kind)))
 }
 
 /** Installs the one window keydown listener for app shortcuts (AppLayout). */

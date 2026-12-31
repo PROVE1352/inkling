@@ -20,6 +20,7 @@ import { querySlashItem } from './blocks/QueryBlock'
 import { mathSlashItems } from './blocks/Math'
 import { tableSizeSlashItems } from './tableSlash'
 import { insertSizedTable } from '../lib/tableQuickInput'
+import { caretInCell, pickPicturesForCell } from '../lib/cellImages'
 import { columnsSlashItems } from './blocks/Columns'
 import { useT, type TKey } from '../i18n'
 import { insertFromSlash, withCaretBelow, type SlashEditor } from '../lib/slashInsert'
@@ -77,6 +78,8 @@ export function SlashMenu({ editor }: { editor: BlockNoteEditor<any, any, any> }
         // BlockNote's Korean table answers to "표" only, so "/table" would pick another block; and its
         // own item makes a table without a header row (docs/adr/2784-*)
         if (key === 'table') return { ...item, aliases: [...(item.aliases ?? []), 'table', '표'], onItemClick: () => void insertSizedTable(editor, 3, 2) }
+        // in a table cell the picture goes into the cell (docs/adr/2953-*), not into a block below the table
+        if (key === 'image' && caretInCell(editor) !== null) return { ...item, onItemClick: () => pickPicturesForCell(editor) }
         return CARET_BELOW.has(key)
           ? {
               ...item,

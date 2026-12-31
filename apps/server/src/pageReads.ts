@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { db } from './db/index'
+import { errorText } from './errors'
 
 /**
  * Page read counters (docs/adr/0953-*): how often a page is read, per server-local day, by people
@@ -83,7 +84,7 @@ export async function flushReads(log: (msg: string) => void = () => {}): Promise
         buffer.set(key, Math.min((buffer.get(key) ?? 0) + r.n, DAILY_READ_CAP))
       }
     }
-    log(`[inkling] page read counter flush failed: ${String(err)}`)
+    log(`[inkling] page read counter flush failed: ${errorText(err)}`)
   }
   return written
 }

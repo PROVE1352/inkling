@@ -313,7 +313,7 @@ describe('[db] terms and consent (LEGAL_DIR)', { skip: !HAS_DB }, async () => {
     assert.equal((await get('/api/workspaces', { authorization: `Bearer ${apiToken}` })).statusCode, 200)
     assert.equal((await get('/api/workspaces', { authorization: `Bearer ${oauthToken}`, [MCP_INTERNAL_HEADER]: MCP_INTERNAL_SECRET })).statusCode, 200)
     assert.equal((await mcpInit(oauthToken)).statusCode, 200)
-    assert.deepEqual(await collabAuth(blocked), { userId: blocked.id, sessionToken: blocked.cookie.split('=')[1] })
+    assert.deepEqual(await collabAuth(blocked), { userId: blocked.id, name: blocked.name, sessionToken: blocked.cookie.split('=')[1] })
     const me = (await get('/api/auth/me', { cookie: blocked.cookie })).json() as { user: Record<string, unknown> }
     assert.equal('consentRequired' in me.user, false)
   })

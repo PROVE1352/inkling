@@ -8,16 +8,13 @@ import { useMySlackLinks, useRemoveMySlackLink } from '../../slackApi'
 import { Modal } from '../Modal'
 import { Row } from '../SettingsRows'
 import { Spinner } from '../Spinner'
+import { buttonClass } from '../ui/Button'
 
-const smallBtn =
-  'rounded-md border border-line px-2 py-1 max-sm:min-h-10 max-sm:px-3 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-40'
-const btn =
-  'flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition duration-150 disabled:opacity-60'
-const btnPlain = `${btn} border border-line text-ink hover:bg-hover`
-const btnMain = `${btn} bg-accent text-white hover:opacity-90 active:scale-[.98]`
-const btnDanger = `${btn} bg-red-600 text-white hover:opacity-90 active:scale-[.98]`
-const input =
-  'w-full rounded-md border border-line bg-app px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const smallBtn = buttonClass('default', 'sm')
+const btnPlain = buttonClass()
+const btnMain = buttonClass('primary')
+const btnDanger = buttonClass('dangerFill')
+const input = 'nd-field w-full'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(getLocale())
 

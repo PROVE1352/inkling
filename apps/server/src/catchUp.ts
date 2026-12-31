@@ -1,8 +1,9 @@
 import { and, eq, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
-import { shortConnection } from '@inkling/shared'
+import { shortConnection, workerTag } from '@inkling/shared'
 import type { DateItemDTO, LaterItemDTO, TeamAgentsDTO } from '@inkling/shared'
 import { agentAllowedSql } from './agentAccess'
+import { PUBLIC_FORM_VIA } from './agentVia'
 import { db } from './db/index'
 import { catchUpMarkers } from './db/schema'
 import { env } from './env'
@@ -30,10 +31,11 @@ import { estimateTokens, truncateToTokens } from './context/tokens'
 import { archivedNote, defaultSearchScope } from './workspaceListing'
 import { collectDateItems } from './md/dateItems'
 import { readLater } from './later'
-import { readInbox } from './routes/inbox'
+import { answeredBy, readInbox } from './routes/inbox'
 import type { InboxItem } from './routes/inbox'
-import { attr, wrapUntrusted } from './mcpTools/trust'
+import { attr, cleanText, wrapUntrusted } from './mcpTools/trust'
 import { readTeamAgents } from './teamAgents'
+import { seesPageSql } from './sight'
 
 /**
  * catch_up (docs/adr/1520-*): "what happened while I was away" in one call. The server has no
@@ -406,10 +408,11 @@ async function pageAggregates(
     ), agg AS (
       SELECT page_id, min(workspace_id::text) AS ws, count(*)::int AS n,
              -- by others = an identified other person; a change nobody could be credited with is
-             -- counted apart and only tips the page to "others" when none of it is yours (docs/adr/1653-*)
-             count(*) FILTER (WHERE actor_id IS NOT NULL AND actor_id <> ${userId}::uuid)::int AS others,
+             -- counted apart and only tips the page to "others" when none of it is yours (docs/adr/1653-*).
+             -- What came through a public form is no work of the person who turned the form on (docs/adr/3165-*).
+             count(*) FILTER (WHERE actor_id IS NOT NULL AND (actor_id <> ${userId}::uuid OR via_client IS NOT DISTINCT FROM ${PUBLIC_FORM_VIA}))::int AS others,
              count(*) FILTER (WHERE actor_id IS NULL)::int AS unattributed,
-             count(*) FILTER (WHERE actor_id = ${userId}::uuid)::int AS own,
+             count(*) FILTER (WHERE actor_id = ${userId}::uuid AND via_client IS DISTINCT FROM ${PUBLIC_FORM_VIA})::int AS own,
              bool_or(kind = 'page_added') AS added,
              (array_agg(kind ORDER BY seq DESC) FILTER (WHERE kind IN ('page_trashed', 'page_restored')))[1] AS trash,
              (array_agg(kind ORDER BY seq) FILTER (WHERE kind IN ('page_trashed', 'page_restored')))[1] AS "firstTrash",
@@ -425,7 +428,7 @@ async function pageAggregates(
            ${visibleNow} AS "visibleNow", CASE WHEN ${visibleNow} THEN pages.title END AS title,
            coalesce(pages.created_by = ${userId}::uuid, false) AS mine,
            pages.kind, pages.parent_id AS "parentId", coalesce(parent.kind = 'collection', false) AS "isRow",
-           CASE WHEN parent.id IS NOT NULL AND parent.deleted_at IS NULL AND (parent.scope = 'shared' OR parent.created_by = ${userId}::uuid)
+           CASE WHEN parent.id IS NOT NULL AND parent.deleted_at IS NULL AND ${seesPageSql(sql`parent`, userId)}
                  AND ${pageInRangeSql(sql`parent.id`, sql`parent.workspace_id`, userId)} THEN parent.title END AS "parentTitle",
            count(*) OVER ()::int AS total,
            count(*) FILTER (WHERE agg."byOthers") OVER ()::int AS "totalOthers",
@@ -468,9 +471,10 @@ async function pageAggregates(
   const actors = new Map<string, ActorCount[]>()
   if (ids.length) {
     const ar = (await db.execute(sql`
-      SELECT c.page_id AS "pageId", u.name, c.via_client AS via, count(*)::int AS n,
-             (c.actor_id IS NOT DISTINCT FROM ${userId}::uuid) AS me
-        FROM page_changes c LEFT JOIN users u ON u.id = c.actor_id
+      SELECT c.page_id AS "pageId", u.name, c.via_client AS via, count(*)::int AS n, (u.id IS NOT DISTINCT FROM ${userId}::uuid) AS me
+        FROM page_changes c
+        -- to the person who turned a public form on: "someone via public form", not "you"
+        LEFT JOIN users u ON u.id = c.actor_id AND NOT (c.actor_id = ${userId}::uuid AND c.via_client IS NOT DISTINCT FROM ${PUBLIC_FORM_VIA})
        WHERE c.seq > ${from}::bigint AND c.seq <= ${to}::bigint
          AND c.page_id = ANY(${`{${ids.join(',')}}`}::uuid[]) AND ${feedRowScopeSql(userId, ws)}
        GROUP BY 1, 2, 3, 5
@@ -584,7 +588,12 @@ interface CommentRow {
   via: string | null
   root: boolean
   pageMine: boolean
+  /** Of a thread's first comment that is a question of an agent (docs/adr/3073-*). */
+  question?: 'open' | 'answered' | null
 }
+
+/** "you" is the person; what an agent of theirs wrote is "you via Claude Code" (docs/adr/3073-*). */
+const writer = (r: Pick<CommentRow, 'mine' | 'author' | 'via'>) => `${r.mine ? 'you' : r.author ?? 'someone'}${r.via ? ` via ${r.via}` : ''}`
 
 /** `AND NOT col = ANY(skip)`, nothing when the list is empty. */
 function skipSql(col: SQL, skip: string[]): SQL {
@@ -604,7 +613,8 @@ async function newComments(userId: string, sinceMs: number, untilMs: number, ws:
   const cols = sql`cm.id, cm.thread_id AS "threadId", cm.page_id AS "pageId", pages.workspace_id AS "workspaceId",
            pages.title, left(cm.body, 600) AS body, cm.created_at AS "createdAt",
            (cm.author_id IS NOT DISTINCT FROM ${userId}::uuid) AS mine, a.name AS author, cm.via_client AS via,
-           (cm.id = cm.thread_id) AS root, (pages.created_by = ${userId}::uuid) AS "pageMine"`
+           (cm.id = cm.thread_id) AS root, (pages.created_by = ${userId}::uuid) AS "pageMine",
+           (SELECT CASE WHEN cq.answer_id IS NULL THEN 'open' ELSE 'answered' END FROM comment_questions cq WHERE cq.thread_id = cm.id) AS question`
   const rows = (await db.execute(sql`
     SELECT ${cols}
       FROM comments cm JOIN pages ON pages.id = cm.page_id LEFT JOIN users a ON a.id = cm.author_id
@@ -642,11 +652,12 @@ export function inboxItems(items: InboxItem[]): Item[] {
   return items.map((i) => {
     const by = i.actorName ? `${i.actorName}${i.via ? ` via ${i.via}` : ''}` : i.via ? `via ${i.via}` : 'someone'
     // a hand-off from another member is that member's request, not the person's (docs/adr/2576-*), as in inbox
-    const who = i.handoff && i.byOther ? `requested by another person: ${by}` : by
+    const who = i.type === 'question_answer' ? answeredBy(i, by) : i.handoff && i.byOther ? `requested by another person: ${by}` : by
     const where = i.pageId ? `page ${q(i.pageTitle)} ${i.pageId}${i.anchor ? ` §${attr(i.anchor)}` : ''}` : `workspace ${i.workspaceId ?? '?'}`
-    const kind = `${i.kind}${i.type === 'comment_mention' ? ' (comment)' : i.type === 'doc_mention' ? ' (body)' : ''}${i.handoff ? ' → this connection' : ''}`
+    const kind = `${i.kind}${i.type === 'comment_mention' ? ' (comment)' : i.type === 'doc_mention' ? ' (body)' : i.type === 'question_answer' ? ' (answer)' : ''}${i.handoff ? ' → this connection' : ''}`
     const head = [`- ${kind} · ${where} · by ${who}${i.count > 1 ? ` ×${i.count}` : ''} · can: ${i.can ?? 'n/a'} · ${minute(i.createdAt)} · inbox ${i.seq}`]
     if (i.excerpt) head.push(`    ${one(i.excerpt)}`)
+    if (i.question) head.push(`    to the question: ${one(i.question, 160)}`)
     return { group: 'you' as const, score: (INBOX_SCORE[i.kind] ?? 0.9) + (i.read ? 0 : 0.02) + (i.handoff ? 0.03 : 0), key: `you:${i.seq.padStart(20, '0')}`, head }
   })
 }
@@ -669,12 +680,13 @@ export function teamItems(
   for (const p of t.people) {
     for (const c of p.claims) {
       if (c.connection === o.connection) continue
+      if (c.ended) continue
       const left = Math.max(1, Math.round(c.ttlSeconds / 60))
       out.push({
         group: 'team',
         score: 0.7,
         key: `team:c:${c.expiresAt}:${c.pageId}:${c.connection}`,
-        head: [`- claim ${c.hidden ? '' : `§${attr(c.anchor ?? '')} · `}${page(c.pageId, c.pageTitle, c.hidden)} · ${p.name} via ${c.client} (${shortConnection(c.connection)}) · until ${minute(c.expiresAt)} (${left} min)${ws}`],
+        head: [`- claim ${c.hidden ? '' : c.row ? 'row · ' : `§${attr(c.anchor ?? '')} · `}${page(c.pageId, c.pageTitle, c.hidden)} · ${p.name} via ${c.client} (${shortConnection(c.connection)})${cleanText(workerTag(c.agent, c.run))} · until ${minute(c.expiresAt)} (${left} min)${ws}`],
       })
     }
     for (const a of p.agents) {
@@ -753,7 +765,7 @@ export function commentItems(rows: CommentRow[], roots: Map<string, CommentRow>)
     const replies = list.reduce((n, [, t]) => n + t.replies.length, 0)
     const fromOthers = rows.filter((r) => r.pageId === pageId && !r.mine).length
     const authors = new Map<string, number>()
-    for (const r of rows) if (r.pageId === pageId) authors.set(r.mine ? 'you' : `${r.author ?? 'someone'}${r.via ? ` via ${r.via}` : ''}`, (authors.get(r.mine ? 'you' : `${r.author ?? 'someone'}${r.via ? ` via ${r.via}` : ''}`) ?? 0) + 1)
+    for (const r of rows) if (r.pageId === pageId) authors.set(writer(r), (authors.get(writer(r)) ?? 0) + 1)
     const who = [...authors.entries()].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0])).map(([k, n]) => `${k} ×${n}`).slice(0, 3).join(', ')
     const head = [
       `- page ${q(first.title)} ${pageId} · ${newThreads} new thread${newThreads === 1 ? '' : 's'}, ${replies} repl${replies === 1 ? 'y' : 'ies'} · by ${who}`,
@@ -761,9 +773,9 @@ export function commentItems(rows: CommentRow[], roots: Map<string, CommentRow>)
     const detail: string[] = []
     for (const [threadId, t] of list) {
       const root = t.root
-      const rootText = root ? `${root.mine ? 'you' : root.author ?? 'someone'}: ${one(root.body, 160)}` : '(thread start not visible)'
+      const rootText = root ? `${root.question ? `question ${root.question} · ` : ''}${writer(root)}: ${one(root.body, 160)}` : '(thread start not visible)'
       detail.push(`    thread ${threadId}${t.isNew ? ' (new)' : ''} · ${rootText}`)
-      for (const r of t.replies) detail.push(`      ↳ ${r.mine ? 'you' : r.author ?? 'someone'}${r.via ? ` via ${r.via}` : ''} ${minute(new Date(r.createdAt).getTime())}: ${one(r.body, 160)}`)
+      for (const r of t.replies) detail.push(`      ↳ ${writer(r)} ${minute(new Date(r.createdAt).getTime())}: ${one(r.body, 160)}`)
     }
     const capped = capLines(detail, COMMENT_DETAIL_LINES, `list_comments(${pageId}) for the rest`)
     const score = fromOthers === 0 ? 0.3 : 0.6 + Math.min(0.2, 0.04 * (newThreads * 2 + replies)) + (first.pageMine ? 0.05 : 0)

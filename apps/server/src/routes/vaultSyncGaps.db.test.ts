@@ -291,9 +291,10 @@ describe('[db] vault sync gaps', { skip: !HAS_DB }, async () => {
     }
     await check('first upload')
     const id = await idOf(ws, 'Table')
-    // in the page the cell holds a link to the picture
+    // in the page the cell holds the picture itself (docs/adr/2953-*), and no link stands in for it
     const cells = JSON.stringify(await currentBlocks(id))
-    assert.match(cells, /"href":"\/files\/[0-9a-f-]{36}/, cells)
+    assert.match(cells, /"type":"inlineImage","props":\{[^}]*"url":"\/files\/[0-9a-f-]{36}"/, cells)
+    assert.doesNotMatch(cells, /inkling-image/)
     await edit(vault, 'Table.md', 'end', 'end, edited')
     await syncOk(vault, ws, O.cookie)
     await check('after another edit')

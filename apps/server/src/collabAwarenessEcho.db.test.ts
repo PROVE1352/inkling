@@ -132,6 +132,8 @@ describe('[db] awareness with the real provider: echoes never close a socket, fl
     })
     if (editorFields) {
       provider.setAwarenessField('user', { name: who, color: '#30bced', id: who })
+      // the server puts the account's name there (docs/adr/3117-*); these tabs are told apart by a field of their own
+      provider.setAwarenessField('tab', who)
       provider.setAwarenessField('cursor', cursor(0))
     }
     return {
@@ -139,10 +141,10 @@ describe('[db] awareness with the real provider: echoes never close a socket, fl
       provider,
       synced: () => synced,
       move: (n: number) => provider.setAwarenessField('cursor', cursor(n)),
-      names: () => [...provider.awareness.getStates().values()].map((st: { user?: { name?: string } }) => st.user?.name).filter(Boolean) as string[],
+      names: () => [...provider.awareness.getStates().values()].map((st: { tab?: string }) => st.tab).filter(Boolean) as string[],
       /** This tab holds `who`'s cursor moved to `n` (the move went through the server). */
       sees: (who: string, n: number) =>
-        [...provider.awareness.getStates().values()].some((st: { user?: { name?: string }; cursor?: { anchor?: { type?: { clock?: number } } } }) => st.user?.name === who && st.cursor?.anchor?.type?.clock === n),
+        [...provider.awareness.getStates().values()].some((st: { tab?: string; cursor?: { anchor?: { type?: { clock?: number } } } }) => st.tab === who && st.cursor?.anchor?.type?.clock === n),
     }
   }
   const closesOf = (socks: Sock[]) => socks.reduce((n, s) => n + s.closes, 0)

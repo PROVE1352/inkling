@@ -6,6 +6,9 @@ import { appOrigin, compose, sendMail } from '../mail'
 import type { MailContent } from '../mail'
 import { liveWorkspace } from '../workspaceLive'
 import { twoFactorBlockedSql } from '../twoFactorPolicy'
+import { seesPageSql } from '../sight'
+import { errorText } from '../errors'
+import { plainLine, withoutAddresses } from './plainText'
 
 /**
  * Notification mail (docs/adr/1004-*).
@@ -39,7 +42,7 @@ export function scheduleInstantMail(userId: string): void {
   if (!mailEnabled || timers.has(userId)) return
   const t = setTimeout(() => {
     timers.delete(userId)
-    void sendInstantMails(userId).catch((err) => log(`[notify] instant mail failed: ${String(err)}`))
+    void sendInstantMails(userId).catch((err) => log(`[notify] instant mail failed: ${errorText(err)}`))
   }, instantDelayMs())
   t.unref?.()
   timers.set(userId, t)
@@ -95,7 +98,7 @@ async function pending(userId: string, state: 'instant' | 'digest', limit: numbe
            (SELECT c.thread_id FROM comments c WHERE c.id = n.comment_id) AS "threadId",
            (n.delivery IN ('now', 'quiet') AND ${state === 'instant' ? sql`n.read = '0' AND` : sql``}
              (n.page_id IS NULL OR (p.id IS NOT NULL AND p.deleted_at IS NULL
-               AND (p.scope = 'shared' OR p.created_by = ${userId})
+               AND ${seesPageSql(sql`p`, userId)}
                AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ${userId})
                AND ${liveWorkspace(sql`p.workspace_id`)}
                AND NOT ${twoFactorBlockedSql(sql`p.workspace_id`, userId)}))
@@ -133,6 +136,8 @@ const PHRASES: Record<Locale, Record<string, (a: string, t: string) => string>> 
     reminder: (_a, t) => `Due today: "${t}"`,
     backup_failed: () => 'A backup failed',
     later_reminder: (_a, t) => `Reminder: "${t}" (saved for later)`,
+    agent_question: (a, t) => `Question from your AI (${a}) on "${t}"`,
+    question_answer: (a, t) => `${a} answered your AI's question on "${t}"`,
   },
   ko: {
     doc_mention: (a, t) => `${a}님이 "${t}"에서 회원님을 멘션했습니다`,
@@ -148,6 +153,8 @@ const PHRASES: Record<Locale, Record<string, (a: string, t: string) => string>> 
     reminder: (_a, t) => `오늘 마감: "${t}"`,
     backup_failed: () => '백업이 실패했습니다',
     later_reminder: (_a, t) => `리마인더: 나중에 보기로 저장한 "${t}"`,
+    agent_question: (a, t) => `내 AI의 질문(${a}): "${t}"`,
+    question_answer: (a, t) => `${a}님이 "${t}"에서 내 AI의 질문에 답했습니다`,
   },
 }
 
@@ -156,12 +163,23 @@ const WORDS = {
   ko: { someone: '누군가', untitled: '제목 없음', workspace: '워크스페이스', via: '경유', times: (n: number) => ` (${n}회)` },
 }
 
+/** What stands for an address in a question outside the app (docs/adr/3074-*). */
+const LINK: Record<Locale, string> = { en: '[link]', ko: '[링크]' }
+
 export function describeItem(i: Pick<MailItem, 'type' | 'actor' | 'via' | 'title' | 'count' | 'pageId'>, L: Locale): string {
   const w = WORDS[L]
   const actor = i.actor ? (i.via ? (L === 'ko' ? `${i.actor}(${i.via} ${w.via})` : `${i.actor} via ${i.via}`) : i.actor) : i.via ? i.via : w.someone
   const title = i.pageId ? (i.title?.trim() || w.untitled) : w.workspace
   const f = PHRASES[L][i.type] ?? PHRASES[L].comment
-  return f(actor, title) + (i.count > 1 ? w.times(i.count) : '')
+  // names and titles are what people and apps wrote: one visible line in a subject and on a lock screen (docs/adr/3074-*)
+  const shown = plainLine(title)
+  return f(plainLine(actor).slice(0, 100), i.type === 'agent_question' ? withoutAddresses(shown, LINK[L]) : shown) + (i.count > 1 ? w.times(i.count) : '')
+}
+
+/** The excerpt outside the app: a question, which comes in the name of the reader's own AI, without addresses (docs/adr/3074-*). */
+export function excerptOf(i: Pick<MailItem, 'type' | 'excerpt'>, L: Locale): string {
+  const s = i.excerpt ?? ''
+  return i.type === 'agent_question' ? withoutAddresses(s, LINK[L]) : s
 }
 
 function itemLink(origin: string, i: MailItem): string {
@@ -199,7 +217,7 @@ export function instantMail(r: Recipient, items: MailItem[], origin: string): Ma
   const lines: string[] = []
   for (const i of items.slice(0, 10)) {
     lines.push(describeItem(i, L))
-    if (i.excerpt) lines.push(`“${i.excerpt}”`)
+    if (i.excerpt) lines.push(`“${excerptOf(i, L)}”`)
   }
   if (items.length > 10) lines.push(t.more(items.length - 10))
   const subject = items.length === 1 ? t.instantSubject1(describeItem(items[0], L)) : t.instantSubjectN(items.length)
@@ -210,7 +228,7 @@ export function digestMail(r: Recipient, items: MailItem[], total: number, weekl
   const L = r.locale
   const t = TEXT[L]
   const lines = [t.digestIntro(r.name)]
-  for (const i of items) lines.push(`• ${describeItem(i, L)}${i.excerpt ? ` — ${i.excerpt}` : ''}`)
+  for (const i of items) lines.push(`• ${describeItem(i, L)}${i.excerpt ? ` — ${excerptOf(i, L)}` : ''}`)
   if (total > items.length) lines.push(t.more(total - items.length))
   return compose({ subject: t.digestSubject(total, weekly), lines, link: { label: t.open, url: `${origin}/` }, footer: t.digestFooter })
 }
@@ -305,7 +323,7 @@ export async function runMailDigests(now = new Date(), opts: { force?: boolean }
         await db.execute(sql`UPDATE notifications SET mail_state = 'digest' WHERE id = ANY(${`{${ok.map((i) => i.id).join(',')}}`}::uuid[])`)
       }
     } catch (err) {
-      log(`[notify] digest failed for a user: ${String(err)}`)
+      log(`[notify] digest failed for a user: ${errorText(err)}`)
     }
   }
   return mails

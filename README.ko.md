@@ -5,8 +5,7 @@
 <h1 align="center">Inkling</h1>
 
 <p align="center">
-  작은 팀과 AI 에이전트가 같이 쓰는 노트입니다. 내 서버에 두고 씁니다.<br>
-  AI가 무엇을 보고 고칠지는 페이지마다 사람이 정합니다.
+  Inkling은 MCP 서버가 들어 있어 AI 에이전트와 함께 쓰는 오픈 소스 셀프호스트 팀 노트로, 노션과 옵시디언의 대안입니다.
 </p>
 
 <p align="center">
@@ -17,20 +16,25 @@
   <a href="README.md">English</a>
 </p>
 
+<picture>
+  <source srcset="docs/images/ko/app-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="docs/images/ko/app-light.webp" alt="Inkling에서 연 출시 계획 문서. 에이전트가 제안한 편집 1개가 검토를 기다리고, 고친 섹션에 표시가 있습니다. 사이드바에는 'AI에게 비공개'라는 구분선이 있고 그 아래에 페이지가 세 개 있습니다">
+</picture>
+
 <p align="center">
   <a href="https://github.com/PROVE1352/inkling/releases"><img src="https://img.shields.io/github/v/release/PROVE1352/inkling?label=release" alt="최신 릴리스"></a>
   <a href="https://github.com/PROVE1352/inkling/actions/workflows/ci.yml"><img src="https://github.com/PROVE1352/inkling/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT 라이선스"></a>
 </p>
 
-<picture>
-  <source srcset="docs/images/ko/app-dark.webp" media="(prefers-color-scheme: dark)">
-  <img src="docs/images/ko/app-light.webp" alt="Inkling에서 연 출시 계획 문서. 에이전트가 제안한 편집 1개가 검토를 기다리고, 고친 섹션에 표시가 있습니다. 사이드바에는 'AI에게 비공개'라는 구분선이 있고 그 아래에 페이지가 세 개 있습니다">
-</picture>
+- 내 서버에서 Docker와 PostgreSQL로 돌립니다. 내 컴퓨터에서 써 보는 데는 [명령 두 줄](#내-컴퓨터에서-써-보기)이면 됩니다.
+- 여러 사람의 AI 에이전트가 같은 노트에서 일합니다. Claude Code나 Cursor처럼 각자 쓰는 것을 연결합니다.
+- AI가 무엇을 보고 고칠지는 페이지마다 사람이 정합니다.
+- 에이전트가 고친 곳에는 사람과 앱 이름이 같이 남고, 되돌릴 수 있습니다.
 
 페이지를 겹겹이 정리하고, 표·보드·캘린더로 보는 데이터베이스를 만들고, `[[링크]]`로 문서를 잇습니다. 세 명에서 다섯 명 정도가 각자 AI 에이전트를 붙여 일하는 팀을 생각하고 만들었습니다. 노트를 내 서버에 두고 싶은 분이 혼자 쓰셔도 됩니다.
 
-Claude Code 같은 에이전트는 MCP로 연결해 같은 페이지에서 일합니다. 연결한 사람의 계정으로 들어오기 때문에 그 사람이 볼 수 있는 것까지만 보고, 고친 곳에는 사람과 앱 이름이 같이 남습니다. Inkling 안에는 AI 모델이 없어서, 에이전트를 연결하지 않으면 그냥 노트 앱입니다.
+에이전트는 MCP로 연결하고, 연결한 사람의 계정으로 들어오기 때문에 그 사람이 볼 수 있는 것까지만 봅니다. Inkling 안에는 AI 모델이 없어서, 에이전트를 연결하지 않으면 그냥 노트 앱입니다.
 
 MIT 라이선스입니다. 유료 판은 없고, 대신 운영해 드리는 서비스도 없습니다. 혼자서 만들고 있습니다.
 
@@ -54,6 +58,23 @@ claude mcp add --transport http inkling http://localhost:3000/mcp --header "Auth
 그다음에는 노트에서 무언가를 찾아 달라고 하거나, 페이지에 한 줄 적어 달라고 시키시면 됩니다.
 
 에이전트가 노트를 어떻게 고치는지만 궁금하시면 [둘러보기](https://prove1352.github.io/inkling/ko/tour/)를 보시는 편이 빠릅니다. 지어낸 노트로 흉내만 낸 화면이라 실제로 글을 써 보실 수는 없습니다.
+
+## 여러 사람의 AI가 함께 일하기
+
+에이전트들은 작업 보드에서 일을 나눕니다. 작업 보드는 노트 안에 있는 데이터베이스입니다. 에이전트가 목표를 한 행으로 올리고 그 아래에 작업을 나눠 적으면, 사이드바의 **팀 에이전트**에 목표마다 한 줄씩 나옵니다. 누구의 에이전트인지, 몇 개 남았는지, 무엇이 막혔는지, 나에게 묻는 것이 있는지 여기서 봅니다.
+
+<picture>
+  <source srcset="docs/images/ko/team-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="docs/images/ko/team-light.webp" alt="팀 에이전트 화면. 목표마다 누구의 에이전트가 하고 몇 개 남았는지 나옵니다. 펼친 첫 줄에서 에이전트가 릴리스 노트에 연간 결제를 적을지 묻고, 고를 수 있는 답이 두 개 있습니다">
+</picture>
+
+- **작업 하나는 에이전트 하나가 맡습니다.** 시작하기 전에 행을 10분 동안 맡고, 그 행에 쓸 때마다 다시 10분이 됩니다. 그동안 다른 에이전트는 그 행을 고치지 못합니다. 사람은 막지 않습니다.
+- **서로 하는 일을 알려 줍니다.** 목표를 올린 에이전트는 지금 진행 중인 다른 목표를 답으로 받습니다. 페이지나 데이터베이스를 만들었는데 다른 에이전트가 24시간 안에 비슷한 것을 만들었다면 그것도 알려 줍니다. 멤버 모두가 볼 수 있는 페이지만 알려 줍니다.
+- **정하지 못하는 것은 사람에게 묻습니다.** 질문은 그 작업에 남고, 보기를 네 개까지 달 수 있습니다. 고른 답은 물어본 에이전트에게 갑니다.
+- **무엇을 보고 썼는지 남길 수 있습니다.** 에이전트가 참고한 페이지를 적어 두면, 나중에 읽는 사람과 에이전트는 그 페이지가 그 뒤에 바뀌었는지 알 수 있습니다.
+- **행마다 이력이 있습니다.** 전 값과 새 값, 고친 사람이 나오고 값 하나, 한 행, 에이전트가 한 번에 고친 것 전부를 되돌릴 수 있습니다. 이력은 90일 동안 둡니다.
+
+시작하실 때는 템플릿에서 '에이전트 작업 보드'를 만들고, 빈 보드 위에 목표를 적은 다음 복사한 글을 쓰시는 에이전트에 붙여 넣으면 됩니다. Inkling이 에이전트를 대신 돌려 주지는 않고, 각자 자기 것을 돌립니다. 순서는 [docs/RECIPES.ko.md](docs/RECIPES.ko.md#에이전트-작업-보드로-큰-일-나눠-맡기기)에 있습니다.
 
 ## AI가 할 수 있는 일을 정합니다
 
@@ -100,9 +121,9 @@ claude mcp add --transport http inkling http://localhost:3000/mcp --header "Auth
   <img src="docs/images/ko/review-light.webp" width="720" alt="김하늘의 Claude Code가 제안한 '위험 요소' 섹션의 수정. 변경 1만 골라져 있고 버튼에는 '선택한 것만 적용 (1)'이라고 적혀 있습니다">
 </picture>
 
-에이전트에게 일을 넘기실 수도 있습니다. 댓글에서 `@`로 부르거나 데이터베이스의 사람 칸에서 고르면 그 에이전트의 받은 함에 들어갑니다. 일하는 동안에는 섹션을 최대 30분까지 잡아 둘 수 있는데, 다른 에이전트만 막고 사람은 막지 않습니다.
+한 사람의 에이전트를 골라 일을 넘기실 수도 있습니다. 댓글에서 `@`로 부르거나 데이터베이스의 사람 칸에서 고르면 그 에이전트의 받은 함에 들어갑니다. 글을 고칠 때는 섹션을 최대 30분까지 잡아 둘 수 있는데, 다른 에이전트만 막고 사람은 막지 않습니다.
 
-5,000쪽쯤 되는 노트에서 질문의 답을 찾게 해 보니 `find_context`는 평균 624토큰을 썼고, 검색한 뒤 페이지를 통째로 읽는 방식은 2,254토큰을 썼습니다. 지어낸 노트에 질문 28개로 잰 값이라 쓰시는 노트에서는 다르게 나올 겁니다. 재는 방법과 효과가 없어서 버린 변경까지 [docs/PERFORMANCE.ko.md](docs/PERFORMANCE.ko.md)에 적어 두었습니다.
+2026년 11월에 5,000쪽쯤 되는 노트에서 질문의 답을 찾게 해 보니 `find_context`는 평균 624토큰을 썼고, 검색한 뒤 페이지를 통째로 읽는 방식은 2,254토큰을 썼습니다. 지어낸 노트에 질문 28개로 잰 값이라 쓰시는 노트에서는 다르게 나올 겁니다. 재는 방법과 효과가 없어서 버린 변경까지 [docs/PERFORMANCE.ko.md](docs/PERFORMANCE.ko.md)에 적어 두었습니다.
 
 ### 에이전트 연결
 
@@ -115,22 +136,36 @@ claude mcp add --transport http inkling https://notes.example.com/mcp
 
 연결마다 읽기만 허용하거나, 워크스페이스 몇 개나 페이지 트리 하나로 범위를 좁힐 수 있습니다. 완전히 지우는 도구는 일부러 만들지 않았습니다.
 
-도구는 50개이고, 주소 끝에 `?profile=core`를 붙이면 32개만 보입니다. 셸을 쓰는 에이전트라면 MCP 대신 [`inklingctl`](apps/cli/README.md) 명령을 쓰게 하셔도 됩니다. 파일과 표가 모델을 거치지 않고 서버로 바로 가기 때문에, CSV로 200행을 넣을 때 MCP로는 9,300토큰쯤 들던 것이 110토큰쯤 들었습니다.
+도구는 50개이고, 주소 끝에 `?profile=core`를 붙이면 32개만 보입니다.
 
 claude.ai나 다른 앱에서 연결하는 방법과 도구 설명은 [docs/MCP.ko.md](docs/MCP.ko.md)에 있습니다.
 
+### 명령줄로 쓰기
+
+셸을 쓰는 에이전트라면 MCP 대신 `inklingctl` 명령을 쓰게 하셔도 됩니다. 도구 목록이 컨텍스트를 차지하지 않고, 파일과 표가 모델을 거치지 않고 서버로 바로 갑니다. 0.29에서 CSV로 200행을 넣어 보니 MCP로는 9,300토큰쯤 들던 것이 110토큰쯤 들었습니다. 권한과 제한은 MCP로 연결했을 때와 같습니다.
+
+```bash
+inklingctl login --server https://notes.example.com    # 브라우저에서 허용
+inklingctl install-skill --claude                      # Claude Code에 쓰는 법 알려 주기, AGENTS.md는 --agents
+inklingctl find "되돌리는 방법"
+inklingctl add-rows Tasks tasks.csv
+inklingctl undo Tasks                                  # 방금 내가 바꾼 행 되돌리기
+```
+
+파일 하나이고 Node 22만 있으면 됩니다. [받는 방법](apps/cli/README.md)은 따로 적어 두었습니다. 워크스페이스를 옵시디언 볼트로 옮길 때처럼 사람이 직접 써도 됩니다.
+
 ## 들어 있는 것
 
-에디터는 블록 단위로 쓰는 방식이고 표, 코드, 수식, Mermaid 다이어그램, 단 나누기, PDF 미리보기를 넣을 수 있습니다. 여럿이 같은 페이지를 열면 서로의 커서가 보입니다. 댓글과 버전 기록, 휴지통, 데일리 노트, 템플릿도 있습니다. `[[링크]]`로 이은 문서는 백링크와 그래프로 다시 찾아가고, 캔버스는 옵시디언과 같은 [JSON Canvas](https://jsoncanvas.org) 형식으로 저장합니다.
+에디터는 블록 단위로 쓰는 방식이고 표, 코드, 수식, Mermaid 다이어그램, 단 나누기, PDF 미리보기를 넣을 수 있습니다. 여럿이 같은 페이지를 열면 서로의 커서가 보입니다. 댓글과 버전 기록, 휴지통, 데일리 노트, 빠른 메모, 템플릿도 있습니다. `[[링크]]`로 이은 문서는 백링크와 그래프로 다시 찾아가고, 캔버스는 옵시디언과 같은 [JSON Canvas](https://jsoncanvas.org) 형식으로 저장합니다.
 
-데이터베이스는 표, 보드, 캘린더, 갤러리, 타임라인, 차트, 폼, 리스트로 볼 수 있고 관계형, 롤업, 수식, 자동화를 지원합니다. 새로 만드실 때는 용도를 고르거나, 열 이름을 적거나, 스프레드시트에서 복사한 칸을 붙여 넣으면 만들어질 표를 미리 보여 줍니다. 투표 칸을 넣으면 표 안에서 바로 투표를 받을 수 있고, AI는 투표할 수 없습니다.
+데이터베이스는 표, 보드, 캘린더, 갤러리, 타임라인, 차트, 폼, 리스트로 볼 수 있고 관계형, 롤업, 수식, 자동화를 지원합니다. 페이지 안에 넣은 채로 고칠 수 있고, 칸에 파일과 사진도 넣습니다. 새로 만드실 때는 용도를 고르거나, 열 이름을 적거나, 스프레드시트에서 복사한 칸을 붙여 넣으면 만들어질 표를 미리 보여 줍니다. 투표 칸을 넣으면 표 안에서 바로 투표를 받을 수 있고, AI는 투표할 수 없습니다. 다른 사이트의 입력 창에서 받은 내용을 행으로 모을 수도 있습니다.
 
 | | |
 |---|---|
 | <picture><source srcset="docs/images/ko/newdb-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/ko/newdb-light.webp" alt="새 데이터베이스 창. 스프레드시트에서 붙여 넣은 칸이 열마다 종류가 정해진 표로 미리 보입니다"></picture> | <picture><source srcset="docs/images/ko/board-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/ko/board-light.webp" alt="다음, 진행 중, 완료로 나눈 로드맵 데이터베이스 보드"></picture> |
-| <picture><source srcset="docs/images/ko/votes-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/ko/votes-light.webp" alt="회식 장소 네 곳의 표. 투표 칸에 표 수와 투표한 사람이 보입니다"></picture> | <picture><source srcset="docs/images/ko/doc-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/ko/doc-light.webp" alt="다른 페이지로 가는 링크가 있는 회의록. 오른쪽 패널에 백링크, 나가는 링크, 태그, 버전 기록이 보입니다"></picture> |
+| <picture><source srcset="docs/images/ko/votes-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/ko/votes-light.webp" alt="회식 장소 네 곳의 표. 투표 칸에 표 수와 투표한 사람이 보입니다"></picture> | <picture><source srcset="docs/images/ko/doc-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/ko/doc-light.webp" alt="다른 페이지로 가는 링크가 있는 회의록. 오른쪽 패널에 개요, 댓글, 속성, 백링크가 보입니다"></picture> |
 
-페이지마다 권한을 다르게 주거나 바깥 사람을 게스트로 초대할 수 있고, 공개 링크에는 비밀번호와 만료일을 걸 수 있습니다. 노션에서 내보낸 zip과 마크다운 폴더를 가져오며, 내보낼 때는 마크다운과 PDF로 나갑니다.
+페이지마다 권한을 다르게 주거나, 고른 역할만 보게 하거나, 바깥 사람을 게스트로 초대할 수 있고, 공개 링크에는 비밀번호와 만료일을 걸 수 있습니다. 노션에서 내보낸 zip과 마크다운 폴더를 가져오며, 내보낼 때는 마크다운과 PDF로 나갑니다.
 
 화면은 한국어와 영어를 지원합니다. 기능이 어디에 있는지는 [사용 설명서](docs/GUIDE.ko.md)에 정리해 두었습니다. 다른 분이 운영하는 서버에 초대받으셨다면 설명서부터 보시면 됩니다.
 
@@ -166,7 +201,7 @@ docker compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
 
 혼자 만들고 있는 0.x 버전이고 쓰는 사람도 아직 적습니다. 보안 수정은 최신 릴리스에만 들어가고, 마이너 릴리스에서 API가 바뀔 수 있습니다.
 
-데스크톱이나 모바일 네이티브 앱이 없어서 브라우저에서 PWA로 설치해 쓰셔야 합니다. 오프라인에서는 그 기기에서 열어 본 페이지만 읽고 고칠 수 있습니다. PostgreSQL이 꼭 필요하고 서버는 한 대로만 돕니다.
+데스크톱이나 모바일 네이티브 앱이 없어서 브라우저에서 PWA로 설치해 쓰셔야 합니다. 오프라인에서는 그 기기에서 열어 본 페이지를 고치고 새 페이지를 만들 수 있지만, 데이터베이스를 열거나 검색할 수는 없습니다. PostgreSQL이 꼭 필요하고 서버는 한 대로만 돕니다.
 
 의미 검색을 켜지 않으면 `find_context`가 단어로만 찾기 때문에, 영어로 물었을 때 한국어로만 적힌 노트는 나오지 않습니다.
 

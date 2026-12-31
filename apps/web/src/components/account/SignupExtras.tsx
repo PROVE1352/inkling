@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import type { RegisterInput } from '@inkling/shared'
 import { useT } from '../../i18n'
-import { LanguageSelect } from '../LanguageSelect'
+import { AuthMessage, AuthScreen } from '../auth/AuthScreen'
+import { buttonClass } from '../ui/Button'
 
 /**
  * Pieces of the sign-up form for restricted mode (docs/adr/2512-*, 2516-*): the bot checks, the
@@ -52,26 +53,17 @@ export function BotCheckField({ value, onChange }: { value: string; onChange: (v
 export function SignupFullNotice({ next }: { next: string }) {
   const t = useT()
   return (
-    <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
-      <div className="w-full max-w-sm" data-testid="signup-full">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <img src="/icon.svg" alt="Inkling" className="h-12 w-12" />
-          <h1 className="text-xl font-bold text-ink">Inkling</h1>
-        </div>
-        <div className="rounded-lg border border-line bg-app p-6 text-center">
-          <h2 className="mb-2 text-base font-semibold text-ink">{t('accountLifecycle.fullTitle')}</h2>
-          <p className="text-sm text-sub">{t('accountLifecycle.fullBody')}</p>
-          <Link
-            to={`/login${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`}
-            className="mt-4 inline-block text-xs text-accent hover:underline"
-          >
+    <AuthScreen language testId="signup-full">
+      <AuthMessage
+        title={t('accountLifecycle.fullTitle')}
+        action={
+          <Link to={`/login${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`} className={buttonClass()}>
             {t('auth.toLogin')}
           </Link>
-        </div>
-        <div className="mt-6 flex justify-center">
-          <LanguageSelect compact />
-        </div>
-      </div>
-    </div>
+        }
+      >
+        {t('accountLifecycle.fullBody')}
+      </AuthMessage>
+    </AuthScreen>
   )
 }

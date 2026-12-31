@@ -1,57 +1,40 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { useMe } from '../api'
-import { XIcon } from '../components/Icons'
+import { WarningIcon, XIcon } from '../components/Icons'
+import { buttonClass, IconButton } from '../components/ui/Button'
 import { useT } from '../i18n'
-import { useAdminStatus, type StatusItem } from './api'
-import { freshProblems, markShown, readSeen, writeSeen } from './seen'
+import { useAdminStatus } from './api'
+import { openProblems, problemId, readClosed, stillClosed, writeClosed } from './seen'
 import { problemText } from './text'
 
-// One-line server status banner for admins (docs/adr/1230-*, 1233-*). Mounted by AppLayout as the last line
-// of the screen, under the page: the status arrives after the page is drawn, so a line above it moved
-// everything down, and one over it covered what is at the top (the tabs of the settings). Here the page only
-// gets shorter at its foot. All clear → renders nothing. Warnings/problems → one line with the first problem,
-// a count and a link to Admin; it shows the same problem at most once a day and can be closed. Not shown on
-// the admin page itself, which has the full cards.
+// One line about the server for admins, only for what cannot wait (docs/adr/2941-*): a failed or missed backup, a
+// disk running full, something that stopped working. What was merely never set up is on the admin screen.
+// Mounted by AppLayout as the last line of the screen, under the page: the page gets shorter at its foot, nothing
+// is pushed down and nothing is covered. It stays until it is closed or solved; closed, it comes back with the next
+// failure or after a day. Not on the admin screen, which has the full cards.
 export function AdminStatusBanner() {
   const tr = useT()
   const me = useMe()
   const { wsId } = useParams()
   const loc = useLocation()
   const isAdmin = me.data?.isAdmin ?? false
-  const q = useAdminStatus(isAdmin)
-  const onAdmin = /\/admin\/?$/.test(loc.pathname)
-  const [shown, setShown] = useState<StatusItem[] | null>(null)
-  const decided = useRef<string | null>(null)
+  const userId = me.data?.id
+  const issues = useAdminStatus(isAdmin).data?.issues
+  // what was closed is read from the storage at every render; this only draws again
+  const [, again] = useReducer((n: number) => n + 1, 0)
 
   useEffect(() => {
-    const data = q.data
-    const userId = me.data?.id
-    if (!data || !userId) return
-    const fp = data.issues.map((i) => `${i.key}:${i.level}`).join('|')
-    if (onAdmin) {
-      // the admin page shows every problem on its cards: that counts as shown
-      if (data.issues.length) writeSeen(userId, markShown(data.issues, readSeen(userId), Date.now()))
-      decided.current = fp
-      setShown(null)
-      return
-    }
-    // decide once per set of problems (a ref, so StrictMode's second effect run does not re-decide)
-    if (decided.current === fp) return
-    decided.current = fp
-    if (data.issues.length === 0) {
-      setShown(null)
-      return
-    }
-    const now = Date.now()
-    const seen = readSeen(userId)
-    if (freshProblems(data.issues, seen, now).length === 0) {
-      setShown(null)
-      return
-    }
-    writeSeen(userId, markShown(data.issues, seen, now))
-    setShown(data.issues)
-  }, [q.data, me.data?.id, onAdmin])
+    if (!issues || !userId) return
+    const before = readClosed(userId)
+    const left = stillClosed(before, issues, Date.now())
+    if (Object.keys(left).length !== Object.keys(before).length) writeClosed(userId, left)
+  }, [issues, userId])
+  // a screen left open for days shows it again too
+  useEffect(() => {
+    const id = window.setInterval(again, 10 * 60 * 1000)
+    return () => window.clearInterval(id)
+  }, [])
 
   // Its height, for what is fixed to the foot of the window (ink tools, toasts): they sit above this line.
   const foot = useCallback((el: HTMLDivElement | null) => {
@@ -65,44 +48,39 @@ export function AdminStatusBanner() {
     }
   }, [])
 
-  if (!isAdmin || onAdmin || !shown || shown.length === 0) return null
-  const first = shown[0]
-  const error = shown.some((i) => i.level === 'error')
+  if (!isAdmin || !userId || !issues || /\/admin\/?$/.test(loc.pathname)) return null
+  const shown = openProblems(issues, readClosed(userId), Date.now())
+  if (shown.length === 0) return null
   const text =
     shown.length > 1
-      ? tr('adminStatus.banner.more', { problem: problemText(first), count: shown.length - 1 })
-      : tr('adminStatus.banner.one', { problem: problemText(first) })
+      ? tr('adminStatus.banner.more', { problem: problemText(shown[0]), count: shown.length - 1 })
+      : tr('adminStatus.banner.one', { problem: problemText(shown[0]) })
 
   return (
     <div
       ref={foot}
       role="status"
       data-testid="admin-status-banner"
-      className={`nd-fade shrink-0 border-t pb-[env(safe-area-inset-bottom)] ${
-        error ? 'border-red-500/30 bg-red-500/10' : 'border-amber-500/30 bg-amber-500/10'
-      }`}
+      data-tone={shown.some((i) => i.level === 'error') ? 'danger' : 'warn'}
+      className="nd-fade nd-notice shrink-0 items-center! gap-2! rounded-none! py-1! pl-4! pr-2! pb-[max(0.25rem,env(safe-area-inset-bottom))]!"
     >
-      <div className="flex items-center gap-2 py-0.5 pl-3 pr-1 text-xs text-ink">
-        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${error ? 'bg-red-500' : 'bg-amber-500'}`} aria-hidden />
-        <span className="min-w-0 flex-1 truncate" title={shown.map(problemText).join('\n')}>
-          {text}
-        </span>
-        <Link
-          to={wsId ? `/w/${wsId}/admin` : '/'}
-          className="flex shrink-0 items-center rounded-md px-2 py-0.5 text-accent pointer-coarse:min-h-11 transition-colors duration-150 hover:bg-hover"
-        >
-          {tr('adminStatus.banner.details')}
-        </Link>
-        <button
-          type="button"
-          onClick={() => setShown(null)}
-          aria-label={tr('adminStatus.banner.dismiss')}
-          title={tr('adminStatus.banner.dismiss')}
-          className="flex shrink-0 items-center justify-center rounded-md p-2 text-sub pointer-coarse:h-11 pointer-coarse:w-11 transition-colors duration-150 hover:bg-hover hover:text-ink"
-        >
-          <XIcon size={14} />
-        </button>
-      </div>
+      <WarningIcon size={16} className="mt-0!" />
+      <span className="line-clamp-2 min-w-0 flex-1 text-[0.8125rem] leading-5" title={shown.map(problemText).join('\n')}>
+        {text}
+      </span>
+      <Link to={wsId ? `/w/${wsId}/admin` : '/'} className={buttonClass('default', 'sm')}>
+        {tr('adminStatus.banner.details')}
+      </Link>
+      <IconButton
+        label={tr('common.close')}
+        onClick={() => {
+          const at = Date.now()
+          writeClosed(userId, { ...readClosed(userId), ...Object.fromEntries(shown.map((p) => [problemId(p), at])) })
+          again()
+        }}
+      >
+        <XIcon size={16} />
+      </IconButton>
     </div>
   )
 }

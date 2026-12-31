@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { encodeCursor, FEED_MAX_BUDGET, FEED_MIN_BUDGET } from '../context/changeFeed'
 import { decodeCatchUpCursor, parseSince } from '../catchUp'
 import type { FeedResult } from '../context/changeFeed'
-import { CHANGE_WAIT_MAX_SEC, changeMark, waitForChanges } from '../context/changeWait'
+import { CHANGE_REREAD_MS, CHANGE_WAIT_MAX_SEC, changeMark, waitForChanges } from '../context/changeWait'
 import { noteWait } from '../connectionUsage'
 import { db } from '../db/index'
 import { workspaceMembers } from '../db/schema'
@@ -70,14 +70,16 @@ async function readWithWait(
   const conn = ctx.user.grantId ?? `user:${ctx.user.id}`
   let r = first
   let m = mark
+  let notBefore = 0
   for (;;) {
     const t0 = Date.now()
-    const waiting = waitForChanges({ conn, workspaces, mark: m, until, signal })
+    const waiting = waitForChanges({ conn, account: ctx.user.id, workspaces, mark: m, until, notBefore, signal })
     if (!waiting) return `${WAIT_SKIPPED_LINE}\n${r.text}`
     const outcome = await waiting
     noteWait(Date.now() - t0)
     if (outcome !== 'changed') return r.text
     m = changeMark(workspaces)
+    notBefore = Date.now() + CHANGE_REREAD_MS
     r = await read(r.cursor)
     if (r.status !== 'ok' || r.changes > 0 || r.more || Date.now() >= until) return r.text
   }
@@ -95,8 +97,7 @@ export function registerChangeTools(server: McpServer, ctx: ToolCtx): void {
         'who/which agent made them. ' +
         'Without a cursor it only returns the current cursor: store it. In a later session call changes_since(cursor) ' +
         'and update only what changed instead of re-reading pages; every call returns the next cursor to store ' +
-        '(always the last line). Output fits a token budget (default 3000, max 12000); entries that do not fit are ' +
-        'listed without detail.',
+        '(always the last line). Entries that do not fit the budget are listed without detail.',
       inputSchema: {
         cursor: z.string().trim().min(1).max(200).optional().describe('Cursor from a previous call (omit to start tracking)'),
         workspaceId: idArg('workspace').optional().describe('Limit to one workspace (keep using the same value with its cursors)'),

@@ -5,23 +5,28 @@
 // each reader's rows come from GET /pages/:id/collection as for the database page itself (the same
 // React Query key, so edits there and the 15 s poll refresh the block too).
 //
-// Read-only here: the views are rendered under CollectionReadOnlyContext (no cell edits, no drag,
-// no new rows); a row opens its page and "Open database" goes to the full view. Editing inside the
-// block would need CollectionView's whole handler set (props, options, titles, paste, templates),
-// which belongs to the database page; the block reuses the views without forking that.
-import { useMemo, useState } from 'react'
+// Tables, boards and lists are edited here by whoever may edit the database (docs/adr/2830-*): cells and new
+// rows, written by collection/useRowEditing.tsx. The view's own settings stay with the database page, and the
+// other view types show their rows. Keys and the clipboard: lib/databaseKeys.ts.
+import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useNavigate } from 'react-router'
 import type { BlockNoteEditor } from '@blocknote/core'
 import type { SlashItem } from '../../lib/slashLayout'
-import type { CollectionViewDTO, PageMetaDTO } from '@inkling/shared'
-import { useCollection, useMembers, usePages } from '../../api'
+import { subItemsField, type CollectionViewDTO, type PageMetaDTO } from '@inkling/shared'
+import { useCollection, useMembers, usePages, type CollectionBundle } from '../../api'
 import { membersWithPeople } from '../../lib/collection'
 import { withFormulas } from '../../lib/formulas'
+import { bindDatabaseUndo, workedIn } from '../../lib/databasePlace'
+import { isUndoKey } from '../../lib/pdfFile'
+import { closeRowPeek, openRowPeek } from '../../lib/rowPeek'
+import { targetKind } from '../../lib/shortcuts/keys'
+import { useCanEditPage } from '../../lib/useCanEditPage'
 import { useIsGuest } from '../../lib/useGuest'
+import { useIsPhone } from '../../lib/useMediaQuery'
 import { useVoting } from '../../lib/votesApi'
 import { insertFromSlash, type SlashEditor } from '../../lib/slashInsert'
 import { t, useT } from '../../i18n'
-import { DatabaseIcon, ExternalLinkIcon, LockIcon } from '../Icons'
+import { DatabaseIcon, ExternalLinkIcon, LockIcon, PlusIcon } from '../Icons'
 import { Spinner } from '../Spinner'
 import { BoardView } from '../collection/BoardView'
 import { CalendarView } from '../collection/CalendarView'
@@ -30,14 +35,15 @@ import { GalleryView } from '../collection/GalleryView'
 import { ListView } from '../collection/ListView'
 import { TableView } from '../collection/TableView'
 import { TimelineView } from '../collection/TimelineView'
-import { CollectionReadOnlyContext } from '../collection/readOnlyContext'
+import { CollectionEmbedContext, InRowPeekContext, LiveDatabasesContext, type CollectionEmbed } from '../collection/embedContext'
+import { CollectionReadOnlyContext, CollectionSetupLockedContext } from '../collection/readOnlyContext'
 import { CollectionRefsContext } from '../collection/refsContext'
-import { VotingContext } from '../collection/votingContext'
+import { useRowEditing } from '../collection/useRowEditing'
+import { VotingContext, type Voting } from '../collection/votingContext'
 
 type AnyEditor = BlockNoteEditor<any, any, any>
 
 const noop = () => {}
-const noOption = () => ''
 
 /** "Not available": the same words for a private, trashed or unknown database (no existence oracle). */
 export function DbViewUnavailable() {
@@ -53,56 +59,134 @@ export function DbViewUnavailable() {
   )
 }
 
-function ViewBody({ wsId, collectionId, view }: { wsId: string; collectionId: string; view: CollectionViewDTO }) {
-  const collection = useCollection(collectionId)
+/** Views whose cells or rows are edited in the block; the others show their rows (docs/adr/2830-*). */
+const EDITED_VIEWS = new Set(['table', 'form', 'board', 'list'])
+
+function ViewBody({ wsId, collection: raw, collectionId, view, readOnly, voting, embed, onLeave, newRowRef }: {
+  wsId: string
+  collection: CollectionBundle
+  collectionId: string
+  view: CollectionViewDTO
+  readOnly: boolean
+  /** voting is not editing: the block may stand where people are asked to choose */
+  voting: Voting
+  /** null where databases are not live (a row template's body, pen mode): rows open their page */
+  embed: CollectionEmbed | null
+  onLeave: () => void
+  /** what "New row" beside the title does; null while there is nothing to add to */
+  newRowRef: RefObject<(() => void) | null>
+}) {
+  const boxRef = useRef<HTMLDivElement>(null)
   const members = useMembers(wsId)
-  const raw = collection.data
-  const fields = raw?.collection.fields ?? []
-  const rows = useMemo(() => (raw ? withFormulas(raw.rows, raw.collection.fields) : []), [raw])
+  const guest = useIsGuest(wsId)
+  const fields = raw.collection.fields
+  const rows = useMemo(() => withFormulas(raw.rows, fields), [raw.rows, fields])
   // a page guest gets no member list; its response names the people in its rows (docs/adr/2146-*)
-  const people = raw?.people
+  const people = raw.people
   const memberNames = useMemo(() => membersWithPeople(members.data, people), [members.data, people])
-  if (!raw) return null
-  const common = { view, fields, rows, wsId }
-  switch (view.type) {
-    case 'chart':
-      return <ChartView view={view} wsId={wsId} collectionId={collectionId} onUpdateConfig={noop} />
-    case 'board':
-      return (
-        <BoardView {...common} members={memberNames} onCommitProps={noop} onUpdateConfig={noop} onCreateRowInColumn={noop} onReorderRow={noop} />
-      )
-    case 'gallery':
-      return <GalleryView {...common} members={memberNames} pageId={collectionId} onCreateRow={noop} />
-    case 'calendar':
-      return <CalendarView {...common} members={memberNames} onCommitProps={noop} onUpdateConfig={noop} onCreateRowOnDate={noop} />
-    case 'timeline':
-      return <TimelineView {...common} onCommitProps={noop} onUpdateConfig={noop} />
-    case 'list':
-      // no onCreateRow: no new-row button in the block (read-only, docs/adr/2120-*)
-      return <ListView {...common} members={memberNames} collectionId={collectionId} />
-    default:
-      // table, and a form view (its rows; the form builder belongs to the database page)
-      return (
-        <TableView
-          {...common}
-          view={view.type === 'table' ? view : { ...view, type: 'table' }}
-          handlers={{
-            wsId,
-            members: memberNames,
-            onCommitProps: noop,
-            onAddOption: noOption,
-            onUpdateTitle: noop,
-            onDeleteRow: noop,
-            refs: raw.refs ?? null,
-          }}
-          onUpdateConfig={noop}
-          onOpenFields={noop}
-          onCreateRow={noop}
-          collectionId={collectionId}
-        />
-      )
+  const edit = useRowEditing({ wsId, collectionId, view, fields, rows, members: members.data, guest, openRow: embed?.openRow ?? noop, onWrite: () => workedIn(boxRef.current) })
+  const stepUndo = readOnly ? noop : edit.stepUndo
+  useEffect(() => bindDatabaseUndo(boxRef.current, stepUndo))
+  const inTable = view.type === 'table' || view.type === 'form'
+  // a new row of a table is named in place; a card or a line opens, there is nowhere to type
+  const newRow = () => void edit.create({}, !inTable)
+  useEffect(() => {
+    newRowRef.current = readOnly ? null : newRow
+  })
+
+  // The table's own keys (docs/adr/2831-*): undo is for the cells edited here, never for the page around them.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement
+    if (targetKind(target) === 'field' || e.nativeEvent.isComposing) return
+    if (isUndoKey(e)) {
+      e.preventDefault()
+      stepUndo(e.shiftKey || e.key.toLowerCase() === 'y' ? 'redo' : 'undo')
+      return
+    }
+    if (!e.currentTarget.contains(target)) return // a cell's list is a portal
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') e.preventDefault() // would select the whole page
+    // Esc on a cell (not in its editor, which it only closes) goes back to the page
+    if (e.key === 'Escape' && !e.defaultPrevented && (target.matches('[data-cell]') || !target.closest('[data-cell]'))) {
+      e.preventDefault()
+      onLeave()
+    }
   }
+
+  const common = { view, fields, rows, wsId }
+  const body = () => {
+    switch (view.type) {
+      case 'chart':
+        return <ChartView view={view} wsId={wsId} collectionId={collectionId} onUpdateConfig={noop} />
+      case 'board':
+        return (
+          <BoardView
+            {...common}
+            members={memberNames}
+            // a card moved to another column changes its cell; the order of cards stays the database's
+            onCommitProps={edit.onCommitProps}
+            onUpdateConfig={noop}
+            onCreateRowInColumn={(option) => void edit.create(option && view.config.groupByFieldId ? { [view.config.groupByFieldId]: option } : {}, true)}
+          />
+        )
+      case 'gallery':
+        return <GalleryView {...common} members={memberNames} pageId={collectionId} onCreateRow={noop} />
+      case 'calendar':
+        return <CalendarView {...common} members={memberNames} onCommitProps={noop} onUpdateConfig={noop} onCreateRowOnDate={noop} />
+      case 'timeline':
+        return <TimelineView {...common} onCommitProps={noop} onUpdateConfig={noop} />
+      case 'list':
+        return <ListView {...common} members={memberNames} collectionId={collectionId} onCreateRow={newRow} creatingRow={edit.creating} />
+      default: {
+        // table, and a form view (its rows; the form builder belongs to the database page)
+        const parent = subItemsField(fields, collectionId)
+        return (
+          <TableView
+            {...common}
+            view={view.type === 'table' ? view : { ...view, type: 'table' }}
+            handlers={{
+              wsId,
+              members: memberNames,
+              onCommitProps: edit.onCommitProps,
+              onCommitMany: edit.onCommitMany,
+              onAddOption: edit.onAddOption,
+              onUpdateTitle: edit.onUpdateTitle,
+              onDeleteRow: edit.onDeleteRow,
+              onPasteGrid: readOnly ? undefined : edit.onPasteGrid,
+              refs: raw.refs ?? null,
+            }}
+            onUpdateConfig={noop}
+            onOpenFields={noop}
+            onCreateRow={newRow}
+            creatingRow={edit.creating}
+            collectionId={collectionId}
+            onCreateSubItem={parent && !readOnly ? (rowId) => void edit.create({ [parent.id]: [rowId] }) : undefined}
+            createdRow={edit.createdRow}
+            onCreatedRowShown={edit.onCreatedRowShown}
+          />
+        )
+      }
+    }
+  }
+
+  return (
+    <CollectionRefsContext.Provider value={raw.refs ?? null}>
+      <CollectionReadOnlyContext.Provider value={readOnly}>
+        <CollectionSetupLockedContext.Provider value>
+          <VotingContext.Provider value={voting}>
+            <CollectionEmbedContext.Provider value={embed}>
+              <div ref={boxRef} data-own-keys onKeyDown={onKeyDown}>
+                {body()}
+              </div>
+              {edit.dialogs}
+            </CollectionEmbedContext.Provider>
+          </VotingContext.Provider>
+        </CollectionSetupLockedContext.Provider>
+      </CollectionReadOnlyContext.Provider>
+    </CollectionRefsContext.Provider>
+  )
 }
+
+const TOOL = 'nd-tap flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-sub hover:bg-hover hover:text-ink'
 
 /** The block's render for a collection target (PageEmbed.tsx decides). */
 export function DbViewEmbed({
@@ -111,17 +195,19 @@ export function DbViewEmbed({
   viewId,
   editable,
   onSetView,
+  onLeave = noop,
 }: {
   wsId: string
   target: PageMetaDTO
   viewId: string
+  /** the page around the block may be edited: another view may be chosen (the rows have their own rights) */
   editable: boolean
   onSetView: (viewId: string) => void
+  onLeave?: () => void
 }) {
   const tr = useT()
   const navigate = useNavigate()
   const collection = useCollection(target.id)
-  const voting = useVoting(target.id, !useIsGuest(wsId))
   const raw = collection.data
   const views = raw?.collection.views ?? []
   const view = views.find((v) => v.id === viewId) ?? views[0]
@@ -129,13 +215,47 @@ export function DbViewEmbed({
   // a database outside a guest's share (404, docs/adr/2146-*) or another 403/404: the same "not available" as an unknown id
   const blocked = collection.isError || (!raw && collection.fetchStatus === 'idle' && !collection.isLoading)
 
+  // Who may edit is the database's own question, not the page's. It is asked when someone comes near, so
+  // a page full of databases opens with the requests it had.
+  const live = useContext(LiveDatabasesContext)
+  const [near, setNear] = useState(false)
+  const may = useCanEditPage(wsId, target.id, live && near)
+  const guest = useIsGuest(wsId)
+  const voting = useVoting(target.id, may.comment && !guest)
+  const readOnly = !live || !may.edit || !view || !EDITED_VIEWS.has(view.type)
+
+  const phone = useIsPhone()
+  const inPeek = useContext(InRowPeekContext)
+  const embed = useMemo<CollectionEmbed | null>(
+    () =>
+      live
+        ? {
+            openRow: (rowId) => {
+              if (!phone && !inPeek) return openRowPeek({ wsId, rowId })
+              closeRowPeek()
+              navigate(`/w/${wsId}/p/${rowId}`)
+            },
+          }
+        : null,
+    [live, phone, inPeek, wsId, navigate],
+  )
+  const newRowRef = useRef<(() => void) | null>(null)
+
   return (
-    <div contentEditable={false} className="my-1.5 overflow-hidden rounded-lg border border-line" data-dbview-block>
+    <div
+      contentEditable={false}
+      className="nd-dbview my-1.5 w-full min-w-0"
+      data-dbview-block
+      onPointerEnter={() => setNear(true)}
+      onFocus={() => setNear(true)}
+    >
       {blocked ? (
-        <DbViewUnavailable />
+        <div className="rounded-lg border border-line">
+          <DbViewUnavailable />
+        </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+          <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 py-1">
             <DatabaseIcon size={15} className="shrink-0 text-sub" />
             <span className="min-w-0 truncate text-sm font-medium text-ink">{target.title || tr('common.untitled')}</span>
             {view &&
@@ -144,7 +264,7 @@ export function DbViewEmbed({
                   aria-label={tr('dbView.changeView')}
                   value={view.id}
                   onChange={(e) => onSetView(e.target.value)}
-                  className="rounded border border-line bg-app px-1.5 py-0.5 text-xs text-sub"
+                  className="nd-dbview-pick rounded border bg-app px-1.5 py-0.5 text-xs text-sub"
                   data-print-hide
                 >
                   {views.map((v) => (
@@ -156,17 +276,19 @@ export function DbViewEmbed({
               ) : (
                 <span className="truncate text-xs text-sub">{view.name}</span>
               ))}
-            <button
-              type="button"
-              onClick={() => navigate(`/w/${wsId}/p/${target.id}`)}
-              className="ml-auto flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-sub hover:bg-hover hover:text-ink"
-              data-print-hide
-            >
-              {tr('dbView.openFull')} <ExternalLinkIcon size={12} />
-            </button>
+            <div className="nd-dbview-tools ml-auto flex items-center gap-1" data-print-hide>
+              {!readOnly && (
+                <button type="button" onClick={() => newRowRef.current?.()} className={TOOL}>
+                  <PlusIcon size={13} /> {tr('table.newRow')}
+                </button>
+              )}
+              <button type="button" onClick={() => navigate(`/w/${wsId}/p/${target.id}`)} className={TOOL}>
+                {tr('dbView.openFull')} <ExternalLinkIcon size={12} />
+              </button>
+            </div>
           </div>
-          {missing && view && <p className="px-3 pb-1 text-xs text-sub">{tr('dbView.viewDeleted', { name: view.name })}</p>}
-          <div className="nd-dbview-body max-h-[480px] overflow-auto border-t border-line px-2 pb-2">
+          {missing && view && <p className="pb-1 text-xs text-sub">{tr('dbView.viewDeleted', { name: view.name })}</p>}
+          <div className="nd-dbview-body max-h-[480px] overflow-auto">
             {!raw ? (
               <div className="flex justify-center py-6">
                 <Spinner size={18} />
@@ -174,14 +296,19 @@ export function DbViewEmbed({
             ) : !view ? (
               <p className="px-1 py-4 text-sm text-sub">{tr('dbView.noViews')}</p>
             ) : (
-              <CollectionRefsContext.Provider value={raw.refs ?? null}>
-                <CollectionReadOnlyContext.Provider value={true}>
-                  {/* voting is not editing: the block may stand where people are asked to choose */}
-                  <VotingContext.Provider value={voting}>
-                    <ViewBody wsId={wsId} collectionId={target.id} view={view} />
-                  </VotingContext.Provider>
-                </CollectionReadOnlyContext.Provider>
-              </CollectionRefsContext.Provider>
+              <ViewBody
+                // another view starts over: its own selection, its own undo
+                key={view.id}
+                wsId={wsId}
+                collection={raw}
+                collectionId={target.id}
+                view={view}
+                readOnly={readOnly}
+                voting={voting}
+                embed={embed}
+                onLeave={onLeave}
+                newRowRef={newRowRef}
+              />
             )}
           </div>
         </>

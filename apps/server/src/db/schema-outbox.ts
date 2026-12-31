@@ -22,6 +22,8 @@ import { workspaces } from './schema'
  *              leased like a webhook delivery; the payload holds ids only.
  *  - 'automation' one run of a database automation for one row (docs/adr/2240-*), leased like a
  *              webhook delivery; queued by the 'change' consumer, never by a write route.
+ *  - 'history' lines of the row history (old and new cell values) that could not be stored with their
+ *              'change' row (docs/adr/2820-*): tried again apart from the feed, never kept as 'dead'.
  *
  * state: 'pending' → (deleted) | 'done' | 'dead' (gave up after OUTBOX_MAX_ATTEMPTS, kept for
  * inspection until purged).
@@ -30,7 +32,7 @@ export const outbox = pgTable(
   'outbox',
   {
     id: bigserial('id', { mode: 'number' }).primaryKey(),
-    topic: text('topic', { enum: ['change', 'notify', 'webhook', 'slack', 'push', 'automation'] }).notNull(),
+    topic: text('topic', { enum: ['change', 'notify', 'webhook', 'slack', 'push', 'automation', 'history'] }).notNull(),
     /** Idempotency key (webhook deliveries: event key + hook id). Unique while the row exists. */
     dedupeKey: text('dedupe_key'),
     /**

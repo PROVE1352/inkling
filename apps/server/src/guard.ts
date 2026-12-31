@@ -1,10 +1,11 @@
 import { BlockList, isIPv4, isIPv6 } from 'node:net'
 import { desc, gt, sql } from 'drizzle-orm'
 import type { FastifyReply, FastifyRequest } from 'fastify'
+import { forAnySite, readableFromAnySite } from './csrf'
 import { db } from './db/index'
 import { ipBans } from './db/schema'
 import { env } from './env'
-import { AppError } from './errors'
+import { AppError, errorText } from './errors'
 
 /**
  * Brute-force protection: temporary bans for IPs that pile up failures + per-account backoff.
@@ -104,10 +105,11 @@ interface Counter {
   lastFail: number
 }
 
-/** One failure of an IP: when, and the account it was about (`failKey`; null when there was none). */
+/** One failure of an IP: when, the account it was about (`failKey`; null when there was none), and a hash of what was guessed where that is known. */
 interface IpFailure {
   at: number
   account: string | null
+  guess?: string
 }
 
 /** Failures of the last window by ipKey, oldest first. Never longer than the ban limit. */
@@ -228,18 +230,27 @@ export function assertAccount(account: string | null | undefined, opts: { second
   if (left > 0) throw tooMany(left / 1000)
 }
 
-/** Record a failure. Bans the IP when the limit is reached. */
+/**
+ * Record a failure. Bans the IP when the limit is reached. With `guess` (a hash, never the secret itself) the same wrong
+ * value from the same IP counts once a window: somebody who guesses does not try a value twice, while a page that still has
+ * an address that was turned off sends it again and again (docs/adr/3165-*). It is kept with the failure, so what is
+ * remembered of an IP is never more than the failures that count.
+ */
 export async function recordFailure(
   req: FastifyRequest,
   reason: string,
   account?: string | null,
+  guess?: string,
 ): Promise<void> {
   const now = Date.now()
   const secondFactor = SECOND_FACTOR_REASONS.has(reason)
   if (account) bump(accountMap(secondFactor), account.toLowerCase(), now)
   if (isAllowlisted(req.ip)) return
   const key = ipKey(req.ip)
-  const list = [...recentIpFails(key, now), { at: now, account: account ? failKey(account, secondFactor) : null }]
+  const recent = recentIpFails(key, now)
+  const what = guess === undefined ? undefined : `${reason}:${guess}`
+  if (what !== undefined && recent.some((f) => f.guess === what)) return
+  const list = [...recent, { at: now, account: account ? failKey(account, secondFactor) : null, ...(what !== undefined ? { guess: what } : {}) }]
   put(ipFails, key, list)
   if (list.length >= cfg.maxFailures) {
     await banIp(key, `auto:${reason}`, list.length, undefined, (m) => req.log.warn(m))
@@ -285,7 +296,7 @@ export async function banIp(
   try {
     await db.insert(ipBans).values({ ip: key, reason, failures, bannedUntil: new Date(until) })
   } catch (err) {
-    log?.(`[guard] failed to save ban record: ${String(err)}`)
+    log?.(`[guard] failed to save ban record: ${errorText(err)}`)
   }
   return new Date(until)
 }
@@ -335,8 +346,12 @@ export async function guardHook(req: FastifyRequest, reply: FastifyReply): Promi
   // login route but slipped past regexes on req.url (C-L1). Unmatched URLs (404) have no pattern.
   const pattern = req.routeOptions?.url
   if (!pattern || !GUARDED.some((re) => re.test(pattern))) return
+  // a page of another site asks first and has to get its yes, or it could not read the 429 of what it sends
+  const anySite = forAnySite(req)
+  if (anySite && req.method === 'OPTIONS') return
   const left = banRemainingMs(req.ip)
   if (left > 0) {
+    if (anySite) readableFromAnySite(reply)
     const sec = Math.max(1, Math.ceil(left / 1000))
     return reply
       .code(429)

@@ -21,7 +21,7 @@ export function InstanceNotice({ placement }: { placement: 'banner' | 'auth' }) 
         role="note"
         aria-label={t('legal.instanceNotice')}
         data-instance-notice="banner"
-        className="max-h-24 shrink-0 overflow-y-auto whitespace-pre-line border-b border-line bg-accent-soft px-3 py-1.5 text-xs leading-relaxed text-ink [overflow-wrap:anywhere]"
+        className="max-h-24 shrink-0 overflow-y-auto whitespace-pre-line bg-accent-soft px-3 py-1.5 text-xs leading-relaxed text-ink [overflow-wrap:anywhere]"
       >
         {notice}
       </div>
@@ -32,7 +32,7 @@ export function InstanceNotice({ placement }: { placement: 'banner' | 'auth' }) 
       role="note"
       aria-label={t('legal.instanceNotice')}
       data-instance-notice="auth"
-      className="w-full whitespace-pre-line rounded-md border border-accent/40 bg-accent-soft px-3 py-2 text-left text-xs leading-relaxed text-ink [overflow-wrap:anywhere]"
+      className="w-full whitespace-pre-line rounded-md bg-accent-soft px-3 py-2 text-left text-xs leading-relaxed text-ink [overflow-wrap:anywhere]"
     >
       {notice}
     </p>

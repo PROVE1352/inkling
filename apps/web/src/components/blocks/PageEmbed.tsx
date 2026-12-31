@@ -32,7 +32,11 @@ import { chartBlockSpec } from './ChartBlock'
 import { buttonBlockSpec } from './ButtonBlock'
 import { columnListSpec, columnSpec } from './Columns'
 import { mentionSpec } from './Mention'
+import { inlineImageSpec } from './InlineImage'
 import { pluginBlockSpec } from '../../plugins/PluginBlock'
+import { ownBlockEvents } from '../../lib/databaseKeys'
+import { leaveDatabase } from '../../lib/databasePlace'
+import { CopiedBlockContext } from '../collection/embedContext'
 import { DbViewEmbed, DbViewSetup, DbViewUnavailable } from './DbViewEmbed'
 
 // pageEmbed custom block (`![[transclusion]]`).
@@ -187,7 +191,12 @@ function PageEmbedViewer({
   )
 }
 
-type EmbedEditor = { isEditable: boolean; updateBlock: (id: string, update: { props: Record<string, string> }) => unknown }
+type EmbedEditor = {
+  isEditable: boolean
+  updateBlock: (id: string, update: { props: Record<string, string> }) => unknown
+  setTextCursorPosition: (id: string) => void
+  focus: () => void
+}
 
 // Full variant — card + read-only body (when accessible). A collection target is an inline database
 // view (DbViewEmbed.tsx, docs/adr/2120-*); an empty block from the slash menu asks for one.
@@ -208,6 +217,13 @@ function PageEmbedFull({ pageId, viewId, blockId, editor }: { pageId: string; vi
         viewId={viewId}
         editable={editor.isEditable}
         onSetView={(id) => editor.updateBlock(blockId, { props: { viewId: id } })}
+        // Esc in the table: the block itself is selected, so the arrows go on through the page
+        onLeave={() => {
+          leaveDatabase()
+          if (!editor.isEditable) return (document.activeElement as HTMLElement | null)?.blur()
+          editor.setTextCursorPosition(blockId)
+          editor.focus()
+        }}
       />
     )
   }
@@ -297,6 +313,8 @@ export function editorSchemaSpecs(renders: {
     mention: mentionSpec,
     // Inline equation `$…$`.
     inlineMath: inlineMathSpec,
+    // Picture in a table cell (docs/adr/2953-*).
+    inlineImage: inlineImageSpec,
   } satisfies Record<CustomInlineContentType, unknown>
   return {
     // Code block highlighting is injected via the schema, not an editor option (Appendix A).
@@ -314,8 +332,7 @@ export const embedSchema = BlockNoteSchema.create(
   }),
 )
 
-// Full-variant BlockSpec that joins the main editor schema.
-export const pageEmbedSpec = createReactBlockSpec(pageEmbedConfig, {
+const fullSpec = createReactBlockSpec(pageEmbedConfig, {
   render: ({ block, editor }) => (
     <PageEmbedFull
       pageId={block.props.pageId}
@@ -324,4 +341,26 @@ export const pageEmbedSpec = createReactBlockSpec(pageEmbedConfig, {
       editor={editor as unknown as EmbedEditor}
     />
   ),
+  // for the clipboard: with every row of a database, not only those in sight
+  toExternalHTML: ({ block, editor }) => (
+    <CopiedBlockContext.Provider value>
+      <PageEmbedFull pageId={block.props.pageId} viewId={block.props.viewId} blockId={block.id} editor={editor as unknown as EmbedEditor} />
+    </CopiedBlockContext.Provider>
+  ),
 })()
+
+type FullRender = (typeof fullSpec)['implementation']['render']
+const fullRender: FullRender = fullSpec.implementation.render
+
+// Full-variant BlockSpec that joins the main editor schema. Its node view leaves the events of a database's
+// table to the table (lib/databaseKeys.ts).
+export const pageEmbedSpec = {
+  ...fullSpec,
+  implementation: {
+    ...fullSpec.implementation,
+    render(this: ThisParameterType<FullRender>, block: Parameters<FullRender>[0], editor: Parameters<FullRender>[1]) {
+      const view = fullRender.call(this, block, editor)
+      return (this as { renderType?: string } | undefined)?.renderType === 'nodeView' ? ownBlockEvents(view as object) : view
+    },
+  },
+} as typeof fullSpec

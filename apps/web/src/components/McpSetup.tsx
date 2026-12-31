@@ -12,6 +12,8 @@ import {
   type McpClient,
   type McpProfile,
 } from '../lib/mcpConfig'
+import { Button } from './ui/Button'
+import { Choice, Field, SelectInput } from './ui/Field'
 
 // Connection settings generator on /settings/connections (docs/adr/2020-*). Pick the client, the tool profile
 // and how it signs in; the box shows what to paste. Token sign-in uses an agent connection token (docs/adr/2060-*),
@@ -97,44 +99,35 @@ export function McpSetup({
   const clientLabel = (c: McpClient) => (c === 'generic' ? t('mcpSetup.clientGeneric') : CLIENT_LABEL[c])
 
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-line p-4" data-testid="mcp-setup">
-      <h2 className="text-sm font-semibold text-ink">{t('mcpSetup.title')}</h2>
+    <section className="min-w-0" data-testid="mcp-setup">
+      <h2 className="mb-1.5 px-4 text-xs font-medium text-sub">{t('mcpSetup.title')}</h2>
+      <div className="nd-panel flex min-w-0 flex-col gap-4 p-4!">
       <p className="text-xs leading-relaxed text-sub" data-testid="mcp-why">
         {t('mcpSetup.why')}
       </p>
 
-      <div className="flex min-w-0 flex-col gap-1">
-        <span className="text-xs text-sub">{t('connections.serverUrl')}</span>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-xs font-medium text-sub">{t('connections.serverUrl')}</span>
         <div className="flex min-w-0 items-center gap-2">
-          <code className="min-w-0 flex-1 truncate rounded bg-side px-2 py-1 text-xs text-ink" data-testid="mcp-url">
+          <code className="nd-code flex-1 truncate" data-testid="mcp-url">
             {url}
           </code>
-          <button
-            type="button"
-            onClick={() => copy(url, 'url')}
-            className="shrink-0 rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover"
-          >
+          <Button size="sm" onClick={() => copy(url, 'url')}>
             {copied === 'url' ? t('common.copied') : t('common.copy')}
-          </button>
+            </Button>
         </div>
       </div>
 
       <div className="flex min-w-0 flex-col gap-1.5" data-onboarding="mcp-app">
-        <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-ink">
-          <span className="shrink-0">{t('mcpSetup.client')}</span>
-          <select
-            value={client}
-            onChange={(e) => setClient(e.target.value as McpClient)}
-            className="min-w-0 flex-1 rounded border border-line bg-app px-1.5 py-1 text-xs text-ink"
-            data-testid="mcp-client"
-          >
+        <Field label={t('mcpSetup.client')}>
+          <SelectInput value={client} onChange={(e) => setClient(e.target.value as McpClient)} data-testid="mcp-client">
             {MCP_CLIENTS.map((c) => (
               <option key={c} value={c}>
                 {clientLabel(c)}
               </option>
             ))}
-          </select>
-        </label>
+          </SelectInput>
+        </Field>
         <p className="text-xs leading-relaxed text-sub" data-testid="mcp-steps">
           {t(client === 'claude-code' && auth === 'token' ? 'mcpSetup.steps.claudeCodeToken' : CLIENT_STEPS[client])}
         </p>
@@ -150,32 +143,24 @@ export function McpSetup({
         {/* the button sits beside the box, never over the command; long lines wrap inside it */}
         <div className="flex min-w-0 items-start gap-2">
           <pre
-            className="max-h-64 min-w-0 flex-1 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-side p-2 font-mono text-xs leading-snug text-ink"
+            className="nd-code max-h-64 flex-1 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
             data-testid="mcp-config"
           >
             {config.text}
           </pre>
-          <button
-            type="button"
-            onClick={() => copy(config.text, 'config')}
-            className="shrink-0 rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover"
-          >
+          <Button size="sm" onClick={() => copy(config.text, 'config')}>
             {copied === 'config' ? t('common.copied') : t('common.copy')}
-          </button>
+            </Button>
         </div>
         {config.headerValue !== undefined && (
           <div className="flex min-w-0 flex-col gap-1" data-testid="mcp-header">
             <p className="text-xs leading-relaxed text-sub">{t('mcpSetup.claudeAiHeader')}</p>
             <div className="flex min-w-0 items-center gap-2">
-              <code className="shrink-0 rounded bg-side px-1.5 py-1 font-mono text-xs text-ink">authorization</code>
-              <code className="min-w-0 flex-1 break-all rounded bg-side px-1.5 py-1 font-mono text-xs text-ink">{config.headerValue}</code>
-              <button
-                type="button"
-                onClick={() => copy(config.headerValue ?? '', 'header')}
-                className="shrink-0 rounded-md border border-line px-2 py-0.5 text-xs text-ink hover:bg-hover"
-              >
+              <code className="nd-code shrink-0">authorization</code>
+              <code className="nd-code flex-1 break-all">{config.headerValue}</code>
+              <Button size="sm" onClick={() => copy(config.headerValue ?? '', 'header')}>
                 {copied === 'header' ? t('common.copied') : t('common.copy')}
-              </button>
+                </Button>
             </div>
           </div>
         )}
@@ -211,41 +196,37 @@ export function McpSetup({
         onToggle={(e) => setOptionsOpen(e.currentTarget.open)}
         data-testid="mcp-options"
       >
-        <summary className="cursor-pointer text-ink">{t('mcpSetup.otherOptions')}</summary>
+        <summary className="nd-tap relative cursor-pointer py-1 text-sm text-ink">{t('mcpSetup.otherOptions')}</summary>
         <div className="mt-2 flex min-w-0 flex-col gap-3">
           <fieldset className="flex min-w-0 flex-col gap-1.5">
-            <legend className="mb-1 text-xs font-medium text-ink">{t('mcpSetup.profile')}</legend>
+            <legend className="mb-1.5 text-xs font-medium text-sub">{t('mcpSetup.profile')}</legend>
             <div className="grid min-w-0 gap-1.5 sm:grid-cols-2">
               {MCP_PROFILES.map((p) => (
-                <label
+                <Choice
                   key={p}
-                  className={`flex min-w-0 cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${profile === p ? 'border-accent' : 'border-line'}`}
-                >
-                  <input type="radio" name="mcp-profile" className="mt-0.5" checked={profile === p} onChange={() => setProfile(p)} />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="font-medium text-ink">{t(PROFILE_LABEL[p].name)}</span>
-                    <span className="text-sub">{t(PROFILE_LABEL[p].hint)}</span>
-                  </span>
-                </label>
+                  name="mcp-profile"
+                  checked={profile === p}
+                  onChange={() => setProfile(p)}
+                  title={t(PROFILE_LABEL[p].name)}
+                  hint={t(PROFILE_LABEL[p].hint)}
+                />
               ))}
             </div>
           </fieldset>
 
           {tokenAuthEnabled && (
             <fieldset className="flex min-w-0 flex-col gap-1.5" data-testid="mcp-auth">
-              <legend className="mb-1 text-xs font-medium text-ink">{t('mcpSetup.auth')}</legend>
+              <legend className="mb-1.5 text-xs font-medium text-sub">{t('mcpSetup.auth')}</legend>
               <div className="grid min-w-0 gap-1.5 sm:grid-cols-2">
                 {(['oauth', 'token'] as const).map((a) => (
-                  <label
+                  <Choice
                     key={a}
-                    className={`flex min-w-0 cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${authChoice === a ? 'border-accent' : 'border-line'}`}
-                  >
-                    <input type="radio" name="mcp-auth" className="mt-0.5" checked={authChoice === a} onChange={() => setAuth(a)} />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="font-medium text-ink">{a === 'oauth' ? t('mcpSetup.authOauth') : t('mcpSetup.authToken')}</span>
-                      <span className="text-sub">{a === 'oauth' ? t('mcpSetup.authOauthHint') : t('mcpSetup.authTokenHint')}</span>
-                    </span>
-                  </label>
+                    name="mcp-auth"
+                    checked={authChoice === a}
+                    onChange={() => setAuth(a)}
+                    title={a === 'oauth' ? t('mcpSetup.authOauth') : t('mcpSetup.authToken')}
+                    hint={a === 'oauth' ? t('mcpSetup.authOauthHint') : t('mcpSetup.authTokenHint')}
+                  />
                 ))}
               </div>
             </fieldset>
@@ -254,7 +235,7 @@ export function McpSetup({
       </details>
 
       <details className="text-xs text-sub" open={isLocalHttp}>
-        <summary className="cursor-pointer text-ink">{t('mcpSetup.helpTitle')}</summary>
+        <summary className="nd-tap relative cursor-pointer py-1 text-sm text-ink">{t('mcpSetup.helpTitle')}</summary>
         <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-4 leading-relaxed">
           <li>{t('mcpSetup.helpPublicUrl')}</li>
           <li>{t('mcpSetup.helpClaudeAi')}</li>
@@ -263,6 +244,7 @@ export function McpSetup({
           <li>{t('mcpSetup.helpProfileChange')}</li>
         </ul>
       </details>
+      </div>
     </section>
   )
 }

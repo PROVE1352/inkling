@@ -1,12 +1,15 @@
 import { sql } from 'drizzle-orm'
 import type { WorkspaceAccessRole, WorkspaceRole } from '@inkling/shared'
-import { db } from './db/index'
+import { db, writeTx } from './db/index'
 import { AppError, badRequest, forbidden } from './errors'
 import { isManagerRole } from './workspaceAdmin'
 import { actorFor, assertCan } from './editLock'
 import { bumpAcl } from './aclVersion'
 import { hiddenTreeSql } from './aiScope'
 import { assertPlacementInRange } from './tokenRange'
+import { openToAll } from './sight'
+import type { StoredScope } from './sight'
+import { forgetQueuedLines } from './rowHistory/store'
 
 /**
  * Page tree integrity (docs/adr/0800-*).
@@ -32,9 +35,19 @@ export async function lockTree(tx: Exec, workspaceId: string): Promise<void> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'page-tree:' + workspaceId}))`)
 }
 
+/**
+ * Locks several rows before any of them is written, in id order like every write of several rows, so that two such writes
+ * wait for each other instead of ending in a deadlock (docs/adr/2824-*). NO KEY: what only points at a page (a comment, a
+ * link, a line of history) does not wait for this lock, nor this one for it.
+ */
+export async function lockRows(tx: Exec, workspaceId: string, ids: string[]): Promise<void> {
+  const all = [...new Set(ids)]
+  if (all.length) await tx.execute(sql`SELECT 1 FROM pages WHERE id = ANY(${`{${all.join(',')}}`}::uuid[]) AND workspace_id = ${workspaceId}::uuid ORDER BY id FOR NO KEY UPDATE`)
+}
+
 /** Runs `fn` in a transaction holding the workspace tree lock. */
 export function withTreeLock<T>(workspaceId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
+  return writeTx(async (tx) => {
     await lockTree(tx, workspaceId)
     return fn(tx)
   })
@@ -45,7 +58,7 @@ export interface ChainRow {
   parentId: string | null
   workspaceId: string
   kind: 'doc' | 'folder' | 'canvas' | 'collection'
-  scope: 'shared' | 'private'
+  scope: StoredScope
   shareToken: string | null
   deletedAt: Date | null
   depth: number
@@ -103,7 +116,7 @@ export function descendantsCte(rootId: string, opts: { onlyDeleted?: boolean } =
 
 /** Shared ancestors with a public link that expose the subtree under `chain[0]`. */
 function publicAncestors(chain: ChainRow[]): Set<string> {
-  return new Set(chain.filter((r) => r.shareToken && r.scope === 'shared').map((r) => r.id))
+  return new Set(chain.filter((r) => r.shareToken && openToAll(r)).map((r) => r.id))
 }
 
 /**
@@ -215,7 +228,7 @@ function uuidArray(ids: string[]): string {
 export interface AttachedFile {
   id: string
   pageId: string
-  scope: 'shared' | 'private'
+  scope: StoredScope
   createdBy: string | null
 }
 
@@ -232,7 +245,7 @@ export interface FilesSettled {
  *
  * Files that other pages use are kept (docs/adr/2606-*): `settle` moves them and names the ones to
  * delete. Call it through `purgePages` (fileUses.ts). Without `settle` (account deletion, which
- * deletes every private page of the person) files of private pages go, and a file of a shared page
+ * deletes every private page of the person) files of private and limited pages go, and a file of a shared page
  * loses its page but stays.
  *
  * The walk only follows rows that are themselves in the trash (A-M10): a live page that ended up
@@ -244,7 +257,7 @@ export async function purgeDeletedSubtrees(
   tx: Exec,
   rootIds: string[],
   settle: (attached: AttachedFile[]) => Promise<FilesSettled> = async (attached) => ({
-    remove: attached.filter((f) => f.scope === 'private').map((f) => f.id),
+    remove: attached.filter((f) => !openToAll(f)).map((f) => f.id),
     refused: 0,
   }),
 ): Promise<{ fileIds: string[]; purged: number; refused: number }> {
@@ -289,6 +302,9 @@ export async function purgeDeletedSubtrees(
        AND p.id IN ${hiddenTreeSql(sql`(SELECT q.workspace_id FROM pages q WHERE q.id IN (SELECT id FROM descendants))`)}
     ON CONFLICT DO NOTHING
   `)
+  // cell values of theirs that still wait to be stored (docs/adr/2820-*)
+  const going = (await tx.execute(sql`${cte} SELECT id FROM descendants`)) as unknown as { id: string }[]
+  await forgetQueuedLines(tx, going.map((g) => g.id))
   const deleted = (await tx.execute(sql`
     ${cte}
     DELETE FROM pages WHERE id IN (SELECT id FROM descendants) RETURNING id

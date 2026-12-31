@@ -9,7 +9,19 @@ import * as Y from 'yjs'
 import { setLocaleChoice } from '../../i18n'
 import { nothingToShow } from './decide'
 import { OfflineBanner } from './OfflineBanner'
-import { _setStoreFactoryForTests, adoptUser, offlineStatus, openPageCopy, refreshCounts, wipeOffline } from './runtime'
+import {
+  _setStoreFactoryForTests,
+  adoptUser,
+  connectOutbox,
+  getStore,
+  listRecovery,
+  offlineStatus,
+  openPageCopy,
+  outbox,
+  refreshCounts,
+  setOfflineEnabled,
+  wipeOffline,
+} from './runtime'
 import { createMemoryStore } from './store'
 
 setLocaleChoice('en')
@@ -93,6 +105,94 @@ describe('edits that wait on this device', () => {
     await start([{ id: 'a', title: 'A', age: 0 }])
     assert.equal(offlineStatus().pendingPages, 1)
     assert.equal(banner(), '')
+    await wipeOffline()
+  })
+})
+
+describe('a page its author never got to send, on a device somebody else uses since (docs/adr/3042-*)', () => {
+  const nothing = { pendingPages: 0, waiting: [], recovery: 0, refused: null, docs: 0, bytes: 0 }
+  const shown = () => {
+    const s = offlineStatus()
+    return Object.fromEntries(Object.keys(nothing).map((k) => [k, s[k]]))
+  }
+
+  it('is not even counted for them, survives all they can do, and goes up when its author is back', async () => {
+    await start([])
+    connectOutbox(null)
+    await outbox.create({ wsId: 'w1', kind: 'doc', title: 'Secret', lines: ['text'] })
+    const store = await getStore()
+    await store.addRecovery({ userId: 'u', pageId: 'x', wsId: 'w1', title: 'Kept', reason: 'unplaced', state: edit(), createdAt: Date.now() })
+    await refreshCounts()
+    assert.equal(offlineStatus().pendingPages, 1)
+    await wipeOffline('expired')
+    assert.deepEqual(shown(), nothing, 'on the sign-in screen')
+
+    await adoptUser({ id: 'other' })
+    await refreshCounts()
+    assert.deepEqual(shown(), nothing)
+    assert.equal(banner(), '')
+    assert.deepEqual(await listRecovery(), [])
+    assert.deepEqual(outbox.mergeInto('w1', []), [])
+    assert.equal(outbox.list().length, 0)
+
+    // "Delete now", the setting off, signing out
+    await wipeOffline()
+    await adoptUser({ id: 'other' })
+    await setOfflineEnabled(false)
+    await adoptUser({ id: 'other' })
+    assert.deepEqual(shown(), nothing)
+    await wipeOffline()
+
+    const sent: string[] = []
+    connectOutbox({
+      create: async (input) => {
+        sent.push(input.title)
+        const { clientPageId } = await import('@inkling/shared')
+        return { id: clientPageId('u', input.clientKey), workspaceId: input.workspaceId, title: input.title, kind: 'doc', parentId: null, deletedAt: null }
+      },
+      update: async () => {},
+      trash: async () => {},
+      upload: async ({ pageId, wsId }) => {
+        const doc = new Y.Doc()
+        const copy = await openPageCopy({ pageId, wsId, doc, session: 'up', background: true })
+        await copy.load()
+        sent.push(doc.getXmlFragment('document').toString().replace(/<[^>]*>/g, ''))
+        await copy.acked()
+        copy.dispose()
+        return 'sent'
+      },
+    })
+    await adoptUser({ id: 'u' })
+    for (let i = 0; i < 100 && (sent.length < 2 || outbox.list().length); i++) await new Promise((r) => setTimeout(r, 10))
+    await refreshCounts()
+    assert.deepEqual(sent, ['Secret', 'text'])
+    assert.equal((await listRecovery())[0].title, 'Kept', 'and what could not be placed can be brought back')
+    assert.equal(await getStore(), null, 'the setting they find is still off: nothing new is kept')
+    assert.equal(await openPageCopy({ pageId: 'other-page', wsId: 'w1', doc: new Y.Doc(), session: 't' }), null)
+    const { deleteRecovery } = await import('./runtime')
+    await deleteRecovery((await listRecovery())[0].id)
+    await new Promise((r) => setTimeout(r, 20))
+    assert.deepEqual(await store.listDocs('u'), [], 'and the copy made for sending is gone too')
+    connectOutbox(null)
+    await wipeOffline()
+  })
+})
+
+describe('a device without a database', () => {
+  it('gets one with the setting on, and none with it off', async () => {
+    let made = 0
+    const factory = async () => {
+      made++
+      return createMemoryStore()
+    }
+    _setStoreFactoryForTests(factory, false, false)
+    await adoptUser({ id: 'u' })
+    await wipeOffline()
+    assert.equal(made, 0)
+    _setStoreFactoryForTests(factory, true, false)
+    await adoptUser({ id: 'u' })
+    assert.equal(made, 1)
+    assert.equal(await (await getStore()).owner(), 'u')
     await wipeOffline()
   })
 })

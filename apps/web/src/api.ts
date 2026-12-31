@@ -7,6 +7,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
+import { newClientKey, patchViewConfig } from '@inkling/shared'
 import { limitedPages } from './lib/aiLevel'
 import { useEffect, useState } from 'react'
 import {
@@ -22,10 +23,15 @@ import { adoptUserLocale, getLocale, setServerDefaultLocale, t, type Locale } fr
 import { localizeApiError } from './i18n/errors'
 import { noteServerBuild } from './lib/update'
 import { authRetryDelay, parseRetryAfter, shouldRetryAuth } from './lib/authGate'
+import { connectInk } from './lib/offline/inkJournal'
 import * as offline from './lib/offline/runtime'
 import { clearCommentDrafts } from './lib/commentDrafts'
 import { watchInkNotices } from './lib/inkNotices'
+import { INBOX, pagesOf, pollEvery, refresh, useLiveSince, watchNotices } from './lib/liveNotices'
 import { withRead } from './lib/notificationItems'
+import { toast } from './lib/toast'
+import { noteCollection, readCollection } from './lib/collectionPoll'
+import { readPageList } from './lib/pageListPoll'
 import { dropPushSubscriptionHere } from './lib/push'
 import type {
   AdminUserDTO,
@@ -61,7 +67,9 @@ import type {
   MemberDTO,
   NotificationDTO,
   PageKind,
+  PageListAnswer,
   PageMetaDTO,
+  PageScope,
   PublicPageDTO,
   RegisterInput,
   RowDTO,
@@ -81,7 +89,6 @@ import type {
   DeletedWorkspaceDTO,
   WorkspaceDeletePreviewDTO,
 } from '@inkling/shared'
-import { patchViewConfig } from '@inkling/shared'
 
 // Extension fields the server adds without changing the shared DTOs (docs/adr/0901-*).
 /** /auth/me: the user's saved UI language (null = follow the server/browser default) and sidebar menus (docs/adr/1020-*). */
@@ -204,8 +211,8 @@ export class OfflineError extends TypeError {
 export async function refused(res: Response): Promise<ApiError> {
   const err = await parseError(res)
   // The server no longer knows this session (expired, "log out everywhere", password change):
-  // this device's offline copies go with it (docs/adr/2203-*).
-  if (err.status === 401 && err.code === 'UNAUTHORIZED') void offline.wipeOffline()
+  // this device's offline copies go with it (docs/adr/2203-*), pages it never got stay for their author (3042).
+  if (err.status === 401 && err.code === 'UNAUTHORIZED') void offline.wipeOffline('expired')
   if (typeof window !== 'undefined') {
     // A workspace started requiring two-step verification (docs/adr/1112-*): the layout refetches
     // the workspace list and shows the setup screen instead of a trail of failed requests.
@@ -311,6 +318,11 @@ export async function uploadFile(
   file: File,
   pageId?: string,
 ): Promise<string> {
+  return (await uploadFileRecord(wsId, file, pageId)).url
+}
+
+/** As uploadFile, with the name and type the server keeps (a files cell stores them, docs/adr/2952-*). */
+export async function uploadFileRecord(wsId: string, file: File, pageId?: string): Promise<FileDTO> {
   const fd = new FormData()
   fd.append('file', file)
   // With pageId the server links files.pageId, protecting attachments of private pages.
@@ -324,7 +336,7 @@ export async function uploadFile(
   })
   if (!res.ok) throw await refused(res)
   const body = (await res.json()) as { file: FileDTO }
-  return body.file.url
+  return body.file
 }
 
 // ---------------------------------------------------------------------------
@@ -376,6 +388,11 @@ export const qk = {
 // ---------------------------------------------------------------------------
 // Query hooks
 // ---------------------------------------------------------------------------
+
+/** Asks again for what an offline start took from this device (docs/adr/2202-*). */
+export function refetchKept(qc: QueryClient): void {
+  for (const queryKey of [qk.me, qk.workspaces, ['workspaceGroups'], ['pages']]) void qc.invalidateQueries({ queryKey })
+}
 
 /** The /auth/me query; what a screen does with its state is lib/authGate.ts. */
 export function meQueryOptions() {
@@ -490,35 +507,36 @@ export function useMemberScope(wsId?: string): boolean {
 
 export function usePages(wsId: string) {
   const queryClient = useQueryClient()
-  const polled = pollingQuery<{ pages: PageMetaDTO[] }, PageMetaDTO[]>(
-    queryClient,
-    qk.pages(wsId),
-    `/api/workspaces/${wsId}/pages`,
-    (r) => r.pages,
-  )
+  const since = useLiveSince(INBOX, 'pages')
+  useEffect(() => {
+    if (wsId) return watchNotices(queryClient, pagesOf(wsId), 'pages', () => refresh(queryClient, qk.pages(wsId)))
+  }, [queryClient, wsId])
+  const poll = (since: string) => pollingQuery<PageListAnswer>(queryClient, qk.pages(wsId), `/api/workspaces/${wsId}/pages?since=${since}`)
   return useQuery({
-    ...polled,
+    queryKey: qk.pages(wsId),
     // The tree is kept for an offline start; copies of pages it no longer lists are checked
     // (trashed: unsent edits kept for recovery; no access: deleted) — docs/adr/2202-*.
     queryFn: (ctx: { signal: AbortSignal }) =>
-      polled.queryFn(ctx).then(
+      readPageList(queryClient, qk.pages(wsId), (since) => poll(since).queryFn(ctx)).then(
         (pages) => {
           offline.noteServerAnswered()
           void offline.saveSnapshot(`pages:${wsId}`, pages)
           void offline.sweepWorkspace(wsId, new Set(pages.map((p) => p.id)), offline.pageStillThere)
-          return pages
+          return offline.outbox.mergeInto(wsId, pages) // with the pages only this device has (docs/adr/3041-*)
         },
         async (err: unknown) => {
           if (offline.isNetworkError(err)) {
             const kept = queryClient.getQueryData<PageMetaDTO[]>(qk.pages(wsId)) ?? (await offline.deviceSnapshot<PageMetaDTO[]>(`pages:${wsId}`))
-            if (kept) return kept
+            if (kept) return offline.outbox.mergeInto(wsId, kept)
           }
           throw err
         },
       ),
     enabled: !!wsId,
     staleTime: TREE_FRESH_MS,
-    refetchInterval: 20_000,
+    // A guest's tree is not announced (docs/adr/3126-*).
+    refetchInterval: (q) =>
+      pollEvery<PageMetaDTO[]>(20_000, queryClient.getQueryData<WorkspaceDTO[]>(qk.workspaces)?.some((w) => w.id === wsId && w.role !== 'guest') ? since : null)(q),
     refetchOnWindowFocus: 'always',
   })
 }
@@ -966,6 +984,7 @@ export function useLogout() {
         reached = true
       } finally {
         clearCommentDrafts()
+        window.sessionStorage?.removeItem('inkling:quick-note') // lib/quickNote.ts
         await Promise.allSettled([offline.wipeOffline(), reached ? Promise.resolve() : dropPushSubscriptionHere()])
       }
     },
@@ -1021,9 +1040,12 @@ export function useOidcUnlink() {
 }
 
 export function useChangePassword() {
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: ChangePasswordInput) =>
       api<{ ok: true }>('/api/auth/change-password', jsonBody(input)),
+    // no longer the temporary one (UserDTO.passwordTemporary)
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.me }),
   })
 }
 
@@ -1218,11 +1240,77 @@ export function useRegenerateInvite(wsId: string) {
 // Page mutations
 // ---------------------------------------------------------------------------
 
+/** Asks the server for a page, nothing else (lib/quickNote.ts, where the device keeps no copies). */
+export const createPageNow = (input: CreatePageInput) => postPage(input, AbortSignal.timeout(20_000)).catch(unanswered)
+
+const postPage = (input: CreatePageInput, signal?: AbortSignal) =>
+  api<{ page: PageMetaDTO }>('/api/pages', { ...jsonBody(input), signal }).then((r) => r.page)
+
+/** Uploads of a private page that now stand on another one (docs/adr/3043-*). */
+export const moveFiles = (ids: string[], from: string, to: string) => api<{ moved: number }>('/api/files/move', jsonBody({ ids, from, to }))
+
+offline.connectOutbox({
+  create: createPageNow,
+  update: (id, input) => api(`/api/pages/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  // gone already: what a page in the trash or without access answers
+  trash: (id) => api<void>(`/api/pages/${id}`, { method: 'DELETE' }).catch((err: unknown) => (err instanceof ApiError && err.status === 404 ? undefined : Promise.reject(err))),
+  upload: (page) => import('./lib/offline/upload').then((m) => m.uploadPage(page)),
+})
+
+// strokes a closed tab left on this device (docs/adr/3112-*)
+connectInk({
+  get: (pageId) => api<{ ink: InkDTO }>(`/api/pages/${pageId}/ink`).then((r) => r.ink),
+  put: (pageId, strokes, expectedUpdatedAt) => api(`/api/pages/${pageId}/ink`, { method: 'PUT', body: JSON.stringify({ strokes, expectedUpdatedAt }) }),
+})
+
+/** A request given up after its time is one without an answer. */
+function unanswered(err: unknown): never {
+  throw err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError') ? new OfflineError(err) : err
+}
+
+/** How long a new page waits for the server before it is written on this device (docs/adr/3041-*). */
+const CREATE_WAIT_MS = 2_500
+
+/**
+ * A new page. Without an answer it is made on this device under the same key, so a request that did arrive
+ * does not leave a second page behind (docs/adr/3040-*). Where the device keeps nothing it fails, as before.
+ */
+async function createPage(input: CreatePageInput, parentScope?: PageScope): Promise<PageMetaDTO> {
+  const { workspaceId: wsId, kind = 'doc', parentId, scope, title, ...rest } = input
+  const user = offline.offlineUser()
+  const here = !!user && (kind === 'doc' || kind === 'folder') && Object.values(rest).every((v) => v === undefined) && !!(await offline.getStore())
+  if (!here) return postPage(input)
+  const key = newClientKey()
+  const { offline: noNetwork, fromDevice } = offline.offlineStatus()
+  if (!noNetwork && !fromDevice && !offline.outbox.unmade(parentId)) {
+    try {
+      return await postPage({ ...input, clientKey: key }, AbortSignal.timeout(CREATE_WAIT_MS)).catch(unanswered)
+    } catch (err) {
+      if (!offline.isNetworkError(err)) throw err
+    }
+  }
+  const made = await offline.outbox.create({ wsId, kind, key, parentId, scope: parentScope ?? scope, title })
+  if (!made) throw new OfflineError()
+  void offline.outbox.run()
+  return offline.outbox.mergeInto(wsId, []).find((p) => p.id === made.id)!
+}
+
+/** Says that something could not be done for want of a connection; other errors are the caller's. */
+const sayNoConnection = (err: Error) => {
+  if (offline.isNetworkError(err)) toast({ message: t('offline.noConnection') })
+}
+/** The same for a new page, with what would let this device make one. */
+const sayOffline = (err: Error) => {
+  if (offline.isNetworkError(err)) toast({ message: t(offline.isOfflineEnabled() ? 'offline.noConnection' : 'offline.newPageOff'), wrap: true })
+}
+
 export function useCreatePage(wsId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: CreatePageInput) =>
-      api<{ page: PageMetaDTO }>('/api/pages', jsonBody(input)).then((r) => r.page),
+    // 'always': without a network React Query would hold the request, and the page would come up much later
+    networkMode: 'always',
+    mutationFn: (input: CreatePageInput) => createPage(input, input.parentId ? qc.getQueryData<PageMetaDTO[]>(qk.pages(input.workspaceId))?.find((p) => p.id === input.parentId)?.scope : undefined),
+    onError: sayOffline,
     onSuccess: (page) => {
       // Seed the cache before invalidating so the new page shows at once even when navigating immediately.
       qc.setQueryData<PageMetaDTO[]>(qk.pages(wsId), (old) =>
@@ -1238,19 +1326,26 @@ export function useCreatePage(wsId: string) {
 }
 
 type UpdatePageVars = { id: string; input: UpdatePageInput }
+/** Changes that went into the record of a page only this device has. */
+const onDevice = new WeakSet<UpdatePageInput>()
 
 export function useUpdatePage(wsId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, input }: UpdatePageVars) =>
-      api<{ page: PageMetaDTO }>(`/api/pages/${id}`, {
+    mutationFn: async ({ id, input }: UpdatePageVars) => {
+      // kept with a page the server does not have yet (docs/adr/3041-*)
+      if (onDevice.has(input)) return qc.getQueryData<PageMetaDTO[]>(qk.pages(wsId))?.find((p) => p.id === id) as PageMetaDTO
+      return api<{ page: PageMetaDTO }>(`/api/pages/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(input),
-      }).then((r) => r.page),
+      }).then((r) => r.page)
+    },
     mutationKey: [...pagesWriteKey(wsId), 'update'],
     // Optimistic update: replace the page's fields in the cache at once. Rollback touches only the fields this
     // mutation wrote (docs/adr/0853-*), never a whole-list snapshot.
     onMutate: async ({ id, input }: UpdatePageVars) => {
+      // here, not in mutationFn: without a network that one only runs when the connection is back
+      if (await offline.outbox.edit(id, input)) onDevice.add(input)
       const limited = limitedBeforeMove(qc, wsId, [{ id, input }])
       return { ...(await optimisticPagesPatch(qc, wsId, new Map([[id, input as Partial<PageMetaDTO>]]))), limited }
     },
@@ -1395,10 +1490,20 @@ export function useDeleteTemplate(wsId: string) {
   })
 }
 
+/** Trash and back: a page only this device has goes there with its upload (docs/adr/3041-*). */
+const trashPage = async (id: string) => {
+  if (!(await offline.outbox.discard(id))) await api<void>(`/api/pages/${id}`, { method: 'DELETE' })
+}
+const untrashPage = async (id: string) => {
+  if (!(await offline.outbox.undiscard(id))) await api(`/api/pages/${id}/restore`, { method: 'POST' })
+}
+
 export function useDeletePage(wsId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/api/pages/${id}`, { method: 'DELETE' }),
+    networkMode: 'always', // a page only this device has can go without a connection; others say there is none
+    mutationFn: trashPage,
+    onError: sayNoConnection,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.pages(wsId) })
       qc.invalidateQueries({ queryKey: qk.trash(wsId) })
@@ -1409,10 +1514,8 @@ export function useDeletePage(wsId: string) {
 export function useRestorePage(wsId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) =>
-      api<{ page: PageMetaDTO }>(`/api/pages/${id}/restore`, { method: 'POST' }).then(
-        (r) => r.page,
-      ),
+    networkMode: 'always',
+    mutationFn: untrashPage,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.pages(wsId) })
       qc.invalidateQueries({ queryKey: qk.trash(wsId) })
@@ -1446,9 +1549,9 @@ export function useMovePages(wsId: string) {
   return useMutation({
     mutationFn: (moves: UpdatePageVars[]) =>
       settleAll(
-        moves.map(({ id, input }) =>
-          api(`/api/pages/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
-        ),
+        moves.map(async ({ id, input }) => {
+          if (!(await offline.outbox.edit(id, input))) await api(`/api/pages/${id}`, { method: 'PATCH', body: JSON.stringify(input) })
+        }),
       ),
     mutationKey: [...pagesWriteKey(wsId), 'move'],
     onMutate: async (moves: UpdatePageVars[]) => {
@@ -1469,7 +1572,7 @@ export function useDeletePages(wsId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (ids: string[]) =>
-      settleAll(ids.map((id) => api<void>(`/api/pages/${id}`, { method: 'DELETE' }))),
+      settleAll(ids.map(trashPage)),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: qk.pages(wsId) })
       qc.invalidateQueries({ queryKey: qk.trash(wsId) })
@@ -1482,7 +1585,7 @@ export function useRestorePages(wsId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (ids: string[]) =>
-      settleAll(ids.map((id) => api(`/api/pages/${id}/restore`, { method: 'POST' }))),
+      settleAll(ids.map(untrashPage)),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: qk.pages(wsId) })
       qc.invalidateQueries({ queryKey: qk.trash(wsId) })
@@ -1571,15 +1674,36 @@ export function useImportWorkspace(wsId: string) {
 
 // Merging props (null deletes the key — same as the server contract) is done by patchRowProps in lib/optimistic.ts.
 
+/** As `pollingQuery`, and of a changed database only the rows that changed (lib/collectionPoll.ts). */
+export function collectionQuery(queryClient: QueryClient, pageId: string) {
+  const key = qk.collection(pageId)
+  // the ETag of the answer that is on its way to the cache; undefined on a 304, whose data is there already
+  const poll = (since: string) => pollingQuery<CollectionBundle>(queryClient, key, `/api/pages/${pageId}/collection?since=${since}`)
+  const { structuralSharing } = poll('0')
+  return {
+    queryKey: key,
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<CollectionBundle> => {
+      const prev = queryClient.getQueryData<CollectionBundle>(key)
+      let raw: CollectionBundle | undefined
+      const data = await readCollection(queryClient, key, async (since) => (raw = await poll(since).queryFn({ signal })))
+      // nothing changed: the very object that is in the cache
+      if (raw === prev && prev !== undefined) return prev
+      if (raw) rememberEtag(data, etagOf.get(raw))
+      return data
+    },
+    structuralSharing: (oldData: unknown, newData: unknown) => {
+      const out = structuralSharing(oldData, newData)
+      noteCollection(queryClient, key, newData, out)
+      return out
+    },
+  }
+}
+
 // Collection fields + views + rows. 15 s polling + refresh on focus picks up concurrent team edits.
 export function useCollection(pageId: string | undefined) {
   const queryClient = useQueryClient()
   return useQuery({
-    ...pollingQuery<CollectionBundle>(
-      queryClient,
-      qk.collection(pageId ?? ''),
-      `/api/pages/${pageId}/collection`,
-    ),
+    ...collectionQuery(queryClient, pageId ?? ''),
     // page guests open collections shared with them too (0.17, docs/adr/2146-*); others answer 404
     enabled: !!pageId,
     refetchInterval: 15_000,
@@ -1737,7 +1861,8 @@ export function useUpdateRowTitle(wsId: string, collectionId: string) {
   })
 }
 
-type UpdatePropsVars = { id: string; props: Record<string, unknown> }
+/** `baseVersion`: only while the row's cells are what GET /pages/:id/row said (409 ROW_VERSION_CONFLICT). */
+type UpdatePropsVars = { id: string; props: Record<string, unknown>; baseVersion?: string }
 
 // Update row props (PATCH, merge). The rows cache is updated optimistically so board drags don't jump.
 // pageId = the collection page id (rows cache key). Passing collectionId uses that cache instead.
@@ -1745,10 +1870,10 @@ export function useUpdateProps(pageId: string, collectionId?: string) {
   const qc = useQueryClient()
   const key = qk.collection(collectionId ?? pageId)
   return useMutation({
-    mutationFn: ({ id, props }: UpdatePropsVars) =>
+    mutationFn: ({ id, props, baseVersion }: UpdatePropsVars) =>
       api<{ row: RowDTO }>(`/api/pages/${id}/props`, {
         method: 'PATCH',
-        body: JSON.stringify({ props }),
+        body: JSON.stringify({ props, ...(baseVersion ? { baseVersion } : {}) }),
       }).then((r) => r.row),
     mutationKey: ['props-write', ...key],
     onMutate: async ({ id, props }: UpdatePropsVars) => {
@@ -1873,9 +1998,19 @@ export function useRestoreSnapshot(pageId: string) {
 // M13 inline comments · @mentions · notifications
 // ---------------------------------------------------------------------------
 
-// All comments of a page (threads/replies as a flat array, createdAt asc). 15 s polling for near-real-time team use.
+// All comments of a page (threads/replies as a flat array, createdAt asc). Asked again when the server says
+// they changed; every 15 s without that (lib/liveNotices.ts).
 export function useComments(pageId: string | undefined) {
   const queryClient = useQueryClient()
+  const since = useLiveSince(pageId, 'comments')
+  useEffect(() => {
+    if (!pageId) return
+    return watchNotices(queryClient, pageId, 'comments', () => {
+      refresh(queryClient, qk.comments(pageId))
+      // which of its threads have something unread (the comment panel, docs/adr/2653-*)
+      refresh(queryClient, ['threads', 'follows', pageId])
+    })
+  }, [queryClient, pageId])
   return useQuery({
     ...pollingQuery<{ comments: CommentDTO[] }, CommentDTO[]>(
       queryClient,
@@ -1884,7 +2019,7 @@ export function useComments(pageId: string | undefined) {
       (r) => r.comments,
     ),
     enabled: !!pageId,
-    refetchInterval: 15_000,
+    refetchInterval: pollEvery(15_000, since),
     refetchOnWindowFocus: true,
   })
 }
@@ -1944,12 +2079,14 @@ export interface NotificationsResult {
   unread: number
 }
 
-// My notifications, newest first + unread count. Global, not per workspace. 30 s polling.
+// My notifications, newest first + unread count. Global, not per workspace. Asked again when the server
+// says so (AppLayout listens); every 30 s without that.
 export function useNotifications() {
   const queryClient = useQueryClient()
+  const since = useLiveSince(INBOX, 'notifications')
   return useQuery({
     ...pollingQuery<NotificationsResult>(queryClient, qk.notifications, '/api/notifications'),
-    refetchInterval: 30_000,
+    refetchInterval: pollEvery(30_000, since),
     refetchOnWindowFocus: true,
   })
 }
@@ -2313,7 +2450,8 @@ export function useSaveInk(pageId: string) {
         method: 'PUT',
         body: JSON.stringify({ strokes, expectedUpdatedAt }),
       }).then((r) => r.ink),
-    onSuccess: (ink) => qc.setQueryData(qk.ink(pageId), ink),
+    // an answer after signing out puts nothing back into the emptied cache (docs/adr/3007-*)
+    onSuccess: (ink) => qc.setQueryData(qk.ink(pageId), (old: InkDTO | undefined) => old && ink),
   })
 }
 

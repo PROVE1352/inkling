@@ -2,7 +2,7 @@ import { snapshotBudget } from './quota/versions'
 import { createHash } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import * as Y from 'yjs'
-import { db } from './db/index'
+import { db, writeTx } from './db/index'
 import { AppError } from './errors'
 import { liveDoc } from './liveConnections'
 import { docToBlocks } from './md/convert'
@@ -365,7 +365,7 @@ async function squashOntoKept(tx: Exec, pageId: string, rowId: string, dropped: 
  */
 export async function pruneSnapshots(pageId: string, tx?: Exec): Promise<void> {
   if (!tx) {
-    await db.transaction(async (t) => {
+    await writeTx(async (t) => {
       await lockPage(t, pageId)
       await pruneSnapshots(pageId, t)
     })
@@ -439,7 +439,7 @@ export async function createSnapshot(
   via: string | null = null,
 ): Promise<string> {
   const source: SnapshotSource = src instanceof Uint8Array ? { state: src } : src
-  const id = await db.transaction(async (tx) => {
+  const id = await writeTx(async (tx) => {
     await lockPage(tx, pageId)
     const id = await insertSnapshot(tx, pageId, source, label, createdBy, via)
     await pruneSnapshots(pageId, tx)
@@ -490,7 +490,7 @@ export async function agentStepStart(pageId: string, user: { id: string; via?: s
   const src = await currentSnapshotSource(pageId)
   if (!src) return null
   const digest = stateDigest(src)
-  return db.transaction(async (tx) => {
+  return writeTx(async (tx) => {
     await lockPage(tx, pageId)
     const newest = await newestRow(tx, pageId)
     if (newest && newest.digest === digest) return newest.id
@@ -508,7 +508,7 @@ export async function agentStepEnd(pageId: string, user: { id: string; via?: str
   const src = await currentSnapshotSource(pageId)
   if (!src) return null
   const digest = stateDigest(src)
-  return db.transaction(async (tx) => {
+  return writeTx(async (tx) => {
     await lockPage(tx, pageId)
     const newest = await newestRow(tx, pageId)
     if (newest && newest.digest === digest) return null
@@ -603,7 +603,7 @@ async function autoSnapshot(pageId: string): Promise<number> {
     }
     if (!(await due(db))) return 0
     let added = 0
-    const inserted = await db.transaction(async (tx) => {
+    const inserted = await writeTx(async (tx) => {
       if (bodiesFirst) return false
       await lockPage(tx, pageId)
       if (!(await due(tx))) return false

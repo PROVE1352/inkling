@@ -24,9 +24,7 @@ import { t } from '../i18n'
 import {
   ChevronRightIcon,
   CollapseAllIcon,
-  LockIcon,
   PlusIcon,
-  UsersIcon,
 } from './Icons'
 import { PageTreeItem } from './PageTreeItem'
 import { sectionRootDropId, useTreeDnd } from './dnd/AppDnd'
@@ -369,7 +367,7 @@ function TreeSection({
     <div className="flex flex-col">
       <div
         ref={headDrop.setNodeRef}
-        className={`group/sec flex items-center gap-1 rounded px-1 pb-0.5 pt-2 transition-colors pointer-coarse:gap-0 pointer-coarse:py-0 duration-150 ${
+        className={`nd-side-head group/sec transition-colors duration-150 ${
           dragActive && headDrop.isOver ? 'bg-accent-soft ring-1 ring-inset ring-accent' : ''
         }`}
       >
@@ -377,22 +375,15 @@ function TreeSection({
           type="button"
           onClick={onToggleCollapsed}
           aria-label={collapsed ? t('tree.expandSection') : t('tree.collapseSection')}
-          className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:w-7"
+          className="nd-tree-fold hover:text-ink"
         >
-          <span
-            className={`inline-flex transition-transform duration-200 ease-out ${
-              collapsed ? '' : 'rotate-90'
-            }`}
-          >
-            <ChevronRightIcon size={12} />
-          </span>
+          <ChevronRightIcon size={12} className="nd-chevron" data-open={!collapsed} />
         </button>
         <button
           type="button"
           onClick={onToggleCollapsed}
-          className="flex min-w-0 flex-1 items-center gap-1 text-xs font-semibold uppercase tracking-wide text-sub hover:text-ink pointer-coarse:min-h-11"
+          className="flex min-w-0 flex-1 items-center self-stretch text-left hover:text-ink"
         >
-          {locked ? <LockIcon size={11} /> : <UsersIcon size={11} />}
           <span className="truncate">{label}</span>
         </button>
         <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-hover/sec:opacity-100 pointer-coarse:opacity-100">
@@ -401,7 +392,7 @@ function TreeSection({
             onClick={onCollapseAllNodes}
             aria-label={t('tree.collapseAll')}
             title={t('tree.collapseAll')}
-            className="flex h-5 w-5 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:w-10"
+            className="nd-tap flex size-6 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink pointer-coarse:h-9 pointer-coarse:w-10"
           >
             <CollapseAllIcon size={13} />
           </button>
@@ -411,7 +402,7 @@ function TreeSection({
               onClick={() => onNewPage(scope)}
               aria-label={t('tree.newPageIn', { section: label })}
               title={t('tree.newPageIn', { section: label })}
-              className="flex h-5 w-5 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink pointer-coarse:h-11 pointer-coarse:w-10"
+              className="nd-tap flex size-6 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink pointer-coarse:h-9 pointer-coarse:w-10"
             >
               <PlusIcon size={14} />
             </button>
@@ -420,12 +411,13 @@ function TreeSection({
       </div>
 
       {!collapsed && (
-        <div className="nd-enter">
+        // No entrance fade: while it runs the browser sorts every row into layers (docs/PERFORMANCE.md, 0.31).
+        <div>
           {isEmpty ? (
             <div
               ref={emptyDrop.setNodeRef}
-              className={`mx-1 mt-0.5 rounded px-2 py-2 text-xs text-sub transition-colors duration-150 ${
-                dragActive ? 'border border-dashed border-line' : ''
+              className={`rounded-md py-1.5 pl-[0.9375rem] pr-2 text-xs text-sub transition-colors duration-150 ${
+                dragActive ? 'outline-dashed -outline-offset-1 outline-1 outline-sub/40' : ''
               } ${
                 dragActive && emptyDrop.isOver
                   ? 'bg-accent-soft ring-1 ring-inset ring-accent'

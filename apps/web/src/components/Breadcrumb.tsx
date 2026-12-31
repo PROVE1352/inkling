@@ -11,10 +11,13 @@ export function Breadcrumb({
   wsId,
   page,
   pages,
+  hideName = false,
 }: {
   wsId: string
   page: PageMetaDTO
   pages: PageMetaDTO[]
+  /** The page's own name keeps its place without being shown (a phone, while the title under the bar is in sight) */
+  hideName?: boolean
 }) {
   const navigate = useNavigate()
   const t = useT()
@@ -56,11 +59,11 @@ export function Breadcrumb({
   return (
     <nav
       aria-label={t('breadcrumb.label')}
-      className="flex min-w-0 flex-1 items-center gap-0.5 text-sm text-sub"
+      className="flex min-w-0 items-center gap-0.5 text-sm text-sub"
     >
       {crumbs.map((c, i) => {
         const isLast = i === crumbs.length - 1
-        const vis = isLast ? 'flex min-w-0 flex-1' : 'hidden md:inline-flex max-w-[10rem]'
+        const vis = isLast ? 'min-w-0' : 'hidden md:block max-w-[10rem]'
         return (
           <Fragment key={c.key}>
             {i > 0 && <span aria-hidden className="hidden shrink-0 px-0.5 text-sub/50 md:inline">›</span>}
@@ -69,14 +72,14 @@ export function Breadcrumb({
                 type="button"
                 onClick={c.onClick}
                 title={c.label}
-                className={`${vis} shrink-0 items-center truncate rounded px-1 transition-colors duration-150 hover:bg-hover hover:text-ink`}
+                className={`${vis} shrink-0 truncate rounded-sm px-1.5 py-0.5 transition-colors duration-150 hover:bg-hover hover:text-ink`}
               >
                 {c.label}
               </button>
             ) : (
               <span
                 title={c.label}
-                className={`${vis} items-center truncate px-1 ${isLast ? 'text-ink/90' : ''}`}
+                className={`${vis} truncate px-1.5 transition-opacity duration-150 ${isLast ? 'font-medium text-ink' : ''} ${isLast && hideName ? 'opacity-0' : ''}`}
               >
                 {c.label}
               </span>

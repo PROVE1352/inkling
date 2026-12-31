@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ApiError, useAuthMode, useMe, useResendVerification } from '../api'
-import { XIcon } from './Icons'
+import { WarningIcon, XIcon } from './Icons'
+import { Button, IconButton } from './ui/Button'
 import { useT } from '../i18n'
 
 // Unverified-email warning banner — only for a local account not yet verified, on a server with mail on.
@@ -30,25 +31,18 @@ export function EmailVerifyBanner() {
   }
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs text-ink">
-      <span>{t('emailVerify.message')}</span>
-      <button
-        type="button"
-        onClick={send}
-        disabled={resend.isPending}
-        className="rounded-md px-2 py-0.5 text-accent transition-colors duration-150 hover:bg-hover disabled:opacity-50"
-      >
+    <div role="status" data-tone="warn" className="nd-notice shrink-0 flex-wrap items-center! gap-x-2! gap-y-0! rounded-none! py-1! pl-4! pr-2!">
+      <WarningIcon size={16} className="mt-0!" />
+      <span className="text-[0.8125rem] leading-5">{t('emailVerify.message')}</span>
+      <Button size="sm" onClick={send} busy={resend.isPending}>
         {t('login.resendVerify')}
-      </button>
-      {msg && <span className="text-sub">{msg}</span>}
-      <button
-        type="button"
-        onClick={() => setHidden(true)}
-        aria-label={t('emailVerify.dismiss')}
-        className="ml-auto rounded-md p-0.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-      >
-        <XIcon size={14} />
-      </button>
+      </Button>
+      {msg && <span className="text-xs text-sub">{msg}</span>}
+      <span className="ml-auto">
+        <IconButton label={t('emailVerify.dismiss')} onClick={() => setHidden(true)}>
+          <XIcon size={16} />
+        </IconButton>
+      </span>
     </div>
   )
 }

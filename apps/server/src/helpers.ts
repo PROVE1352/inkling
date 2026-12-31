@@ -170,7 +170,7 @@ async function membership(
   return { role: row.role, acl: acl === 'full' ? state : null }
 }
 
-const idParamSchema = z.object({ id: z.uuid() })
+const idParamSchema = z.object({ id: z.uuid().toLowerCase() })
 
 /** Validate the `:id` path parameter as a UUID and return it (bad format -> 400 VALIDATION) */
 export function idParam(params: unknown): string {

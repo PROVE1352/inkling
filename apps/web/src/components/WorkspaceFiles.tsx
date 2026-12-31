@@ -14,8 +14,10 @@ import { toast } from '../lib/toast'
 import { DownloadIcon, UploadIcon } from './Icons'
 import { NotionImportModal } from './NotionImportModal'
 import { useFeatureOff } from './quota/features'
-import { Group, Row, ROW_BUTTON, Select } from './SettingsRows'
+import { Group, Row, Select } from './SettingsRows'
 import { Spinner } from './Spinner'
+import { Button } from './ui/Button'
+import { Notice } from './ui/Notice'
 
 const MAX_FILES = 300
 
@@ -81,17 +83,10 @@ export function WorkspaceFiles({ ws, can }: { ws: WorkspaceDTO; can: WorkspaceCa
   }
 
   const button = (label: string, icon: ReactNode, onClick: () => void, disabled: boolean, name: string) => (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      // "Choose file…" twice on one screen: the name says which
-      aria-label={`${name}: ${label}`}
-      className={ROW_BUTTON}
-    >
-      {icon}
+    // "Choose file…" twice on one screen: the name says which
+    <Button size="sm" icon={icon} disabled={disabled} onClick={onClick} aria-label={`${name}: ${label}`}>
       {label}
-    </button>
+    </Button>
   )
   const up = (busy: boolean) => (busy ? <Spinner size={14} /> : <UploadIcon size={14} />)
   const policies: { value: RolePolicy; label: string }[] = [
@@ -116,9 +111,9 @@ export function WorkspaceFiles({ ws, can }: { ws: WorkspaceDTO; can: WorkspaceCa
         )}
       </Group>
       {error && (
-        <p role="alert" className="-mt-5 mb-8 px-1 text-xs text-red-600">
-          {error}
-        </p>
+        <div className="mb-6">
+          <Notice tone="danger">{error}</Notice>
+        </div>
       )}
 
       <Group title={t('wsSettings.groupExport')}>

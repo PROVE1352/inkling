@@ -111,7 +111,7 @@ export const RESTORE_NOTIFICATIONS_MAX = 5000
 
 /** POST /notifications/clear: the given items, or everything already read. */
 export const clearNotificationsSchema = z.union([
-  z.strictObject({ ids: z.array(z.uuid()).min(1).max(500) }),
+  z.strictObject({ ids: z.array(z.uuid().toLowerCase()).min(1).max(500) }),
   z.strictObject({ read: z.literal(true) }),
 ])
 export type ClearNotificationsInput = z.infer<typeof clearNotificationsSchema>
@@ -126,8 +126,8 @@ export interface ClearNotificationsResult {
 
 /** POST /notifications/restore: undo of a clear. */
 export const restoreNotificationsSchema = z.object({
-  ids: z.array(z.uuid()).min(1).max(RESTORE_NOTIFICATIONS_MAX),
-  unread: z.array(z.uuid()).max(RESTORE_NOTIFICATIONS_MAX).optional(),
+  ids: z.array(z.uuid().toLowerCase()).min(1).max(RESTORE_NOTIFICATIONS_MAX),
+  unread: z.array(z.uuid().toLowerCase()).max(RESTORE_NOTIFICATIONS_MAX).optional(),
 })
 export type RestoreNotificationsInput = z.infer<typeof restoreNotificationsSchema>
 
@@ -177,9 +177,9 @@ export const activityQuerySchema = z.object({
   /** One client name (exact). */
   via: z.string().trim().min(1).max(100).optional(),
   /** One person (the member the change is attributed to). */
-  userId: z.uuid().optional(),
+  userId: z.uuid().toLowerCase().optional(),
   /** Only this page and everything under it. */
-  rootId: z.uuid().optional(),
+  rootId: z.uuid().toLowerCase().optional(),
   /** edit = section changes, page = page-level events (created, renamed, moved, trashed, …). */
   kind: z.enum(['any', 'edit', 'page']).optional(),
   /** Only pages created through an agent connection. */
@@ -229,7 +229,7 @@ export const INBOX_KINDS = ['mention', 'reply', 'comment', 'assigned', 'source_c
 export type InboxKind = (typeof INBOX_KINDS)[number]
 
 export const inboxQuerySchema = z.object({
-  workspaceId: z.uuid().optional(),
+  workspaceId: z.uuid().toLowerCase().optional(),
   cursor: z.string().regex(/^\d{1,19}$/).optional(),
   kinds: z
     .string()
@@ -248,7 +248,7 @@ export const inboxAckSchema = z
      * With `cursor`: the filters of the listing the cursor came from (docs/adr/1922-*). A cursor ack
      * only reaches items that listing could show; without them, the unfiltered inbox.
      */
-    workspaceId: z.uuid().optional(),
+    workspaceId: z.uuid().toLowerCase().optional(),
     kinds: z.array(z.enum(INBOX_KINDS)).max(INBOX_KINDS.length).optional(),
   })
   .refine((d) => (d.ids && d.ids.length > 0) || d.cursor !== undefined, { message: 'ids or cursor is required' })

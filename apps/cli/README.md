@@ -4,8 +4,14 @@ Inkling from the command line. Agents with a shell use it instead of the MCP too
 files and rows go from the disk to the server without passing through the model. People use it to copy a workspace into a
 vault and to sync one ([docs/VAULT-SYNC.md](../../docs/VAULT-SYNC.md)).
 
-Needs Node 22. It is not on npm: build it in a checkout with `pnpm install && pnpm --filter @inkling/cli build` and put
-`apps/cli/dist/index.js` on the PATH as `inklingctl`.
+Needs Node 22 and nothing else. It is one file, attached to each [release](https://github.com/PROVE1352/inkling/releases) since 0.42.1:
+
+```sh
+mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/inklingctl.mjs https://github.com/PROVE1352/inkling/releases/latest/download/inklingctl.mjs
+chmod +x ~/.local/bin/inklingctl.mjs && ln -sf inklingctl.mjs ~/.local/bin/inklingctl    # ~/.local/bin has to be on the PATH
+```
+
+It is not on npm. From a checkout, `pnpm install && pnpm --filter @inkling/cli build` makes the same file as `apps/cli/dist/index.js`.
 
 ## For an AI agent
 
@@ -23,6 +29,7 @@ inklingctl edit "Deploy handbook" --section runbook --file runbook.md
 inklingctl new "Weekly report" --parent Reports --file report.md
 inklingctl rows Tasks --where 'Status = Done AND Due < today' --csv --out done.csv
 inklingctl add-rows Tasks tasks.csv --dry-run
+inklingctl history Tasks; inklingctl undo Tasks        # what each call changed in the rows; take back your last one
 inklingctl upload chart.png --page "Weekly report"
 inklingctl inbox; inklingctl changes; inklingctl ls
 inklingctl tools; inklingctl call add_comment '{"pageId":"1a2b3c4d","text":"Done"}'

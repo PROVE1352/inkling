@@ -1,5 +1,7 @@
 import { useId } from 'react'
 import { useT } from '../../i18n'
+import { AUTH_LINK } from '../auth/AuthScreen'
+import { Notice } from '../ui/Notice'
 import { Markdown } from './LegalMarkdown'
 import { DOC_PATH, type Legal } from './legalApi'
 
@@ -29,19 +31,20 @@ export function ConsentItems({
   return (
     <div className="flex flex-col gap-3 break-keep" data-testid="legal-consent">
       {legal.notice && (
-        <p role="note" className="rounded-md border border-accent bg-accent-soft px-3 py-2 text-sm font-semibold leading-relaxed text-ink">
-          {legal.notice}
-        </p>
+        <Notice tone="warn">
+          <span className="font-medium">{legal.notice}</span>
+        </Notice>
       )}
       {legal.items.length > 0 && (
-        <fieldset className="flex min-w-0 flex-col gap-2.5">
+        <fieldset className="flex min-w-0 flex-col gap-1.5">
           <legend className="mb-1 text-xs font-medium text-sub">{t('legal.itemsLegend')}</legend>
           {legal.items.map((item) => {
             const id = `${base}-${item.id}`
             const descId = item.details ? `${id}-details` : undefined
             return (
               <div key={item.id} className="flex min-w-0 flex-col gap-1">
-                <div className="flex items-start gap-2">
+                {/* the box is inside the label, so the whole line is pressed */}
+                <label className="flex cursor-pointer items-start gap-2 pointer-coarse:min-h-11">
                   <input
                     id={id}
                     type="checkbox"
@@ -49,26 +52,26 @@ export function ConsentItems({
                     onChange={(e) => onToggle(item.id, e.target.checked)}
                     aria-required={item.required || undefined}
                     aria-describedby={descId}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                    className="mt-0.5 size-4! shrink-0 pointer-coarse:mt-3.5"
                     data-consent-item={item.id}
                   />
-                  <label htmlFor={id} className="min-w-0 text-xs leading-relaxed text-ink">
-                    <span className={`mr-1 font-semibold ${item.required ? 'text-accent' : 'text-sub'}`}>
-                      [{item.required ? t('legal.required') : t('legal.optional')}]
+                  <span className="min-w-0 flex-1 text-sm leading-5 text-ink pointer-coarse:py-3">
+                    <span className={`mr-1.5 rounded-sm bg-hover px-1.5 py-0.5 text-xs font-medium ${item.required ? 'text-ink' : 'text-sub'}`}>
+                      {item.required ? t('legal.required') : t('legal.optional')}
                     </span>
                     {item.label}
-                  </label>
-                </div>
+                  </span>
+                </label>
                 {(item.doc || item.details) && (
                   <div className="ml-6 flex min-w-0 flex-col gap-1">
                     {item.doc && (
-                      <a href={DOC_PATH[item.doc]} target="_blank" rel="noopener" className="self-start text-xs text-accent hover:underline">
+                      <a href={DOC_PATH[item.doc]} target="_blank" rel="noopener" className={`self-start text-xs ${AUTH_LINK}`}>
                         {t('legal.readFull', { doc: t(item.doc === 'terms' ? 'legal.terms' : 'legal.privacy') })}
                       </a>
                     )}
                     {item.details && (
                       <details id={descId} className="min-w-0 text-xs">
-                        <summary className="cursor-pointer select-none text-sub hover:text-ink">{t('legal.details')}</summary>
+                        <summary className="cursor-pointer select-none text-sub hover:text-ink pointer-coarse:py-3.5">{t('legal.details')}</summary>
                         <div className="mt-2">
                           <Markdown source={item.details} compact />
                         </div>

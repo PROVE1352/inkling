@@ -1,5 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useId, useState } from 'react'
 import { t, useT } from '../i18n'
 import { en } from '../i18n/en'
 import { ko } from '../i18n/ko'
@@ -15,7 +14,8 @@ import {
   type ShortcutDef,
 } from '../lib/shortcuts/registry'
 import { scoreText } from '../lib/shortcuts/search'
-import { SearchIcon, XIcon } from './Icons'
+import { SearchIcon } from './Icons'
+import { Modal } from './Modal'
 
 export type Row = {
   id: string
@@ -62,7 +62,7 @@ export function shortcutGroups(defs: readonly ShortcutDef[] = SHORTCUTS, { all =
 
 export function Kbd({ children }: { children: string }) {
   return (
-    <kbd className="inline-flex min-w-[1.5rem] items-center justify-center rounded border border-line bg-side px-1.5 py-0.5 text-xs font-medium text-ink shadow-sm">
+    <kbd className="inline-flex min-w-[1.5rem] items-center justify-center rounded-sm bg-hover px-1.5 py-0.5 text-xs font-medium text-ink">
       {children}
     </kbd>
   )
@@ -90,10 +90,10 @@ export function ShortcutList({ query = '' }: { query?: string }) {
   const groups = filterGroups(shortcutGroups(), query)
   if (groups.length === 0) return <p className="py-2 text-sm text-sub">{t('shortcuts.noMatch')}</p>
   return (
-    <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-5 sm:grid-cols-2">
       {groups.map((g) => (
         <section key={g.scope} aria-label={g.title} data-scope={g.scope}>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-sub">{g.title}</h3>
+          <h3 className="mb-2 text-xs font-medium text-sub">{g.title}</h3>
           <div className="flex flex-col gap-1.5">
             {g.rows.map((r) => (
               <div key={r.id} data-shortcut={r.id} className="flex items-center justify-between gap-2 text-sm">
@@ -118,72 +118,37 @@ export function ShortcutList({ query = '' }: { query?: string }) {
 export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   useT()
   const [query, setQuery] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
   const titleId = useId()
 
   useEffect(() => {
-    if (!open) return
-    setQuery('')
-    requestAnimationFrame(() => inputRef.current?.focus())
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+    if (open) setQuery('')
+  }, [open])
 
-  if (!open) return null
-
-  return createPortal(
-    <div
-      className="nd-backdrop fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-2 pt-3 sm:items-center sm:p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        data-testid="shortcuts-help"
-        className="nd-dialog flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-line bg-app shadow-xl sm:max-h-[85dvh]"
-      >
-        <div className="flex items-center justify-between gap-2 px-5 pb-2 pt-4">
-          <h2 id={titleId} className="text-base font-semibold text-ink">
-            {t('shortcuts.title')}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close')}
-            className="rounded-md p-1 text-sub transition duration-150 hover:bg-hover hover:text-ink active:scale-[.98]"
-          >
-            <XIcon size={18} />
-          </button>
-        </div>
-        <div className="px-5 pb-3">
-          <label className="relative block">
-            <span className="sr-only">{t('shortcuts.search')}</span>
-            <SearchIcon size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sub" />
+  return (
+    <Modal open={open} onClose={onClose} title={t('shortcuts.title')} size="lg">
+      <div data-testid="shortcuts-help" className="flex flex-col gap-4">
+        <div>
+          <label className="nd-field flex items-center gap-2">
+            <SearchIcon size={15} className="shrink-0 text-sub" />
             <input
-              ref={inputRef}
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('shortcuts.search')}
+              aria-label={t('shortcuts.search')}
               aria-describedby={`${titleId}-hint`}
-              className="w-full rounded-md border border-line bg-app py-1.5 pl-8 pr-2 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink focus-visible:outline-none"
             />
           </label>
-          <p id={`${titleId}-hint`} className="mt-1.5 text-xs text-sub">
+          <p id={`${titleId}-hint`} className="mt-1.5 px-1 text-xs text-sub">
             {t('cmd.helpSearchHint')}
           </p>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-5 pb-5 pt-4">
+        {/* its height stays while the list gets shorter under the typing */}
+        <div className="nd-scroll h-[60dvh]">
           <ShortcutList query={query} />
         </div>
       </div>
-    </div>,
-    document.body,
+    </Modal>
   )
 }

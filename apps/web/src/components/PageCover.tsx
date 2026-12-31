@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PageMetaDTO } from '@inkling/shared'
 import { uploadFile, useUpdatePage } from '../api'
+import { onPageHeadAsk } from '../lib/pageHead'
 import { filterUploadable, useFileDropZone } from '../lib/fileDrop'
 import { toast } from '../lib/toast'
 import { Spinner } from './Spinner'
@@ -8,7 +9,7 @@ import { ImageIcon } from './Icons'
 import { useT } from '../i18n'
 
 // Page cover image. With coverUrl: an image band (≈180px, object-cover) with [Change]/[Remove]
-// on hover. Without: only an "Add cover" button on hover.
+// on hover. Without: only an "Add cover" button on hover. A touch screen has both in the page menu.
 // Upload: uploadFile(wsId, file, pageId) → updatePage({ coverUrl }).
 export function PageCover({
   wsId,
@@ -55,6 +56,14 @@ export function PageCover({
     !readOnly,
   )
 
+  // from the page menu (lib/pageHead.ts)
+  const asked = useRef((_: string) => {})
+  asked.current = (what) => {
+    if (what === 'cover') pick()
+    else if (what === 'removeCover') remove()
+  }
+  useEffect(() => (readOnly ? undefined : onPageHeadAsk((w) => asked.current(w))), [readOnly])
+
   const hiddenInput = (
     <input
       ref={inputRef}
@@ -66,13 +75,13 @@ export function PageCover({
   )
 
   if (readOnly) {
-    // Keep the layout (cover or the small spacer) but offer no editing.
+    // Keep the layout (cover or the small line) but offer no editing.
     return page.coverUrl ? (
-      <div className="relative mb-4 h-[180px] w-full overflow-hidden rounded-lg border border-line">
+      <div className="relative mb-4 h-[180px] w-full overflow-hidden rounded-lg">
         <img src={page.coverUrl} alt={t('cover.alt')} className="h-full w-full object-cover" draggable={false} />
       </div>
     ) : (
-      <div className="mb-1 h-6" />
+      <div className="nd-head-add mb-1 h-6" />
     )
   }
 
@@ -80,9 +89,7 @@ export function PageCover({
     return (
       <div
         ref={dropRef}
-        className={`group/cover relative mb-4 h-[180px] w-full overflow-hidden rounded-lg border transition-colors duration-150 ${
-          dropActive ? 'border-accent ring-2 ring-accent/30' : 'border-line'
-        }`}
+        className={`group/cover relative mb-4 h-[180px] w-full overflow-hidden rounded-lg ${dropActive ? 'ring-2 ring-accent' : ''}`}
       >
         <img
           src={page.coverUrl}
@@ -90,7 +97,7 @@ export function PageCover({
           className="h-full w-full object-cover"
           draggable={false}
         />
-        <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity duration-150 group-hover/cover:opacity-100">
+        <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/cover:opacity-100">
           <button
             type="button"
             onClick={pick}
@@ -115,7 +122,7 @@ export function PageCover({
   }
 
   return (
-    <div ref={dropRef} className="mb-1 h-6">
+    <div ref={dropRef} className="nd-head-add mb-1 h-6">
       <button
         type="button"
         onClick={pick}

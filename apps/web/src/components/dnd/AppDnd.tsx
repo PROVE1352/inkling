@@ -28,6 +28,8 @@ import { useMovePages, usePages, useUpdatePage, useWorkspaces } from '../../api'
 import { useMoveDivider } from '../../sidebarOrderApi'
 import { PageIconGlyph } from '../PageIconGlyph'
 import { toast } from '../../lib/toast'
+import { mayComeUnderLimit } from '../../lib/askLimit'
+import { comesUnderLimit } from '../../lib/pageLimit'
 import { getActiveEditor } from '../../lib/activeEditor'
 import { getActiveCanvas } from '../../lib/activeCanvas'
 import { requestTreeExpand } from '../../lib/treeExpand'
@@ -294,7 +296,7 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
 
   // Send the computed moves. One → the single-page hook (optimistic + rollback); several → the
   // batch hook (one invalidation).
-  const commitMoves = (all: { id: string; input: UpdatePageInput }[]) => {
+  const commitMoves = (all: { id: string; input: UpdatePageInput }[], asked = false) => {
     // Under a title-sorted parent the position is the title's: a page already there stays put, a page
     // moving in only changes its parent (the server refuses a reorder there, docs/adr/2591-*).
     const moves = all.flatMap((m) => {
@@ -306,6 +308,12 @@ export function AppDnd({ wsId, children }: { wsId: string; children: ReactNode }
       return [{ id: m.id, input: rest }]
     })
     if (moves.length === 0) return
+    // dropped into a page only some people see: said before it is done (docs/adr/3014-*)
+    const into = moves.find((m) => m.input.parentId && m.input.parentId !== byId.get(m.id)?.parentId)?.input.parentId ?? null
+    if (into && !asked && comesUnderLimit(pages, moves.map((m) => m.id), into)) {
+      void mayComeUnderLimit(pages, moves.map((m) => m.id), into).then((ok) => ok && commitMoves(all, true))
+      return
+    }
     if (moves.length === 1) {
       updatePage.mutate(moves[0])
       return

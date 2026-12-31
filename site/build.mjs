@@ -32,6 +32,20 @@ const GH = 'https://github.com/PROVE1352/inkling'
 const BRANCH = 'main'
 /** Where GitHub Pages publishes the site; used for canonical, hreflang and Open Graph URLs only. */
 const BASE_URL = 'https://prove1352.github.io/inkling/'
+/** The one public address of a built file: a folder's index.html goes by the folder ("ko/index.html" -> …/inkling/ko/). */
+const publicUrl = (rel) => BASE_URL + rel.replace(/(^|\/)index\.html$/, '$1')
+/**
+ * Ownership checks of the search consoles, printed on the two landing pages ({{VERIFY}}) for as long as they have a value.
+ * The values are public. Search consoles look again now and then, so a value stays here once it is in use.
+ */
+const SITE_VERIFICATION = {
+  'google-site-verification': 'Npej1_ac6oMXw-n-0HVL3-Cg92rFxg62JAW7MA8as90',
+  'msvalidate.01': '', // Bing
+  'naver-site-verification': '',
+}
+/** What the app is, after its name: other apps and AI models are called Inkling too. */
+const WHAT = { en: ['Inkling', 'self-hosted team notes'], ko: ['Inkling', '셀프호스트 팀 노트'] }
+const pageTitle = (title, lang) => `${title} · ${(title.includes('Inkling') ? WHAT[lang].slice(1) : WHAT[lang]).join(', ')}`
 const VERSION = JSON.parse(readFileSync(join(REPO, 'apps/server/package.json'), 'utf8')).version
 /**
  * A public demo server to link from the landing pages and llms.txt, given at build time
@@ -100,7 +114,7 @@ const GROUPS = [
     docs: [
       ['GUIDE', 'User guide', 'Where things are, for people using a server someone else runs.', '사용 설명서', '초대받아 쓰시는 분을 위한 설명서입니다. 메뉴가 어디 있는지 찾기 쉽게 정리했습니다.'],
       ['MCP', 'MCP connector and agent guide', 'Connecting Claude and other MCP clients, every tool, and a guide for agents.', 'MCP 연결과 에이전트 안내', 'Claude와 다른 MCP 클라이언트 연결, 도구 목록, 에이전트가 따를 순서를 적은 문서입니다.'],
-      ['RECIPES', 'Recipes with other MCP servers', 'Inkling next to game engines, design tools and code hosts.', '다른 MCP 서버와 같이 쓰기', '게임 엔진, 디자인 도구, 코드 저장소 같은 다른 MCP 서버와 같이 쓰는 예시입니다.'],
+      ['RECIPES', 'Recipes with other MCP servers', 'Inkling next to game engines, design tools and code hosts, and a task board several agents share.', '다른 MCP 서버와 같이 쓰기', '게임 엔진, 디자인 도구, 코드 저장소와 같이 쓰는 예시와, 여러 에이전트가 일을 나누는 작업 보드입니다.'],
       ['TEMPLATES', 'Templates', 'Page and structure templates, variables, prompts and row templates.', '템플릿', '페이지와 구조 템플릿, 변수, 입력 질문, 행 템플릿.'],
       ['QUERY', 'Query blocks', 'The Dataview subset: TABLE, LIST, TASK, FROM, WHERE, SORT, LIMIT.', '쿼리 블록', 'Dataview 문법 일부: TABLE, LIST, TASK, FROM, WHERE, SORT, LIMIT.'],
     ],
@@ -111,6 +125,7 @@ const GROUPS = [
     docs: [
       ['DEPLOY', 'Deployment', 'A Linux server step by step: HTTPS, signup keys, mail, sign-in options, semantic search, updates.', '배포', '리눅스 서버에 올리는 순서: HTTPS, 가입 키, 메일, 로그인 방식, 의미 검색, 업데이트.'],
       ['OPERATIONS', 'Operations', 'Deployment checklist, upgrades, the status summary, database tuning.', '운영', '배포 점검표, 업그레이드, 상태 요약, 데이터베이스 튜닝.'],
+      ['DEMO', 'Running a demo instance', 'A server strangers may try: limits, trial accounts, terms and its own disk.', '데모 인스턴스 운영', '모르는 사람에게 여는 서버: 한도, 체험 계정, 약관, 전용 디스크.'],
       ['BACKUP', 'Backup and restore', 'Schedules, encryption, GFS retention, restore tests, rclone copies.', '백업과 복원', '일정, 암호화, GFS 보관, 복원 테스트, rclone 외부 사본.'],
       ['KNOWN-ISSUES', 'Known issues', 'Open problems by area and severity.', '알려진 문제', '아직 남은 문제를 영역과 심각도별로 정리했습니다.'],
     ],
@@ -130,7 +145,8 @@ const GROUPS = [
     ko: '프로젝트',
     docs: [
       ['ARCHITECTURE', 'Architecture', 'How the server, collaboration and web app fit together.', '구조', '서버, 동시 편집, 웹 앱이 어떻게 맞물리는지.'],
-      ['COMPARISON', 'Comparison', 'Inkling next to salt.md, Docmost, AFFiNE and Outline, with sources.', '비교', 'salt.md, Docmost, AFFiNE, Outline과 근거 링크를 달아 비교한 표.'],
+      ['UI', 'UI parts', 'The parts screens of the web app are built from, and when to use them.', '화면 부품', '웹 앱의 화면을 만드는 부품과 쓰는 때.'],
+      ['COMPARISON', 'Comparison', 'Five self-hosted Notion alternatives side by side: Inkling, Docmost, AFFiNE, Outline and salt.md, with sources.', '비교', '직접 운영하는 노션 대안 다섯 가지(Inkling, Docmost, AFFiNE, Outline, salt.md)를 근거 링크와 함께 나란히 놓은 표.'],
       ['ROADMAP', 'Roadmap', 'Planned work and non-goals.', '로드맵', '앞으로 할 일과 하지 않을 일.'],
       ['PERFORMANCE', 'Performance log', 'Every performance change with numbers before and after, and how they were measured.', '성능 기록', '성능을 손본 변경마다 전후 수치와 잰 방법을 적은 기록.'],
     ],
@@ -502,7 +518,7 @@ function page({ lang, name, title, description, body, toc, mdHref }) {
   const pair = isIndex ? (ko ? 'index' : 'index.ko') : pairOf(name)
   const koHref = ko ? `${name}.html` : pair ? `${pair}.html` : '../ko/index.html'
   const enHref = ko ? (pair ? `${pair}.html` : '../index.html') : `${name}.html`
-  const url = (n) => `${BASE_URL}docs/${n}.html`
+  const url = (n) => publicUrl(`docs/${n}.html`)
   const alternates = pair ? { [lang]: url(name), [ko ? 'en' : 'ko']: url(pair) } : null
   const docsIndex = ko ? 'index.ko.html' : 'index.html'
   const all = GROUPS.flatMap((g) => g.docs)
@@ -511,7 +527,7 @@ function page({ lang, name, title, description, body, toc, mdHref }) {
 <head>
   ${head({
     lang,
-    title: `${title} · Inkling`,
+    title: pageTitle(title, lang),
     description,
     canonical: url(name),
     alternates,
@@ -583,6 +599,7 @@ function page({ lang, name, title, description, body, toc, mdHref }) {
 //   {{EN:NAME}}          on ko/: " (영어)" when the link above goes to an English doc, else nothing
 //   {{FIG:name}}         a drawing from figures.mjs in this page's language
 //   {{ICON:name}}        a small icon from figures.mjs
+//   {{VERIFY}}           the search consoles' ownership tags that have a value (SITE_VERIFICATION)
 //   {{SECTIONS}}         links to the page's sections, named by each section's kicker
 //   {{#DEMO}}…{{/DEMO}}  kept, with {{DEMO_URL}} and {{DEMO_ROOT}} (the demo server's root) in it filled
 //                        in, only when DEMO_URL is set; dropped otherwise. {{^DEMO}}…{{/DEMO}} is the
@@ -599,12 +616,14 @@ const demoBlocks = (s, url, root) => {
   // without DEMO_URL a stray {{DEMO_URL}} stays, so the unknown-placeholder check reports it
   return DEMO_URL ? out.replace(/\{\{DEMO_URL\}\}/g, url).replace(/\{\{DEMO_ROOT\}\}/g, root) : out
 }
+const verifyTags = () => Object.entries(SITE_VERIFICATION).filter(([, v]) => v).map(([n, v]) => `<meta name="${n}" content="${esc(v)}">`)
 function sectionStrip(src, lang) {
   const links = [...src.matchAll(/<section class="block[^"]*" id="([a-z-]+)"[\s\S]*?<p class="kicker">([^<]+)<\/p>/g)].map(([, id, label]) => `<a href="#${id}">${label}</a>`)
   return `<nav class="sections" data-sections aria-label="${lang === 'ko' ? '이 쪽의 절' : 'Sections of this page'}"><div class="wrap">${links.join('')}</div></nav>`
 }
 function fillLanding(src, lang, prefix, where) {
   const out = demoBlocks(src, esc(DEMO_URL), esc(DEMO_ROOT))
+    .replace(/\n[ \t]*\{\{VERIFY\}\}/g, () => verifyTags().map((t) => `\n  ${t}`).join(''))
     .replace(/\{\{SECTIONS\}\}/g, () => sectionStrip(src, lang))
     .replace(/\{\{FIG:([a-z]+)\}\}/g, (all, n) => figure(n, lang) ?? all)
     .replace(/\{\{ICON:([a-z]+)\}\}/g, (all, n) => iconSvg(n) ?? all)
@@ -686,7 +705,7 @@ for (const lang of ['en', 'ko']) {
   const name = ko ? 'index.ko' : 'index'
   writeFileSync(
     join(OUT, 'docs', `${name}.html`),
-    cardMeta(page({ lang, name, title: ko ? '문서' : 'Documentation', description: ko ? 'Inkling 문서 목록' : 'Inkling documentation', body, toc: null }), `docs/${name}.html`),
+    cardMeta(page({ lang, name, title: ko ? '문서' : 'Documentation', description: ko ? '셀프호스트 팀 노트 Inkling의 문서 목록: 사용 설명서, MCP 연결, 서버 운영, REST API.' : 'Documentation of Inkling, self-hosted team notes with an MCP server: user guide, connecting agents, running a server, REST API.', body, toc: null }), `docs/${name}.html`),
   )
 }
 
@@ -716,17 +735,17 @@ function tourPage(lang) {
   const state = tour.create(lang)
   const scenes = tour.ORDER.map((id, i) => ({ id, n: i + 1, title: t.sc[id][0], does: t.sc[id][1], real: t.sc[id][2], links: (t.links[id] || []).map(link), text: tour.transcript(lang, id) }))
   const next = t.next.map(([title, text, doc]) => ({ title, text, ...docLink(doc, lang, `${up}docs/`) }))
-  const canonical = `${BASE_URL}${ko ? 'ko/' : ''}tour/index.html`
+  const canonical = publicUrl(`${ko ? 'ko/' : ''}tour/index.html`)
 
   const html = `<!doctype html>
 <html lang="${lang}" class="no-js tour-page">
 <head>
   ${head({
     lang,
-    title: `${t.title} · Inkling`,
+    title: pageTitle(t.title, lang),
     description: t.lede,
     canonical,
-    alternates: { ko: `${BASE_URL}ko/tour/index.html`, en: `${BASE_URL}tour/index.html` },
+    alternates: { ko: publicUrl('ko/tour/index.html'), en: publicUrl('tour/index.html') },
     ogImage: `${BASE_URL}assets/${ko ? 'ko' : 'en'}/app-light.png`,
     ogType: 'website',
     extra: `<link rel="alternate" type="text/markdown" href="index.md" title="${ko ? '이 쪽의 Markdown 원문' : 'This page as Markdown'}">`,
@@ -883,7 +902,8 @@ for (const lang of ['en', 'ko']) {
 
 // ---------------------------------------------------------------------------
 // sitemap.xml: every HTML page but 404.html, at its canonical address, with the hreflang pairs the page
-// itself declares. No robots.txt: the site lives under /inkling/, not at the host root, where crawlers look.
+// itself declares. No robots.txt: crawlers read it at the host root only, and this site lives under /inkling/. The one
+// at the root (https://prove1352.github.io/robots.txt, kept in a repository of its own) names this sitemap.
 // ---------------------------------------------------------------------------
 {
   const walkHtml = (dir) => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walkHtml(join(dir, f)) : f.endsWith('.html') ? [join(dir, f)] : []))
@@ -893,7 +913,7 @@ for (const lang of ['en', 'ko']) {
     .sort()
     .map((r) => {
       const s = readFileSync(join(OUT, r), 'utf8')
-      const loc = `${BASE_URL}${r}`
+      const loc = publicUrl(r)
       const canonical = s.match(/<link rel="canonical" href="([^"]+)">/)?.[1]
       if (canonical !== loc) warn(`sitemap: ${r} has canonical ${canonical ?? '(none)'}, expected ${loc}`)
       const alts = [...s.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map(([, l, h]) => `    <xhtml:link rel="alternate" hreflang="${esc(l)}" href="${esc(h)}"/>`)
@@ -934,7 +954,9 @@ for (const file of htmlFiles) {
     const raw = decode(m[2])
     // An absolute address on this site (404.html, canonical and hreflang links) must name a built file.
     if (raw.startsWith(BASE_URL)) {
-      const t = join(OUT, raw.slice(BASE_URL.length).split('#')[0])
+      const rel = raw.slice(BASE_URL.length).split('#')[0]
+      if (/(^|\/)index\.html$/.test(rel) && where !== '404.html') warn(`${where}: ${raw} has another address, ${publicUrl(rel)}`)
+      const t = join(OUT, /(^|\/)$/.test(rel) ? `${rel}index.html` : rel)
       if (!existsSync(t) || statSync(t).isDirectory()) warn(`${where}: missing ${raw}`)
       continue
     }
@@ -955,6 +977,12 @@ for (const file of htmlFiles) {
     }
     if (hash && target.endsWith('.html') && !idsFor(target).has(decodeURIComponent(hash))) warn(`${where}: missing anchor ${raw}`)
   }
+}
+// A search console that no longer finds its tag drops the site.
+for (const f of ['index.html', 'ko/index.html']) {
+  const s = readFileSync(join(OUT, f), 'utf8')
+  if (!SITE_VERIFICATION['google-site-verification']) warn(`${f}: no google-site-verification value`)
+  for (const t of verifyTags()) if (!s.includes(t)) warn(`${f}: missing ${t}`)
 }
 // Links in llms.txt are relative to the site root.
 for (const m of readFileSync(join(OUT, 'llms.txt'), 'utf8').matchAll(/\]\(([^)]+)\)/g)) {

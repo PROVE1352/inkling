@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { aiCacheKey } from '../aiScope'
+import { aiCacheKey, aiViewerKey } from '../aiScope'
 import { actorFor, assertAllEditable, assertPageEditable } from '../editLock'
 import { and, asc, eq, isNull, max, sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
@@ -23,6 +23,7 @@ import type {
 } from '@inkling/shared'
 import { isAutoFieldType, patchViewConfig, subItemsField, VIA_PROP_PREFIX, viewConfigSchema, VOTED_PROP_PREFIX, VOTERS_PROP_PREFIX, WAS_PROP_PREFIX, wasPropKey } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
+import type { AuthUser } from '../auth'
 import {
   applyFieldsUpdate,
   FieldConfigError,
@@ -32,7 +33,7 @@ import {
   resolveRelations,
   syncPairedLinks,
 } from '../collectionRelations'
-import { db, retryOnDeadlock } from '../db/index'
+import { db, retryOnDeadlock, writeTx } from '../db/index'
 import { ifNoneMatch } from '../httpCache'
 import { voteEpoch, workspaceVersion } from '../versions'
 import { collectionViews, collections, pages } from '../db/schema'
@@ -45,6 +46,11 @@ import { gateWrite } from '../aclVersion'
 import { assertAgentAllowed, currentConnectionKey } from '../agentAccess'
 import { agentChangeRefused, agentPolicyOf } from '../autoAccept'
 import { fieldsVersion, takenAway } from '../collectionFields'
+import { fromBodySchema, resolveSources, staleSources, storeBasis } from '../basis'
+import { chargePage } from '../requestLimit'
+import { inOneCall, rowCells } from '../rowHistory/record'
+import { registerBasisRoutes } from './basis'
+import { registerRowHistoryRoutes } from './rowHistory'
 import { convertCells, placeOf, registerFieldCheckRoute } from '../fieldConvert'
 import { mergeFields } from '../fieldsMerge'
 import { requestLocale } from '../i18n'
@@ -59,15 +65,20 @@ import { registerCollectionExtRoutes } from './collectionsExt'
 import { assertFormAsksKnown, assertFormAsksNoMore, assertPropertiesAskNoMore, assertFormDeadlineChange, registerFormRoutes } from './forms'
 import { registerAutomationRoutes } from './automations'
 import { nonMemberPersonIds } from '../collectionRelations'
+import { lockRows } from '../pageTree'
 import { connectionKey } from '../leases'
 import { normalizeAgentProps } from '../teamAgents'
 import { autoSourceColumns, fillAuto } from '../collectionQuery/autoValues'
 import { assertNoSubItemCycle } from '../collectionQuery/rowFields'
 import { assertHiddenPairsStay, fieldsForAi, guestPeopleNames, hideParent, redactHiddenTargets, redactViews, restoreHiddenTargets, restoreViewFilters, viewsForAi } from '../collectionQuery/guestView'
 import { definedConfig, keepUnseen, serveProps } from '../collectionQuery/servedProps'
+import { sinceAnswer } from '../collectionDelta'
 import { assertWorkspaceGrowth, jsonBytes } from '../quota/room'
+import { rowClaimsMark, rowClaimsShown, writingRows } from '../rowClaims'
+import { openQuestionCounts, openQuestionsMark } from '../questions'
 import { versionArg } from '../versionArg'
 import { registerVoteRoutes, settleHiddenVotes, watchVotes } from '../votes'
+import { assertMayWriteFiles, checkFilesWrites } from '../filesField'
 
 /** Keys the server puts next to a cell: never taken from a write. */
 const SERVED_ONLY = [VIA_PROP_PREFIX, WAS_PROP_PREFIX, VOTED_PROP_PREFIX, VOTERS_PROP_PREFIX]
@@ -156,14 +167,23 @@ export async function rowsForViewer(
   page: { id: string; workspaceId: string; role: WorkspaceAccessRole },
   fields: CollectionField[],
   rows: (Parameters<typeof toRowDTO>[0] & AutoSource & { props: unknown })[],
-  userId: string,
+  user: AuthUser,
 ): Promise<{ fields: CollectionField[]; rows: RowDTO[]; refs: Record<string, RowRefDTO>; people?: Record<string, string> }> {
+  const userId = user.id
   // relation cells → visible links only; rollups computed set-wise (no per-row queries).
   // Automatic values first (docs/adr/2140-*): formulas may read them.
   const dtos = rows.map((r) => toRowDTO(r, { ...((r.props ?? {}) as Record<string, unknown>) }))
   // a guest sees the counts of a vote and nothing else (docs/adr/2901-*)
   await fillAuto(fields, dtos, rows, { in: page.id, ...(page.role === 'guest' ? {} : { viewer: userId, membersOf: page.workspaceId }) })
   const { refs } = await resolveRelations(page.workspaceId, fields, dtos, userId)
+  // questions of agents about these rows (docs/adr/3074-*)
+  const ids = dtos.map((d) => d.id)
+  const [asked, claims] = await Promise.all([openQuestionCounts(ids), rowClaimsShown(ids, user, page.role)])
+  for (const d of dtos) {
+    if (asked.has(d.id)) d.openQuestions = asked.get(d.id)
+    const claim = claims.get(d.id)
+    if (claim) d.claim = claim
+  }
   // last: without the values nobody sees on the screen, for a guest and for a connection (docs/adr/2905-*)
   serveProps(fields, dtos, page.role)
 
@@ -176,10 +196,10 @@ export async function rowsForViewer(
   return { fields: await fieldsForAi(fields, userId), rows: dtos, refs }
 }
 
-/** The views as this reader gets them: a member as they are stored, a guest and a connection without what is not theirs. */
+/** The views as this reader gets them: a filter names no page they do not see; a guest and a connection also without what else is not theirs. */
 async function viewsFor(role: WorkspaceAccessRole, views: CollectionViewDTO[], fields: CollectionField[], rows: RowDTO[], userId: string): Promise<CollectionViewDTO[]> {
   if (role === 'guest') return redactViews(views, fields, rows)
-  if (currentConnectionKey() === null) return views
+  if (currentConnectionKey() === null) return viewsForAi(views, userId)
   return viewsForAi(views.map((v) => ({ ...v, config: definedConfig(v.config, fields) })), userId)
 }
 
@@ -200,7 +220,9 @@ export async function collectionEtag(
   rowsParam: string,
 ): Promise<string> {
   const votes = voteEpoch(pageId)
-  const [ws, views] = await Promise.all([
+  const [questions, claims, ws, views] = await Promise.all([
+    openQuestionsMark(pageId, userId),
+    rowClaimsMark(pageId, userId),
     workspaceVersion(workspaceId),
     db.execute(sql`
       SELECT coalesce(md5(string_agg(
@@ -211,7 +233,7 @@ export async function collectionEtag(
   ])
   const h = createHash('sha1')
     // what is shared with a guest decides which links they see, and changes without any page changing
-    .update(`${userId}|${aiCacheKey(userId)}|${pageId}|${rowsParam}|${ws}|${views[0]?.v ?? ''}|${votes}|${guestCacheKey(userId)}`)
+    .update(`${userId}|${aiCacheKey(userId)}|${pageId}|${rowsParam}|${ws}|${views[0]?.v ?? ''}|${votes}|${questions}|${claims}|${guestCacheKey(userId)}`)
     .digest('base64url')
   return `W/"col-${h}"`
 }
@@ -225,6 +247,9 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
   await registerFormRoutes(app)
   // database automations and the server side of button blocks (docs/adr/2240-*, 2244-*)
   await registerAutomationRoutes(app)
+  // what was done to rows, and undoing it (docs/adr/2820-*)
+  registerRowHistoryRoutes(app)
+  registerBasisRoutes(app)
   // a person's own vote on a row (docs/adr/2900-*)
   registerVoteRoutes(app)
 
@@ -265,9 +290,12 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
       .orderBy(asc(pages.sortOrder), asc(pages.createdAt))
 
     watchVotes(id, user.id, collection.fields, Date.now(), rows.length)
-    const { fields, ...seen } = await rowsForViewer(page, collection.fields, rows, user.id)
+    const { fields, ...seen } = await rowsForViewer(page, collection.fields, rows, user)
     const views = await viewsFor(page.role, collection.views, fields, seen.rows, user.id)
-    return { collection: { ...collection, fields, views }, ...seen, ...version }
+    const body = { collection: { ...collection, fields, views }, ...seen, ...version }
+    // ?since=<rev of the answer the screen has, or 0>: only what changed (docs/adr/3118-*). Without it, as ever.
+    const { since } = z.object({ since: z.string().max(64).optional() }).parse(req.query)
+    return since === undefined ? body : sinceAnswer(`${user.id}|${page.role}|${aiViewerKey(user.id)}|${guestCacheKey(user.id)}|${id}`, since, body)
   })
 
   // Replace all fields
@@ -402,7 +430,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     if (body.sortOrder !== undefined) updates.sortOrder = body.sortOrder
 
     const connection = currentConnectionKey() !== null
-    const { row, fields } = await db.transaction(async (tx) => {
+    const { row, fields } = await writeTx(async (tx) => {
       const [of] = connection ? await tx.select({ fields: collections.fields }).from(collections).where(eq(collections.pageId, view.pageId)) : []
       const fields = (of?.fields ?? []) as CollectionField[]
       if (body.configPatch || (body.config !== undefined && (connection || view.type === 'form'))) {
@@ -463,10 +491,10 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
   })
 
   // Merge row properties (a null value deletes the key). Allowed even when the parent is not a collection.
-  //  The merge happens in SQL — `(props || $set) - $del` — on a row locked FOR UPDATE inside the
+  //  The merge happens in SQL — `(props || $set) - $del` — on a row locked FOR NO KEY UPDATE inside the
   //  transaction, so two clients editing different cells of the same row both win (A-M4) and the
   //  relation diff for two-way pairing is computed from the value actually being replaced.
-  app.patch('/pages/:id/props', { preHandler: requireUser }, async (req) => {
+  app.patch('/pages/:id/props', { preHandler: requireUser }, async (req, reply) => {
     const user = getUser(req)
     const id = idParam(req.params)
 
@@ -498,6 +526,8 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
 
     const body = updatePropsSchema.parse(req.body)
     const { baseVersion } = baseVersionSchema.parse(req.body)
+    const { from } = fromBodySchema.parse(req.body) // docs/adr/3160-*
+    const sources = await resolveSources(user, from, (bytes) => chargePage(req, reply, user, 'read', bytes), id)
     await assertWorkspaceGrowth(db, target.workspaceId, jsonBytes(body.props)) // full workspace: LIMIT_STORAGE, and the bytes count at once (docs/adr/2533-*)
 
     // Parent collection fields: rollups are computed (never stored), relations are validated
@@ -516,6 +546,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     if (role === 'guest' && parentFields.some((f) => f.type === 'person' && (f.id in body.props || `agent:${f.id}` in body.props))) {
       throw new AppError(403, 'GUEST_PERSON', 'Guests cannot assign people')
     }
+    assertMayWriteFiles(role, parentFields, body.props)
     const parentField = target.parentId ? subItemsField(parentFields, target.parentId) : null
 
     const bad = await nonMemberPersonIds(target.workspaceId, parentFields, [body.props])
@@ -523,7 +554,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
 
     // withEditActor: the edit is attributed to the user / MCP client (docs/adr/0934-*)
     const { row, merged, version, queued } = await withEditActor([id], actorOf(user), () =>
-      retryOnDeadlock(() =>
+      inOneCall(() => retryOnDeadlock(() =>
       db.transaction(async (tx) => {
         // Write gate (docs/adr/1071-*): an access change that committed since the check above is
         // re-checked here; one that starts now waits for this write.
@@ -533,10 +564,19 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
           await assertAgentAllowed(target.workspaceId, gate.acl.version, tx)
           await assertPageEditable(id, user.id, { role: gate.role, acl: gate.acl, exec: tx })
         }
+        // A two-way link is written on both sides: all these rows first, in one order (docs/adr/2824-*). Links that
+        // another write adds in between are locked as they are written.
+        const twoWay = Object.keys(body.props).filter((k) => fieldById.get(k)?.relation?.twoWay)
+        if (twoWay.length) {
+          const [now] = await tx.select({ props: pages.props }).from(pages).where(eq(pages.id, id)).limit(1)
+          const linked = twoWay.flatMap((k) => [...idList((now?.props as Record<string, unknown> | null)?.[k]), ...idList(body.props[k])])
+          await lockRows(tx, target.workspaceId, [id, ...linked])
+        }
         const [cur] = (await tx.execute(
-          sql`SELECT props, ${rowVersionSql()} AS version FROM pages WHERE id = ${id} AND deleted_at IS NULL FOR UPDATE`,
+          sql`SELECT props, ${rowVersionSql()} AS version FROM pages WHERE id = ${id} AND deleted_at IS NULL FOR NO KEY UPDATE`,
         )) as unknown as { props: Record<string, unknown> | null; version: string }[]
         if (!cur) throw notFound()
+        if (target.parentId) await writingRows(tx, user, [id]) // claimed by another agent (docs/adr/3080-*)
         if (baseVersion !== undefined && cur.version !== baseVersion) {
           throw new AppError(409, 'ROW_VERSION_CONFLICT', 'The row changed since you read it', undefined, {
             currentVersion: cur.version,
@@ -571,6 +611,13 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
             pairSyncs.push({ field, oldIds: idList(oldProps[key]), newIds: next })
             continue
           }
+          if (field?.type === 'files' && value !== null) {
+            // what an app from before this type sends is text: refused, so the files stay (docs/adr/2952-*)
+            const [next] = await checkFilesWrites(tx, { workspaceId: target.workspaceId, userId: user.id, role: gate.role ?? role }, [{ field, value, had: oldProps }])
+            if (next.length === 0) del.push(key)
+            else set[key] = next
+            continue
+          }
           if (value === null) del.push(key)
           else set[key] = value
         }
@@ -587,6 +634,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
         )
         if (mirrored.length) await assertAllEditable(tx, mirrored, actorFor(user.id, gate.role))
         for (const p of pairSyncs) await syncPairedLinks(tx, p.field, id, p.oldIds, p.newIds)
+        if (from) await storeBasis(tx, user.id, [{ pageId: id, sources, fresh: !from.length }])
         // version read after the pair sync (a self-referencing two-way relation may touch this row)
         const [r] = await tx
           .select({ ...pageColumns, version: rowVersionSql(), ...autoSourceColumns })
@@ -610,7 +658,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
         // an agent next to a person cell is a change of that cell (docs/adr/1861-*)
         const changedKeys = [...new Set(changedPropKeys(oldProps, (updated?.props ?? {}) as Record<string, unknown>).map((k) => (k.startsWith('agent:') ? k.slice(6) : k)))]
         if (changedKeys.length) {
-          await recordPageEvents([{ pageId: id, kind: 'page_props', after: propsEventText(parentFields, changedKeys), keys: changedKeys }], actorOf(user), tx)
+          await recordPageEvents([{ pageId: id, kind: 'page_props', after: propsEventText(parentFields, changedKeys), keys: changedKeys, cells: rowCells(parentFields, oldProps, (updated?.props ?? {}) as Record<string, unknown>, [...Object.keys(set), ...del]) }], actorOf(user), tx)
           queued.push('change')
         }
         return {
@@ -620,7 +668,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
           queued,
         }
       }),
-      ),
+      )),
     )
     outboxCommitted(queued)
     // Relation cells return only visible links (hidden links stay stored but are never exposed in the response).
@@ -634,6 +682,6 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     // a guest of the row alone is not told its database, nor the values it has there
     if (role === 'guest' && (await hideParent(dto, user.id))) dto.props = {}
     // `version` only for callers that use the version check (response unchanged for the web app)
-    return baseVersion !== undefined ? { row: dto, version } : { row: dto }
+    return { row: dto, ...(baseVersion !== undefined ? { version } : {}), ...staleSources(sources) }
   })
 }

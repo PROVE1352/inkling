@@ -9,7 +9,9 @@ import { CopyIcon, LinkIcon, LockIcon } from './Icons'
 import { LinkSettings, usePublishOptions } from './ShareLinkOptions'
 import { ShareChartsOption } from './ShareChartsOption'
 import { SharePeople } from './SharePeople'
+import { ShareLimit } from './ShareLimit'
 import { useT } from '../i18n'
+import { Button } from './ui/Button'
 
 // Public link = /s/<token> on the current origin. Uses location.origin as is so it also works
 // when opened from a phone (non-secure origin).
@@ -58,7 +60,7 @@ export function ShareModal({
   // the current number of exposed pages.
   const exposedCount = status.data?.exposedCount
   const folderNotice = isFolder ? (
-    <p className="rounded-md border border-line bg-hover/40 px-3 py-2 text-xs text-sub">
+    <p className="rounded-md bg-hover px-3 py-2 text-xs text-sub">
       {t('share.folderNotice')}
       {typeof exposedCount === 'number' && (
         <>
@@ -108,18 +110,24 @@ export function ShareModal({
   return (
     <Modal open={open} onClose={onClose} title={t('share.dialogTitle')} size="md">
       {!isPrivate && ws && !guest && (
-        <section className="mb-5 flex flex-col gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-sub">{t('access.title')}</h3>
+        <section className="mb-6 flex flex-col gap-2">
+          <h3 className="text-xs font-medium text-sub">{t('roles.whoSees')}</h3>
+          <ShareLimit pageId={page.id} ws={ws} />
+        </section>
+      )}
+      {!isPrivate && ws && !guest && (
+        <section className="mb-6 flex flex-col gap-2">
+          <h3 className="text-xs font-medium text-sub">{t('access.title')}</h3>
           <SharePeople pageId={page.id} ws={ws} open={open} database={page.kind === 'collection'} />
         </section>
       )}
       {!isPrivate && !hideWeb && (
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-sub">{t('share.title')}</h3>
+        <h3 className="mb-2 text-xs font-medium text-sub">{t('share.title')}</h3>
       )}
       {isPrivate ? (
         // Private pages cannot be shared — the server also rejects it with 400, but the UI says so first.
         <div className="flex flex-col gap-3">
-          <div className="flex items-start gap-2 rounded-md border border-line bg-hover/40 p-3 text-sm text-sub">
+          <div className="flex items-start gap-2.5 rounded-lg bg-hover px-3.5 py-3 text-sm text-sub">
             <LockIcon size={16} className="mt-0.5 shrink-0" />
             <div>
               <p className="font-medium text-ink">{t('share.privateTitle')}</p>
@@ -127,6 +135,8 @@ export function ShareModal({
             </div>
           </div>
         </div>
+      ) : page.limited && !shared ? (
+        hideWeb ? null : <p className="text-sm text-sub">{t('roles.notPublic')}</p>
       ) : status.isLoading ? (
         <div className="flex justify-center py-6">
           <Spinner size={20} />
@@ -137,20 +147,21 @@ export function ShareModal({
             {t(isFolder ? 'share.sharedHintFolder' : 'share.sharedHintPage')}
           </p>
           {folderNotice}
-          <div className="flex items-center gap-2 rounded-md border border-line bg-app px-3 py-2">
-            <LinkIcon size={14} className="shrink-0 text-sub" />
+          <label className="nd-field flex items-center gap-2">
+            <LinkIcon size={15} className="shrink-0 text-sub" />
             <input
               readOnly
               value={publicUrl(token!)}
+              aria-label={t('share.linkLabel')}
               onFocus={(e) => e.currentTarget.select()}
               className="min-w-0 flex-1 bg-transparent text-sm text-ink focus-visible:outline-none"
             />
-          </div>
+          </label>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={doCopy}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90"
+              className="nd-btn nd-btn-primary flex-1"
             >
               <CopyIcon size={14} />
               {copied ? t('common.copied') : t('common.copyLink')}
@@ -159,7 +170,7 @@ export function ShareModal({
               href={publicUrl(token!)}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
+              className="nd-btn"
             >
               {t('share.openNewTab')}
             </a>
@@ -167,17 +178,9 @@ export function ShareModal({
           <LinkSettings pageId={page.id} status={status.data!} canManage={isOwner} />
           <ShareChartsOption pageId={page.id} status={status.data!} shared canManage={isOwner} />
           {isOwner ? (
-            <button
-              type="button"
-              onClick={doUnshare}
-              disabled={busy}
-              className="flex items-center justify-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm text-red-600 transition-colors duration-150 hover:bg-hover disabled:opacity-60"
-            >
-              {unshare.isPending && (
-                <Spinner size={14} className="border-red-600/40 border-t-red-600" />
-              )}
+            <Button variant="danger" busy={unshare.isPending} disabled={busy} onClick={doUnshare} className="self-start">
               {t('share.stop')}
-            </button>
+            </Button>
           ) : (
             <p className="text-xs text-sub">{t('share.stopOwnerOnly')}</p>
           )}
@@ -196,7 +199,7 @@ export function ShareModal({
             onClick={doShare}
             disabled={!canPublish || busy || !options.body}
             title={!canPublish ? t(isOwner ? 'share.publishDisabled' : 'share.publishOwnerOnly') : undefined}
-            className="flex items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-60"
+            className="nd-btn nd-btn-primary"
           >
             {share.isPending && (
               <Spinner size={14} className="border-white/40 border-t-white" />

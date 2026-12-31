@@ -24,6 +24,8 @@ import { BoundedLru } from '../lru'
 import { embedTexts, embeddingHealth, inBackoff, recordFailure, recordSuccess } from './embeddings'
 import type { SemanticConfig } from './semanticConfig'
 import { endpointLabel, semanticConfig } from './semanticConfig'
+import { seesPageSql } from '../sight'
+import { errorMessage } from '../errors'
 
 export interface SemanticCandidate {
   pageId: string
@@ -70,7 +72,7 @@ function uuidArray(ids: string[]): string {
 
 /** visibleTo() (pageDto.ts) over the alias `p`, connection range and guest scope included — as retrieve.ts visibleSql. */
 function visibleSql(userId: string): SQL {
-  return sql`(p.scope = 'shared' OR (p.scope = 'private' AND p.created_by = ${userId})) AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, userId)}`
+  return sql`${seesPageSql(sql`p`, userId)} AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, userId)}`
 }
 
 async function run<T>(q: SQL): Promise<T[]> {
@@ -361,7 +363,7 @@ export async function semanticCandidates(args: {
     }
     return out
   } catch (err) {
-    console.error('[inkling] semantic search failed; lexical results only', err instanceof Error ? err.message : err)
+    console.error('[inkling] semantic search failed; lexical results only', errorMessage(err))
     return null
   }
 }

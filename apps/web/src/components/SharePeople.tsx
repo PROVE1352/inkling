@@ -30,7 +30,7 @@ import { useIdMode } from './account/useIdMode'
 type Pick = { kind: 'user'; c: AccessCandidateDTO } | { kind: 'email'; email: string }
 
 const selectCls =
-  'shrink-0 rounded-md border border-line bg-app px-1.5 py-1 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
+  'nd-field shrink-0'
 
 function errText(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback
@@ -38,7 +38,7 @@ function errText(err: unknown, fallback: string): string {
 
 function Initial({ name }: { name: string }) {
   return (
-    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent">
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-hover text-xs font-semibold text-ink">
       {name.trim().charAt(0).toUpperCase() || '?'}
     </span>
   )
@@ -148,7 +148,7 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
       {canAddAnyone ? (
         <div className="flex flex-col gap-1.5">
           {pick ? (
-            <div className="flex items-center gap-2 rounded-md border border-line px-2 py-1.5 text-sm">
+            <div className="flex items-center gap-2 rounded-md bg-hover px-3 py-1.5 text-sm">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 truncate text-ink">
                   <span className="truncate">{pick.kind === 'user' ? pick.c.name || pick.c.email : pick.email}</span>
@@ -161,7 +161,7 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
                 type="button"
                 onClick={() => setPick(null)}
                 aria-label={t('common.cancel')}
-                className="rounded p-1 text-sub hover:bg-hover hover:text-ink"
+                className="nd-icon-btn nd-tap"
               >
                 <XIcon size={14} />
               </button>
@@ -179,7 +179,7 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
                 }}
                 placeholder={idMode ? t('accountLifecycle.accessSearch') : t('access.searchPlaceholder')}
                 aria-label={idMode ? t('accountLifecycle.accessSearch') : t('access.searchPlaceholder')}
-                className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="nd-field w-full"
               />
               {debounced && (
                 <div className="nd-menu absolute left-0 right-0 top-full z-10 mt-1 max-h-56 overflow-y-auto">
@@ -250,7 +250,7 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
                 type="button"
                 onClick={add}
                 disabled={!pickAllowed || busy}
-                className="flex items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-60"
+                className="nd-btn nd-btn-primary"
               >
                 {setAccess.isPending && <Spinner size={14} className="border-white/40 border-t-white" />}
                 {pick.kind === 'email' ? t('access.invite') : t('common.add')}
@@ -267,7 +267,7 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
       )}
 
       {notice && (
-        <div className="rounded-md border border-line bg-hover/40 px-3 py-2 text-xs text-sub">
+        <div className="rounded-md bg-hover px-3 py-2 text-xs text-sub">
           {notice.link ? (
             <>
               <p className="text-ink">{t('access.inviteNotMailed', { email: notice.email })}</p>
@@ -276,12 +276,12 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
                   readOnly
                   value={notice.link}
                   onFocus={(e) => e.currentTarget.select()}
-                  className="min-w-0 flex-1 rounded border border-line bg-app px-2 py-1 text-xs text-ink focus-visible:outline-none"
+                  className="nd-field min-w-0 flex-1"
                 />
                 <button
                   type="button"
                   onClick={() => void copy('notice', notice.link!)}
-                  className="flex shrink-0 items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover"
+                  className="nd-btn nd-btn-sm nd-tap shrink-0"
                 >
                   <CopyIcon size={12} />
                   {copiedId === 'notice' ? t('common.copied') : t('common.copyLink')}
@@ -294,9 +294,9 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
         </div>
       )}
 
-      <div className="divide-y divide-line rounded-md border border-line">
+      <div className="-mx-2 flex flex-col">
         {access.people.length === 0 && access.invites.length === 0 ? (
-          <p className="px-3 py-3 text-xs text-sub">{t('access.empty')}</p>
+          <p className="px-2 py-1 text-xs text-sub">{t('access.empty')}</p>
         ) : (
           <>
             {access.people.map((p) => {
@@ -306,13 +306,14 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
               const opts = grantableLevels(myLevel, p.guest)
               if (!opts.includes(p.level)) opts.push(p.level)
               return (
-                <div key={p.userId} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <div key={p.userId} className="flex min-h-11 items-center gap-2.5 px-2 py-1 text-sm">
                   <Initial name={p.name || p.email} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-ink">
                       <span className="truncate">{p.name || p.email}</span>
                       {self && <span className="shrink-0 text-sub">{t('members.you')}</span>}
                       {p.guest && <GuestBadge />}
+                      {p.blocked && <span className="shrink-0 text-xs text-sub">{t('roles.blocked')}</span>}
                     </div>
                     <div className="truncate text-xs text-sub">
                       {p.email}
@@ -345,7 +346,7 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
                       disabled={busy}
                       title={t('access.remove')}
                       aria-label={t('access.remove')}
-                      className="shrink-0 rounded-md p-1 text-red-600 transition-colors duration-150 hover:bg-hover disabled:opacity-40"
+                      className="nd-icon-btn nd-tap disabled:opacity-40"
                     >
                       <UserMinusIcon size={14} />
                     </button>
@@ -356,7 +357,7 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
             {access.invites.map((inv) => {
               const link = inv.link ?? links[inv.id]
               return (
-                <div key={inv.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <div key={inv.id} className="flex min-h-11 items-center gap-2.5 px-2 py-1 text-sm">
                   <Initial name={inv.email} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-ink">
@@ -372,7 +373,7 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
                       onClick={() => void copy(inv.id, link)}
                       title={t('common.copyLink')}
                       aria-label={t('common.copyLink')}
-                      className="shrink-0 rounded-md p-1 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
+                      className="nd-tap grid h-7.5 min-w-7.5 shrink-0 place-items-center rounded-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
                     >
                       {copiedId === inv.id ? <span className="text-xs">{t('common.copied')}</span> : <CopyIcon size={14} />}
                     </button>
@@ -384,7 +385,7 @@ function PeopleBody({ access, ws, database }: { access: PageAccessDTO; ws: Works
                       disabled={busy}
                       title={t('access.cancelInvite')}
                       aria-label={t('access.cancelInvite')}
-                      className="shrink-0 rounded-md p-1 text-red-600 transition-colors duration-150 hover:bg-hover disabled:opacity-40"
+                      className="nd-icon-btn nd-tap disabled:opacity-40"
                     >
                       <XIcon size={14} />
                     </button>

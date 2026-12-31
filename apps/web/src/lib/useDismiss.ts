@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { popoverAnchor } from '../components/Popover'
 import { getConfirm } from './confirm'
+import { useWayBack } from './dialogFocus'
+import { guardKeys } from './keyGuard'
 import { isTopLayer, pushLayer, type Layer } from './layers'
 
 // Closing for menus and dialogs that sit inside their own box (components/Popover.tsx does the same for the
@@ -11,7 +13,8 @@ export function useDismiss(
   ref: RefObject<HTMLElement | null>,
   open: boolean,
   onClose: () => void,
-  /** false: a dialog. Escape only; its own backdrop handles the press outside. */
+  /** false: a dialog. Escape only; its own backdrop handles the press outside, the page under it gets no keys, and closing
+   *  puts the focus back where it was (docs/adr/2946-*). */
   away = true,
 ) {
   const closeRef = useRef(onClose)
@@ -19,10 +22,14 @@ export function useDismiss(
     closeRef.current = onClose
   })
 
+  const goBack = useWayBack(open && !away)
+
   useEffect(() => {
     if (!open) return
+    const box = ref.current
     const layer: Layer = { close: () => closeRef.current() }
     const remove = pushLayer(layer)
+    const release = !away && ref.current ? guardKeys(ref.current, () => isTopLayer(layer)) : undefined
     const inside = (n: Node | null) => {
       if (!n || ref.current?.contains(n)) return true
       // a popup opened from in here is a portal: it belongs to its anchor's box
@@ -58,10 +65,12 @@ export function useDismiss(
     window.addEventListener('keydown', onKey, true)
     return () => {
       remove()
+      release?.()
       window.clearTimeout(id)
       document.removeEventListener('mousedown', onAway)
       document.removeEventListener('focusin', onAway)
       window.removeEventListener('keydown', onKey, true)
+      if (!away && box) goBack(box)
     }
-  }, [ref, open, away])
+  }, [ref, open, away, goBack])
 }

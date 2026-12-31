@@ -25,7 +25,7 @@ import type { ShareGate } from '../shareAccess'
 import { BoundedLru } from '../lru'
 import { liveWorkspace } from '../workspaceLive'
 import { collectionTableMdShared } from '../md/exporter'
-import { approvalFingerprint, approvedSources, chartsEnabler, publicChartData, publicChartPlacer, stillVisible } from '../charts/publicCharts'
+import { approvalFingerprint, approvedSources, chartsEnabler, publicChartData, publicChartPlacer, limitsMark, stillOpen } from '../charts/publicCharts'
 import {
   blocksToFullHTML,
   collectAssetFileIds,
@@ -42,6 +42,8 @@ import { publicMarkdownFile } from '../md/publicMarkdown'
 import { configuredPublicOrigin } from '../origin'
 import { publicCustomBlocks } from './publicBlocks'
 import { addressKey } from '../rateLimitKey'
+import { openToAll, openToAllCond, openToAllSql } from '../sight'
+import type { StoredScope } from '../sight'
 
 // Public route rate limit: a gentle 60/min per route, separate from the global 300/min. Keyed by the
 // address alone (rateLimitKey.ts addressKey): no public route checks a bearer (0.25.4 A-F1).
@@ -53,7 +55,7 @@ const UNLOCK_RATE_LIMIT = { rateLimit: { max: 10, timeWindow: '1 minute', keyGen
 const tokenParamSchema = z.object({ token: z.string().min(1).max(128) })
 const fileParamSchema = z.object({
   token: z.string().min(1).max(128),
-  fileId: z.uuid(),
+  fileId: z.uuid().toLowerCase(),
 })
 // Folder-share subpage ref = first 22 chars (≈131 bits) of base64url(HMAC-SHA256(key=shareToken, msg=pageId)).
 const REF_RE = /^[A-Za-z0-9_-]{22}$/
@@ -61,14 +63,14 @@ const refParamSchema = z.object({
   token: z.string().min(1).max(128),
   ref: z.string().regex(REF_RE),
 })
-const refFileParamSchema = refParamSchema.extend({ fileId: z.uuid() })
+const refFileParamSchema = refParamSchema.extend({ fileId: z.uuid().toLowerCase() })
 
 /** Minimal info about a shared page used by the public routes (internal ids/owner/membership never go into a response). */
 export interface SharedPage {
   id: string
   workspaceId: string
   kind: 'doc' | 'folder' | 'canvas' | 'collection'
-  scope: 'shared' | 'private'
+  scope: StoredScope
   title: string
   icon: string | null
   coverUrl: string | null
@@ -124,7 +126,7 @@ export async function loadSharedSubtree(
       SELECT p.id, s.depth + 1 FROM pages p
       JOIN sub s ON p.parent_id = s.id
       WHERE p.deleted_at IS NULL
-        AND p.scope = 'shared'
+        AND ${openToAllSql(sql`p`)}
         AND p.workspace_id = ${workspaceId}
         AND s.depth < 64
     )
@@ -258,7 +260,7 @@ export async function findSharedPageByToken(token: string): Promise<SharedRoot |
           // stored as SHA-256 (docs/adr/1110-*); a 64-hex value is never a raw token
           eq(pages.shareToken, tokenHash),
           isNull(pages.deletedAt),
-          eq(pages.scope, 'shared'),
+          openToAllCond(pages.scope),
           // A soft-deleted workspace's links stop working at once and come back on restore (ADR 0910).
           liveWorkspace(pages.workspaceId),
         ),
@@ -310,7 +312,7 @@ type ChartPlacer = (blocks: AnyBlock[]) => Promise<AnyBlock[]>
 interface PublicBody {
   blocks: AnyBlock[]
   charts: PublicChartDTO[]
-  /** the pages the charts' data came from, and as whom it was read (docs/adr/2791-*) */
+  /** the pages the charts' data came from (docs/adr/2791-*) */
   chartPages?: { userId: string; workspaceId: string; ids: string[] }
 }
 
@@ -341,7 +343,7 @@ const rendering = new Map<string, Promise<PublicRender>>()
 
 async function cachedRender(key: string | null, files: ShareFiles, render: () => Promise<PublicBody>): Promise<PublicRender> {
   // one read for a page with charts of approved sources, none for any other
-  const shown = async ({ chartPages: from }: PublicRender) => !from || (await stillVisible(from.userId, from.workspaceId, from.ids))
+  const shown = async ({ chartPages: from }: PublicRender) => !from || (await stillOpen(from.userId, from.workspaceId, from.ids))
   if (key) {
     const hit = htmlCache.get(key) ?? (await rendering.get(key)?.catch(() => undefined))
     if (hit !== undefined && (await shown(hit))) {
@@ -583,7 +585,7 @@ export async function registerPublicRoutes(app: FastifyInstance): Promise<void> 
     // member's access does (docs/adr/2440-*)
     const enablerId = await chartsEnabler(page.workspaceId, page)
     // …and so does a new approval list (docs/adr/2444-*)
-    const charted = enablerId ? `${enablerId}:${approvalFingerprint(approvedSources(page.chartSources))}` : ''
+    const charted = enablerId ? `${enablerId}:${approvalFingerprint(approvedSources(page.chartSources))}:${await limitsMark(page.workspaceId)}` : ''
     const out = await cachedRender(rk && `p|${rk}|${token}|${charted}`, { workspaceId: page.workspaceId, pageIds: [page.id] }, () => singlePageBlocks(page, token, enablerId))
 
     setPagePublicHeaders(reply)
@@ -668,7 +670,7 @@ export async function registerPublicRoutes(app: FastifyInstance): Promise<void> 
       ? createHash('sha1').update([...share.refById.keys()].sort().join(',')).digest('base64')
       : ''
     const enablerId = await chartsEnabler(share.root.workspaceId, share.root)
-    const charted = enablerId ? `${enablerId}:${approvalFingerprint(approvedSources(share.root.chartSources))}` : ''
+    const charted = enablerId ? `${enablerId}:${approvalFingerprint(approvedSources(share.root.chartSources))}:${await limitsMark(share.root.workspaceId)}` : ''
     const out = await cachedRender(rk && `c|${rk}|${token}|${ref}|${members}|${charted}`, { workspaceId: share.root.workspaceId, pageIds: sharedPageIds(share) }, () =>
       childPageBlocks(share, page, token, ref, enablerId),
     )
@@ -799,5 +801,5 @@ async function fileOwnerPageIsPublic(pageId: string | null, sharedIds: string[])
     .from(pages)
     .where(eq(pages.id, pageId))
     .limit(1)
-  return !!p && p.scope === 'shared' && !p.deletedAt
+  return !!p && openToAll(p) && !p.deletedAt
 }

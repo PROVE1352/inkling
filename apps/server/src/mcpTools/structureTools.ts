@@ -22,6 +22,7 @@ import type { McpServer, ToolCtx } from './core'
 import { inferWorkspace, WORKSPACE_REQUIRED_IF_MANY } from './idArgs'
 import { resolvePageRef, shortId } from './shortIds'
 import { contextAfterWrite, runAsConnection, withApplies } from './agentContext'
+import { overlapText } from './overlap'
 import { cleanText, wrapUntrusted } from './trust'
 
 const COLORS = selectOptionSchema.shape.color.options
@@ -318,7 +319,7 @@ export function applyChanges(
     }
     if (c.type && c.type !== f.type) {
       if (!SIMPLE.has(c.type) || !SIMPLE.has(f.type)) {
-        throw new ToolError(`"${cleanText(f.name)}": relation and rollup types cannot be switched; remove the property and add a new one. Nothing was written.`)
+        throw new ToolError(`"${cleanText(f.name)}": relation, rollup and files types cannot be switched; remove the property and add a new one. Nothing was written.`)
       }
       summary.push(`"${f.name}" type ${f.type} → ${c.type}`)
       f.type = c.type
@@ -486,6 +487,7 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
       } else {
         stored = await done.read('the default properties (query_rows describe=true)', async () => (await loadDef(ctx, id)).fields, null)
       }
+      const alike = await overlapText(ctx, done, { id, workspaceId: created.page.workspaceId, title })
       const ac = await contextAfterWrite(ctx, [id], done)
       const missing = done.note()
       return text(
@@ -497,6 +499,7 @@ export function registerStructureTools(server: McpServer, ctx: ToolCtx): void {
             // the properties sent are not said back (docs/adr/2644-*); the default ones are news
             ...(mapped || !stored ? [] : [wrapUntrusted(['- Title (title)', ...fieldLines(stored)].join('\n'), { source: 'rows', id: shortId(id) })]),
             'Add rows with create_rows; query_rows describe=true shows the schema.',
+            ...alike,
             ...(missing ? [missing] : []),
           ].join('\n'),
         ),

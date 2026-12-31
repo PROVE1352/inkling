@@ -24,7 +24,8 @@ export async function bumpDocGen(pageId: string): Promise<number | null> {
       .returning({ docGen: pages.docGen })
     if (!row) return null
     // Older clients ignore stateless payloads they do not know (CollabEditor only reacts to t:'comments').
-    broadcastToPage(pageId, { t: 'gen', gen: row.docGen })
+    // `bump`: not the one that opens a connection, which says what is stored too (collab.ts connected, docs/adr/3110-*)
+    broadcastToPage(pageId, { t: 'gen', gen: row.docGen, bump: true })
     return row.docGen
   } catch (err) {
     console.error('[inkling] doc generation bump failed', pageId, err)

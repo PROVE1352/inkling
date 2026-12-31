@@ -53,9 +53,9 @@ const idsQuerySchema = z.object({
   ids: z
     .string()
     .transform((s) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))])
-    .pipe(z.array(z.uuid()).min(1).max(50)),
+    .pipe(z.array(z.uuid().toLowerCase()).min(1).max(50)),
 })
-const bundleQuerySchema = z.object({ forPageId: z.uuid().optional() })
+const bundleQuerySchema = z.object({ forPageId: z.uuid().toLowerCase().optional() })
 const contextQuerySchema = idsQuerySchema.extend({ read: z.enum(['0', '1']).optional() })
 
 /** Stored heuristic flags per (page, anchor), rules in canonical order. Reads page_chunks only. */

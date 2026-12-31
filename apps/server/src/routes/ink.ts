@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { saveInkSchema } from '@inkling/shared'
 import type { InkDTO, InkStroke } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { pageInk } from '../db/schema'
 import { AppError, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
@@ -80,7 +80,7 @@ export async function registerInkRoutes(app: FastifyInstance): Promise<void> {
       // full workspace (docs/adr/2506-*): clearing the handwriting is still allowed
       if (body.strokes.length) await assertWorkspaceWritable(db, page.workspaceId)
 
-      const dto = await db.transaction(async (tx) => {
+      const dto = await writeTx(async (tx) => {
         // One writer per page at a time: the read of the current version and the write are one step.
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'page-ink:' + id}))`)
         const [cur] = await tx

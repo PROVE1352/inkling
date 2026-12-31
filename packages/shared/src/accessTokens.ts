@@ -23,9 +23,9 @@ export const accessRangeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('all') }),
   z.object({
     kind: z.literal('workspaces'),
-    workspaceIds: z.array(z.uuid()).min(1).max(ACCESS_RANGE_MAX_WORKSPACES),
+    workspaceIds: z.array(z.uuid().toLowerCase()).min(1).max(ACCESS_RANGE_MAX_WORKSPACES),
   }),
-  z.object({ kind: z.literal('subtree'), pageId: z.uuid() }),
+  z.object({ kind: z.literal('subtree'), pageId: z.uuid().toLowerCase() }),
 ])
 
 /**

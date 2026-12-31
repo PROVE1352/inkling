@@ -22,13 +22,16 @@ import {
 } from '@inkling/shared'
 import type { CollectionField, CreateRowsResultDTO, RowTemplateBodyDTO, RowTemplateDTO, RowTemplateListDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { collectionRowTemplates, collections, pageDocs, pages } from '../db/schema'
 import { AppError, badRequest, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
+import { resolveSources, rowsFromBodySchema, sourcesOf, staleSources, storeBasis } from '../basis'
 import { assertPageEditable } from '../editLock'
 import { hidesFromAi } from '../aiRules'
 import { requestLocale } from '../i18n'
+import { chargePage } from '../requestLimit'
+import { inOneCall } from '../rowHistory/record'
 import { findVisiblePage } from '../pageDto'
 import { toV1 } from '../yState'
 import { DOC_SCHEMA_VERSION, parseSchemaVersion } from '@inkling/shared'
@@ -50,6 +53,7 @@ import { serveProps } from '../collectionQuery/servedProps'
 import { isAiRequest } from '../aiScope'
 import { resolveRelations } from '../collectionRelations'
 import { assertWorkspaceGrowth, jsonBytes } from '../quota/room'
+import { limitedApartFrom } from '../pageLimits'
 
 async function loadFields(pageId: string): Promise<CollectionField[]> {
   const [row] = await db.select({ fields: collections.fields }).from(collections).where(eq(collections.pageId, pageId)).limit(1)
@@ -114,14 +118,16 @@ export async function registerRowTemplateRoutes(app: FastifyInstance): Promise<v
         const src = await findVisiblePage(body.fromRowId, user.id)
         if (!src || src.parentId !== id) throw badRequest('That page is not a row of this collection')
         aiHidden = await hidesFromAi(db, src.id) // docs/adr/2761-*
-        const [p] = await db.select({ props: pages.props }).from(pages).where(eq(pages.id, src.id)).limit(1)
+        const [p] = await db.select({ props: pages.props, apart: limitedApartFrom(sql`${pages.id}`, id) }).from(pages).where(eq(pages.id, src.id)).limit(1)
+        // everyone who sees the database gets its templates (docs/adr/3014-*)
+        if (p?.apart) throw badRequest('Only some people can see this row, so it cannot become a template for everyone')
         const [d] = await db.select({ state: pageDocs.state }).from(pageDocs).where(eq(pageDocs.pageId, src.id)).limit(1)
         if (body.title === undefined) title = src.title
         if (body.props === undefined) props = sanitizeTemplateProps(fields, (p?.props ?? {}) as Record<string, unknown>)
         if (d?.state?.length) state = mergeBody(null, toV1(d.state))
       }
 
-      const row = await db.transaction(async (tx) => {
+      const row = await writeTx(async (tx) => {
         // One writer at a time per collection (cap, sort order, default flag).
         await tx.execute(sql`SELECT 1 FROM collections WHERE page_id = ${id} FOR UPDATE`)
         const [{ n, maxSort }] = await tx
@@ -173,7 +179,7 @@ export async function registerRowTemplateRoutes(app: FastifyInstance): Promise<v
       await assertWorkspaceGrowth(db, (await requireCollectionPage(found.collectionId, user.id)).workspaceId, jsonBytes(body)) // full workspace: LIMIT_STORAGE, and the bytes count at once (docs/adr/2533-*)
       const fields = await loadFields(found.collectionId)
 
-      const row = await db.transaction(async (tx) => {
+      const row = await writeTx(async (tx) => {
         await tx.execute(sql`SELECT 1 FROM collections WHERE page_id = ${found.collectionId} FOR UPDATE`)
         const [cur] = await tx
           .select()
@@ -257,7 +263,7 @@ export async function registerRowTemplateRoutes(app: FastifyInstance): Promise<v
   app.post(
     '/pages/:id/collection/rows/many',
     { preHandler: requireUser, bodyLimit: 8 * 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
-    async (req): Promise<CreateRowsResultDTO> => {
+    async (req, reply): Promise<CreateRowsResultDTO> => {
       const user = getUser(req)
       const id = idParam(req.params)
       const coll = await findVisiblePage(id, user.id)
@@ -265,6 +271,7 @@ export async function registerRowTemplateRoutes(app: FastifyInstance): Promise<v
       const role = await requireMembership(coll.workspaceId, user.id, { guests: true })
       if (coll.kind !== 'collection') throw badRequest('Not a collection page')
       const { key, ...body } = createRowsSchema.parse(req.body ?? {})
+      const from = rowsFromBodySchema.parse(req.body) // docs/adr/3160-*
       const ids = key ? keyRowIds({ userId: user.id, collectionId: id, key, content: body, count: body.rows.length }) : undefined
 
       const repeated = async (): Promise<CreateRowsResultDTO | null> => {
@@ -282,23 +289,26 @@ export async function registerRowTemplateRoutes(app: FastifyInstance): Promise<v
       }
       const before = await repeated()
       if (before) return before
-      const made = await createRows({
+      // a row's own sources, and those of all rows
+      const sources = await resolveSources(user, [...(from.from ?? []), ...from.rows.flatMap((r) => r.from ?? [])], (bytes) => chargePage(req, reply, user, 'read', bytes))
+      const made = await inOneCall(async () => createRows({
         collection: coll,
         user,
         role,
         ...body,
+        ...(sources.length ? { then: (tx: Parameters<typeof storeBasis>[0], rowIds: string[]) => storeBasis(tx, user.id, rowIds.map((pageId, i) => ({ pageId, fresh: true, sources: sourcesOf(sources, [...(from.from ?? []), ...(from.rows[i].from ?? [])]) }))) } : {}),
         template: body.template,
         strict: true,
         locale: await requestLocale(req, user.id),
         ...(ids ? { ids, already: async (tx) => !!(await findKeyRow(tx, ids[0])) } : {}),
-      })
+      }))
       // the same call, sent twice at once: the other one was first
       if (!made) return (await repeated())!
       // the rows are committed: a failed read of their versions must not look like a failed write (docs/adr/2612-*)
       const stored = await rowsById(id, user.id, made.rows.map((r) => r.id)).catch(() => [])
       const versions = new Map(stored.map((r) => [r.id, r.version]))
       serveProps(made.fields, made.rows, role)
-      return { rows: made.rows.map((r) => ({ ...r, version: versions.get(r.id) ?? '' })), templateId: made.templateId, ...(made.aiHidden ? { aiHidden: true as const } : {}) }
+      return { rows: made.rows.map((r) => ({ ...r, version: versions.get(r.id) ?? '' })), templateId: made.templateId, ...(made.aiHidden ? { aiHidden: true as const } : {}), ...staleSources(sources) }
     },
   )
 }

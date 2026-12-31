@@ -146,13 +146,13 @@ export function memberOrGuestSql(wsCol: AnyPgColumn | SQL, userId: string, guest
 /** Depth cap of the walks here; equals TREE_MAX_DEPTH in pageTree.ts (import cycle). */
 const MAX_DEPTH = 64
 
-/** SQL: ids of the shared subtrees under `rootIds` (inclusive). Uncorrelated: one walk per statement. */
+/** SQL: ids of the subtrees under `rootIds` (inclusive), private pages left out. Uncorrelated: one walk per statement. What limits keep from the guest is asked next to it. */
 export function guestSubtreeSql(rootIds: string[]): SQL {
   return sql`(WITH RECURSIVE ink_guest_sub(id, depth) AS (
-      SELECT gr.id, 0 FROM pages gr WHERE gr.id = ANY(${uuidArray(rootIds)}::uuid[]) AND gr.scope = 'shared'
+      SELECT gr.id, 0 FROM pages gr WHERE gr.id = ANY(${uuidArray(rootIds)}::uuid[]) AND gr.scope <> 'private'
       UNION ALL
       SELECT gc.id, gs.depth + 1 FROM pages gc JOIN ink_guest_sub gs ON gc.parent_id = gs.id
-       WHERE gs.depth < ${MAX_DEPTH} AND gc.scope = 'shared'
+       WHERE gs.depth < ${MAX_DEPTH} AND gc.scope <> 'private'
     ) SELECT id FROM ink_guest_sub)`
 }
 

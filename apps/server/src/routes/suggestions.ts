@@ -3,7 +3,9 @@ import { z } from 'zod'
 import { acceptSuggestionSchema, CLAIM_TTL_DEFAULT_S, CLAIM_TTL_MAX_S, SUGGESTION_STATUS_FILTERS } from '@inkling/shared'
 import type { PageSuggestionsDTO } from '@inkling/shared'
 import { currentAgent } from '../agentAccess'
+import { assertNotDemoted } from '../agentTaint'
 import { getUser, requireUser } from '../auth'
+import { agentChangeRefused, agentPolicyOf } from '../autoAccept'
 import { db } from '../db/index'
 import { assertPageEditable, suggestionRight } from '../editLock'
 import { badRequest, notFound } from '../errors'
@@ -11,6 +13,8 @@ import { idParam, requireMembership, requireMembershipAcl } from '../helpers'
 import { requestLocale } from '../i18n'
 import { claimSection, pageClaims, releaseSection, sectionForClaim } from '../leases'
 import { findVisiblePage } from '../pageDto'
+import { claimRow, releaseRow } from '../rowClaims'
+import { isManagerRole } from '../workspaceAdmin'
 import {
   acceptSuggestion,
   mySuggestions,
@@ -41,21 +45,27 @@ import {
  * not shown suggestions.
  */
 
-const idsSchema = z.object({ id: z.uuid() })
+const idsSchema = z.object({ id: z.uuid().toLowerCase() })
 const claimSchema = z
   .object({
-    section: z.string().trim().min(1).max(500),
+    /** Omitted: the page is a database row, and the row itself is claimed (docs/adr/3080-*). */
+    section: z.string().trim().min(1).max(500).optional(),
     ttlSeconds: z.number().int().min(30).max(CLAIM_TTL_MAX_S).optional(),
   })
   .strict()
-const releaseQuery = z.object({ section: z.string().trim().min(1).max(500) })
+const releaseQuery = z.object({ section: z.string().trim().min(1).max(500).optional() })
 
-async function guardPage(id: string, userId: string) {
+/** Whether the page is a row of a database the caller sees. */
+async function isRow(page: { parentId: string | null }, userId: string): Promise<boolean> {
+  return !!page.parentId && (await findVisiblePage(page.parentId, userId))?.kind === 'collection'
+}
+
+async function guardPageRole(id: string, userId: string) {
   const page = await findVisiblePage(id, userId)
   if (!page) throw notFound()
-  await requireMembership(page.workspaceId, userId)
-  return page
+  return { page, role: await requireMembership(page.workspaceId, userId) }
 }
+const guardPage = async (id: string, userId: string) => (await guardPageRole(id, userId)).page
 
 export async function registerSuggestionRoutes(app: FastifyInstance): Promise<void> {
   app.get('/pages/:id/suggestions', { preHandler: requireUser }, async (req): Promise<PageSuggestionsDTO> => {
@@ -120,6 +130,16 @@ export async function registerSuggestionRoutes(app: FastifyInstance): Promise<vo
     const user = getUser(req)
     const page = await guardPage(idParam(req.params), user.id)
     const body = claimSchema.parse(req.body)
+    if (body.section === undefined) {
+      if (!(await isRow(page, user.id))) throw badRequest('Give the section to claim: only a database row is claimed without one')
+      const { role, acl } = await requireMembershipAcl(page.workspaceId, user.id)
+      await assertPageEditable(page.id, user.id, { role, acl })
+      // who may not write the row does not keep it from others either
+      const refused = agentChangeRefused(await agentPolicyOf(page), 'changing the cells of an existing row')
+      if (refused) throw refused
+      await assertNotDemoted(page.workspaceId)
+      return claimRow(user, page, body.ttlSeconds)
+    }
     if (page.kind !== 'doc') throw badRequest('Only document pages have sections')
     // Claiming is for a connection that may change the section (edit, or leave suggestions).
     const { role, acl } = await requireMembershipAcl(page.workspaceId, user.id)
@@ -130,8 +150,9 @@ export async function registerSuggestionRoutes(app: FastifyInstance): Promise<vo
 
   app.delete('/pages/:id/claims', { preHandler: requireUser }, async (req) => {
     const user = getUser(req)
-    const page = await guardPage(idParam(req.params), user.id)
+    const { page, role } = await guardPageRole(idParam(req.params), user.id)
     const { section } = releaseQuery.parse(req.query)
+    if (section === undefined) return { released: await releaseRow(user, page.id, isManagerRole(role)) }
     // Release by the anchor or heading as given, else by the section it resolves to now.
     let released = await releaseSection(user, page.id, section)
     if (!released) {

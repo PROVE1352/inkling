@@ -7,7 +7,7 @@ import { fromLocalInput, toLocalInput } from '../lib/laterPresets'
 import { liveStatus, statusLabel, useMyStatus, useSetMyStatus } from '../memberStatusApi'
 import { fmtDate, useT } from '../i18n'
 import { Modal } from './Modal'
-import { Row, ROW_BUTTON, SELECT_CLASS } from './SettingsRows'
+import { ROW_BUTTON, SELECT_CLASS } from './SettingsRows'
 
 // Member status (docs/adr/1845-*, 1846-*): a short message with an emoji and an automatic clear
 // time. Clear times are picked in the device's time zone and sent as instants; the server drops a
@@ -82,6 +82,7 @@ export function StatusModal({ open, onClose }: { open: boolean; onClose: () => v
           if (canSave) save()
         }}
       >
+        {!current && <p className="text-sm text-sub">{t('status.none')}</p>}
         <div className="flex flex-wrap gap-1" role="group" aria-label={t('status.emoji')}>
           {QUICK_EMOJI.map((e) => (
             <button
@@ -166,27 +167,20 @@ export function StatusModal({ open, onClose }: { open: boolean; onClose: () => v
   )
 }
 
-/** Settings → Account: the person's own status. */
-export function StatusRow() {
+/** Settings → Account, at the end of the person's own row: the status and the button that changes it. */
+export function StatusControl() {
   const t = useT()
   const mine = useMyStatus()
   const [open, setOpen] = useState(false)
   const current = liveStatus(mine.data)
   return (
-    <>
-      <Row title={t('status.title')} desc={current ? undefined : t('status.none')}>
-        {current && <StatusChip status={current} />}
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          data-testid="status-open"
-          className={ROW_BUTTON}
-        >
-          {current ? t('status.edit') : t('status.set')}
-        </button>
-      </Row>
+    <span className="flex min-w-0 flex-wrap items-center gap-2">
+      {current && <StatusChip status={current} />}
+      <button type="button" onClick={() => setOpen(true)} data-testid="status-open" className={ROW_BUTTON}>
+        {current ? t('status.edit') : t('status.set')}
+      </button>
       {/* remount per open: the form starts from the saved status each time */}
       {open && <StatusModal key="status-modal" open={open} onClose={() => setOpen(false)} />}
-    </>
+    </span>
   )
 }

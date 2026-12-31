@@ -7,6 +7,8 @@ import { env } from './env'
 import { visibleTo } from './pageDto'
 import { localISODate } from './serverDay'
 import { emitWebhookEvent, hasEnabledHook } from './webhooks'
+import { openToAllCond } from './sight'
+import { errorText } from './errors'
 
 /**
  * Document owner, review and review priority (docs/adr/0951-*, 0952-*, 0953-*).
@@ -252,7 +254,7 @@ export async function scoreAllWorkspaces(now = new Date(), log: (msg: string) =>
       await computeReviewScores(w.id, now)
       n++
     } catch (err) {
-      log(`[inkling] review scoring failed for ${w.id}: ${String(err)}`)
+      log(`[inkling] review scoring failed for ${w.id}: ${errorText(err)}`)
     }
   }
   return n
@@ -403,7 +405,7 @@ export async function listReviewBucket(
       and(
         eq(pageReviewScores.workspaceId, workspaceId),
         isNull(pages.deletedAt),
-        opts.sharedOnly ? eq(pages.scope, 'shared') : visibleTo(viewerId),
+        opts.sharedOnly ? openToAllCond(pages.scope) : visibleTo(viewerId),
         opts.ownerId ? eq(pages.ownerId, opts.ownerId) : undefined,
         where,
       ),
@@ -467,7 +469,7 @@ export async function scanReviewDigests(now = new Date(), log: (msg: string) => 
       emitWebhookEvent({ type: 'review_due', workspaceId: ws.id, pageId: items[0].id, pageIds: items.map((i) => i.id) })
       sent++
     } catch (err) {
-      log(`[inkling] review digest failed for ${ws.id}: ${String(err)}`)
+      log(`[inkling] review digest failed for ${ws.id}: ${errorText(err)}`)
     }
   }
   return sent

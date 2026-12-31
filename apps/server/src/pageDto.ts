@@ -1,7 +1,7 @@
-import { and, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, not, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
-import { WAS_PROP_PREFIX } from '@inkling/shared'
-import type { PageKind, PageMetaDTO, PageScope, RowDTO } from '@inkling/shared'
+import { HIDDEN_RELATION_TARGET, WAS_PROP_PREFIX } from '@inkling/shared'
+import type { PageKind, PageMetaDTO, RowDTO } from '@inkling/shared'
 import { db } from './db/index'
 import { pages } from './db/schema'
 import { liveWorkspace } from './workspaceLive'
@@ -9,6 +9,8 @@ import { agentAllowedSql } from './agentAccess'
 import { twoFactorBlockedSql, twoFactorRequired } from './twoFactorPolicy'
 import { visibleRangeSql } from './tokenRange'
 import { memberOrGuestSql } from './pageGrants'
+import { isLimited, sectionOf, seesOneCond, seesPageCond } from './sight'
+import type { StoredScope } from './sight'
 
 /**
  * Shared projection that selects only the pages columns the API responses need.
@@ -43,7 +45,7 @@ export type PageRow = {
   workspaceId: string
   parentId: string | null
   kind: PageKind
-  scope: PageScope
+  scope: StoredScope
   title: string
   icon: string | null
   coverUrl: string | null
@@ -70,7 +72,7 @@ export function toPageDTO(row: PageRow): PageMetaDTO {
     workspaceId: row.workspaceId,
     parentId: row.parentId,
     kind: row.kind,
-    scope: row.scope,
+    scope: sectionOf(row),
     title: row.title,
     icon: row.icon,
     coverUrl: row.coverUrl,
@@ -81,6 +83,7 @@ export function toPageDTO(row: PageRow): PageMetaDTO {
     updatedAt: row.updatedAt.toISOString(),
     deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
     ...(row.editLocked ? { editLocked: true as const } : {}),
+    ...(isLimited(row) ? { limited: true as const } : {}),
     ...(row.pinned ? { pinned: true as const } : {}),
     ...(row.childSort === 'title' ? { childSort: 'title' as const } : {}),
     ...(row.dividerBefore ? { dividerBefore: true as const, ...(row.dividerLabel ? { dividerLabel: row.dividerLabel } : {}) } : {}),
@@ -98,21 +101,12 @@ export function toRowDTO(row: PageRow, props: Record<string, unknown>): RowDTO {
   return { ...toPageDTO(row), props: props ?? {} }
 }
 
-/** Fetch one live page (null if none) */
-export async function findLivePage(id: string): Promise<PageRow | null> {
-  const rows = await db
-    .select(pageColumns)
-    .from(pages)
-    .where(and(eq(pages.id, id), isNull(pages.deletedAt), liveWorkspace(pages.workspaceId)))
-    .limit(1)
-  return rows[0] ?? null
-}
-
 /**
  * M6 visibility condition (drizzle expression).
  * A page is visible to `userId` when:
  *   scope='shared'
  *   OR (scope='private' AND created_by = userId)   <- the private section is author-only
+ *   OR (scope='limited' AND every limit from the page up lets userId pass)   <- docs/adr/3012-*
  *
  * A private page whose author was deleted (created_by IS NULL) is visible to nobody — admins and
  * workspace owners included (C-H1, docs/adr/0803-*). Forced deletion moves such pages to the trash
@@ -123,19 +117,30 @@ export async function findLivePage(id: string): Promise<PageRow | null> {
  * It references the pages table, so use it only in the where clause of queries that FROM/JOIN pages.
  */
 export function visibleTo(userId: string): SQL {
-  const visible = or(
-    eq(pages.scope, 'shared'),
-    and(eq(pages.scope, 'private'), eq(pages.createdBy, userId)),
-  ) as SQL
+  return ranged(seesPageCond(pages, userId), userId)
+}
+
+/** `visibleTo` for one page (or a handful, found by id): the limits are asked by walking up from it. */
+export function visibleOne(userId: string): SQL {
+  return ranged(seesOneCond(pages.id, userId), userId)
+}
+
+function ranged(visible: SQL, userId: string): SQL {
   // A connection limited to some workspaces or one subtree (docs/adr/1200-*): every path that uses
   // this condition is narrowed with it. Nothing is added for browser sessions and unlimited tokens.
   const range = visibleRangeSql(userId)
   return range ? (and(visible, range) as SQL) : visible
 }
 
+/** Size of a page's stored state, 0 without one; reads the TOAST header, never the state. After the access check. */
+export async function storedBytes(id: string): Promise<number> {
+  const [row] = (await db.execute(sql`SELECT octet_length(state) AS n FROM page_docs WHERE page_id = ${id}`)) as unknown as { n: number | null }[]
+  return row?.n ?? 0
+}
+
 /**
  * Fetch one page that is alive and visible to `userId` (null if missing or not visible).
- * Use instead of findLivePage in single-page access guards that have a permission context (signed-in user).
+ * The guard of every single-page access: there is none that leaves out the person.
  * Returns null for invisible private pages to hide that they exist at all (the caller answers 404),
  * and for pages of a workspace the user is neither a member nor a guest of: an outsider gets the
  * same 404 as for an id that does not exist, never 403 or TWO_FACTOR_REQUIRED (docs/adr/1301-*).
@@ -159,7 +164,7 @@ export async function findVisiblePage(
       and(
         eq(pages.id, id),
         isNull(pages.deletedAt),
-        visibleTo(userId),
+        visibleOne(userId),
         memberOrGuestSql(pages.workspaceId, userId),
         liveWorkspace(pages.workspaceId),
         // a page in a workspace that blocked the current agent connection is "not found" (docs/adr/0947-*)
@@ -172,4 +177,20 @@ export async function findVisiblePage(
   const { twoFactorBlocked, ...page } = row
   if (twoFactorBlocked) throw twoFactorRequired(page.workspaceId)
   return page
+}
+
+const UUIDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+
+/**
+ * Settings that somebody else stored and that name pages by id (the actions of an automation, a filter), as `userId` may read them: the ids
+ * of pages they do not see become the zero id, as in a relation field whose database is hidden (docs/adr/3012-*).
+ */
+export async function maskUnseenIds<T>(exec: Pick<typeof db, 'select'>, value: T, userId: string): Promise<T> {
+  const text = JSON.stringify(value) ?? ''
+  const ids = [...new Set(text.match(UUIDS) ?? [])]
+  if (!ids.length) return value
+  const unseen = await exec.select({ id: pages.id }).from(pages).where(and(inArray(pages.id, ids), not(visibleTo(userId))))
+  if (!unseen.length) return value
+  const hide = new Set(unseen.map((p) => p.id))
+  return JSON.parse(text.replace(UUIDS, (x) => (hide.has(x) ? HIDDEN_RELATION_TARGET : x))) as T
 }

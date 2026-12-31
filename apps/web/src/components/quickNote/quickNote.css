@@ -1,0 +1,127 @@
+/* The quick note box (docs/adr/3043-*): the box of a dialog (.nd-box) with a text field that fills it. */
+.qn-ground {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: min(16vh, 9rem) 1rem 1rem;
+  background: rgb(0 0 0 / 0.4);
+}
+.qn-box {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 34rem;
+}
+.qn-head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.75rem 0.5rem 0 1.125rem;
+}
+.qn-title {
+  flex: 1;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-sub);
+}
+.qn-area {
+  min-height: 9.5rem;
+  max-height: 50vh;
+  padding: 0.375rem 1.125rem;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.6;
+  field-sizing: content;
+  overflow-y: auto;
+}
+.qn-area:focus-visible {
+  outline: none;
+}
+.qn-area::placeholder {
+  color: var(--color-sub);
+}
+.qn-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.75rem 1.125rem;
+}
+.qn-where {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  color: var(--color-sub);
+}
+.qn-where.qn-failed {
+  white-space: normal;
+  color: var(--color-red-600);
+}
+
+/* the button is for fingers, on lists (QuickNote.tsx): elsewhere there is a key, and the menu beside "New page" */
+.qn-fab {
+  display: none;
+}
+@media (any-pointer: coarse) {
+  /* two buttons of 30px, 44px to press each */
+  .qn-head {
+    gap: 0.875rem;
+    padding-right: 0.875rem;
+  }
+  .qn-fab {
+    position: fixed;
+    right: 1rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    z-index: 30;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: var(--radius-xl);
+    background: var(--color-pop);
+    color: var(--color-ink);
+    box-shadow: var(--shadow-xl);
+  }
+  /* the last row of a list can be scrolled clear of it */
+  main:has(~ .qn-fab) .nd-under-bar {
+    padding-bottom: 5rem;
+  }
+  .qn-fab:active {
+    transform: scale(0.96);
+  }
+}
+
+/* phone: the box is a sheet at the top, clear of the keyboard */
+@media (max-width: 639.98px) {
+  .qn-ground {
+    padding: calc(0.5rem + env(safe-area-inset-top)) 0.5rem 0.5rem;
+  }
+}
+
+/* /quick */
+.qn-page {
+  height: 100%;
+  background: var(--color-app);
+}
+.qn-full {
+  height: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.qn-full .qn-area {
+  flex: 1;
+  max-height: none;
+  field-sizing: fixed;
+}

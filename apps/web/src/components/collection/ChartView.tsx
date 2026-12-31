@@ -50,7 +50,7 @@ export function ChartView({
   }
 
   return (
-    <div className="mt-3 w-full min-w-0 rounded-lg border border-line px-3 pb-2 pt-2">
+    <div className="nd-lane mt-1.5 w-full min-w-0 px-3 pb-2 pt-2">
       <ChartPanel
         wsId={wsId}
         config={config}
@@ -58,7 +58,7 @@ export function ChartView({
         extraKey={filtersKey}
         toolbar={
           locked ? null : (
-            <button type="button" onClick={() => setEditing(true)} className="rounded px-1.5 py-0.5 text-xs text-sub hover:bg-hover hover:text-ink">
+            <button type="button" onClick={() => setEditing(true)} className="nd-btn nd-btn-sm nd-btn-quiet nd-tap">
               {t('chart.edit')}
             </button>
           )

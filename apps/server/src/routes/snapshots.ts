@@ -13,11 +13,8 @@ import { pageDocs, pageSnapshots, users } from '../db/schema'
 import { badRequest, notFound } from '../errors'
 import { idParam, requireMembership, requireMembershipAcl } from '../helpers'
 import { requestLocale, type Locale } from '../i18n'
-import {
-  blocksToMarkdown,
-  blocksToStateBuffer,
-  blocksToXmlFragment,
-} from '../md/convert'
+import { blocksToStateBuffer, blocksToXmlFragment } from '../md/convert'
+import { snapshotMarkdown } from '../md/stateMarkdown'
 import { findVisiblePage } from '../pageDto'
 import { createSnapshot, snapshotBlocks } from '../snapshotStore'
 import type { StepMeta } from '../snapshotStore'
@@ -29,7 +26,7 @@ import { gatedTransact } from '../md/docWrite'
 import { actorOf, withEditActor } from '../context/attribution'
 import { bumpDocGen } from '../docGen'
 
-const snapshotParamsSchema = z.object({ id: z.uuid(), sid: z.uuid() })
+const snapshotParamsSchema = z.object({ id: z.uuid().toLowerCase(), sid: z.uuid().toLowerCase() })
 
 /** Labels of snapshots the server names itself, stored in the creator's locale (docs/adr/0903-*). */
 const LABELS = {
@@ -117,9 +114,8 @@ export async function registerSnapshotRoutes(app: FastifyInstance): Promise<void
     await requireMembership(page.workspaceId, user.id)
 
     // Rebuilt from its diff chain (docs/adr/1100-*); a broken chain answers 409 SNAPSHOT_UNAVAILABLE.
-    const blocks = await snapshotBlocks(id, sid)
-    if (!blocks) throw notFound()
-    const { markdown } = await blocksToMarkdown(blocks, { assetMode: 'absolute' })
+    const markdown = await snapshotMarkdown(id, sid)
+    if (markdown === null) throw notFound()
     return { markdown }
   })
 

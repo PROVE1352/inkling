@@ -63,7 +63,8 @@ agents do (the Team agents board, reached from the Activity screen) was hidden: 
   request path, but the fact would appear only when the person next opens the app and would go away with a revoked
   grant; the record is sticky and made where the connection happens. The derivation stays for connections made
   before 0.24.
-- **A new "Team agents" sidebar menu.** A new menu id shows for everyone who arranged the sidebar before (a stored
+- **A new "Team agents" sidebar menu.** (Added in 0.41.3, and by default next to Activity once an agent is connected: people looked for the board in the
+  sidebar and did not find it behind Activity.) A new menu id shows for everyone who arranged the sidebar before (a stored
   arrangement shows every menu it does not hide) and changes the menu count the sidebar's height rules were measured
   with (ADR 1643, 2384). Activity is an existing menu and its screen leads to the board.
 - **A banner or a new box for the notice.** The first-minutes check advises against bars and boxes; the toast and

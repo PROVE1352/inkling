@@ -8,6 +8,8 @@ import { toast } from '../lib/toast'
 import { ClockIcon } from './Icons'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
+import { Button } from './ui/Button'
+import { Input } from './ui/Field'
 
 // "Save for later" with a reminder (docs/adr/1410-*, 1411-*). Presets are computed on this device
 // (its time zone); the server gets one absolute instant.
@@ -86,8 +88,8 @@ export function LaterPanel({ target, onDone }: { target: LaterTarget; onDone?: (
               {t('later.saved')}
               {item && reminderLine(item, t) && <span className="block text-xs text-sub">{reminderLine(item, t)}</span>}
             </span>
-            <button
-              type="button"
+            <Button
+              size="sm"
               disabled={busy}
               onClick={() =>
                 item &&
@@ -99,15 +101,14 @@ export function LaterPanel({ target, onDone }: { target: LaterTarget; onDone?: (
                   onError,
                 })
               }
-              className="rounded-md border border-line px-2.5 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
             >
               {t('later.delete')}
-            </button>
+            </Button>
           </>
         ) : target.kind === 'item' ? null : (
-          <button
-            type="button"
-            disabled={busy}
+          <Button
+            variant="primary"
+            busy={busy}
             data-testid="later-save"
             onClick={() =>
               save.mutate(saveInput(target as Exclude<LaterTarget, { kind: 'item' }>), {
@@ -118,16 +119,16 @@ export function LaterPanel({ target, onDone }: { target: LaterTarget; onDone?: (
                 onError,
               })
             }
-            className="flex-1 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
+            className="flex-1"
           >
             {t('later.save')}
-          </button>
+          </Button>
         )}
       </div>
 
       <div>
-        <div className="mb-1 text-xs font-medium text-sub">{t('later.remind')}</div>
-        <ul className="flex flex-col">
+        <div className="flex min-h-7 items-center text-xs font-medium text-sub">{t('later.remind')}</div>
+        <ul className="-mx-2">
           {presets.map((p) => (
             <li key={p.id}>
               <button
@@ -135,7 +136,7 @@ export function LaterPanel({ target, onDone }: { target: LaterTarget; onDone?: (
                 disabled={busy}
                 data-testid={`later-preset-${p.id}`}
                 onClick={() => remindAt(p.at)}
-                className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
+                className="nd-row justify-between"
               >
                 <span>{t(PRESET_LABEL[p.id])}</span>
                 <span className="text-xs tabular-nums text-sub">{fmtDateTime(p.at)}</span>
@@ -148,7 +149,7 @@ export function LaterPanel({ target, onDone }: { target: LaterTarget; onDone?: (
                 type="button"
                 disabled={busy}
                 onClick={() => remindAt(null)}
-                className="w-full rounded-md px-2 py-1.5 text-left text-sm text-sub hover:bg-hover hover:text-ink"
+                className="nd-row text-sub"
               >
                 {t('later.clearReminder')}
               </button>
@@ -156,7 +157,7 @@ export function LaterPanel({ target, onDone }: { target: LaterTarget; onDone?: (
           )}
         </ul>
         <form
-          className="mt-2 flex flex-wrap items-center gap-2 px-2"
+          className="mt-2 flex flex-wrap items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault()
             const at = fromLocalInput(custom)
@@ -166,24 +167,20 @@ export function LaterPanel({ target, onDone }: { target: LaterTarget; onDone?: (
           <label className="sr-only" htmlFor="later-custom">
             {t('later.custom')}
           </label>
-          <input
+          <Input
             id="later-custom"
             type="datetime-local"
             value={custom}
             min={toLocalInput(new Date())}
             onChange={(e) => setCustom(e.target.value)}
-            className="min-w-0 flex-1 rounded-md border border-line bg-app px-2 py-1 text-sm text-ink"
+            className="min-w-0 flex-1"
             aria-label={t('later.custom')}
           />
-          <button
-            type="submit"
-            disabled={busy || !fromLocalInput(custom)}
-            className="rounded-md border border-line px-2.5 py-1 text-xs text-ink hover:bg-hover disabled:opacity-60"
-          >
+          <Button type="submit" disabled={busy || !fromLocalInput(custom)}>
             {t('later.set')}
-          </button>
+          </Button>
         </form>
-        {zone && <p className="mt-1.5 px-2 text-xs text-sub">{t('later.timeZone', { zone })}</p>}
+        {zone && <p className="mt-1.5 text-xs text-sub">{t('later.timeZone', { zone })}</p>}
       </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>

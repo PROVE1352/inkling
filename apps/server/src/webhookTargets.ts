@@ -5,6 +5,7 @@ import { isFeatureDisabled } from './limits'
 import type { Exec } from './outbox'
 import { TREE_MAX_DEPTH } from './pageTree'
 import { liveWorkspace } from './workspaceLive'
+import { openToAllSql } from './sight'
 
 /**
  * Webhooks tied to a page, a page and everything below it, or one section (docs/adr/2600-*), and the
@@ -102,7 +103,7 @@ export async function targetCoverage(
        WHERE up.depth < ${TREE_MAX_DEPTH}
     )
     SELECT up.page_id AS "pageId", up.id, up.depth,
-           (t.deleted_at IS NULL AND t.scope = 'shared' AND t.workspace_id = ${workspaceId}::uuid) AS live
+           (t.deleted_at IS NULL AND ${openToAllSql(sql`t`)} AND t.workspace_id = ${workspaceId}::uuid) AS live
       FROM up JOIN pages t ON t.id = up.id
      WHERE up.depth = 0 OR up.id = ANY(${`{${roots.join(',')}}`}::uuid[])
   `)) as unknown as { pageId: string; id: string; depth: number; live: boolean }[]

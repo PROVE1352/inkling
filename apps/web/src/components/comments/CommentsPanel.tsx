@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { WHOLE_PAGE_BLOCK } from '@inkling/shared'
 import type { CommentDTO, MemberDTO } from '@inkling/shared'
 import { useComments, useCreateComment, useMe, useUpdateComment } from '../../api'
 import type { InklingEditor } from '../CollabEditor'
@@ -7,6 +8,7 @@ import { BellIcon, CheckIcon, MessageIcon, ReplyIcon } from '../Icons'
 import { CommentComposer } from './CommentComposer'
 import { CommentRow } from './CommentRow'
 import { goToBlock, sayBlockGone } from './goToBlock'
+import { QuestionAnswer } from './QuestionAnswer'
 import { ReplyBox, replyDraftKey } from './ReplyBox'
 import { useBlockTexts } from './useBlockTexts'
 import { useSeenThreads } from './useSeenThreads'
@@ -54,7 +56,8 @@ function ThreadCard({
     myId && loadCommentDraft(replyDraftKey(myId, thread.root.threadId)) ? 'restored' : 'no',
   )
 
-  const gone = blockText === null
+  const whole = thread.blockId === WHOLE_PAGE_BLOCK
+  const gone = !whole && blockText === null
   const text = (blockText ?? '').trim()
   const preview = gone ? tr('comments.blockGone') : !text ? tr('comments.block') : text.length > 40 ? `${text.slice(0, 40)}…` : text
 
@@ -65,8 +68,14 @@ function ThreadCard({
     <div
       data-thread-id={thread.root.threadId}
       data-block-id={thread.blockId}
-      className="flex flex-col gap-2 rounded-md border border-line p-2"
+      className="flex flex-col gap-2 rounded-md bg-hover px-2.5 py-2"
     >
+      {whole ? (
+        <p className="flex items-center gap-1 text-xs text-sub">
+          <MessageIcon size={12} className="shrink-0" />
+          {tr('comments.wholePage')}
+        </p>
+      ) : (
       <button
         type="button"
         onClick={() => {
@@ -79,6 +88,7 @@ function ThreadCard({
         <MessageIcon size={12} className="shrink-0" />
         <span className={`min-w-0 ${gone ? '' : 'truncate italic'}`}>{preview}</span>
       </button>
+      )}
 
       <CommentRow
         comment={thread.root}
@@ -88,9 +98,12 @@ function ThreadCard({
         members={members}
         replies={thread.replies.length}
       />
+      {thread.root.question && (
+        <QuestionAnswer pageId={pageId} threadId={thread.root.threadId} blockId={thread.blockId} question={thread.root.question} canComment={canComment} resolved={thread.resolved} />
+      )}
 
       {thread.replies.length > 0 && (
-        <div className="flex flex-col gap-2 border-l border-line pl-2">
+        <div className="flex flex-col gap-2 pl-3">
           {thread.replies.map((r) => (
             <CommentRow
               key={r.id}
@@ -105,22 +118,6 @@ function ThreadCard({
       )}
       <span ref={seenRef} data-seen-thread={thread.root.threadId} aria-hidden className="-mt-2 block h-px" />
 
-      <div className="flex flex-wrap items-center gap-1">
-        <button
-          type="button"
-          onClick={() => follow.mutate({ threadId: thread.root.threadId, following: !following })}
-          aria-pressed={!!following}
-          title={tr('threads.followHint')}
-          data-testid="thread-follow"
-          className={`nd-tap flex items-center gap-1 rounded px-1.5 py-0.5 text-xs hover:bg-hover ${
-            following ? 'text-accent' : 'text-sub hover:text-ink'
-          }`}
-        >
-          <BellIcon size={12} /> {following ? tr('threads.following') : tr('threads.follow')}
-        </button>
-        <LaterButton target={{ kind: 'thread', threadId: thread.root.threadId }} />
-      </div>
-
       {canComment && myId && replying !== 'no' ? (
         <ReplyBox
           pageId={pageId}
@@ -133,28 +130,45 @@ function ThreadCard({
           onCancel={() => setReplying('no')}
           onEscape={() => setReplying('no')}
         />
-      ) : !canComment ? null : (
-        <div className="flex items-center gap-1">
+      ) : null}
+      <div className="-mx-1 flex flex-wrap items-center gap-x-0.5">
+        {canComment && !(myId && replying !== 'no') && (
           <button
             type="button"
             onClick={() => setReplying('asked')}
-            className="nd-tap flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-sub hover:bg-hover hover:text-ink"
+            className="nd-tap flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
           >
-            <ReplyIcon size={12} /> {tr('comments.reply')}
+            <ReplyIcon size={13} /> {tr('comments.reply')}
           </button>
+        )}
+        {canComment && (
           <button
             type="button"
             onClick={() =>
               update.mutate({ id: thread.root.id, resolved: !thread.resolved })
             }
-            className={`nd-tap flex items-center gap-1 rounded px-1.5 py-0.5 text-xs hover:bg-hover ${
+            className={`nd-tap flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs hover:bg-hover ${
               thread.resolved ? 'text-green-700 dark:text-green-400' : 'text-sub hover:text-ink'
             }`}
           >
-            <CheckIcon size={12} /> {thread.resolved ? tr('comments.resolved') : tr('comments.resolve')}
+            <CheckIcon size={13} /> {thread.resolved ? tr('comments.resolved') : tr('comments.resolve')}
           </button>
-        </div>
-      )}
+        )}
+        <button
+          type="button"
+          onClick={() => follow.mutate({ threadId: thread.root.threadId, following: !following })}
+          aria-pressed={!!following}
+          title={tr('threads.followHint')}
+          data-testid="thread-follow"
+          className={`nd-tap flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs hover:bg-hover ${
+            following ? 'font-medium text-ink' : 'text-sub hover:text-ink'
+          }`}
+        >
+          <BellIcon size={12} /> {following ? tr('threads.following') : tr('threads.follow')}
+        </button>
+        {/* an icon alone (it has a name and a tooltip): with the word it took a line of its own in every thread */}
+        <LaterButton target={{ kind: 'thread', threadId: thread.root.threadId }} className="nd-tap ml-auto gap-0! text-[0px]!" />
+      </div>
     </div>
   )
 }
@@ -275,20 +289,20 @@ export function CommentsPanel({
   )
 
   return (
-    <div ref={rootRef} className="flex flex-col gap-2">
+    <div ref={rootRef} className="flex flex-col gap-1.5">
       {canComment && (
       <button
         type="button"
         onClick={startCompose}
         disabled={!editor}
-        className="flex items-center justify-center gap-1.5 rounded-md border border-line px-2 py-1.5 text-xs text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60"
+        className="nd-pane-row disabled:opacity-60"
       >
-        <MessageIcon size={13} /> {tr('comments.commentOnBlock')}
+        <MessageIcon size={15} className="shrink-0 text-sub" /> {tr('comments.commentOnBlock')}
       </button>
       )}
 
       {composeBlockId && (
-        <div data-comment-compose className="flex flex-col gap-1 rounded-md border border-accent/40 bg-accent-soft/40 p-2">
+        <div data-comment-compose className="flex flex-col gap-1.5 rounded-md bg-hover p-2.5">
           <span className="text-xs text-sub">{tr('comments.newThread')}</span>
           <CommentComposer
             members={members}
@@ -312,9 +326,9 @@ export function CommentsPanel({
       )}
 
       {comments.isLoading ? (
-        <p className="text-xs text-sub">{tr('common.loading')}</p>
+        <p className="nd-pane-none">{tr('common.loading')}</p>
       ) : active.length === 0 && resolved.length === 0 ? (
-        <p className="text-xs text-sub">{tr('comments.empty')}</p>
+        <p className="nd-pane-none">{tr('comments.empty')}</p>
       ) : (
         <div className="flex flex-col gap-2">
           {active.map(card)}
@@ -326,7 +340,7 @@ export function CommentsPanel({
           <button
             type="button"
             onClick={() => setShowResolved((v) => !v)}
-            className="nd-tap self-start text-xs text-sub hover:text-ink"
+            className="nd-pane-row text-sub!"
           >
             {tr(showResolved ? 'comments.hideResolved' : 'comments.showResolved', { count: resolved.length })}
           </button>

@@ -130,7 +130,7 @@ export function planSync(
   const colField: (CollectionField | null)[] = header.map((name, ci) => {
     if (ci === titleIdx || name === '') return null
     const found = next.find((f) => f.name.trim().toLowerCase() === name.toLowerCase())
-    if (found) return found.type === 'relation' || found.type === 'rollup' || found.type === 'formula' ? null : found
+    if (found) return found.type === 'relation' || found.type === 'rollup' || found.type === 'formula' || found.type === 'files' ? null : found
     if (next.length >= 200) return null
     const type = inferColumnType(body.map((r) => r[ci] ?? ''))
     const f: CollectionField = {
@@ -266,7 +266,10 @@ export async function runSheetSync(pageId: string): Promise<SyncStats | null> {
     try {
       await assertCan(db, pageId, { userId: ownerId, role: member[0].role, agent: false }, { subtree: true })
     } catch (err) {
-      if (err instanceof AppError && err.code === 'PAGE_LOCKED') throw new SyncError(err.message)
+      // not the refusal's own words: they name the locked page, and everyone who opens the database reads this (docs/adr/3018-*)
+      if (err instanceof AppError && err.code === 'PAGE_LOCKED') throw new SyncError('A page here is locked for the person who set up this sync (PAGE_LOCKED)')
+      // rows this person does not see: that there are any is not said here (docs/adr/3016-*)
+      if (err instanceof AppError && err.code === 'PARTIAL_TREE') throw new SyncError('The person who set up this sync cannot change this whole database. An owner or admin can set it up again')
       throw err
     }
 

@@ -237,4 +237,247 @@ describe('[db] reverting changes', { skip: !HAS_DB }, async () => {
     assert.match(feed.text, /page "Run two" \S+ \(by Alice\)\n  modified b \(B\)\n      b1\n    - b2 agent/)
     assert.match(feed.text, /page "Run one" \S+ \(by Alice\)\n  modified a \(A\)\n    - a1 agent\n    \+ a1/)
   })
+
+  type Change = { seq: string; outcome: string; caution?: string; texts: { now: string; then: string }[]; conflicts: { now: string; reason: string }[] }
+  const run = async (pageId: string, payload: object) => {
+    const r = await req(alice, 'POST', `/pages/${pageId}/revert`, payload)
+    assert.equal(r.statusCode, 200, r.body)
+    return r.json() as { pages: { written: boolean; changes: Change[] }[]; totals: { applied: number; leftOut: number } }
+  }
+  /** As if a version before 0.29.2 had written the row: it does not say that all of it is its author's. */
+  const asOld = (seq: string) => db.update(schema.pageChanges).set({ singleAuthor: false }).where(eq(schema.pageChanges.seq, Number(seq)))
+
+  it('the preview has the texts that go and that come back (docs/adr/2936-*)', async () => {
+    const P = await newPage('Texts', [heading('T'), para('one'), para('two'), para('three')])
+    await agentPatch(P, 't', 'replace', 'one\n\ntwo by agent\n\nfour')
+    await agentPatch(P, 't', 'insert_after', '## New\n\nnew text')
+    const { changes: list } = (await run(P, { via: 'Claude', dryRun: true })).pages[0]
+    const texts = (kind: string, seqs = list) => seqs.find((c) => (c as unknown as { kind: string }).kind === kind)!.texts
+    assert.deepEqual(texts('modified'), [
+      { now: 'two by agent', then: 'two' },
+      { now: 'four', then: 'three' },
+    ])
+    assert.deepEqual(texts('added'), [
+      { now: '## New', then: '' },
+      { now: 'new text', then: '' },
+    ])
+    assert.ok(list.every((c) => !c.caution))
+  })
+
+  it("a change that the log does not vouch for is left out of many, until a person chooses it (docs/adr/2936-*)", async () => {
+    const P = await newPage('Old rows', [heading('A'), para('a'), heading('B'), para('b')])
+    await agentPatch(P, 'a', 'append', 'agent a')
+    await agentPatch(P, 'b', 'append', 'agent b and what Tim typed')
+    const seqOf = async (anchor: string) => (await changes(P)).find((c) => c.anchor === anchor && c.via === 'Claude')!.seq
+    await asOld(await seqOf('b'))
+    // what the agent adds to such a row does not make it better
+    await agentPatch(P, 'b', 'append', 'more')
+    const old = await seqOf('b')
+
+    const many = await run(P, { via: 'Claude', dryRun: true })
+    const left = many.pages[0].changes.find((c) => c.seq === old)!
+    assert.equal(left.outcome, 'left_out')
+    assert.equal(left.caution, 'authors')
+    assert.deepEqual(left.texts, [{ now: 'agent b and what Tim typed\nmore', then: '' }])
+    assert.deepEqual([many.totals.applied, many.totals.leftOut], [1, 1])
+
+    const done = await run(P, { via: 'Claude' })
+    assert.deepEqual([done.totals.applied, done.totals.leftOut], [1, 1])
+    assert.equal(await sectionText(P, 'a'), '## A\n\na')
+    assert.match(await sectionText(P, 'b'), /what Tim typed/)
+
+    // alone it is what the person asked for: with the text and the warning
+    const one = (await req(alice, 'POST', `/changes/${old}/revert`, { dryRun: true })).json().pages[0].changes[0] as Change
+    assert.deepEqual([one.outcome, one.caution], ['applied', 'authors'])
+
+    const chosen = await run(P, { via: 'Claude', include: [old] })
+    assert.equal(chosen.pages[0].changes.find((c) => c.seq === old)!.outcome, 'applied')
+    assert.equal(await sectionText(P, 'b'), '## B\n\nb')
+  })
+
+  it('one side of a move is left out too: reverting it alone would take the text out of the page (docs/adr/2936-*)', async () => {
+    const P = await newPage('Moved', [heading('From'), para('start'), heading('To'), para('end')])
+    await personPatch(P, 'from', 'append', 'a line that Alice wrote')
+    await agentPatch(P, 'from', 'replace', 'start')
+    await agentPatch(P, 'to', 'append', 'a line that Alice wrote')
+    // both sides: it goes back, nothing to warn of
+    const both = await run(P, { via: 'Claude', dryRun: true })
+    assert.equal(both.totals.applied, 2)
+    assert.ok(both.pages[0].changes.every((c) => !c.caution), JSON.stringify(both.pages[0].changes))
+
+    // someone writes where it was: that side stays as it is now
+    await personPatch(P, 'from', 'append', 'and something else')
+    const many = await run(P, { via: 'Claude' })
+    assert.deepEqual([many.totals.applied, many.totals.leftOut], [0, 1], JSON.stringify(many.pages[0].changes))
+    assert.equal(many.pages[0].changes.find((c) => c.outcome === 'left_out')!.caution, 'moved')
+    assert.match(await sectionText(P, 'to'), /a line that Alice wrote/)
+
+    const seq = (await changes(P)).find((c) => c.anchor === 'to' && c.via === 'Claude')!.seq
+    const one = (await req(alice, 'POST', `/changes/${seq}/revert`, { dryRun: true })).json().pages[0].changes[0] as Change
+    assert.deepEqual([one.outcome, one.caution], ['applied', 'moved'])
+    assert.deepEqual(one.texts, [{ now: 'a line that Alice wrote', then: '' }])
+  })
+
+  it('when a section that changed too is too large for the log, text that can have come from it is left out (docs/adr/2936-*)', async () => {
+    const big = Array.from({ length: 30 }, (_, i) => para(`${i} ${'가나다 '.repeat(100)}`.trim())) // about 27 KB
+    const P = await newPage('Moved out of a large section', [heading('From'), ...big, para('a line that Alice wrote'), heading('To'), para('end'), heading('Own'), para('own')])
+    const v = await versionOf(P, 'from')
+    const md = big.map((b) => (b.content[0] as { text: string }).text).join('\n\n')
+    const r = await A.tool('patch_section', { pageId: P, section: 'from', mode: 'replace', markdown: md, baseVersion: v })
+    assert.equal(r.isError, false, r.text)
+    await agentPatch(P, 'to', 'append', 'a line that Alice wrote')
+    const many = await run(P, { via: 'Claude' })
+    const to = many.pages[0].changes.find((c) => (c as unknown as { anchor: string }).anchor === 'to')!
+    assert.deepEqual([to.outcome, to.caution], ['left_out', 'maybe_moved'], JSON.stringify(many.totals))
+    assert.match(await sectionText(P, 'to'), /a line that Alice wrote/)
+  })
+
+  // ---------------------------------------------------------------------------------------------
+  // moved inside one section, and the mark of the preview (docs/adr/2936-*)
+
+  it('a paragraph that the agent moved inside a section stays when the place it came from was edited since', async () => {
+    const P = await newPage('Moved inside', [heading('M'), para('first line'), para('Tim wrote this'), para('second line'), para('third line'), para('fourth line')])
+    await agentPatch(P, 'm', 'replace', 'first line bot\n\nsecond line\n\nthird line\n\nTim wrote this\n\nfourth line')
+    await personPatch(P, 'm', 'replace', '## M\n\nfirst line bot typed\n\nsecond line\n\nthird line\n\nTim wrote this\n\nfourth line')
+    const c = (await run(P, { via: 'Claude' })).pages[0].changes[0]
+    assert.deepEqual([c.outcome, c.conflicts.map((x) => [x.now, x.reason])], ['conflict', [['first line bot typed', 'overlap'], ['Tim wrote this', 'other_half']]])
+    assert.match(await sectionText(P, 'm'), /Tim wrote this/)
+  })
+
+  it('and it does not come back a second time when the place it went to was edited', async () => {
+    const P = await newPage('Moved inside twice', [heading('M'), para('Tim wrote this'), para('first line'), para('second line'), para('last line')])
+    await agentPatch(P, 'm', 'replace', 'first line\n\nsecond line\n\nTim wrote this\n\nlast line of the bot')
+    await personPatch(P, 'm', 'replace', '## M\n\nfirst line\n\nsecond line\n\nTim wrote this today\n\nlast line of the bot')
+    const r = await run(P, { via: 'Claude' })
+    assert.equal((await sectionText(P, 'm')).split('Tim wrote this').length, 2, JSON.stringify(r.pages[0].changes))
+  })
+
+  type Marked = Awaited<ReturnType<typeof run>> & { dryRun: boolean; plan?: string; changed?: boolean }
+  const press = async (pageId: string, body: object) => {
+    const r = await req(alice, 'POST', `/pages/${pageId}/revert`, { via: 'Claude', ...body })
+    assert.equal(r.statusCode, 200, r.body)
+    return r.json() as unknown as Marked
+  }
+
+  it('a run with the mark of its preview writes nothing when the text changed since, and answers with the new preview', async () => {
+    const P = await newPage('Seen first', [heading('S'), para('one'), para('two'), heading('T'), para('three')])
+    await agentPatch(P, 's', 'replace', 'one\n\ntwo bot')
+    const first = await press(P, { dryRun: true })
+    assert.match(first.plan!, /^[0-9a-f]{32}$/)
+    // the agent wrote on: that is not what the person agreed to undo
+    await agentPatch(P, 't', 'append', 'more of the bot')
+    const second = await press(P, { expect: first.plan })
+    assert.deepEqual([second.dryRun, second.changed, second.pages[0].written, second.pages[0].changes.length], [true, true, false, 2])
+    assert.match(await sectionText(P, 's'), /two bot/)
+    // a person edited the same line: it stays, and the preview said something else
+    await personPatch(P, 's', 'replace', '## S\n\none\n\ntwo bot, says Alice')
+    const third = await press(P, { expect: second.plan })
+    assert.deepEqual([third.changed, third.pages[0].written], [true, false])
+    // an edit that changes nothing about the revert does not stop it
+    await personPatch(P, 's', 'replace', '## S\n\none by Alice\n\ntwo bot, says Alice')
+    const last = await press(P, { expect: third.plan })
+    assert.deepEqual([last.dryRun, last.changed, last.pages[0].written], [false, undefined, true])
+    assert.equal(await sectionText(P, 's'), '## S\n\none by Alice\n\ntwo bot, says Alice')
+    assert.doesNotMatch(await sectionText(P, 't'), /more of the bot/)
+  })
+
+  it('without a mark it is written at once, as before', async () => {
+    const P = await newPage('No mark', [heading('S'), para('one')])
+    await agentPatch(P, 's', 'append', 'bot line')
+    await press(P, { dryRun: true })
+    await agentPatch(P, 's', 'append', 'another bot line')
+    const r = await press(P, {})
+    assert.deepEqual([r.dryRun, r.pages[0].written], [false, true])
+    assert.equal((await sectionText(P, 's')).trim(), '## S\n\none')
+  })
+
+  // ---------------------------------------------------------------------------------------------
+  // long paragraphs (docs/adr/2938-*): one line of the text, several parts of the index
+  // ---------------------------------------------------------------------------------------------
+
+  const long = (word: string) => Array.from({ length: 220 }, (_, i) => `${word}${i}번째`).join(' ') // about 1,500 characters
+  const one = async (seq: string, dryRun = false) => (await req(alice, 'POST', `/changes/${seq}/revert`, { dryRun })).json().pages[0].changes[0] as Change & { plainText: number }
+  const lastOf = async (pageId: string, anchor: string) => (await changes(pageId)).find((c) => c.via === 'Claude' && c.anchor === anchor)!.seq
+  /** As a version before 0.29.2 wrote it: a line break at each cut. */
+  const inPieces = async (seq: string) => {
+    const { asLoggedInPieces } = await import('../context/chunker')
+    const [row] = await db.select().from(schema.pageChanges).where(eq(schema.pageChanges.seq, Number(seq)))
+    const old = (t: string | null) => (t === null ? null : (asLoggedInPieces(t) ?? t))
+    assert.ok(old(row.beforeText) !== row.beforeText || old(row.afterText) !== row.afterText)
+    await db.update(schema.pageChanges).set({ singleAuthor: false, beforeText: old(row.beforeText), afterText: old(row.afterText) }).where(eq(schema.pageChanges.seq, Number(seq)))
+  }
+
+  for (const older of [false, true]) {
+    const as = older ? ', from a row of an older version' : ''
+    it(`a long paragraph that an agent added is taken away again${as}`, async () => {
+      const P = await newPage('Long added', [heading('L'), para('start')])
+      await agentPatch(P, 'l', 'append', long('추가'))
+      const seq = await lastOf(P, 'l')
+      if (older) await inPieces(seq)
+      const c = await one(seq)
+      assert.equal(c.outcome, 'applied', JSON.stringify(c.conflicts.map((x) => x.reason)))
+      assert.deepEqual(c.texts, [{ now: long('추가'), then: '' }])
+      assert.equal(await sectionText(P, 'l'), '## L\n\nstart')
+    })
+
+    it(`a long paragraph that an agent took away comes back whole${as}`, async () => {
+      const P = await newPage('Long removed', [heading('L'), para('start'), para(long('사람'), { bold: true })])
+      await agentPatch(P, 'l', 'replace', 'start')
+      const seq = await lastOf(P, 'l')
+      if (older) await inPieces(seq)
+      const c = await one(seq)
+      assert.deepEqual([c.outcome, c.plainText], ['applied', 0])
+      const back = (await currentBlocks(P))[2].content as { text: string; styles: { bold?: boolean } }[]
+      assert.deepEqual(back.map((x) => [x.text, x.styles.bold]), [[long('사람'), true]])
+      assert.equal((await currentBlocks(P)).filter((b) => JSON.stringify(b.content ?? '').includes('사람')).length, 1)
+    })
+
+    it(`a long paragraph that a person edited after the agent stays${as}`, async () => {
+      const P = await newPage('Long edited', [heading('L'), para('start')])
+      await agentPatch(P, 'l', 'append', long('추가'))
+      const seq = await lastOf(P, 'l')
+      await personPatch(P, 'l', 'replace', `## L\n\nstart\n\n${long('추가')} 그리고 사람이 덧붙인 말`)
+      if (older) await inPieces(seq)
+      const c = await one(seq)
+      assert.deepEqual([c.outcome, c.conflicts[0].reason], ['conflict', 'overlap'])
+      assert.match(await sectionText(P, 'l'), /사람이 덧붙인 말/)
+    })
+  }
+
+  it('without a version, a long paragraph comes back from a new row, and an older row says that it cannot', async () => {
+    const make = async () => {
+      const P = await newPage('Long, no version', [heading('L'), para('start'), para(long('사람'))])
+      await agentPatch(P, 'l', 'replace', 'start\n\nshort one\n\nshort two\n\nshort three')
+      await db.delete(schema.pageSnapshots).where(eq(schema.pageSnapshots.pageId, P))
+      return { P, seq: await lastOf(P, 'l') }
+    }
+    const fresh = await make()
+    const c = await one(fresh.seq)
+    assert.deepEqual([c.outcome, c.plainText], ['applied', 1])
+    assert.equal(await sectionText(fresh.P, 'l'), `## L\n\nstart\n\n${long('사람')}`)
+
+    const old = await make()
+    await inPieces(old.seq)
+    const text = await sectionText(old.P, 'l')
+    const d = await one(old.seq)
+    assert.equal(d.outcome, 'conflict')
+    assert.ok(d.conflicts.length && d.conflicts.every((x) => x.reason === 'in_pieces'), JSON.stringify(d.conflicts.map((x) => x.reason)))
+    assert.equal(await sectionText(old.P, 'l'), text, 'no piece is written as a paragraph')
+  })
+
+  it('a space at the end of a paragraph is not an edit', async () => {
+    const P = await newPage('Trailing space', [heading('L'), para('start '), para('middle '), para('end')])
+    await agentPatch(P, 'l', 'replace', 'start\n\nnew\n\nend')
+    const c = await one(await lastOf(P, 'l'))
+    assert.deepEqual([c.outcome, c.conflicts], ['applied', []])
+    assert.equal(await sectionText(P, 'l').then((t) => t.replace(/ +$/gm, '')), '## L\n\nstart\n\nmiddle\n\nend')
+  })
+
+  it('a page with a character on a cut is indexed and logged', async () => {
+    const P = await newPage('Emoji on a cut', [heading('L'), para('start')])
+    const text = `${'가'.repeat(599)}😀${'나'.repeat(50)}`
+    await agentPatch(P, 'l', 'append', text)
+    const c = await one(await lastOf(P, 'l'))
+    assert.deepEqual([c.outcome, c.texts], ['applied', [{ now: text, then: '' }]])
+  })
 })

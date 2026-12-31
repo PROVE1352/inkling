@@ -405,7 +405,7 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [1230](1230-admin-status-summary.md) | Server status summary for admins | Accepted |
 | [1231](1231-restart-count-and-error-counter.md) | Restart count from a boot log, error count from the logger | Accepted |
 | [1232](1232-release-check-lists-releases-for-security-fixes.md) | Release check lists recent releases to see security fixes (amends 0994) | Accepted |
-| [1233](1233-admin-status-banner-once-a-day.md) | Admin status banner: one line, the same problem once a day | Accepted |
+| [1233](1233-admin-status-banner-once-a-day.md) | Admin status banner: one line, the same problem once a day | Superseded by 2941 |
 
 ## 1240–1249 Heavy jobs and test reliability
 
@@ -806,7 +806,7 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2140](2140-automatic-values-email-phone-and-unique-ids.md) | Collection fields: automatic values, email and phone, unique IDs from a trigger | Accepted |
 | [2141](2141-last-editor-from-the-change-log.md) | "Last edited by" is the change log's actor, kept on the page | Accepted |
 | [2142](2142-view-filter-groups-and-not.md) | View filters: OR groups and NOT, one evaluator, stored next to the flat list | Accepted |
-| [2143](2143-file-field-deferred.md) | A files field: designed, not in 0.17 | Accepted |
+| [2143](2143-file-field-deferred.md) | A files field: designed, not in 0.17 | Accepted, built by 2952 |
 | [2144](2144-sub-items-as-a-parent-relation.md) | Sub-items: a Parent item relation of the collection to itself | Accepted |
 | [2145](2145-list-view.md) | A list view | Accepted |
 | [2146](2146-guests-open-shared-collections.md) | Page guests open the collections shared with them | Accepted |
@@ -904,6 +904,7 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2303](2303-archived-workspaces-leave-the-default-scope.md) | Archived workspaces leave the default scope of find_context, search and catch_up only | Accepted |
 | [2304](2304-one-closing-line-names-the-archived-workspaces.md) | One closing line names the archived workspaces a default answer left out | Accepted |
 | [2305](2305-switcher-shape-organizer-and-list-workspaces.md) | Switcher shape, the organizer, list_workspaces fields; group names are not workspace arguments | Accepted |
+| [3171](3171-groups-stand-inside-groups.md) | Groups of workspaces stand inside groups, three levels deep | Accepted |
 
 ## 2320–2329 0.18 integration
 
@@ -1288,6 +1289,15 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2812](2812-an-automation-condition-is-edited-like-a-filter.md) | An automation's condition is edited like a view's filter | Accepted |
 | [2813](2813-newer-ink-reaches-open-screens.md) | Newer ink reaches open screens | Accepted |
 
+## 2820–2823 History and undo of database rows (0.30)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2820](2820-old-and-new-values-of-rows-are-kept-in-their-own-table.md) | Old and new values of database rows are kept in a table of their own | Accepted |
+| [2821](2821-one-tool-call-is-one-undoable-call.md) | One tool call, one request or one automation run is one call in the row history | Accepted |
+| [2822](2822-the-row-history-shows-what-the-reader-sees-now.md) | The row history shows what the reader sees now | Accepted |
+| [2823](2823-an-undo-never-overwrites-what-came-after.md) | An undo never overwrites what came after | Accepted |
+
 ## 2840–2845 Sign-in and sign-up gaps (0.29)
 
 | ADR | Title | Status |
@@ -1354,11 +1364,176 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2933](2933-work-in-steps-is-not-lost-when-the-database-is-away.md) | Work in steps is not lost or done twice when the database is away for a moment | Accepted |
 | [2934](2934-a-patch-of-postgres-js-for-connections-that-are-cut.md) | A patch of postgres.js for connections that are cut | Accepted |
 
-## 2935 Whose a change is (0.29)
+## 2935–2938 Whose a change is (0.29)
 
 | ADR | Title | Status |
 |---|---|---|
 | [2935](2935-a-change-row-holds-one-authors-changes.md) | A row of the change log holds one author's changes | Accepted |
+| [2936](2936-a-revert-shows-the-text-it-takes-away.md) | A revert shows the text it takes away, and asks before it takes someone else's | Accepted |
+| [2937](2937-authors-outlive-a-failed-index-pass.md) | Authors outlive a failed index pass, and waiting has limits | Accepted |
+| [2938](2938-the-change-log-keeps-long-lines-whole.md) | The change log keeps long lines whole | Accepted |
+
+## 3007 Ink saves without an answer (0.30)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3007](3007-a-save-without-an-answer-may-have-been-done.md) | A save without an answer may have been done | Accepted |
+
+## 3050–3054 Cover and recall (0.30)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3050](3050-cover-and-recall-over-a-copy-in-the-pages-own-pane.md) | Cover and recall: the page as it is read, over a copy | Accepted |
+| [3051](3051-a-covered-cell-keeps-its-words-in-place.md) | A covered cell keeps its words in place and tells nobody | Accepted |
+| [3052](3052-which-words-are-covered.md) | Which words are covered | Accepted |
+| [3053](3053-an-edit-while-recalling-waits-for-the-reader.md) | An edit while recalling waits for the reader | Accepted |
+| [3054](3054-the-page-under-recall-cannot-be-edited-and-its-live-blocks-go-on.md) | The page under recall cannot be edited, and its live blocks go on | Accepted |
+
+## 3060–3069 Several agents on one server (0.30)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3060](3060-work-on-pages-counts-by-their-size.md) | Work on pages counts by their size, not by the route it goes through | Accepted |
+| [3061](3061-a-document-that-is-loading-is-not-the-page.md) | A document that is still loading is not the page | Accepted |
+| [3062](3062-subagents-share-the-waits-of-their-connection.md) | Subagents share a connection: 16 waiting calls, 64 for an account, one read a second | Accepted |
+| [3063](3063-a-task-is-picked-out-of-ten.md) | Agents pick a task out of ten, not the first one | Accepted |
+
+## 3080–3089 Workers and claimed rows (0.32)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3080](3080-a-claimed-row-is-one-workers-until-it-ends.md) | A claimed row is one worker's until it ends, and a stopped one is not taken from another person | Accepted |
+| [3081](3081-workers-of-one-connection-say-their-name.md) | Workers of one connection say their name | Accepted |
+| [3100](3100-a-row-says-which-agent-is-at-work-on-it.md) | A row says which agent is at work on it | Accepted |
+| [3101](3101-the-board-of-team-agents-is-read-by-person-then-agent.md) | The board of team agents is read by person, then agent | Accepted |
+| [3120](3120-plain-tables-are-written-without-a-dom.md) | Plain tables are written as Markdown without a DOM | Accepted |
+| [3121](3121-the-text-of-one-state-is-made-once.md) | The Markdown of one state of a page is made once | Accepted |
+| [3122](3122-an-agents-write-says-which-rows-are-gone.md) | An agent's write says when table rows are gone | Accepted |
+| [3110](3110-an-edit-stays-on-the-device-until-it-is-stored.md) | An edit stays on the device until the server has stored it | Accepted |
+| [3111](3111-with-copies-off-an-edit-is-kept-until-it-is-stored.md) | With offline copies off, an edit is still kept until it is stored | Accepted |
+| [3112](3112-pen-strokes-are-kept-as-changes.md) | Pen strokes are kept as changes until the server has them | Accepted |
+| [3144](3144-a-canvas-is-kept-like-a-page.md) | A canvas is kept on the device like a page | Accepted |
+| [3145](3145-kept-cards-go-back-by-their-id.md) | Kept cards go back into their canvas by their id | Accepted |
+| [3146](3146-cards-changed-apart-are-put-together-by-their-parts.md) | Cards changed apart are put together by their parts | Accepted |
+| [3170](3170-a-part-of-a-card-changed-at-the-same-moment-is-put-back.md) | A part of a card changed at the same moment is put back by its author | Accepted |
+
+## 2940 Screens (0.30)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2940](2940-lists-and-forms-stand-on-surfaces.md) | Lists and forms stand on surfaces, built from one set of parts | Accepted |
+| [2941](2941-the-status-line-is-for-what-cannot-wait.md) | The status line at the foot is for what cannot wait | Accepted |
+| [2942](2942-the-pen-keeps-the-column-its-first-strokes-had.md) | The pen keeps the column its first strokes had | Accepted |
+| [2945](2945-every-settings-screen-is-a-list-and-its-parts.md) | Every settings screen is a list and its parts | Accepted, look changed by 2947 |
+| [2946](2946-the-keyboard-belongs-to-the-dialog-that-is-open.md) | The keyboard belongs to the dialog that is open | Accepted |
+| [2947](2947-settings-are-a-window-over-the-page.md) | Settings are a window over the page | Accepted |
+| [2950](2950-the-sidebar-stands-on-the-lines-of-the-workspace-menu.md) | The sidebar stands on the lines of the workspace menu | Accepted |
+| [2951](2951-a-month-on-a-phone-shows-how-much-and-lists-the-day-below.md) | A month on a phone shows how much a day has, and lists the day below | Accepted |
+| [2952](2952-a-files-cell-names-files-and-opens-none.md) | A files cell names files and opens none | Accepted |
+| [2953](2953-pictures-in-table-cells-are-an-inline-node.md) | Pictures in table cells are an inline node | Accepted |
+| [2954](2954-a-database-on-its-own-page-has-the-same-undo.md) | A database on its own page has the same undo, and ⌘A takes one table | Accepted |
+| [2955](2955-a-comparison-shows-what-a-person-sees.md) | A comparison shows what a person sees | Accepted |
+| [2956](2956-a-line-break-in-a-table-cell-is-written-br.md) | A line break in a table cell is written `<br>` | Accepted |
+| [2957](2957-undo-finds-the-text-without-the-focus.md) | Undo finds the page's text without the focus | Accepted |
+
+## 2960 Database screens (0.30)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2960](2960-a-database-shows-its-rows-first.md) | A database shows its rows first; everything else is one line and one kind of window | Accepted |
+| [2961](2961-an-empty-database-shows-the-way-to-the-first-row.md) | An empty database shows the ways to the first row | Accepted |
+
+## 2824 Many writers in one database (0.30)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2824](2824-a-write-a-deadlock-ended-is-done-again.md) | A write a deadlock ended is done again | Accepted |
+
+## 3140–3149 What waits and what stays open (0.37)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3140](3140-old-suggestions-stand-apart-and-a-person-clears-them.md) | Old suggestions stand apart, and a person clears them | Accepted |
+| [3141](3141-links-without-an-end-come-first.md) | Public links without an end come first, and an end is one press away | Accepted |
+| [3142](3142-names-in-answers-to-agents-are-quoted.md) | Names in the lines agents read are quoted | Accepted |
+| [3147](3147-undo-survives-an-editor-that-is-put-back.md) | Undo survives an editor that is put back on the page | Accepted |
+| [3148](3148-a-lock-changes-open-tabs-in-place.md) | A lock changes open tabs in place | Accepted |
+| [3149](3149-a-key-right-after-the-click-keeps-its-place.md) | A key pressed right after the click keeps its place | Accepted |
+| [3158](3158-the-same-kept-copy-is-one-item.md) | The same kept copy is one item | Accepted |
+| [3163](3163-a-result-waits-until-its-person-has-looked-at-it.md) | A result waits until its person has looked at it, and one key goes through what waits | Accepted |
+| [3164](3164-a-card-says-what-it-is-part-of-over-its-title.md) | A card says what it is part of over its title | Accepted |
+| [3150](3150-an-id-is-written-one-way.md) | An id is written one way | Accepted |
+| [3165](3165-another-site-sends-rows-through-a-public-form.md) | Another site sends rows through a public form | Accepted |
+
+## 316x What was written from what (0.40)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3160](3160-a-write-may-name-the-pages-it-rests-on.md) | A write may name the pages it rests on | Accepted |
+| [3161](3161-a-source-counts-from-when-it-was-read.md) | A source counts from when it was read, not from when something was written from it | Accepted |
+| [3162](3162-readers-are-told-what-changed-and-what-they-may-open.md) | Readers are told whether the sources changed, and only of those they may open | Accepted |
+
+## 3130–3139 Runs on a task board (0.37)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3130](3130-a-run-is-a-goal-on-a-board.md) | A run is a goal on a board, and Team agents starts with one line for each | Accepted |
+| [3131](3131-an-agent-that-makes-something-hears-what-is-like-it.md) | An agent that makes something hears what other runs made like it | Accepted |
+| [3132](3132-the-task-board-holds-decisions-and-no-examples.md) | The task board holds decisions, has a review state, and starts empty | Accepted |
+| [3133](3133-the-board-gives-the-text-for-the-coordinator.md) | The board gives the text for the coordinator, and a claim says who put the task there | Accepted |
+
+## 3115–3119 Large edits, copies and the live connection (0.36)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3115](3115-long-text-is-cut-one-large-value-is-told.md) | A long text goes up in parts; one value too large is told | Accepted |
+| [3116](3116-relations-of-copied-databases-lead-into-the-copy.md) | Relations between copied databases lead into the copy | Accepted |
+| [3117](3117-a-socket-is-read-at-a-rate-and-names-come-from-the-server.md) | A live connection is read at a rate, and names on cursors come from the server | Accepted |
+| [3118](3118-an-open-database-asks-for-what-changed.md) | An open database asks for what changed | Accepted |
+
+## 3125–3129 Open screens are told instead of asking (0.36)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3125](3125-an-open-screen-is-told-that-something-changed.md) | An open screen is told that something changed | Accepted |
+| [3126](3126-a-change-is-told-to-those-who-may-know-of-it.md) | A change is told to those who may know of it | Accepted |
+| [3127](3127-a-tab-asks-rarely-only-while-it-is-promised-to-be-told.md) | A tab asks rarely only while it is promised to be told | Accepted |
+
+## 3155–3157 The list of pages (0.38)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3155](3155-the-list-of-pages-comes-as-what-changed.md) | The list of pages comes as what changed | Accepted |
+| [3156](3156-the-tag-of-the-page-list-is-made-of-the-list.md) | The tag of the page list is made of the list | Accepted |
+
+## 3190–3199 Files on the disk, what reading costs (0.42)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3190](3190-a-file-is-in-place-before-its-row.md) | A file is in its place before its row is made | Accepted |
+
+## 3010–3029 Roles: who may see a page (0.36)
+| ADR | Decision | Status |
+|---|---|---|
+| [3010](3010-who-may-see-a-page-is-said-in-one-place.md) | Who may see a page is said in one place (`sight.ts`); a test fails when code goes around it | Accepted |
+| [3011](3011-one-kit-asks-every-reading-way.md) | One kit asks every reading way as every kind of person | Accepted |
+| [3012](3012-roles-and-pages-only-some-roles-see.md) | Roles, and pages only some roles see: five rules | Accepted |
+| [3013](3013-the-database-keeps-who-sees-a-page.md) | The database keeps what is limited and judges who sees it (migration 0077) | Accepted |
+| [3014](3014-moving-never-opens-a-page.md) | Moving or copying never opens a page | Accepted |
+| [3015](3015-open-pages-follow-who-may-see-them.md) | Open pages follow who may see them | Accepted |
+| [3016](3016-a-database-with-hidden-rows-says-so-only-to-those-who-see-them.md) | A database with hidden rows says so only to those who see them | Accepted |
+| [3017](3017-every-way-out-is-on-a-list-and-tried.md) | Every way out is on a list, and tried | Accepted |
+| [3018](3018-a-kept-message-is-for-whoever-it-was-written-for.md) | A kept message is for whoever it was written for | Accepted |
+
+## 3070–3074 Questions of agents (0.30)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3070](3070-a-question-of-an-agent-is-a-comment-thread.md) | A question of an agent is a comment thread with options | Accepted |
+| [3071](3071-what-an-agent-may-ask-and-whom-it-reaches.md) | What an agent may ask, and whom it reaches | Accepted |
+| [3072](3072-only-a-person-answers-and-the-first-answer-counts.md) | Only a person answers, and the first answer counts | Accepted |
+| [3073](3073-the-answer-goes-to-the-connection-that-asked.md) | The answer goes to the connection that asked | Accepted |
+| [3074](3074-open-questions-stand-first-and-text-is-one-visible-line.md) | Open questions stand first in Threads and on rows, and their text is one visible line | Accepted |
 
 ## 285x Vault sync gaps
 
@@ -1366,8 +1541,18 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 |---|---|---|
 | [2850](2850-vault-sync-tokens-follow-what-the-reader-sees.md) | A vault sync revision is made of what its reader sees | Accepted |
 | [2851](2851-vault-writes-replace-only-the-properties-they-read.md) | A vault write replaces only the properties it was compared with | Accepted |
-| [2852](2852-images-in-table-cells-sync-as-marked-links.md) | Images in table cells sync as marked links | Accepted |
+| [2852](2852-images-in-table-cells-sync-as-marked-links.md) | Images in table cells sync as marked links | Superseded in part by 2953 |
 | [2853](2853-vault-sync-removes-a-note-only-for-the-trash.md) | Vault sync removes a note only when its page is in the trash | Accepted |
+
+## 2830–2834 Databases inside a page (0.30)
+
+| ADR | Title | Status |
+|---|---|---|
+| [2830](2830-databases-inside-a-page-are-edited-in-place.md) | Databases inside a page are edited in place | Accepted |
+| [2831](2831-the-table-keeps-its-keys-clipboard-and-undo.md) | A table inside a page keeps its keys, clipboard and undo | Accepted |
+| [2832](2832-a-row-opens-beside-the-page.md) | A row of a database inside a page opens beside it | Accepted |
+| [2833](2833-working-in-a-database-the-page-text-is-out-of-reach.md) | While someone works in a database, the text around it is out of reach | Accepted |
+| [2834](2834-a-cell-saves-what-was-changed-in-it.md) | A cell saves what was changed in it, however it is left | Accepted |
 
 ## 099x Client updates
 
@@ -1378,3 +1563,14 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [0992](0992-force-reload-safety.md) | Force mode reloads only when nothing local is unsaved | Accepted |
 | [0993](0993-single-update-notice-and-sw-handoff-fix.md) | One update notice at the app root; the SW hand-off looks up the waiting worker on accept | Accepted |
 | [0994](0994-optional-github-release-check.md) | Optional GitHub release check for admins (off by default) | Accepted |
+
+## 304x Writing without a connection, quick notes (0.30)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3040](3040-a-device-sends-a-key-not-a-page-id.md) | A device sends a key for a new page, not an id | Accepted |
+| [3041](3041-new-pages-without-a-connection.md) | New pages without a connection | Accepted |
+| [3042](3042-text-the-server-never-got-outlives-the-session.md) | Text the server never got outlives the session | Accepted |
+| [3043](3043-quick-notes.md) | Quick notes: a text box that opens from anywhere | Accepted |
+| [3044](3044-unsent-edits-go-up-by-themselves.md) | Unsent edits go up by themselves; kept ones come back at one press | Accepted |
+| [3045](3045-an-acknowledgement-counts-for-what-was-sent.md) | An acknowledgement counts for what was sent | Accepted |

@@ -7,11 +7,14 @@ import { drainOutbox, enqueue, failRow, ownedOrOrphaned, registerOutboxHandler }
 import type { Exec, OutboxRow, RetryPolicy } from '../outbox'
 import { liveWorkspace } from '../workspaceLive'
 import { decide, KINDS } from './kinds'
+import { plainLine } from './plainText'
 import type { NotifyKind, Reason } from './kinds'
 import { scheduleInstantMail } from './mailer'
 import { enqueueSlackInTx, slackCommitted } from '../slack/notify'
 import { isAgentVia } from '../agentVia'
 import { enqueuePushInTx, pushCommitted } from '../push/deliver'
+import { seesPageSql } from '../sight'
+import { errorText } from '../errors'
 
 /**
  * Notification engine (docs/adr/1000-*).
@@ -61,6 +64,12 @@ export interface NotifyInput {
    * hand work to their own agents).
    */
   connection?: string | null
+  /**
+   * The answer to a question of an agent (docs/adr/3073-*): for `connection`, or for the person when that is gone.
+   * Never dropped, by a level or a cap: work waits for it. The person who wrote it gets no ping of it; when someone
+   * else answered, the person asked is told.
+   */
+  answer?: boolean
 }
 
 /** Recipients of one event (a wall of mentions or a huge follower list is cut here). */
@@ -87,7 +96,7 @@ const inserting = new Set<Promise<void>>()
 /** Queue an event right after the producer's write. Never throws, never blocks the caller. */
 export function notify(input: NotifyInput): void {
   if (input.recipients.length === 0 && !input.followers) return
-  const p: Promise<void> = enqueueNotify(db, input).catch((err) => log(`[notify] enqueue failed: ${String(err)}`))
+  const p: Promise<void> = enqueueNotify(db, input).catch((err) => log(`[notify] enqueue failed: ${errorText(err)}`))
   inserting.add(p)
   void p.finally(() => inserting.delete(p))
 }
@@ -130,7 +139,7 @@ export async function runNotifyBatch(): Promise<number> {
   try {
     return await notifyPass(false)
   } catch (err) {
-    log(`[notify] batch failed, isolating events: ${String(err)}`)
+    log(`[notify] batch failed, isolating events: ${errorText(err)}`)
     return notifyPass(true)
   }
 }
@@ -181,7 +190,7 @@ async function notifyPass(isolate: boolean): Promise<number> {
         done.push(r.id)
       } catch (err) {
         const s = await failRow(tx, 'notify', Number(r.id), r.attempts + 1, err, NOTIFY_RETRY)
-        log(`[notify] event ${r.id} failed (${s}): ${String(err)}`)
+        log(`[notify] event ${r.id} failed (${s}): ${errorText(err)}`)
       }
     }
     if (done.length) await tx.execute(sql`DELETE FROM outbox WHERE id = ANY(${`{${done.join(',')}}`}::bigint[])`)
@@ -211,12 +220,7 @@ export async function flushNotifications(): Promise<void> {
 
 export function plainExcerpt(s: string | null | undefined, max = EXCERPT_MAX): string | null {
   if (!s) return null
-  const t = s
-    .slice(0, 4000)
-    .replace(/\[([^\]\n]{0,200})\]\([^)\s]{0,500}\)/g, '$1')
-    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const t = plainLine(s.slice(0, 4000).replace(/\[([^\]\n]{0,200})\]\([^)\s]{0,500}\)/g, '$1'))
   if (!t) return null
   return t.length > max ? t.slice(0, max - 1) + '…' : t
 }
@@ -231,6 +235,8 @@ function groupKeyOf(kind: NotifyKind, ev: NotifyInput): string | null {
       return ev.threadId ? `cr:${ev.threadId}` : null
     case 'comment':
       return ev.threadId ? `c:${ev.threadId}` : null
+    case 'agent_question':
+      return ev.threadId ? `aq:${ev.threadId}` : null
     case 'task_assigned':
       return ev.pageId ? `ta:${ev.pageId}` : null
     case 'page_update':
@@ -303,7 +309,7 @@ interface Planned {
  */
 async function planEvents(evs: NotifyInput[], exec: Exec): Promise<Planned[]> {
   const planned: Planned[] = evs.map((ev, i) => {
-    const excluded = new Set([...(ev.exclude ?? []), ...(ev.actorId && !ev.connection ? [ev.actorId] : [])])
+    const excluded = new Set([...(ev.exclude ?? []), ...(ev.actorId && !ev.connection && !ev.answer ? [ev.actorId] : [])])
     const wanted: Planned['wanted'] = new Map()
     for (const r of ev.recipients.slice(0, MAX_RECIPIENTS)) offer(wanted, excluded, r.userId, r.kind, r.reason)
     return { i, ev, wanted, levels: new Map() }
@@ -377,15 +383,18 @@ interface Lookup {
  */
 async function lookupRecipients(exec: Exec, planned: Planned[]): Promise<Lookup> {
   const out: Lookup = { visible: new Map(), settings: new Map(), counts: new Map() }
-  const q = planned.flatMap((p) => [...p.wanted.keys()].map((uid) => ({ i: p.i, ws: p.ev.workspaceId, page: p.ev.pageId, uid })))
+  const q = planned.flatMap((p) => [...p.wanted].map(([uid, w]) => ({ i: p.i, ws: p.ev.workspaceId, page: p.ev.pageId, uid, ask: w.kind === 'agent_question' ? p.ev.threadId : null })))
   if (!q.length) return out
   const rows = (await exec.execute(sql`
     SELECT q.i, q.uid AS "userId",
            (m.ok IS NOT NULL AND ${liveWorkspace(sql`q.ws`)}
              AND (q.page IS NULL OR (p.id IS NOT NULL AND p.workspace_id = q.ws AND p.deleted_at IS NULL
-                                     AND (p.scope = 'shared' OR p.created_by = q.uid)))) AS visible,
+                                     AND ${seesPageSql(sql`p`, sql`q.uid`)}))
+             -- a question answered or closed before its event was read is no news (docs/adr/3071-*)
+             AND (q.ask IS NULL OR EXISTS (SELECT 1 FROM comment_questions cq JOIN comments qc ON qc.id = cq.thread_id
+                                            WHERE cq.thread_id = q.ask AND cq.answer_id IS NULL AND qc.resolved = '0'))) AS visible,
            s.email_instant AS "emailInstant", s.email_digest AS "emailDigest", s.agent_handoff_copy AS "agentHandoffCopy", c.n
-      FROM jsonb_to_recordset(${JSON.stringify(q)}::jsonb) AS q(i int, ws uuid, page uuid, uid uuid)
+      FROM jsonb_to_recordset(${JSON.stringify(q)}::jsonb) AS q(i int, ws uuid, page uuid, uid uuid, ask uuid)
       -- LATERAL … LIMIT 1 (not flattened): index lookups per recipient, never a scan of pages.
       LEFT JOIN LATERAL (SELECT 1 AS ok FROM workspace_members WHERE workspace_id = q.ws AND user_id = q.uid LIMIT 1) m ON true
       LEFT JOIN LATERAL (SELECT id, workspace_id, deleted_at, scope, created_by FROM pages WHERE id = q.page LIMIT 1) p ON true
@@ -434,16 +443,17 @@ async function writePlanned(p: Planned, look: Lookup, exec: Exec): Promise<Proce
     // person sees (and is mailed about) it only with their "copies" setting (docs/adr/1863-*) —
     // or always when someone else handed it (docs/adr/2576-*): another member puts work on this
     // person's agent, so the person is told whatever the setting says.
-    const personToo = !!ev.connection && (s.agentHandoffCopy === true || ev.actorId !== userId)
-    const d = ev.connection ? (personToo ? { deliver: true, delivery: decide(w.kind, w.reason, level, agent).delivery } : { deliver: true, delivery: 'now' as const }) : decide(w.kind, w.reason, level, agent)
+    const own = ev.answer === true && ev.actorId === userId
+    const personToo = !!ev.connection && ((s.agentHandoffCopy === true && !ev.answer) || ev.actorId !== userId)
+    const d = ev.answer ? { deliver: true, delivery: own ? ('quiet' as const) : decide(w.kind, w.reason, level, agent).delivery } : ev.connection ? (personToo ? { deliver: true, delivery: decide(w.kind, w.reason, level, agent).delivery } : { deliver: true, delivery: 'now' as const }) : decide(w.kind, w.reason, level, agent)
     if (!d.deliver) continue
     const spec = KINDS[w.kind]
     const recent = look.counts.get(userId) ?? 0
-    if (recent >= HARD_CAP_PER_HOUR && !spec.bypassMute) continue
+    if (recent >= HARD_CAP_PER_HOUR && !spec.bypassMute && !ev.answer) continue
     const delivery = recent >= SOFT_CAP_PER_HOUR && !spec.bypassMute ? 'quiet' : d.delivery
     // Mail: direct items right away when allowed; the rest waits for the digest; "nothing" never mails.
     let mailState: 'instant' | 'digest' | null = null
-    if (mailEnabled && level !== 'nothing' && (!ev.connection || personToo)) {
+    if (mailEnabled && level !== 'nothing' && (!ev.connection || personToo) && !own) {
       if (delivery === 'now' && spec.instantMail && s.emailInstant) mailState = 'instant'
       else if (s.emailDigest !== 'off') mailState = 'digest'
     }
@@ -475,6 +485,8 @@ async function writePlanned(p: Planned, look: Lookup, exec: Exec): Promise<Proce
       FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(
         user_id uuid, type text, page_id uuid, workspace_id uuid, actor_id uuid, comment_id uuid, via_client text,
         delivery text, mail_state text, group_key text, excerpt text, anchor text, connection text, person_too boolean)
+     -- a comment deleted before its event was read is no news; its foreign key would fail the events of everybody else in this batch
+     WHERE x.comment_id IS NULL OR EXISTS (SELECT 1 FROM comments c WHERE c.id = x.comment_id FOR KEY SHARE)
     ON CONFLICT (user_id, group_key) WHERE read = '0' AND group_key IS NOT NULL
     DO UPDATE SET
       count = notifications.count + 1,

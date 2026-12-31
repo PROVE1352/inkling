@@ -1,7 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import type { CommentDTO } from '@inkling/shared'
+import { QUESTION_OPTIONS_MAX, WHOLE_PAGE_BLOCK } from '@inkling/shared'
+import type { CommentDTO, CreateCommentResult } from '@inkling/shared'
 import { findSection, splitSections } from '../context/chunker'
 import type { Section } from '../context/chunker'
 import { resolveSectionWriteRef } from '../context/sectionMoves'
@@ -12,7 +13,7 @@ import { stateToBlocks } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
 import { call, json, text, ToolError, wrap, wrapWrite, idArg } from './core'
 import type { ToolCtx } from './core'
-import { attr, cleanText, wrapUntrusted } from './trust'
+import { attr, cleanText, quoted, wrapUntrusted } from './trust'
 import { shortIdsFor } from './compactList'
 import { shortId } from './shortIds'
 import { commentMentions } from './commentMentions'
@@ -80,12 +81,16 @@ export function formatThreads(
     if (opts.status === 'resolved' && !resolved) continue
     const anchor = anchorOf.get(t.root.blockId) ?? null
     if (opts.section !== null && anchor !== opts.section) continue
-    const by = (c: CommentDTO) => `${cleanText(c.author.name)}${c.viaClient ? ` (via ${attr(c.viaClient)})` : ''}`
-    const body = [t.root, ...t.replies]
+    const by = (c: CommentDTO) => `${quoted(c.author.name)}${c.viaClient ? ` (via ${quoted(c.viaClient)})` : ''}`
+    const q = t.root.question
+    // which reply is the answer is said outside the data block, where no comment can claim it
+    const answered = q?.answer ? `answered by ${q.answer.byName ? quoted(q.answer.byName) : 'someone'}${q.answer.option === null ? '' : ` (option ${q.answer.option + 1})`}` : 'no answer yet'
+    const lines = [t.root, ...t.replies]
       .map((c, i) => `${i === 0 ? '' : '  ↳ '}${c.author.name}${c.viaClient ? ` (via ${c.viaClient})` : ''}: ${c.body}`)
-      .join('\n')
+    if (q?.options.length) lines[0] += `\n  options: ${q.options.map((o) => `[${o}]`).join(' ')}`
+    const body = lines.join('\n')
     out.push(
-      `t:${printed.get(threadId) ?? threadId} | ${anchor ? `§${attr(anchor)}` : '§(detached)'} | ${resolved ? 'resolved' : 'open'} | ${by(t.root)} | ` +
+      `t:${printed.get(threadId) ?? threadId} | ${anchor ? `§${attr(anchor)}` : '§(detached)'} | ${resolved ? 'resolved' : 'open'}${q ? ` | question: ${answered}` : ''} | ${by(t.root)} | ` +
         `${t.replies.length} repl${t.replies.length === 1 ? 'y' : 'ies'} | ${minute(t.root.createdAt)}`,
       wrapUntrusted(body, { source: 'comments', id: printed.get(threadId) ?? threadId }),
     )
@@ -131,18 +136,20 @@ export function registerCommentTools(server: McpServer, ctx: ToolCtx): void {
     {
       title: 'Add comment',
       description:
-        'Start a new comment thread on a page. With section (§anchor, heading text or path) it is anchored to that ' +
-        "section's heading; otherwise to the page's first block. Use it to leave a suggestion when you may not edit (see " +
-        'the can: line of read_page). text (or body) is plain text; @Name mentions that member.',
+        'Start a comment thread on a page, at a section (§anchor, heading text or path) or its first block; also to suggest ' +
+        'when you may not edit (can: line of read_page). Plain text; @Name mentions that member. To ask the person you act ' +
+        'for, name them or give options; the answer comes to inbox.',
       inputSchema: {
         pageId: idArg('page').describe('Page id (kind=doc)'),
         text: z.string().trim().min(1).max(4000).optional().describe('Comment text'),
         body: z.string().trim().min(1).max(4000).optional().describe('Same as text (older name)'),
-        section: z.string().trim().min(1).max(500).optional().describe('Anchor the thread to this section'),
+        section: z.string().trim().min(1).max(500).optional(),
+        // counted in characters by the route (questionOptionsSchema), which says so when one is too long
+        options: z.array(z.string()).max(QUESTION_OPTIONS_MAX).optional().describe('Answers to pick from (max 40 characters)'),
         handoffTo: HANDOFF_ARG,
       },
     },
-    wrapWrite(ctx, async ({ pageId, text: t, body, section, handoffTo }) => {
+    wrapWrite(ctx, async ({ pageId, text: t, body, section, options, handoffTo }) => {
       const message = t ?? body
       if (!message) throw new ToolError('text is required')
       // Check permissions (visibility + membership) first; read the document only after that passes.
@@ -166,13 +173,21 @@ export function registerCommentTools(server: McpServer, ctx: ToolCtx): void {
       } else {
         blockId = map.blocks[0]?.id as string | undefined
       }
-      if (!blockId) throw new ToolError("Can't comment on a page with an empty body")
-      const m = await commentMentions(ctx, pageId, message)
+      blockId ??= WHOLE_PAGE_BLOCK // no text yet: a row of a database, mostly
+      const m = await commentMentions(ctx, pageId, message, true)
       const r = await call(ctx, 'POST', `/api/pages/${pageId}/comments`, {
-        json: { blockId, body: m.body, ...(m.userIds.length ? { mentionUserIds: m.userIds } : {}), ...(handoffTo?.length ? { mentionConnections: handoffTo } : {}) },
+        json: { blockId, body: m.body, ...(options?.length ? { options } : {}), ...(m.userIds.length ? { mentionUserIds: m.userIds } : {}), ...(handoffTo?.length ? { mentionConnections: handoffTo } : {}) },
       })
-      const c = (r.json() as { comment: { id: string } }).comment
-      return json({ id: c.id, threadId: c.id, pageId, ...(anchor ? { section: anchor } : {}), ...m.answer })
+      const { comment: c, notAsked } = r.json() as CreateCommentResult
+      return json({
+        id: c.id,
+        threadId: c.id,
+        pageId,
+        ...(anchor ? { section: anchor } : {}),
+        ...(c.question ? { asked: 'the person you act for got a notification; their answer comes to inbox of this connection' } : {}),
+        ...m.answer,
+        ...(notAsked ? { notMentioned: [...(m.answer.notMentioned ?? []), `the person you act for: ${notAsked}; the text is posted`] } : {}),
+      })
     }),
   )
 

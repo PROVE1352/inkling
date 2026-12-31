@@ -19,11 +19,11 @@ export const USAGE_RECOUNT_MS = 60_000
  * edit again, and a server without limits counts a workspace at most once a minute.
  */
 /**
- * What a connection that sees part of the workspace is told: the pages it sees with their bodies and files, not the totals,
+ * What a person or a connection that sees part of the workspace is told: the pages it sees with their bodies and files, not the totals,
  * which would say how much there is besides (docs/adr/2761-*). The limits are the workspace's. null: it sees everything.
  */
 async function visibleUsage(workspaceId: string, userId: string): Promise<{ pages: number; storageBytes: number; fileBytes: number } | null> {
-  const seen = pageLimitedSql(sql`p.id`, userId)
+  const seen = await pageLimitedSql(sql`p.id`, userId)
   if (!seen) return null
   const [r] = (await db.execute(sql`
     WITH p AS MATERIALIZED (SELECT p.id FROM pages p WHERE p.workspace_id = ${workspaceId} AND ${seen})

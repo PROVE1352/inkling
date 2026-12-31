@@ -16,7 +16,7 @@ import type { ChartBlockConfig, ChartBucket, ChartFn, ChartKind, ChartSettings a
 import { api, qk, usePages } from '../../api'
 import { t } from '../../i18n'
 
-const FIELD = 'h-8 w-full min-w-0 rounded-md border border-line bg-app px-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50'
+const FIELD = 'nd-field nd-db-field w-full min-w-0'
 const LABEL = 'flex min-w-0 flex-col gap-1 text-xs font-medium text-sub'
 
 const KIND_LABEL: Record<(typeof CHART_BASIC_KINDS)[number], () => string> = {
@@ -40,7 +40,7 @@ function Choice({ on, onPick, children }: { on: boolean; onPick: () => void; chi
       role="radio"
       aria-checked={on}
       onClick={onPick}
-      className={`rounded-md border px-2.5 py-1 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${on ? 'border-accent bg-accent-soft text-ink' : 'border-line text-sub hover:bg-hover'}`}
+      className="nd-db-toggle"
     >
       {children}
     </button>
@@ -177,7 +177,7 @@ export function ChartSettingsForm({
     )
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-lg border border-line bg-app p-3 text-ink shadow-sm" contentEditable={false} onKeyDown={(e) => e.stopPropagation()}>
+    <form onSubmit={submit} className="nd-chart-form flex flex-col gap-4 text-ink" contentEditable={false} onKeyDown={(e) => e.stopPropagation()}>
       {!fixedCollectionId && (
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-1 text-xs font-medium text-sub">{t('chart.source')}</legend>
@@ -189,7 +189,7 @@ export function ChartSettingsForm({
             ))}
           </div>
           {d.sourceType === 'collection' ? (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className={LABEL}>
                 {t('chart.sourceCollection')}
                 <select
@@ -221,7 +221,7 @@ export function ChartSettingsForm({
           ) : (
             <label className={LABEL}>
               {t('chart.query')}
-              <textarea className={`${FIELD} h-20 py-1 font-mono text-xs`} value={d.query} onChange={(e) => set('query', e.target.value)} spellCheck={false} />
+              <textarea className={`${FIELD} h-20 py-1! font-mono`} value={d.query} onChange={(e) => set('query', e.target.value)} spellCheck={false} />
               <span className="font-normal">{t('chart.queryHint')}</span>
             </label>
           )}
@@ -237,7 +237,7 @@ export function ChartSettingsForm({
             </Choice>
           ))}
           <select
-            className={`h-7 rounded-md border px-1.5 text-xs ${(CHART_MORE_KINDS as readonly string[]).includes(d.kind) ? 'border-accent text-ink' : 'border-line text-sub'} bg-app`}
+            className={`nd-field nd-db-field w-auto! ${(CHART_MORE_KINDS as readonly string[]).includes(d.kind) ? 'shadow-[inset_0_0_0_1.5px_var(--color-accent)]' : ''}`}
             value={(CHART_MORE_KINDS as readonly string[]).includes(d.kind) ? d.kind : ''}
             onChange={(e) => e.target.value && set('kind', e.target.value as ChartKind)}
             aria-label={t('chart.moreKinds')}
@@ -252,7 +252,7 @@ export function ChartSettingsForm({
         </div>
       </fieldset>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className={LABEL}>
           {t('chart.groupBy')}
           {fieldSelect(d.groupBy, (v) => set('groupBy', v), groupFields, true, false, t('chart.groupBy'))}
@@ -308,7 +308,7 @@ export function ChartSettingsForm({
       <details className="text-xs text-sub">
         <summary className="cursor-pointer select-none">{t('chart.advanced')}</summary>
         <textarea
-          className={`${FIELD} mt-1 h-16 py-1 font-mono text-xs`}
+          className={`${FIELD} mt-1 h-16 py-1! font-mono`}
           value={d.options}
           onChange={(e) => set('options', e.target.value)}
           spellCheck={false}
@@ -321,11 +321,11 @@ export function ChartSettingsForm({
       <div className="flex items-center justify-end gap-2">
         {!d.groupBy && <span className="mr-auto text-xs text-sub">{t('chart.needsGroup')}</span>}
         {onCancel && (
-          <button type="button" onClick={onCancel} className="rounded-md px-3 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink">
+          <button type="button" onClick={onCancel} className="nd-btn nd-btn-quiet">
             {t('chart.cancel')}
           </button>
         )}
-        <button type="submit" disabled={!canSave} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40">
+        <button type="submit" disabled={!canSave} className="nd-btn nd-btn-primary">
           {t('chart.save')}
         </button>
       </div>

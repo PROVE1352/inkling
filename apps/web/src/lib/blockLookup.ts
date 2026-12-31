@@ -17,6 +17,7 @@ function inlineText(content: Node): string {
     const n = content.child(i)
     if (n.isText) out += n.text ?? ''
     else if (n.type.name === 'mention') out += `@${String(n.attrs.label ?? '')}`
+    else if (n.type.name === 'inlineImage') out += ` ${String(n.attrs.name ?? '')} `
     else if (n.type.name === 'hardBreak') out += ' '
   }
   return out

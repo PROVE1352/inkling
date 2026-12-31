@@ -5,7 +5,11 @@ import { runAsAgent } from '../agentAccess'
 import type { AgentScope } from '../agentAccess'
 import { getBearerUser } from '../oauth'
 import { runInRange } from '../tokenRange'
+import { peopleScopeFor, runAsGuest } from '../pageGrants'
+import type { GuestScope } from '../pageGrants'
 import { runAsAi } from '../aiScope'
+import { lookBefore, noteAgentRead } from '../basis'
+import type { Given } from '../basis'
 import type { RangeScope } from '../tokenRange'
 import { ToolError } from './core'
 import type { AfterWrite } from './core'
@@ -17,7 +21,7 @@ import { INJECTION_RULES } from '@inkling/shared'
 import { suspiciousNote } from '../context/injectionScan'
 import { LARGE_PAGE_HINT } from '../context/largePage'
 
-const idsSchema = z.array(z.uuid())
+const idsSchema = z.array(z.uuid().toLowerCase())
 
 // The /mcp handler builds ctx.user from the token (getBearerUser), so grant and client are set;
 // a ctx built without them (tests) resolves them from the token once.
@@ -26,6 +30,8 @@ interface ToolScopes {
   range: RangeScope | null
   /** docs/adr/2761-*: some page is hidden from AI connections (undefined = not looked up, counts as yes) */
   aiHidden: boolean | undefined
+  /** Workspaces the person is only a guest of are not there for their connections (docs/adr/1253-*). */
+  guest: GuestScope
 }
 
 const scopes = new WeakMap<ToolCtx, Promise<ToolScopes | null>>()
@@ -40,9 +46,11 @@ function agentScopeOf(ctx: ToolCtx): Promise<ToolScopes | null> {
         // the connection range (docs/adr/1200-*), entered here exactly as requireUser does
         range: u.range ?? null,
         aiHidden: u.aiHidden,
+        guest: await peopleScopeFor(u.id, !!u.hasGrants, true),
       }
     })()
     scopes.set(ctx, p)
+    p.catch(() => scopes.delete(ctx)) // asked again by whoever comes next
   }
   return p
 }
@@ -60,8 +68,11 @@ function agentScopeOf(ctx: ToolCtx): Promise<ToolScopes | null> {
 export async function loadAgentContext(
   ctx: ToolCtx,
   ids: string[],
-  /** anchors: only these sections were handed over (read_page section=…), so only their flags count */
-  opts: { read?: boolean; anchors?: { pageId: string; anchor: string }[] } = {},
+  /**
+   * anchors: only these sections were handed over (read_page section=…), so only their flags count.
+   * gave: whose text, or cells, stands in the answer (docs/adr/3161-*). An outline, a count or a history gives none, and says nothing here.
+   */
+  opts: { read?: boolean; anchors?: { pageId: string; anchor: string }[]; gave?: Given[] } = {},
 ): Promise<AgentContextDTO> {
   const uniq = [...new Set(ids)].slice(0, 50)
   if (!uniq.length) return { pages: [], applies: [] }
@@ -70,10 +81,25 @@ export async function loadAgentContext(
   const run = () => agentContextFor(ctx.user.id, uniq, { read: opts.read, anchors: opts.anchors })
   const scope = await agentScopeOf(ctx)
   if (!scope) throw new ToolError('Request failed (HTTP 401): the access token is no longer valid; reconnect the Inkling connector')
-  const ac: AgentContextWithWorkspaces = await inScopes(scope, run)
+  const [ac]: [AgentContextWithWorkspaces, unknown] = await Promise.all([inScopes(scope, run), noteReads(ctx, opts.gave ?? [])])
   // the applies line names each instruction's workspace (C-mcp M1; titles alone can be copied)
   if (ac.applies.length) ac.appliesWs = await instructionWorkspaces(ac.applies.map((a) => a.pageId))
   return ac
+}
+
+/** How the pages stand that are about to be read as a whole (docs/adr/3161-*). When it cannot be told the read goes on, and counts for nothing. */
+export async function lookAhead(ctx: ToolCtx, ids: readonly string[]): Promise<Given['before']> {
+  try {
+    return await runAsConnection(ctx, () => lookBefore(ctx.user, ids))
+  } catch (err) {
+    console.error('[inkling] pages not looked at before a read', err)
+    return null
+  }
+}
+
+/** One after the other: a part counts only where nothing was given in full (docs/adr/3161-*). */
+async function noteReads(ctx: ToolCtx, gave: readonly Given[]): Promise<void> {
+  for (const g of gave) await noteAgentRead(ctx.user, g)
 }
 
 /** loadAgentContext after a finished write (docs/adr/2612-*): a failure is noted, not thrown. */
@@ -182,6 +208,8 @@ export async function runAsConnection<T>(ctx: ToolCtx, fn: () => Promise<T>): Pr
 /** The scopes requireUser enters for an injected request of this connection, in one place. */
 function inScopes<T>(scope: ToolScopes, fn: () => Promise<T>): Promise<T> {
   const { range } = scope
-  const seen = () => runAsAi({ userId: scope.agent.userId, hidden: scope.aiHidden }, fn)
+  // Without the guest scope "has a page there" let every page of such a workspace through, and a page's id was answered differently
+  // from one that does not exist.
+  const seen = () => runAsAi({ userId: scope.agent.userId, hidden: scope.aiHidden }, () => runAsGuest(scope.guest, fn))
   return runAsAgent(scope.agent, range ? () => runInRange(range, seen) : seen)
 }

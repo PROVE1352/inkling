@@ -6,6 +6,7 @@
 // their specs from these objects; the web adds React renders, the server plain DOM renders.
 // A different name, prop or default makes the schemas disagree and a server read would drop the node.
 
+import { inlineImageConfig } from './inlineImage'
 import { inlineMathConfig, mathBlockConfig } from './math'
 import { BUTTON_COLORS } from './automations'
 import type { ButtonColor } from './automations'
@@ -117,7 +118,7 @@ export const CUSTOM_BLOCK_TYPES = [
 ] as const
 export type CustomBlockType = (typeof CUSTOM_BLOCK_TYPES)[number]
 
-export const CUSTOM_INLINE_CONTENT_TYPES = [mentionConfig.type, inlineMathConfig.type] as const
+export const CUSTOM_INLINE_CONTENT_TYPES = [mentionConfig.type, inlineMathConfig.type, inlineImageConfig.type] as const
 export type CustomInlineContentType = (typeof CUSTOM_INLINE_CONTENT_TYPES)[number]
 
 /**

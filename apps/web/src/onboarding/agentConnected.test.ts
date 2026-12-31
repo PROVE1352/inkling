@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
 import { SIDEBAR_MENU_DEFAULT_HIDDEN, SIDEBAR_MENU_IDS } from '@inkling/shared'
 import { agentJustConnected, agentNoticeState, markAgentNoticeShown, observeAgentConnected, resetAgentNoticeForTests } from './agentNotice'
-import { AGENT_DEFAULT_MENU, sidebarDefaultHidden } from './sidebarDefault'
+import { sidebarDefaultHidden } from './sidebarDefault'
 import { resolveSidebarMenu, setEntryHidden, toSidebarPrefs, visibleSidebarMenu } from '../lib/sidebarMenu'
 
 describe('agentJustConnected', () => {
@@ -69,27 +69,26 @@ describe('sidebar default with a connected agent', () => {
   it('no agent: the default of 0.13 (search, later, due, calendar)', () => {
     assert.deepEqual(sidebarDefaultHidden(false), SIDEBAR_MENU_DEFAULT_HIDDEN)
     assert.deepEqual(sidebarDefaultHidden(undefined), SIDEBAR_MENU_DEFAULT_HIDDEN)
-    assert.deepEqual(visibleSidebarMenu(empty, known, sidebarDefaultHidden(false)), ['search', 'later', 'due', 'calendar'])
+    assert.deepEqual(visibleSidebarMenu(empty, known, sidebarDefaultHidden(false)), ['search', 'later', 'due', 'calendar', 'templates'])
   })
 
-  it('an agent and nothing stored: activity joins them, in its place', () => {
-    assert.equal(AGENT_DEFAULT_MENU, 'activity')
-    assert.deepEqual(visibleSidebarMenu(empty, known, sidebarDefaultHidden(true)), ['search', 'later', 'due', 'calendar', 'activity'])
+  it('an agent and nothing stored: activity and team agents join them, in their place', () => {
+    assert.deepEqual(visibleSidebarMenu(empty, known, sidebarDefaultHidden(true)), ['search', 'later', 'due', 'calendar', 'templates', 'activity', 'team-agents'])
     // hiding another menu keeps activity (the same default on both sides) and stores only that change
     const def = sidebarDefaultHidden(true)
     const next = toSidebarPrefs(setEntryHidden(resolveSidebarMenu(empty, known, def), 'later', true), known, empty, def)
-    assert.deepEqual(visibleSidebarMenu(next, known, def), ['search', 'due', 'calendar', 'activity'])
+    assert.deepEqual(visibleSidebarMenu(next, known, def), ['search', 'due', 'calendar', 'templates', 'activity', 'team-agents'])
     // hiding activity itself is stored and kept
     const off = toSidebarPrefs(setEntryHidden(resolveSidebarMenu(empty, known, def), 'activity', true), known, empty, def)
     assert.ok(off.hidden.includes('activity'))
-    assert.deepEqual(visibleSidebarMenu(off, known, def), ['search', 'later', 'due', 'calendar'])
+    assert.deepEqual(visibleSidebarMenu(off, known, def), ['search', 'later', 'due', 'calendar', 'templates', 'team-agents'])
   })
 
-  it('an arrangement stored: kept as it is, agent or not', () => {
-    const mine = { order: [], hidden: ['threads', 'graph', 'tags', 'shared', 'activity', 'today', 'calendar'] }
-    assert.deepEqual(visibleSidebarMenu(mine, known, sidebarDefaultHidden(true)), ['search', 'later', 'due'])
-    assert.deepEqual(visibleSidebarMenu(mine, known, sidebarDefaultHidden(false)), ['search', 'later', 'due'])
+  it('an arrangement stored: kept as it is, agent or not; a menu it does not know yet shows', () => {
+    const mine = { order: [], hidden: ['threads', 'graph', 'tags', 'shared', 'activity', 'team-agents', 'today', 'calendar'] }
+    assert.deepEqual(visibleSidebarMenu(mine, known, sidebarDefaultHidden(true)), ['search', 'later', 'due', 'templates'])
+    assert.deepEqual(visibleSidebarMenu(mine, known, sidebarDefaultHidden(false)), ['search', 'later', 'due', 'templates'])
     const withActivity = { order: [], hidden: ['threads', 'graph', 'tags', 'shared', 'today'] }
-    assert.deepEqual(visibleSidebarMenu(withActivity, known, sidebarDefaultHidden(false)), ['search', 'later', 'due', 'calendar', 'activity'])
+    assert.deepEqual(visibleSidebarMenu(withActivity, known, sidebarDefaultHidden(false)), ['search', 'later', 'due', 'calendar', 'templates', 'activity', 'team-agents'])
   })
 })

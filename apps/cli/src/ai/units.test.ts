@@ -42,6 +42,7 @@ describe('exit codes from the server’s words', () => {
     ['Error: the page changed since version 1 (PAGE_CONFLICT; a change of title counts too)', EXIT.CONFLICT],
     ['Error: Too many requests (RATE_LIMITED): rate limited, so this request wrote nothing', EXIT.LIMIT],
     ['Error: full (LIMIT_STORAGE): nothing was written', EXIT.LIMIT],
+    ['Error: still being stored (ROW_HISTORY_BEHIND): nothing was undone', EXIT.LIMIT],
     ['Error: Not found (NOT_FOUND): page not found or not visible to you', EXIT.NOT_FOUND],
     ['MCP error -32602: Input validation error: Invalid arguments for tool x', EXIT.USAGE],
     ['Error: workspaceId is required: this connection has 2 workspaces', EXIT.USAGE],
@@ -116,6 +117,7 @@ Fields:
 - Total (rollup sum, read-only)
 - Made (createdTime, automatic, read-only)
 - Pick (votes: up to 2 votes each, closed; people vote in the web app, read-only)
+- Photos (files: upload_file with the row's id as pageId, then set the whole list of file ids)
 Duplicate or reserved names: use #fieldId (ids: Status=#s)
 Row templates: (none; create_row makes empty rows)
 </untrusted_content>
@@ -155,7 +157,7 @@ describe('query_rows text', () => {
     assert.equal(collectionId.slice(0, 8), 'cb2f10f2')
     assert.deepEqual(
       fields.map((f) => `${f.name}:${f.type}${f.options !== undefined ? `:${f.options}` : ''}`),
-      ['Title:title', 'Status:select:To do, In review, legal, Done', 'Tags:multiSelect:a, b', 'Empty:select:', 'Owner:person', 'Cost (USD):number', 'Due:date', 'Done?:checkbox', 'Project:relation', 'Total:readonly', 'Made:readonly', 'Pick:readonly'],
+      ['Title:title', 'Status:select:To do, In review, legal, Done', 'Tags:multiSelect:a, b', 'Empty:select:', 'Owner:person', 'Cost (USD):number', 'Due:date', 'Done?:checkbox', 'Project:relation', 'Total:readonly', 'Made:readonly', 'Pick:readonly', 'Photos:files'],
     )
   })
 })
@@ -173,6 +175,7 @@ describe('rows from a file', () => {
     refuses(() => plan('Title,Total\na,1'), /fills in "Total" by itself/)
     refuses(() => plan('Title,X\na,Done', ['X=Status', 'Y=Due']), /has no column "Y"/)
     refuses(() => plan('A,B\n1,2', ['A=Due', 'B=Due']), /both go to "Due"/)
+    refuses(() => plan('Title,Photos\na,b.png'), /"Photos" holds files; add the rows without it/)
     refuses(() => plan('Title,Status\na,Later\nb,Done'), /line 2, Status: no option "Later"; options: To do/)
     refuses(() => plan('Title,Empty\na,x'), /options: \(none\)/)
     refuses(() => plan('Title,Cost (USD),Due\na,"1,000",2026-02-30'), /"1,000" is not a number[\s\S]*"2026-02-30" is not a date/)

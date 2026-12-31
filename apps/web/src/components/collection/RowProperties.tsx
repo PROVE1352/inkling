@@ -120,7 +120,13 @@ function RowPropertyList({
           <dl className="grid grid-cols-[minmax(5rem,9rem)_minmax(0,1fr)] gap-x-2 gap-y-0.5">
             {shown.map((f) => (
               <div key={f.id} className="contents">
-                <dt className="truncate py-1.5 text-sm leading-[18px] text-sub" title={f.name}>
+                <dt
+                  className="truncate py-1.5 text-sm leading-[18px] text-sub"
+                  // only when the name is cut off: otherwise the tip repeats it on top of the next name
+                  onMouseEnter={({ currentTarget: d }) => {
+                    d.title = d.scrollWidth > d.clientWidth ? f.name : ''
+                  }}
+                >
                   {f.name}
                 </dt>
                 <dd className="min-w-0 overflow-hidden rounded-md">

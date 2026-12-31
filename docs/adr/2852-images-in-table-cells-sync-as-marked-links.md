@@ -1,6 +1,6 @@
 # 2852. Images in table cells sync as marked links
 
-- Status: Accepted
+- Status: Superseded in part by [2953](2953-pictures-in-table-cells-are-an-inline-node.md) (a cell holds the picture itself; the mark is left for videos and for pages written before)
 - Date: 2026-12-25
 
 ## Context

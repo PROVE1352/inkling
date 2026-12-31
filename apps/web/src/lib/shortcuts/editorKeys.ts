@@ -12,6 +12,7 @@ import { createExtension } from '@blocknote/core'
 import type { InklingEditor } from '../../components/CollabEditor'
 import { insertInlineMath } from '../../components/blocks/Math'
 import { insertSizedTable } from '../tableQuickInput'
+import { bindTextUndo } from '../databasePlace'
 import { bindCommand, PLATFORM, runCommand } from './index'
 import { matchKey, targetKind, toKeyEvent } from './keys'
 import { SHORTCUTS, boundKeys } from './registry'
@@ -148,6 +149,12 @@ export function inklingShortcuts() {
   return createExtension(({ editor }: { editor: InklingEditor }) => ({
     key: 'inklingShortcuts',
     mount: ({ dom, signal }: { dom: HTMLElement; signal: AbortSignal }) => {
+      bindTextUndo(dom, (dir) => {
+        if (!editor.isEditable) return
+        dom.focus({ preventScroll: true })
+        if (dir === 'undo') editor.undo()
+        else editor.redo()
+      })
       dom.addEventListener(
         'keydown',
         (e) => {

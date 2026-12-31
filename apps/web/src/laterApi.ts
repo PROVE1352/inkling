@@ -10,6 +10,7 @@ import type {
   UpdateLaterInput,
 } from '@inkling/shared'
 import { api, qk } from './api'
+import { INBOX, pollEvery, useLiveSince } from './lib/liveNotices'
 
 // Later list with reminders and followed comment threads (docs/adr/1410-* .. 1413-*). Kept out of
 // api.ts like notificationsApi.ts.
@@ -48,12 +49,14 @@ export function deviceTimeZone(): string | undefined {
   }
 }
 
+// Both lists are asked again when the server says so (AppLayout listens), every minute without that.
 export function useLaterList(wsId: string, state: 'open' | 'done') {
+  const since = useLiveSince(INBOX, 'later')
   return useQuery({
     queryKey: qkLater.list(wsId, state),
     queryFn: () => api<LaterListDTO>(`/api/later?workspaceId=${encodeURIComponent(wsId)}&state=${state}`),
     enabled: !!wsId,
-    refetchInterval: 60_000,
+    refetchInterval: pollEvery(60_000, since),
   })
 }
 
@@ -104,11 +107,12 @@ export function useDeleteLater() {
 // --- threads ----------------------------------------------------------------------
 
 export function useThreads(wsId: string, all = false, enabled = true) {
+  const since = useLiveSince(INBOX, 'threads')
   return useQuery({
     queryKey: qkLater.threads(wsId, all),
     queryFn: () => api<ThreadListDTO>(`/api/threads?workspaceId=${encodeURIComponent(wsId)}${all ? '&all=1' : ''}`),
     enabled: !!wsId && enabled,
-    refetchInterval: 60_000,
+    refetchInterval: pollEvery(60_000, since),
   })
 }
 

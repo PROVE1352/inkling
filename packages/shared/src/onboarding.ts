@@ -77,7 +77,7 @@ export const updateOnboardingSchema = z
 export type UpdateOnboardingInput = z.infer<typeof updateOnboardingSchema>
 
 /** POST /me/onboarding/sample — the sample page in this workspace, in the caller's private pages. */
-export const createSamplePageSchema = z.object({ workspaceId: z.uuid() }).strict()
+export const createSamplePageSchema = z.object({ workspaceId: z.uuid().toLowerCase() }).strict()
 
 export interface SamplePageResultDTO {
   pageId: string

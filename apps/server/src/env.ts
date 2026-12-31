@@ -189,6 +189,8 @@ export const env = {
    * housekeeping; an agent whose cursor is older gets resync_required. Default 30.
    */
   changeFeedRetentionDays: posNum(process.env.CHANGE_FEED_RETENTION_DAYS, 30),
+  /** Old and new values of database cells, for the history and undo of rows (docs/adr/2820-*). */
+  rowHistoryRetentionDays: posNum(process.env.ROW_HISTORY_RETENTION_DAYS, 90),
   /** Brute-force protection policy (guard.ts) */
   authGuard: {
     windowMinutes: posNum(process.env.AUTH_GUARD_WINDOW_MINUTES, 15),

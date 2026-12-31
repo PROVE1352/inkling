@@ -45,7 +45,7 @@ function healthy(): StatusFacts {
     },
     disks: { data: { freeBytes: 40 * GB, totalBytes: 100 * GB }, backups: { freeBytes: 40 * GB, totalBytes: 100 * GB }, sameDisk: true },
     dbBytes: 200 * 1024 * 1024,
-    uploads: { bytes: GB, files: 1200 },
+    uploads: { bytes: GB, files: 1200, stray: { files: 0, bytes: 0 } },
     largePages: 2,
     uptimeSec: 3 * 3600,
     version: '0.7.0',

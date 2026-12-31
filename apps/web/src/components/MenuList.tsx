@@ -3,6 +3,7 @@ import { useT } from '../i18n'
 import { flyoutPlace } from '../lib/pageMenu'
 import { ChevronRightIcon } from './Icons'
 import { MenuShortcut, ariaKeys } from './MenuShortcut'
+import { WaitingDot } from './WaitingDot'
 
 export type MenuItem = {
   id: string
@@ -15,6 +16,10 @@ export type MenuItem = {
   /** registry command whose key is shown at the end (docs/adr/1403-*) */
   shortcut?: string
   danger?: boolean
+  /** a choice that stands inside another one: how deep */
+  depth?: number
+  /** so many AI access requests wait behind this item */
+  waiting?: number
   onSelect: () => void
   testId?: string
 }
@@ -24,7 +29,7 @@ export type MenuEntry = MenuItem | MenuSub
 const isSub = (e: MenuEntry): e is MenuSub => 'groups' in e
 
 const row =
-  'nd-menu-row flex min-h-11 w-full items-center gap-2.5 text-left text-sm hover:bg-hover focus-visible:bg-hover focus-visible:outline-none sm:min-h-9'
+  'nd-menu-row flex min-h-8 w-full items-center gap-2.5 text-left text-sm hover:bg-hover focus-visible:bg-hover focus-visible:outline-none'
 
 /** The box this list stands in: a column that does not scroll itself, so nothing is ever cut at its border. */
 export const MENU_BOX = 'flex w-60 flex-col overflow-hidden'
@@ -174,6 +179,7 @@ export function MenuList({
 
   const end = (it: MenuItem) => (
     <>
+      {!!it.waiting && <WaitingDot count={it.waiting} inline className="shrink-0 pl-2" />}
       {it.checked && <span className="shrink-0 pl-2 text-xs font-medium text-accent">{it.state ?? t('page.menuOn')}</span>}
       {/* no keyboard to speak of on a phone, and the label needs the room */}
       {it.shortcut && <MenuShortcut id={it.shortcut} className="max-sm:hidden" />}
@@ -195,7 +201,7 @@ export function MenuList({
       className={`${row} ${it.danger ? 'text-red-600' : 'text-ink'}`}
     >
       <span className={`flex w-5 shrink-0 justify-center ${it.danger ? '' : it.checked ? 'text-accent' : 'text-sub'}`}>{it.icon}</span>
-      <span className="min-w-0 flex-1 truncate">{it.label}</span>
+      <span className="min-w-0 flex-1 truncate" style={it.depth ? { paddingLeft: it.depth * 14 } : undefined}>{it.label}</span>
       {end(it)}
     </button>
   )

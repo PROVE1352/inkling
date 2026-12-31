@@ -1,9 +1,10 @@
 import { OutgoingMessage } from '@hocuspocus/server'
-import type { Hocuspocus } from '@hocuspocus/server'
+import type { Connection, Hocuspocus } from '@hocuspocus/server'
 import { and, eq, inArray } from 'drizzle-orm'
 import * as Y from 'yjs'
 import { db } from './db/index'
 import { pages } from './db/schema'
+import { isPrivate } from './sight'
 
 /**
  * Revocation of live collaboration connections (docs/adr/0754-*).
@@ -220,6 +221,47 @@ export function livePagesOf(userId: string): string[] {
   )
 }
 
+/** Who has which page of a workspace open right now, each pair once. */
+export function livePairsIn(workspaceId: string): { page: string; person: string }[] {
+  const out = new Map<string, { page: string; person: string }>()
+  for (const [name, doc] of instance?.documents ?? []) {
+    for (const conn of doc.getConnections()) {
+      const ctx = conn.context as LiveContext | undefined
+      if (ctx?.workspaceId === workspaceId && ctx.userId && UUID.test(name)) out.set(`${name} ${ctx.userId}`, { page: name, person: ctx.userId })
+    }
+  }
+  return [...out.values()]
+}
+
+const INBOX = 'inbox:'
+
+/** People with the app open: those whose inbox channel is connected. */
+export function peopleOnline(): string[] {
+  return [...(instance?.documents.keys() ?? [])].filter((n) => n.startsWith(INBOX) && UUID.test(n.slice(INBOX.length))).map((n) => n.slice(INBOX.length))
+}
+
+/** A connection as others outside this module use it. */
+export type LiveConnection = Pick<Connection, 'sendStateless' | 'context'>
+
+/** The connections of a document or an inbox channel. */
+export function liveConnectionsOf(name: string): LiveConnection[] {
+  return instance?.documents.get(name)?.getConnections() ?? []
+}
+
+/** Pages somebody has open right now. */
+export function openPages(): string[] {
+  return openPageDocNames().filter((name) => UUID.test(name) && liveConnectionsOf(name).length > 0)
+}
+
+/** A message to all tabs of a person, through their inbox channel. Never throws. */
+export function tellPerson(userId: string, msg: object): void {
+  try {
+    instance?.documents.get(INBOX + userId)?.broadcastStateless(JSON.stringify(msg))
+  } catch (err) {
+    console.error('[inkling] tellPerson failed', userId, err)
+  }
+}
+
 /** The sockets of `userId`'s read-only connections to `pageIds` reconnect: they may edit there now. */
 export function reconnectUserReadOnly(userId: string, pageIds: string[]): number {
   return reconnectReadOnly(new Set(pageIds), 'access-raised', userId)
@@ -329,7 +371,7 @@ export async function closeConnectionsOfGonePages(): Promise<number> {
   }
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /**
  * After pages became private: closes connections of everyone who can no longer see them
@@ -349,7 +391,7 @@ export async function closeConnectionsLosingPrivateAccess(pageIds: string[]): Pr
     console.error('[inkling] closeConnectionsLosingPrivateAccess failed', err)
     return 0
   }
-  const owner = new Map(rows.filter((r) => r.scope === 'private').map((r) => [r.id, r.createdBy]))
+  const owner = new Map(rows.filter((r) => isPrivate(r)).map((r) => [r.id, r.createdBy]))
   return closeWhere((name, ctx) => {
     if (!owner.has(name)) return false
     // An ownerless private page is visible to nobody: every connection goes.
@@ -358,10 +400,20 @@ export async function closeConnectionsLosingPrivateAccess(pageIds: string[]): Pr
   })
 }
 
-/** Every connection to the given documents (their lock or instructions changed, or they were rewritten). */
+/** Every connection to the given documents, for good: they are gone (a split that was undone). */
 export function closePageConnections(pageIds: string[]): number {
   const set = new Set(pageIds)
   return closeWhere((name) => set.has(name))
+}
+
+/**
+ * The document that is open in memory, or null. Never read it through BlockNote directly (see sectionPatch.ts).
+ * Hocuspocus lists a document before it has read its stored state, and until then it is empty; after a load that
+ * failed it stays empty. Whoever reads one then has to read page_docs, which is what it would hold (docs/adr/3061-*).
+ */
+export function liveDoc(name: string): Y.Doc | null {
+  const doc = instance?.documents.get(name)
+  return doc && !doc.isLoading ? doc : null
 }
 
 /**
@@ -369,13 +421,8 @@ export function closePageConnections(pageIds: string[]): number {
  * up to the store debounce (2–10 s), so "before restore/edit" snapshots must read it from here.
  */
 export function liveDocState(name: string): Uint8Array | null {
-  const doc = instance?.documents.get(name)
+  const doc = liveDoc(name)
   return doc ? Y.encodeStateAsUpdate(doc) : null
-}
-
-/** The in-memory document, or null. Never read it through BlockNote directly (see sectionPatch.ts). */
-export function liveDoc(name: string): Y.Doc | null {
-  return instance?.documents.get(name) ?? null
 }
 
 // ---------------------------------------------------------------------------

@@ -15,6 +15,7 @@ import { buildTitleResolver } from './md/importer'
 import type { PageRow } from './pageDto'
 import { createSnapshot, currentSnapshotSource } from './snapshotStore'
 import { asAgentStep, lineDelta } from './context/sectionWrite'
+import type { TableLoss } from './context/tableLoss'
 import { isAgentVia } from './agentVia'
 
 /**
@@ -40,8 +41,9 @@ export async function writePageContentAs(
   access: CheckedAccess,
   body: { markdown: string; mode: 'replace' | 'append' },
   locale: () => Promise<Locale>,
-): Promise<void> {
+): Promise<TableLoss | null> {
   const id = page.id
+  let lost: TableLoss | null = null
   const resolveTitle = await withPageLinks(await buildTitleResolver(page.workspaceId, new Map(), user.id), body.markdown, () => currentBlocks(id))
   // Notation from read_page (callouts, embeds, files) comes back as those blocks; mention chips
   // already in the page may be kept, not created (docs/adr/1500-*).
@@ -79,7 +81,7 @@ export async function writePageContentAs(
   // check above is seen before the edit, or waits until the edit is in the document.
   const gate = pageEditGate(id, page.workspaceId, user.id, access, CAP_EDIT, body.mode === 'append')
   await asAgentStep(id, user, locale, async () => {
-    await withEditActor([id], actorOf(user), () => writeBlocksToDoc(id, incoming, body.mode, gate, echo))
+    lost = await withEditActor([id], actorOf(user), () => writeBlocksToDoc(id, incoming, body.mode, gate, echo))
     if (!agent) return { result: undefined, step: null }
     const md = async (blocks: AnyBlock[]) => (blocks.length ? (await blocksToMarkdown(blocks, { assetMode: 'absolute', notation: 'agent' })).markdown.trim() : '')
     // A very large replaced page (no echo) reports no line counts: the whole body was written. The
@@ -89,4 +91,5 @@ export async function writePageContentAs(
     const delta = body.mode === 'append' ? lineDelta('', await md(incoming)) : countLines ? lineDelta(await md(old!), await md(incoming)) : {}
     return { result: undefined, step: { tool: 'update_page', mode: body.mode, ...delta } }
   })
+  return lost
 }

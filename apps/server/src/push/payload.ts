@@ -1,6 +1,7 @@
 import type { PushPayload } from '@inkling/shared'
 import type { Locale } from '../i18n'
-import { describeItem } from '../notify/mailer'
+import { describeItem, excerptOf } from '../notify/mailer'
+import { plainLine } from '../notify/plainText'
 import { MAX_PLAINTEXT_BYTES } from './webPushCrypto'
 
 /**
@@ -10,7 +11,8 @@ import { MAX_PLAINTEXT_BYTES } from './webPushCrypto'
  *    "Plan""), at most PUSH_TITLE_MAX characters;
  *  - body: the notification's own excerpt (a comment or mention line, already cut to 200 characters
  *    by the engine) shortened to PUSH_PREVIEW_MAX characters, or nothing;
- *  - url: the page path; tag: one per page (a newer push about the same page replaces the older one).
+ *  - url: the page path; tag: one per page (a newer push about the same page replaces the older one), and one per
+ *    question of an agent: a second question on the same page must not hide the first (docs/adr/3071-*).
  * With "hide content" on: a fixed "New notification" text, still the page path to open.
  */
 
@@ -38,7 +40,7 @@ const TEXT: Record<Locale, { hiddenTitle: string; hiddenBody: string; backupBody
 
 /** Cut to `max` characters (code points), with an ellipsis when cut. */
 export function clip(s: string, max: number): string {
-  const t = s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const t = plainLine(s)
   const cps = [...t]
   return cps.length > max ? cps.slice(0, Math.max(0, max - 1)).join('') + '…' : t
 }
@@ -67,12 +69,12 @@ export function itemPath(i: Pick<PushItem, 'type' | 'pageId' | 'workspaceId' | '
 
 export function notificationPayload(i: PushItem, L: Locale, hideContent: boolean, now = Date.now()): PushPayload {
   const t = TEXT[L]
-  const base = { v: 1 as const, url: itemPath(i), tag: i.pageId ? `p:${i.pageId}` : `n:${i.id}`, id: i.id, ts: now }
+  const base = { v: 1 as const, url: itemPath(i), tag: i.type === 'agent_question' && i.threadId ? `q:${i.threadId}` : i.pageId ? `p:${i.pageId}` : `n:${i.id}`, id: i.id, ts: now }
   if (hideContent) return { ...base, title: t.hiddenTitle, body: t.hiddenBody }
   return fit({
     ...base,
     title: clip(describeItem({ ...i, pageId: i.pageId }, L), PUSH_TITLE_MAX),
-    body: i.type === 'backup_failed' ? t.backupBody : i.excerpt ? clip(i.excerpt, PUSH_PREVIEW_MAX) : '',
+    body: i.type === 'backup_failed' ? t.backupBody : i.excerpt ? clip(excerptOf(i, L), PUSH_PREVIEW_MAX) : '',
   })
 }
 

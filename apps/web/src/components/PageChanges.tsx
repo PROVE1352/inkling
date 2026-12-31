@@ -34,14 +34,14 @@ export function PageChanges({ wsId, pageId, readOnly }: { wsId: string; pageId: 
   const items = (q.data?.items ?? []).filter((it) => it.kind !== 'page_added')
   if (!items.length) return null
   return (
-    <div className="mt-2 flex flex-col gap-0.5 border-t border-line/60 pt-2" data-testid="page-changes">
-      <span className="text-xs font-medium uppercase tracking-wide text-sub">{t('revert.recentChanges')}</span>
+    <div className="mt-1 flex flex-col" data-testid="page-changes">
+      <span className="px-2 py-1 text-xs font-medium text-sub">{t('revert.recentChanges')}</span>
       <ul className="flex flex-col">
         {items.slice(0, 6).map((it) => (
-          <li key={it.seq} className="flex items-center gap-1.5 py-0.5 text-xs" data-testid="page-change">
+          <li key={it.seq} className="flex min-h-8 items-center gap-1.5 px-2 text-[0.8125rem]" data-testid="page-change">
             <span className="min-w-0 flex-1 truncate">
               <span className="text-ink">{it.actor?.name ?? t('activity.someone')}</span>
-              {it.via && <span className="ml-1 rounded-full bg-accent-soft px-1 text-xs text-accent">{it.via}</span>}
+              {it.via && <span className="ml-1 rounded bg-hover px-1 text-xs text-sub">{it.via}</span>}
               {it.revert?.isRevert && <span className="ml-1 rounded bg-hover px-1 text-xs text-sub">{t('revert.badgeRevert')}</span>}
               <span className="text-sub"> · {it.headingPath || (tMaybe(`activity.kind.${it.kind}`) ?? it.kind)}</span>
             </span>
@@ -55,7 +55,7 @@ export function PageChanges({ wsId, pageId, readOnly }: { wsId: string; pageId: 
                 <button
                   type="button"
                   onClick={() => setSource(revertSourceOf(it))}
-                  className="shrink-0 rounded px-1 text-xs text-accent hover:bg-hover"
+                  className="nd-tap shrink-0 rounded-sm px-1.5 py-0.5 text-xs text-ink transition-colors duration-150 hover:bg-hover"
                   data-testid="page-change-revert"
                 >
                   {it.revert?.isRevert ? t('revert.undoShort') : t('revert.short')}
@@ -66,7 +66,7 @@ export function PageChanges({ wsId, pageId, readOnly }: { wsId: string; pageId: 
           </li>
         ))}
       </ul>
-      <Link to={`/w/${wsId}/activity?rootId=${pageId}`} className="mt-0.5 self-start text-xs text-accent hover:underline">
+      <Link to={`/w/${wsId}/activity?rootId=${pageId}`} className="nd-pane-row text-sub!">
         {t('revert.allChanges')}
       </Link>
       <RevertDialog wsId={wsId} source={source} onClose={() => setSource(null)} />

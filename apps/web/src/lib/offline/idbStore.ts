@@ -13,6 +13,9 @@ import {
   applyPatch,
   copyRecord,
   OfflineStoreError,
+  outlives,
+  hasPending,
+  sameRecovery,
   type AppendMeta,
   type DocRecord,
   type OfflineStore,
@@ -20,11 +23,21 @@ import {
   type RecoveryItem,
   type StoredDoc,
 } from './store'
+import type { NewPage } from './newPages'
 
 export const IDB_NAME = 'inkling-offline'
 const IDB_VERSION = 1
 
+/**
+ * Records of new pages (docs/adr/3041-*) stand among the snapshots, whose keys are [user, name]. A store of
+ * their own would need a higher database version, and a tab of the build before could then not open it.
+ */
+const NEW = 'new:'
+const newRange = (userId: string) => IDBKeyRange.bound([userId, NEW], [userId, `${NEW}\uffff`])
+
 type UpdateRow = { userId: string; pageId: string; update: Uint8Array }
+
+const ALL = ['meta', 'docs', 'updates', 'snapshots', 'recovery'] as const
 
 function req<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -189,22 +202,85 @@ export async function createIdbStore(): Promise<OfflineStore> {
     return { keys, values }
   }
 
+  async function dropDoc(tx: IDBTransaction, userId: string, pageId: string): Promise<void> {
+    await req(tx.objectStore('docs').delete([userId, pageId]))
+    const updates = tx.objectStore('updates')
+    const keys = await req(updates.index('doc').getAllKeys(IDBKeyRange.only([userId, pageId])))
+    for (const k of keys) await req(updates.delete(k))
+  }
+
+  async function appendIn(tx: IDBTransaction, userId: string, pageId: string, update: Uint8Array, meta: AppendMeta): Promise<DocRecord> {
+    const docs = tx.objectStore('docs')
+    const now = Date.now()
+    const found = (await req(docs.get([userId, pageId]))) as DocRecord | undefined
+    const record = found ?? blankRecord(userId, pageId, meta.wsId, now)
+    await req(tx.objectStore('updates').add({ userId, pageId, update } satisfies UpdateRow))
+    applyAppend(record, update, meta, now, !found)
+    record.updates += 1
+    await req(docs.put(record))
+    return copyRecord(record)
+  }
+
+  /** Empties the database but for what `keep` lets outlive its owner (docs/adr/3042-*); true when something stayed. */
+  async function clearAll(tx: IDBTransaction, keep: (userId: string) => boolean = () => false): Promise<boolean> {
+    const snapshots = tx.objectStore('snapshots')
+    const [keys, rows] = await Promise.all([req(snapshots.getAllKeys()), req(snapshots.getAll() as IDBRequest<{ value: NewPage }[]>)])
+    const news = keys.flatMap((k, i) => (Array.isArray(k) && String(k[1]).startsWith(NEW) ? [{ userId: String(k[0]), page: rows[i].value }] : []))
+    const stays = outlives(news, keep, Date.now())
+    const recovery = ((await req(tx.objectStore('recovery').getAll())) as RecoveryItem[]).filter(stays.recovery)
+    const docs: { record: DocRecord; updates: UpdateRow[] }[] = []
+    for (const n of stays.pages) {
+      const record = (await req(tx.objectStore('docs').get([n.userId, n.page.id]))) as DocRecord | undefined
+      if (record) docs.push({ record, updates: (await updatesOf(tx, n.userId, n.page.id)).values })
+    }
+    for (const name of ALL) await req(tx.objectStore(name).clear())
+    for (const n of stays.pages) await req(snapshots.put({ value: n.page, savedAt: Date.now() }, [n.userId, NEW + n.page.id]))
+    for (const d of docs) {
+      await req(tx.objectStore('docs').put(d.record))
+      for (const u of d.updates) await req(tx.objectStore('updates').add(u))
+    }
+    for (const r of recovery) await req(tx.objectStore('recovery').put(r))
+    return stays.pages.length + recovery.length > 0
+  }
+
   const store: OfflineStore = {
     owner: () => run(['meta'], 'readonly', async (tx) => ((await req(tx.objectStore('meta').get('owner'))) as string | undefined) ?? null),
 
     claim: (userId) =>
-      run(['meta', 'docs', 'updates', 'snapshots', 'recovery'], 'readwrite', async (tx) => {
+      run([...ALL], 'readwrite', async (tx) => {
         const meta = tx.objectStore('meta')
         const owner = (await req(meta.get('owner'))) as string | undefined
-        if (owner !== undefined && owner !== userId) {
-          for (const name of ['docs', 'updates', 'snapshots', 'recovery']) await req(tx.objectStore(name).clear())
-        }
+        if (owner !== userId) await clearAll(tx, () => true)
         await req(meta.put(userId, 'owner'))
       }),
 
-    wipe: () =>
-      run(['meta', 'docs', 'updates', 'snapshots', 'recovery'], 'readwrite', async (tx) => {
-        for (const name of ['meta', 'docs', 'updates', 'snapshots', 'recovery']) await req(tx.objectStore(name).clear())
+    wipe: (keep) => run([...ALL], 'readwrite', (tx) => clearAll(tx, keep)),
+
+    listNew: (userId) =>
+      run(['snapshots'], 'readonly', async (tx) =>
+        ((await req(tx.objectStore('snapshots').getAll(newRange(userId)))) as { value: NewPage }[]).map((r) => r.value),
+      ),
+
+    addNew: (userId, page, body, dropSnapshot) =>
+      run(['meta', 'docs', 'updates', 'snapshots'], 'readwrite', async (tx) => {
+        await assertOwner(tx, userId)
+        const snapshots = tx.objectStore('snapshots')
+        if (await req(snapshots.get([userId, NEW + page.id]))) return
+        await req(snapshots.put({ value: page, savedAt: Date.now() }, [userId, NEW + page.id]))
+        if (body) await appendIn(tx, userId, page.id, body.update, body.meta)
+        if (dropSnapshot) await req(snapshots.delete([userId, dropSnapshot]))
+      }),
+
+    changeNew: (userId, id, fn) =>
+      run(['meta', 'snapshots'], 'readwrite', async (tx) => {
+        await assertOwner(tx, userId)
+        const snapshots = tx.objectStore('snapshots')
+        const row = (await req(snapshots.get([userId, NEW + id]))) as { value: NewPage } | undefined
+        if (!row) return null
+        const next = fn(row.value)
+        if (next) await req(snapshots.put({ value: next, savedAt: Date.now() }, [userId, NEW + id]))
+        else await req(snapshots.delete([userId, NEW + id]))
+        return next
       }),
 
     getDoc: (userId, pageId) =>
@@ -221,14 +297,7 @@ export async function createIdbStore(): Promise<OfflineStore> {
     append: (userId, pageId, update, meta: AppendMeta) =>
       run(['meta', 'docs', 'updates'], 'readwrite', async (tx) => {
         await assertOwner(tx, userId)
-        const docs = tx.objectStore('docs')
-        const now = Date.now()
-        const record = ((await req(docs.get([userId, pageId]))) as DocRecord | undefined) ?? blankRecord(userId, pageId, meta.wsId, now)
-        await req(tx.objectStore('updates').add({ userId, pageId, update } satisfies UpdateRow))
-        applyAppend(record, update, meta, now)
-        record.updates += 1
-        await req(docs.put(record))
-        return copyRecord(record)
+        return appendIn(tx, userId, pageId, update, meta)
       }),
 
     compact: (userId, pageId, fold) =>
@@ -249,21 +318,28 @@ export async function createIdbStore(): Promise<OfflineStore> {
         return copyRecord(record)
       }),
 
-    patch: (userId, pageId, meta) =>
+    patch: (userId, pageId, { existing, ...meta }) =>
       run(['meta', 'docs'], 'readwrite', async (tx) => {
         await assertOwner(tx, userId)
         const docs = tx.objectStore('docs')
-        const record = ((await req(docs.get([userId, pageId]))) as DocRecord | undefined) ?? blankRecord(userId, pageId, meta.wsId, Date.now())
+        const found = (await req(docs.get([userId, pageId]))) as DocRecord | undefined
+        if (existing && !found) return
+        const record = found ?? blankRecord(userId, pageId, meta.wsId, Date.now())
         applyPatch(record, meta)
+        if (!existing) delete record.temp
         await req(docs.put(record))
       }),
 
-    clearPending: (userId, pageId, acked: PendingClients) =>
-      run(['docs'], 'readwrite', async (tx) => {
+    clearPending: (userId, pageId, acked: PendingClients, stored) =>
+      run(['docs', 'updates'], 'readwrite', async (tx) => {
         const docs = tx.objectStore('docs')
         const record = (await req(docs.get([userId, pageId]))) as DocRecord | undefined
         if (!record) return null
-        applyClear(record, acked)
+        applyClear(record, acked, stored)
+        if (record.temp && !hasPending(record)) {
+          await dropDoc(tx, userId, pageId)
+          return null
+        }
         await req(docs.put(record))
         return copyRecord(record)
       }),
@@ -277,13 +353,7 @@ export async function createIdbStore(): Promise<OfflineStore> {
         await req(docs.put(record))
       }),
 
-    deleteDoc: (userId, pageId) =>
-      run(['docs', 'updates'], 'readwrite', async (tx) => {
-        await req(tx.objectStore('docs').delete([userId, pageId]))
-        const { keys } = await updatesOf(tx, userId, pageId)
-        const updates = tx.objectStore('updates')
-        for (const k of keys) await req(updates.delete(k))
-      }),
+    deleteDoc: (userId, pageId) => run(['docs', 'updates'], 'readwrite', (tx) => dropDoc(tx, userId, pageId)),
 
     putSnapshot: (userId, key, value) =>
       run(['meta', 'snapshots'], 'readwrite', async (tx) => {
@@ -297,11 +367,29 @@ export async function createIdbStore(): Promise<OfflineStore> {
         return row ? row.value : null
       }),
 
+    listSnapshots: <T,>(userId: string, prefix: string) =>
+      run(['snapshots'], 'readonly', async (tx) => {
+        const snapshots = tx.objectStore('snapshots')
+        const range = IDBKeyRange.bound([userId, prefix], [userId, `${prefix}\uffff`])
+        const [keys, rows] = await Promise.all([req(snapshots.getAllKeys(range)), req(snapshots.getAll(range) as IDBRequest<{ value: T }[]>)])
+        return keys.map((k, i) => ({ key: String((k as IDBValidKey[])[1]), value: rows[i].value }))
+      }),
+
+    deleteSnapshot: <T,>(userId: string, key: string, same?: (value: T) => boolean) =>
+      run(['snapshots'], 'readwrite', async (tx) => {
+        const snapshots = tx.objectStore('snapshots')
+        const row = (await req(snapshots.get([userId, key]))) as { value: T } | undefined
+        if (row && (!same || same(row.value))) await req(snapshots.delete([userId, key]))
+      }),
+
     addRecovery: (item) =>
       run(['meta', 'recovery'], 'readwrite', async (tx) => {
         await assertOwner(tx, item.userId)
+        const recovery = tx.objectStore('recovery')
+        const there = ((await req(recovery.index('user').getAll(item.userId))) as RecoveryItem[]).find((r) => sameRecovery(r, item))
+        if (there) return there
         const full: RecoveryItem = { ...item, id: newId() }
-        await req(tx.objectStore('recovery').put(full))
+        await req(recovery.put(full))
         return full
       }),
 
@@ -317,6 +405,16 @@ export async function createIdbStore(): Promise<OfflineStore> {
       }),
   }
   return store
+}
+
+/** Whether there is a database, without making one. A browser that cannot say gets it opened. */
+export async function hasIdbDatabase(): Promise<boolean> {
+  if (typeof indexedDB === 'undefined') return false
+  try {
+    return !indexedDB.databases || (await indexedDB.databases()).some((d) => d.name === IDB_NAME)
+  } catch {
+    return true
+  }
 }
 
 /** Deletes the whole database (logout, setting off) even when it cannot be opened normally. */

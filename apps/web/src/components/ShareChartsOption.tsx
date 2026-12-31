@@ -32,7 +32,7 @@ export function ShareChartsOption({
   const toggle = (next: boolean) => send({ includeCharts: next })
   const pending = shared && on ? charts.pending : 0
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-line px-3 py-2.5 text-sm" data-testid="share-charts">
+    <div className="flex flex-col gap-1.5 text-sm" data-testid="share-charts">
       {charts.hidden - pending > 0 && (
         <p className="text-sm text-ink" role="status" data-testid="share-charts-hidden">
           {t('publicCharts.hidden', { count: charts.hidden - pending })}
@@ -49,7 +49,7 @@ export function ShareChartsOption({
               disabled={update.isPending}
               onClick={() => send({ approveChartSources: true })}
               data-testid="share-charts-approve"
-              className="shrink-0 rounded-md border border-line px-2.5 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-60"
+              className="nd-btn nd-btn-sm nd-tap shrink-0"
             >
               {t('publicCharts.approve')}
             </button>
@@ -57,10 +57,10 @@ export function ShareChartsOption({
         </div>
       )}
       {shared && (
-        <div className="flex items-center gap-3">
+        <div className="flex min-h-9 items-center gap-3">
           <span className="w-20 shrink-0 text-xs text-sub">{t('publicCharts.label')}</span>
           {canManage ? (
-            <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink">
+            <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink pointer-coarse:min-h-11">
               <input type="checkbox" checked={on} disabled={update.isPending} onChange={(e) => toggle(e.target.checked)} data-testid="share-include-charts" />
               {t('publicCharts.include')}
             </label>

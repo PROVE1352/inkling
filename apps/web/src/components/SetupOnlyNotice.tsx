@@ -1,9 +1,8 @@
 import { Link } from 'react-router'
 import type { AuthModeDTO } from '@inkling/shared'
 import { useT } from '../i18n'
-import { LanguageSelect } from './LanguageSelect'
-import { InstanceBadge } from './InstanceBadge'
-import { InstanceNotice } from './InstanceNotice'
+import { AuthMessage, AuthScreen } from './auth/AuthScreen'
+import { buttonClass } from './ui/Button'
 
 /**
  * "Restricted sign-up" as the server decides it (contract §13): an account cap, a per-address cap, an
@@ -22,28 +21,17 @@ export function restrictedSignup(mode: Pick<AuthModeDTO, 'loginId' | 'signupChec
 export function SetupOnlyNotice({ next }: { next: string }) {
   const t = useT()
   return (
-    <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
-      <div className="w-full max-w-sm" data-testid="setup-only">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <img src="/icon.svg" alt="Inkling" className="h-12 w-12" />
-          <h1 className="text-xl font-bold text-ink">Inkling</h1>
-          <InstanceBadge placement="auth" />
-          <InstanceNotice placement="auth" />
-        </div>
-        <div className="rounded-lg border border-line bg-app p-6 text-center">
-          <h2 className="mb-2 text-base font-semibold text-ink">{t('setup.restrictedTitle')}</h2>
-          <p className="break-keep text-sm text-sub [overflow-wrap:anywhere]">{t('setup.restrictedBody')}</p>
-          <Link
-            to={`/login${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`}
-            className="mt-4 inline-block text-xs text-accent hover:underline"
-          >
+    <AuthScreen instance language testId="setup-only">
+      <AuthMessage
+        title={t('setup.restrictedTitle')}
+        action={
+          <Link to={`/login${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`} className={buttonClass()}>
             {t('auth.toLogin')}
           </Link>
-        </div>
-        <div className="mt-6 flex justify-center">
-          <LanguageSelect compact />
-        </div>
-      </div>
-    </div>
+        }
+      >
+        {t('setup.restrictedBody')}
+      </AuthMessage>
+    </AuthScreen>
   )
 }

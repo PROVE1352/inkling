@@ -56,7 +56,16 @@ describe('menu and list rows', () => {
     const bars = pages
       .map((f) => ({ f, text: readFileSync(new URL(`pages/${f}`, src), 'utf8') }))
       .filter(({ text }) => /<header className="[^"]*\bh-12\b/.test(text))
-    assert.ok(bars.length >= 13)
+    // the screens built from components/ui share one bar
+    const shared = readFileSync(new URL('components/ui/Screen.tsx', src), 'utf8')
+    assert.match(shared, /<header className="nd-bar [^"]*\bh-12\b/)
+    assert.match(shared, /nd-under-bar/)
+    // and the settings of a person, a workspace and the server stand in one frame with that bar
+    const frame = readFileSync(new URL('components/SettingsFrame.tsx', src), 'utf8')
+    assert.match(frame, /<ScreenHeader\b/)
+    assert.match(frame, /nd-under-bar/)
+    const onShared = pages.filter((f) => /<(Screen(Header)?|SettingsFrame)\b/.test(readFileSync(new URL(`pages/${f}`, src), 'utf8')))
+    assert.ok(bars.length + onShared.length >= 13)
     assert.deepEqual(bars.filter(({ text }) => /<header className="[^"]*\bh-12\b[^"]*border-b/.test(text)).map((b) => b.f), [])
     // the graph does not scroll
     assert.deepEqual(bars.filter(({ f, text }) => f !== 'GraphView.tsx' && !text.includes('nd-under-bar')).map((b) => b.f), [])

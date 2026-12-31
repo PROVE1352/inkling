@@ -31,6 +31,7 @@ import type { AnyBlock, Inline } from '../md/convert'
 import { loadEmbedView, mdCell, queryBlockSource, queryResultMarkdown, viewTableMarkdown } from '../md/customTables'
 import { queryDay } from '../serverDay'
 import { runInRange } from '../tokenRange'
+import { PUBLIC_READER_ID } from '../charts/render'
 import { runWorkspaceQuery } from './query'
 
 /** The pages a public block may show data of. */
@@ -54,9 +55,6 @@ export interface PublicBlocksCtx {
   /** replaces chart blocks with their public form (docs/adr/1605-*, 2440-*); embedded pages use it too */
   charts?: (blocks: AnyBlock[]) => Promise<AnyBlock[]>
 }
-
-/** No account has this id: `visibleTo` of it is "shared pages" and the range does the rest. */
-export const PUBLIC_READER_ID = '00000000-0000-0000-0000-000000000000'
 
 const TEXT: Record<Locale, Record<'outside' | 'unavailable' | 'noResults', string>> = {
   en: {

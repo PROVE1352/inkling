@@ -279,25 +279,25 @@ describe('[db] MCP fixes 0.13 (J)', { skip: !HAS_DB }, async () => {
     assert.equal(cl.isError, false, cl.text)
 
     const full = await A.tool('read_page', { pageId: id })
-    assert.match(full.text, /^- claims: §alpha claimed by Bob Agent until \S+Z$/m, full.text)
+    assert.match(full.text, /^- claims: §alpha claimed by "Bob Agent" until \S+Z$/m, full.text)
     // after the body since 0.15.1 (docs/adr/1946-*), so header and body stay a cached prefix through a claim
     assert.ok(full.text.indexOf('- claims:') > full.text.indexOf('</untrusted_content>'), full.text)
     assert.equal(idIn(full.text, /^- version: (\S+)$/m), version, 'a claim does not change the page version')
 
     const outline = await A.tool('read_page', { pageId: id, outline: true })
     // one claims line after the section list (short anchors), not on the section lines (docs/adr/1942-*, 1946-*)
-    assert.match(outline.text, /\n\nclaims: §alpha claimed by Bob Agent until \S+Z$/, outline.text)
+    assert.match(outline.text, /\n\nclaims: §alpha claimed by "Bob Agent" until \S+Z$/, outline.text)
     assert.doesNotMatch(outline.text, /§beta[^\n]*claimed/)
 
     // known = current version: "unchanged", but the live claim is still said
     const same = await A.tool('read_page', { pageId: id, known: version })
     assert.match(same.text, /unchanged/, same.text)
-    assert.match(same.text, /claims: §alpha claimed by Bob Agent until \S+Z/, same.text)
+    assert.match(same.text, /claims: §alpha claimed by "Bob Agent" until \S+Z/, same.text)
     const sec = await A.tool('read_page', { pageId: id, section: 'alpha' })
     const sv = idIn(sec.text, /§alpha v=(\S+)\)/)
     const sameSec = await A.tool('read_page', { pageId: id, section: 'alpha', known: sv })
     assert.match(sameSec.text, /unchanged/, sameSec.text)
-    assert.match(sameSec.text, /claimed by Bob Agent until \S+Z/, sameSec.text)
+    assert.match(sameSec.text, /claimed by "Bob Agent" until \S+Z/, sameSec.text)
     const otherSec = await A.tool('read_page', { pageId: id, section: 'beta', known: idIn((await A.tool('read_page', { pageId: id, section: 'beta' })).text, /§beta v=(\S+)\)/) })
     assert.doesNotMatch(otherSec.text, /claimed/)
     // the claimer sees its own claim as "this connection"

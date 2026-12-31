@@ -9,6 +9,7 @@ import { LocalDocEditor } from '../CollabEditor'
 import { EmojiPicker } from '../EmojiPicker'
 import { Spinner } from '../Spinner'
 import { PlusIcon, TemplateIcon, XIcon } from '../Icons'
+import { useDialogFocus } from '../../lib/dialogFocus'
 import { fetchRowTemplate, fromBase64, qkRowTemplates, toBase64, updateRowTemplate } from '../../lib/rowTemplatesApi'
 import { DefaultValueEditor } from './RowTemplateDefaults'
 
@@ -142,13 +143,14 @@ export function RowTemplateEditor({
     })
   }, [flushMeta, flushBody, onClose, qc, collectionId])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !iconOpen && !document.querySelector('.bn-suggestion-menu, [data-floating-ui-portal]')) close()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [close, iconOpen])
+  const boxRef = useRef<HTMLDivElement>(null)
+  const keys = useDialogFocus({
+    box: boxRef,
+    open: true,
+    onClose: () => {
+      if (!iconOpen && !document.querySelector('.bn-suggestion-menu, [data-floating-ui-portal]')) close()
+    },
+  })
 
   // computed and automatic values (created/edited, ID) are never set by a template
   const editable = fields.filter((f) => !isReadOnlyFieldType(f.type))
@@ -162,19 +164,22 @@ export function RowTemplateEditor({
 
   return createPortal(
     <div
+      {...keys}
       className="nd-backdrop fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:p-6"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) close()
       }}
     >
       <div
+        ref={boxRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={tpl?.name ?? t('rowTpl.modalTitle')}
-        className="nd-pop flex h-full w-full max-w-4xl flex-col overflow-hidden border-line bg-app shadow-xl sm:rounded-lg sm:border"
+        className="nd-pop flex h-full w-full max-w-4xl flex-col overflow-hidden bg-app shadow-xl outline-none sm:rounded-[var(--radius-xl)]"
       >
         {/* banner: what is being edited, save state, name, default, close */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-accent/10 px-4 py-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 bg-hover px-4 py-2 text-sm">
           <TemplateIcon size={15} />
           <span className="min-w-0 flex-1 truncate text-ink">
             {t('rowTpl.editingBanner', { name: collectionTitle || t('collection.exportFileName') })}
@@ -185,7 +190,7 @@ export function RowTemplateEditor({
           <button
             type="button"
             onClick={close}
-            className="rounded-md bg-accent px-3 py-1 text-xs font-medium text-white hover:opacity-90"
+            className="nd-btn nd-btn-sm nd-btn-primary"
           >
             {t('rowTpl.done')}
           </button>
@@ -193,12 +198,12 @@ export function RowTemplateEditor({
             type="button"
             onClick={close}
             aria-label={t('common.close')}
-            className="rounded-md p-1 text-sub hover:bg-hover hover:text-ink"
+            className="nd-icon-btn nd-tap"
           >
             <XIcon size={16} />
           </button>
         </div>
-        {readOnly && <div className="border-b border-line px-4 py-1.5 text-xs text-sub">{t('rowTpl.readOnly')}</div>}
+        {readOnly && <div className="px-4 py-1.5 text-xs text-sub">{t('rowTpl.readOnly')}</div>}
 
         {loadError ? (
           <div className="p-10 text-center text-sm text-sub">{t('collection.loadFailed')}</div>
@@ -219,7 +224,7 @@ export function RowTemplateEditor({
                     onChange={(e) => change({ name: e.target.value })}
                     disabled={readOnly}
                     maxLength={60}
-                    className="min-w-0 flex-1 rounded-md border border-line bg-app px-2 py-1 text-ink outline-none focus:border-accent"
+                    className="nd-field flex-1"
                   />
                 </label>
                 <label className="flex items-center gap-1.5 text-sub">
@@ -269,7 +274,7 @@ export function RowTemplateEditor({
                 disabled={readOnly}
                 maxLength={300}
                 placeholder={t('rowTpl.titlePlaceholder')}
-                className="w-full bg-transparent text-3xl font-bold text-ink outline-none placeholder:text-sub/70"
+                className="w-full bg-transparent text-3xl font-bold text-ink pointer-coarse:text-2xl! outline-none placeholder:text-sub/70"
               />
               <p className="mt-1 text-xs text-sub">
                 {t('rowTpl.variablesHint')}{' '}
@@ -282,8 +287,8 @@ export function RowTemplateEditor({
 
               {/* property values */}
               {editable.length > 0 && (
-                <div className="mt-5 border-y border-line py-2">
-                  <div className="mb-1 text-xs font-medium uppercase tracking-wide text-sub">{t('rowTpl.properties')}</div>
+                <div className="mt-5">
+                  <div className="mb-1 text-xs font-medium text-sub">{t('rowTpl.properties')}</div>
                   {editable.map((f) => (
                     <div key={f.id} className="flex flex-col gap-1 py-1 sm:flex-row sm:items-center sm:gap-3">
                       <div className="w-40 shrink-0 truncate text-sm text-sub">{f.name}</div>

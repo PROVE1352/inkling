@@ -4,7 +4,7 @@ import { setAgentPolicySchema, setPageAgentRulesSchema } from '@inkling/shared'
 import type { AgentPolicyDTO, AutoAcceptRules } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import { pagePolicyRow, rulesOf, workspacePolicyRow } from '../autoAccept'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { canManageLock, lockChains, loadLockTarget } from '../editLock'
 import { forbidden, notFound } from '../errors'
 import { idParam, memberRoleTx, requireMembership } from '../helpers'
@@ -72,7 +72,7 @@ export async function registerAgentPolicyRoutes(app: FastifyInstance): Promise<v
     const id = idParam(req.params)
     const body = setAgentPolicySchema.parse(req.body)
     await requireMembership(id, user.id)
-    await db.transaction(async (tx) => {
+    await writeTx(async (tx) => {
       const role = await memberRoleTx(tx, id, user.id)
       if (!role) throw forbidden()
       requireManager(role)
@@ -116,7 +116,7 @@ export async function registerAgentPolicyRoutes(app: FastifyInstance): Promise<v
     if (!page) throw notFound()
     const role = await requireMembership(page.workspaceId, user.id)
     const body = setPageAgentRulesSchema.parse(req.body)
-    await db.transaction(async (tx) => {
+    await writeTx(async (tx) => {
       // The same right as changing the page's lock (docs/adr/0970-*).
       const target = await loadLockTarget(tx, page.id)
       const chain = (await lockChains(tx, [page.id])).get(page.id) ?? []

@@ -1,6 +1,6 @@
 # 2143. A files field: designed, not in 0.17
 
-- Status: Accepted
+- Status: Accepted; built, with changes, by [2952](2952-a-files-cell-names-files-and-opens-none.md)
 - Date: 2026-11-10
 
 ## Context

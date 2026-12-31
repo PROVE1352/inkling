@@ -3,7 +3,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import {
   WORKSPACE_GROUPS_MAX,
+  WORKSPACE_GROUP_DEPTH_MAX,
   createWorkspaceGroupSchema,
+  groupTree,
+  placeGroups,
   updateWorkspaceGroupSchema,
   workspaceGroupArchiveSchema,
   workspaceGroupOrderSchema,
@@ -20,14 +23,14 @@ import { isGuestIn } from '../pageGrants'
 import { listingsFor } from '../workspaceListing'
 
 /**
- * A person's own workspace list (docs/adr/2300-*, 2301-*): groups, order, archive.
+ * A person's own workspace list (docs/adr/2300-*, 2301-*, 3171-*): groups, groups inside groups, order, archive.
  *
  *   GET    /api/me/workspace-groups                 → { groups: WorkspaceGroupDTO[] } in the person's order
- *   POST   /api/me/workspace-groups                 { name } → { group }
+ *   POST   /api/me/workspace-groups                 { name, parentId? } → { group }
  *   PATCH  /api/me/workspace-groups/:id             { name?, collapsed? } → { group }
- *   DELETE /api/me/workspace-groups/:id             → 204; its workspaces become ungrouped
- *   PUT    /api/me/workspace-groups/order           { ids } → { groups }
- *   POST   /api/me/workspace-groups/:id/archive     { archived } → { count }  (every workspace in the group)
+ *   DELETE /api/me/workspace-groups/:id             → 204; what is inside goes up one level
+ *   PUT    /api/me/workspace-groups/order           { ids, parentId? } → { groups }
+ *   POST   /api/me/workspace-groups/:id/archive     { archived } → { count }  (every workspace in it, at any depth)
  *   PATCH  /api/me/workspaces/:id/listing           { archived?, groupId? } → { listing }
  *   PUT    /api/me/workspace-order                  { groupId, ids } → 204   (order inside one group)
  *
@@ -43,7 +46,7 @@ function sessionOnly(req: FastifyRequest): void {
 // (isGuestIn below); the browser-only check follows it.
 const requireSessionUser = [requireUser, async (req: FastifyRequest) => sessionOnly(req)]
 
-const groupParams = z.object({ id: z.uuid() })
+const groupParams = z.object({ id: z.uuid().toLowerCase() })
 
 /** 404 unless the caller can open the workspace: a member of a live workspace, or a guest of it. */
 async function requireListed(workspaceId: string, userId: string): Promise<void> {
@@ -66,15 +69,57 @@ async function ownGroup(groupId: string, userId: string) {
   return g
 }
 
-const toGroupDTO = (g: { id: string; name: string; collapsed: boolean }): WorkspaceGroupDTO => ({ id: g.id, name: g.name, collapsed: g.collapsed })
+type GroupRow = typeof workspaceListGroups.$inferSelect
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
-export async function listGroups(userId: string): Promise<WorkspaceGroupDTO[]> {
-  const rows = await db
+const toGroupDTO = (g: GroupRow): WorkspaceGroupDTO => ({ id: g.id, name: g.name, collapsed: g.collapsed, ...(g.parentId ? { parentId: g.parentId } : {}) })
+
+/** The person's groups, each before the ones inside it: a tab from before 0.42 shows them on one level in this order. */
+async function groupRows(tx: Tx | typeof db, userId: string): Promise<GroupRow[]> {
+  const rows = await tx
     .select()
     .from(workspaceListGroups)
     .where(eq(workspaceListGroups.userId, userId))
     .orderBy(asc(workspaceListGroups.position), asc(workspaceListGroups.createdAt), asc(workspaceListGroups.id))
-  return rows.map(toGroupDTO)
+  return groupTree(rows).map((g) => g.group)
+}
+
+export async function listGroups(userId: string): Promise<WorkspaceGroupDTO[]> {
+  return (await groupRows(db, userId)).map(toGroupDTO)
+}
+
+/**
+ * Everything that makes, moves or deletes a group: one at a time per person, on the groups as they are once it is this
+ * one's turn. Two moves at once can therefore not put two groups into each other, nor go past the depth or the cap.
+ */
+function changeGroups<T>(userId: string, change: (tx: Tx, groups: GroupRow[]) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`workspace-groups:${userId}`}))`)
+    return change(tx, await groupRows(tx, userId))
+  })
+}
+
+/** Stores parents and places after a change. The place counts through the whole list, so a server from before 0.42 lists it alike. */
+async function saveGroups(tx: Tx, userId: string, was: GroupRow[], next: GroupRow[]): Promise<void> {
+  const before = new Map(was.map((g) => [g.id, g]))
+  for (const [position, g] of next.entries()) {
+    const old = before.get(g.id)
+    const parentId = g.parentId ?? null
+    if (old && old.position === position && old.parentId === parentId) continue
+    await tx
+      .update(workspaceListGroups)
+      .set({ position, parentId })
+      .where(and(eq(workspaceListGroups.id, g.id), eq(workspaceListGroups.userId, userId)))
+  }
+}
+
+/** placeGroups, with its refusals as answers. */
+function placed(groups: GroupRow[], parentId: string | null | undefined, ids: string[]): GroupRow[] {
+  const next = placeGroups(groups, parentId, ids)
+  if (next === 'missing') throw notFound('NOT_FOUND', 'Group not found')
+  if (next === 'loop') throw badRequest('A group cannot go inside itself')
+  if (next === 'depth') throw badRequest(`Groups go at most ${WORKSPACE_GROUP_DEPTH_MAX} levels deep`)
+  return next
 }
 
 /** Next position at the end of a group (or of the ungrouped ones). */
@@ -93,15 +138,14 @@ export async function registerWorkspaceListingRoutes(app: FastifyInstance): Prom
 
   app.post('/me/workspace-groups', { preHandler: requireSessionUser }, async (req) => {
     const user = getUser(req)
-    const { name } = createWorkspaceGroupSchema.parse(req.body)
-    const group = await db.transaction(async (tx) => {
-      // one person's groups are created one at a time (the cap and the end position)
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`workspace-groups:${user.id}`}))`)
-      const [c] = (await tx.execute(sql`
-        SELECT count(*)::int AS n, coalesce(max(position), -1) + 1 AS next FROM workspace_list_groups WHERE user_id = ${user.id}
-      `)) as unknown as { n: number; next: number }[]
-      if (Number(c.n) >= WORKSPACE_GROUPS_MAX) throw badRequest(`At most ${WORKSPACE_GROUPS_MAX} groups`)
-      const [g] = await tx.insert(workspaceListGroups).values({ userId: user.id, name, position: Number(c.next) }).returning()
+    const { name, parentId } = createWorkspaceGroupSchema.parse(req.body)
+    const group = await changeGroups(user.id, async (tx, groups) => {
+      if (groups.length >= WORKSPACE_GROUPS_MAX) throw badRequest(`At most ${WORKSPACE_GROUPS_MAX} groups`)
+      if (parentId && !groups.some((g) => g.id === parentId)) throw notFound('NOT_FOUND', 'Group not found')
+      const end = Math.max(-1, ...groups.map((g) => g.position)) + 1
+      const [g] = await tx.insert(workspaceListGroups).values({ userId: user.id, name, parentId: parentId ?? null, position: end }).returning()
+      const all = [...groups, g]
+      await saveGroups(tx, user.id, all, placed(all, undefined, []))
       return g
     })
     return { group: toGroupDTO(group) }
@@ -123,16 +167,21 @@ export async function registerWorkspaceListingRoutes(app: FastifyInstance): Prom
   app.delete('/me/workspace-groups/:id', { preHandler: requireSessionUser }, async (req, reply) => {
     const user = getUser(req)
     const { id } = groupParams.parse(req.params)
-    await ownGroup(id, user.id)
-    await db.transaction(async (tx) => {
-      // its workspaces join the ungrouped ones at their end, in the group's order
+    await changeGroups(user.id, async (tx, groups) => {
+      const gone = groups.find((g) => g.id === id)
+      if (!gone) throw notFound('NOT_FOUND', 'Group not found')
+      // its workspaces join the ones a level up (the ungrouped ones, for a group at the top) at their end, in the group's order
       await tx.execute(sql`
-        WITH base AS (SELECT coalesce(max(position), -1) + 1 AS b FROM workspace_listings WHERE user_id = ${user.id} AND group_id IS NULL),
+        WITH base AS (SELECT coalesce(max(position), -1) + 1 AS b FROM workspace_listings
+                       WHERE user_id = ${user.id} AND group_id IS NOT DISTINCT FROM ${gone.parentId}::uuid),
              moved AS (SELECT workspace_id, row_number() OVER (ORDER BY position NULLS LAST, workspace_id) - 1 AS k
                          FROM workspace_listings WHERE user_id = ${user.id} AND group_id = ${id})
-        UPDATE workspace_listings l SET group_id = NULL, position = base.b + moved.k, updated_at = now()
+        UPDATE workspace_listings l SET group_id = ${gone.parentId}::uuid, position = base.b + moved.k, updated_at = now()
           FROM base, moved WHERE l.user_id = ${user.id} AND l.workspace_id = moved.workspace_id
       `)
+      // the groups inside take its place
+      const left = groups.filter((g) => g.id !== id).map((g) => (g.parentId === id ? { ...g, parentId: gone.parentId } : g))
+      await saveGroups(tx, user.id, groups, placed(left, undefined, []))
       await tx.delete(workspaceListGroups).where(and(eq(workspaceListGroups.id, id), eq(workspaceListGroups.userId, user.id)))
     })
     return reply.code(204).send()
@@ -140,18 +189,14 @@ export async function registerWorkspaceListingRoutes(app: FastifyInstance): Prom
 
   app.put('/me/workspace-groups/order', { preHandler: requireSessionUser }, async (req) => {
     const user = getUser(req)
-    const { ids } = workspaceGroupOrderSchema.parse(req.body)
-    const current = await listGroups(user.id)
-    const mine = new Set(current.map((g) => g.id))
-    if (ids.some((id) => !mine.has(id))) throw notFound('NOT_FOUND', 'Group not found')
-    // listed groups first in the given order, the others after them as they were
-    const order = [...ids, ...current.map((g) => g.id).filter((id) => !ids.includes(id))]
-    await db.transaction(async (tx) => {
-      for (const [i, id] of order.entries()) {
-        await tx.update(workspaceListGroups).set({ position: i }).where(and(eq(workspaceListGroups.id, id), eq(workspaceListGroups.userId, user.id)))
-      }
+    const { ids, parentId } = workspaceGroupOrderSchema.parse(req.body)
+    // listed groups first in the given order, the others there after them as they were
+    const groups = await changeGroups(user.id, async (tx, current) => {
+      const next = placed(current, parentId, ids)
+      await saveGroups(tx, user.id, current, next)
+      return next
     })
-    return { groups: await listGroups(user.id) }
+    return { groups: groups.map(toGroupDTO) }
   })
 
   app.post('/me/workspace-groups/:id/archive', { preHandler: requireSessionUser }, async (req) => {
@@ -160,8 +205,13 @@ export async function registerWorkspaceListingRoutes(app: FastifyInstance): Prom
     const { archived } = workspaceGroupArchiveSchema.parse(req.body)
     await ownGroup(id, user.id)
     const rows = (await db.execute(sql`
+      WITH RECURSIVE inside AS (
+        SELECT id FROM workspace_list_groups WHERE id = ${id} AND user_id = ${user.id}
+        UNION
+        SELECT g.id FROM workspace_list_groups g JOIN inside i ON g.parent_id = i.id WHERE g.user_id = ${user.id}
+      )
       UPDATE workspace_listings SET archived_at = ${archived ? sql`coalesce(archived_at, now())` : sql`NULL`}, updated_at = now()
-       WHERE user_id = ${user.id} AND group_id = ${id}
+       WHERE user_id = ${user.id} AND group_id IN (SELECT id FROM inside)
       RETURNING workspace_id
     `)) as unknown as { workspace_id: string }[]
     return { count: rows.length }

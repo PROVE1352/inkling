@@ -20,7 +20,7 @@ export default {
   'push.kind.assigned': '담당자 지정',
   'push.kind.reply': '답글',
   'push.kind.comment': '댓글',
-  'push.kind.approval': '승인',
+  'push.kind.approval': '승인과 내 AI의 질문',
   'push.kind.reminder': '리마인더·마감일',
   'push.kind.updates': '페이지 수정·AI 요약',
   'push.backupAlways': '백업이 실패하면 위 선택과 상관없이 관리자에게 알립니다.',

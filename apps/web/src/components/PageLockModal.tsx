@@ -38,9 +38,9 @@ import { useInstructionLengths } from '../lib/instructionLengthApi'
 // may manage (PageLockDTO.canManage) and enforces every write; this only reflects it.
 
 const selectClass =
-  'min-w-0 flex-1 rounded-md border border-line bg-app px-1.5 py-1 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
+  'nd-field min-w-0 flex-1'
 const inputClass =
-  'w-full rounded-md border border-line bg-app px-2 py-1 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+  'nd-field w-full'
 
 const PEOPLE_LABEL: Record<LockPeople, TKey> = {
   editors: 'lock.peopleEditors',
@@ -138,7 +138,7 @@ function LockSection({
   return (
     <section className="flex flex-col gap-2 text-sm">
       {inherited && lock.lockRoot && (
-        <div className="flex items-center gap-2 rounded-md border border-line bg-hover/40 px-3 py-2 text-xs text-sub">
+        <div className="flex items-center gap-2 rounded-md bg-hover px-3 py-2 text-xs text-sub">
           <LockIcon size={13} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate">
             {t('lock.inheritedFrom', { title: lock.lockRoot.title || t('common.untitled') })}
@@ -149,7 +149,7 @@ function LockSection({
               onNavigate()
               navigate(`/w/${wsId}/p/${lock.lockRoot!.id}`)
             }}
-            className="shrink-0 rounded px-1.5 py-0.5 text-accent hover:bg-hover"
+            className="nd-btn nd-btn-sm nd-tap"
           >
             {t('lock.openRoot')}
           </button>
@@ -167,7 +167,7 @@ function LockSection({
       )}
 
       {lock.canManage ? (
-        <div className="flex flex-col gap-2 border-t border-line pt-3">
+        <div className="mt-1 flex flex-col gap-2">
           <label className="flex items-center gap-2">
             <span className="min-w-0 flex-1 text-sm text-ink">{t('lock.toggle')}</span>
             {setLock.isPending && <Spinner size={12} />}
@@ -233,7 +233,7 @@ function LockSection({
                       {lock.editors.map((e) => (
                         <li
                           key={e.id}
-                          className="flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs text-ink"
+                          className="flex items-center gap-1 rounded-full bg-hover px-2.5 py-1 text-xs text-ink"
                         >
                           {e.name}
                           <button
@@ -247,7 +247,7 @@ function LockSection({
                                 editorIds: lock.editors.filter((x) => x.id !== e.id).map((x) => x.id),
                               })
                             }
-                            className="rounded-full text-sub hover:text-ink disabled:opacity-60"
+                            className="nd-tap rounded-full text-sub hover:text-ink disabled:opacity-60"
                           >
                             <XIcon size={11} />
                           </button>
@@ -307,8 +307,8 @@ function InstructionsSection({
   const eligible = page.kind === 'doc' && page.scope !== 'private'
 
   return (
-    <section className="flex flex-col gap-2 border-t border-line pt-3 text-sm">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-sub">{t('instructions.title')}</h3>
+    <section className="flex flex-col gap-2 pt-2 text-sm">
+      <h3 className="text-xs font-medium text-sub">{t('instructions.title')}</h3>
       <p className="text-xs text-sub">{t('instructions.hint')}</p>
       {lock.instructions && <InstructionLengthWarning length={instructionLengthOf(lengths.data, page.id)} />}
       {eligible ? (
@@ -338,7 +338,7 @@ function InstructionsSection({
                     onNavigate()
                     navigate(`/w/${wsId}/p/${i.pageId}`)
                   }}
-                  className="flex w-full items-baseline gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-hover"
+                  className="nd-pane-row"
                 >
                   <span className="min-w-0 flex-1 truncate text-ink">{i.title || t('common.untitled')}</span>
                   <InstructionLengthWarning length={instructionLengthOf(lengths.data, i.pageId)} compact />
@@ -396,7 +396,7 @@ function InstructionsForm({
 
   return (
     <div className="flex flex-col gap-2">
-      {current && <p className="text-xs font-medium text-accent">{t('instructions.designated')}</p>}
+      {current && <p className="text-xs font-medium text-ink">{t('instructions.designated')}</p>}
       <label className="flex items-center gap-2">
         <span className="w-24 shrink-0 text-xs text-sub">{t('instructions.mode')}</span>
         <select
@@ -431,7 +431,7 @@ function InstructionsForm({
               type="button"
               disabled={busy || entries.includes(`page:${pageId}`)}
               onClick={() => setApplyTo((v) => (v.trim() ? `${v.trimEnd()}\npage:${pageId}` : `page:${pageId}`))}
-              className="shrink-0 rounded px-1.5 py-0.5 text-xs text-accent hover:bg-hover disabled:opacity-50"
+              className="nd-btn nd-btn-sm nd-tap"
             >
               {t('instructions.addThisSubtree')}
             </button>
@@ -464,7 +464,7 @@ function InstructionsForm({
           type="button"
           onClick={submit}
           disabled={busy}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-60"
+          className="nd-btn nd-btn-primary"
         >
           {save.isPending && <Spinner size={12} className="border-white/40 border-t-white" />}
           {t(current ? 'instructions.save' : 'instructions.designate')}
@@ -477,7 +477,7 @@ function InstructionsForm({
               remove.mutate(undefined, { onError: onErr })
             }}
             disabled={busy}
-            className="flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-red-600 transition-colors duration-150 hover:bg-hover disabled:opacity-60"
+            className="nd-btn nd-btn-danger"
           >
             {remove.isPending && <Spinner size={12} className="border-red-600/40 border-t-red-600" />}
             {t('instructions.remove')}
@@ -500,7 +500,7 @@ function PageRulesSection({ pageId, wsId }: { pageId: string; wsId: string }) {
   const [error, setError] = useState<string | null>(null)
   const connections = (agents.data?.connections ?? []).map((c) => ({ key: `grant:${c.grantId}`, label: `${c.client.name} · ${c.user.name}` }))
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-line p-2.5" data-testid="page-agent-rules">
+    <div className="flex flex-col gap-1.5 rounded-lg bg-hover p-3" data-testid="page-agent-rules">
       <span className="text-xs font-medium text-sub">{t('agentPolicy.pageRules')}</span>
       <AgentRulesEditor
         rules={rules.data?.rules}

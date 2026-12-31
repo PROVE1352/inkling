@@ -6,21 +6,24 @@ import { assertWorkspaceGrowth, assertWorkspaceRoom, assertWorkspaceWritable, js
 import { recountSoon } from '../quota/storage'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
-import { guestCacheKey, isGuestIn, memberOrGuestSql } from '../pageGrants'
+import { isGuestIn, memberOrGuestSql } from '../pageGrants'
 import path from 'node:path'
 import { and, asc, desc, eq, ilike, inArray, isNull, max, ne, notExists, or, sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { createPageSchema, createShareSchema, duplicatePageSchema, updatePageSchema, updateShareSchema } from '@inkling/shared'
+import { clientPageId, createPageSchema, createShareSchema, duplicatePageSchema, updatePageSchema, updateShareSchema } from '@inkling/shared'
 import type {
   CollectionField,
+  PageMetaDTO,
   PageProperty,
   PageScope,
+  RootSortDTO,
   ShareStatusDTO,
+  ViewConfig,
 } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import { flushLiveDocuments } from '../collab'
-import { db, withSsdPlanCosts } from '../db/index'
+import { db, withSsdPlanCosts, writeTx } from '../db/index'
 import {
   collectionViews,
   collections,
@@ -32,7 +35,7 @@ import {
 } from '../db/schema'
 import { assertAgentMayRearrange } from '../autoAccept'
 import { env } from '../env'
-import { AppError, badRequest, forbidden, logSafeError, notFound } from '../errors'
+import { AppError, badRequest, conflict, forbidden, logSafeError, notFound } from '../errors'
 import { idParam, requireMembership, requireMembershipAcl } from '../helpers'
 import { requestLocale, type Locale } from '../i18n'
 import { stateToBlocks } from '../md/convert'
@@ -59,7 +62,9 @@ import type { PageRow } from '../pageDto'
 import { escapeLike } from '../util'
 import { closeConnectionsLosingPrivateAccess, freezePageConnections, thawPageConnections } from '../liveConnections'
 import { precheckEtag } from '../httpCache'
-import { bumpTreeEpoch, workspaceVersion } from '../versions'
+import { bumpTreeEpoch } from '../versions'
+import { aiViewerKey } from '../aiScope'
+import { pagesSince } from '../collectionDelta'
 import { enqueueWebhookEvent } from '../webhooks'
 import { outboxCommitted } from '../outbox'
 import { isManagerRole, recordAudit } from '../workspaceAdmin'
@@ -72,7 +77,9 @@ import { bumpAcl, gateWrite } from '../aclVersion'
 import type { AclState } from '../aclVersion'
 import { assertAgentAllowed } from '../agentAccess'
 import { recordRename } from '../formerTitles'
+import { writingRows } from '../rowClaims'
 import { copyRowTemplates } from '../rowTemplates'
+import { copiedCells, copiedFields, copiedView } from '../copyRelations'
 import { hideParent } from '../collectionQuery/guestView'
 import { purgePages } from '../fileUses'
 
@@ -86,31 +93,35 @@ function assertEditable(
 ): Promise<void> {
   return assertCan(tx, pageId, actorFor(userId, role), opts)
 }
+import { noteOwnProperties } from '../basis'
 import { recordPageEvents } from '../context/changeLog'
 import { applyFieldsUpdate, FieldConfigError, lockFieldTargets } from '../collectionRelations'
 import { openVotes } from '../votes'
 import { backlinkSections } from '../context/sectionLinks'
 import type { PageEvent } from '../context/changeLog'
-import { assertPlaceInRange, assertTopLevelInRange, currentRange, guestOutside } from '../tokenRange'
+import { assertPlaceInRange, assertTopLevelInRange, currentRange, guestOutside, rangeCacheKey } from '../tokenRange'
 import { agentDefaultParent, isTokenRequest } from '../agentDefaultParent'
 import { rootSortFor } from './sidebarOrder'
 import { orderPageTree } from '@inkling/shared'
 import { workspaceMembers, workspaces } from '../db/schema'
 import { clientGoneSignal, heavyJobs } from '../heavyJobs'
+import { isLimited, isPrivate, openToAll, sectionOf } from '../sight'
+import type { StoredScope } from '../sight'
+import { assertAiKeepsAudience, assertAiKeepsScope, assertKeepsSight, assertNoInstructions, copyLimits, limitMarks, notPublic } from '../pageLimits'
 
 const shortId = (): string => randomUUID().slice(0, 8)
 
 /** The siblings of `page` are sorted by title: its parent's setting, or its section's top-level one. */
 async function siblingsSortedByTitle(
   tx: Parameters<typeof assertCan>[0] & Pick<typeof db, 'select'>,
-  page: { workspaceId: string; parentId: string | null; scope: PageScope },
+  page: { workspaceId: string; parentId: string | null; scope: StoredScope },
   userId?: string,
 ): Promise<boolean> {
   if (page.parentId) {
     const [p] = await tx.select({ s: pages.childSort }).from(pages).where(eq(pages.id, page.parentId)).limit(1)
     return p?.s === 'title'
   }
-  if (page.scope === 'shared') {
+  if (!isPrivate(page)) {
     const [w] = await tx.select({ s: workspaces.rootChildSort }).from(workspaces).where(eq(workspaces.id, page.workspaceId)).limit(1)
     return w?.s === 'title'
   }
@@ -170,7 +181,7 @@ async function folderExposedCount(folderId: string, workspaceId: string): Promis
 }
 
 /** The doc pages a link shows (the page itself; a folder: its doc pages inside the link) and a lookup of those pages. */
-async function linkDocPages(page: { id: string; kind: string; workspaceId: string }): Promise<{ docIds: string[]; inside?: (id: string) => SubtreePageRef | undefined }> {
+export async function linkDocPages(page: { id: string; kind: string; workspaceId: string }): Promise<{ docIds: string[]; inside?: (id: string) => SubtreePageRef | undefined }> {
   if (page.kind === 'doc') return { docIds: [page.id] }
   if (page.kind !== 'folder') return { docIds: [] }
   const list = await loadSharedSubtree(page.id, page.workspaceId)
@@ -360,6 +371,18 @@ function mentionTerms(page: { title: string; aliases?: unknown }): string[] {
   return terms
 }
 
+/**
+ * The page this person made with the same clientKey (docs/adr/3040-*), also when it is in the trash since.
+ * One they can no longer see, or made in another workspace, is a conflict: the id is theirs either way.
+ */
+async function madeBefore(exec: Pick<typeof db, 'select'>, id: string, workspaceId: string, userId: string) {
+  const [row] = await exec.select({ ...pageColumns, mine: sql<boolean>`${visibleTo(userId)}` }).from(pages).where(eq(pages.id, id)).limit(1)
+  if (!row) return null
+  const { mine, ...page } = row
+  if (!mine || page.workspaceId !== workspaceId) throw conflict('CLIENT_KEY_USED', 'This page was already created somewhere else')
+  return page
+}
+
 export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
   // Pages of a workspace (soft-deleted excluded)
   app.get('/workspaces/:id/pages', { preHandler: requireUser }, async (req, reply) => {
@@ -367,13 +390,15 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
     const workspaceId = idParam(req.params)
     // Guests get the pages under their rows (visibleTo is narrowed by their scope, docs/adr/1252-*).
     const { role, acl } = await requireMembershipAcl(workspaceId, user.id, { guests: true })
-    // Tree depends only on this workspace's pages rows (ADR 0752): answer 304 before the query. A
-    // guest's tree also depends on their rows (the scope's roots), so they are part of the tag.
-    // Top-level order of both sections (docs/adr/2591-*): part of the tag, since it changes no page row.
+    const { since } = z.object({ since: z.string().max(64).optional() }).parse(req.query)
+    // ?since=<rev of the list the screen has, or 0>: only what changed (docs/adr/3155-*). Without it, as ever.
+    // The tag is made of the answer. The marker of the workspace (versions.ts) would be cheaper and also moves with
+    // pages this person does not see: it would tell when somebody works on one (docs/adr/3156-*).
+    const answer = (body: { pages: PageMetaDTO[]; rootSort?: RootSortDTO }) => {
+      const a = since === undefined ? body : pagesSince(`${user.id}|${role}|${rangeCacheKey(user.id, aiViewerKey(user.id))}|${workspaceId}`, since, body)
+      return precheckEtag(req, reply, [JSON.stringify(a)]) ? reply : a
+    }
     const rootSort = role === 'guest' ? {} : await rootSortFor(workspaceId, user.id)
-    const etagParts = [user.id, await workspaceVersion(workspaceId), `${rootSort.shared ?? 'm'}${rootSort.private ?? 'm'}`]
-    if (role === 'guest') etagParts.push(guestCacheKey(user.id))
-    if (precheckEtag(req, reply, etagParts)) return reply
 
     const rows = await db
       .select(pageColumns)
@@ -391,7 +416,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
     if (role === 'guest') {
       // The pages shared with a guest are the tops of their tree: their real parents do not exist for them.
       const ids = new Set(rows.map((r) => r.id))
-      return { pages: orderPageTree(rows.map((r) => toPageDTO(r.parentId && !ids.has(r.parentId) ? { ...r, parentId: null } : r))) }
+      return answer({ pages: orderPageTree(rows.map((r) => toPageDTO(r.parentId && !ids.has(r.parentId) ? { ...r, parentId: null } : r))) })
     }
     // Pinned pages first, title-sorted parents by title (docs/adr/2590-*, 2591-*): the same function
     // the web app orders its copy with, so the sidebar, list_pages and drag targets agree.
@@ -404,7 +429,12 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
         if (p) p[a.target === 'section' ? 'aiSection' : 'ai'] = { level: a.level, format: a.format, ...(a.opens ? { opens: true as const } : {}) }
       }
     }
-    return { pages: ordered, ...(rootSort.shared || rootSort.private ? { rootSort } : {}) }
+    // the pages with a limit of their own, for the sidebar's marks (docs/adr/3012-*)
+    if (ordered.some((p) => p.limited)) {
+      const marks = await limitMarks(db, workspaceId)
+      for (const p of ordered) if (marks.has(p.id)) p.limitedTo = marks.get(p.id)
+    }
+    return answer({ pages: ordered, ...(rootSort.shared || rootSort.private ? { rootSort } : {}) })
   })
 
   // Create a page (optional kind/title)
@@ -414,6 +444,15 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
     // Guests create only under pages shared with them where they can edit (assertPlacement; the
     // top level is refused by assertTopLevelInRange for their scope, docs/adr/1252-*).
     const role = await requireMembership(body.workspaceId, user.id, { guests: true })
+    // A page the browser may have asked for before (docs/adr/3040-*). For people's own sessions only: a
+    // connection has a range and pages it may not see, and nothing to send twice.
+    if (body.clientKey && req.authVia === 'bearer') throw forbidden('Only the web app sends a clientKey')
+    const id = body.clientKey ? clientPageId(user.id, body.clientKey) : undefined
+    // Asked before the parent is looked at: the page may exist and its parent be gone since.
+    if (id) {
+      const made = await madeBefore(db, id, body.workspaceId, user.id)
+      if (made) return { page: toPageDTO(made) }
+    }
 
     // A token's shared top-level page goes under the workspace's default place for agents' pages, when
     // one is set and the token may write there; `parentId: null` asks for the top level on purpose (docs/adr/2592-*).
@@ -445,6 +484,9 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
     // within the depth cap and not inside a public folder the actor may not publish into — all
     // checked under the workspace tree lock so a concurrent delete/move cannot slip in between.
     const { queued, logged, ...row } = await withTreeLock(body.workspaceId, async (tx) => {
+      // the same request twice at once: the second one waited for the lock and finds the page
+      const made = id ? await madeBefore(tx, id, body.workspaceId, user.id) : null
+      if (made) return { ...made, queued: 0, logged: false }
       let scope: PageScope = body.scope ?? 'shared'
       let underCollection = false
       if (parentId) {
@@ -456,7 +498,9 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
           append: true,
         })
         await assertAiAddition(tx, parentId, { title: body.title ?? '' })
-        scope = chain[0].scope
+        // written on a device for the private section, and its folder has been shared since: not even the title goes there
+        if (body.clientKey && body.scope === 'private' && !isPrivate(chain[0])) throw badRequest('The folder is not in the private section any more')
+        scope = sectionOf(chain[0])
         underCollection = chain[0].kind === 'collection'
       }
       const parentCond = parentId ? eq(pages.parentId, parentId) : isNull(pages.parentId)
@@ -466,6 +510,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
         .where(and(eq(pages.workspaceId, body.workspaceId), parentCond))
       const sortOrder = (maxSort ?? 0) + 1000
       const insertValues = {
+        ...(id ? { id } : {}),
         workspaceId: body.workspaceId,
         parentId,
         kind,
@@ -515,7 +560,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       // Workspace webhooks: new pages in the shared section only (re-checked at delivery); queued
       // in the page's transaction (docs/adr/1150-*).
       const queued =
-        page.scope === 'shared'
+        openToAll(page)
           ? await enqueueWebhookEvent(tx, { type: 'page_created', workspaceId: body.workspaceId, pageId: page.id, actorId: user.id })
           : 0
       return { ...page, queued, logged: logNow }
@@ -526,7 +571,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
   })
 
   // Update a page (title/icon/parent/order/section move)
-  //  One transaction: the page row is locked FOR UPDATE so concurrent property edits (fullWidth,
+  //  One transaction: the page row is locked (NO KEY, docs/adr/2824-*) so concurrent property edits (fullWidth,
   //  date, done) merge instead of overwriting each other (A-M5), and parent/scope changes run
   //  under the workspace tree lock with a single ancestor walk (docs/adr/0800-*).
   app.patch('/pages/:id', { preHandler: requireUser }, async (req) => {
@@ -569,7 +614,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       body.fullWidth === true || (body.dateProperty !== undefined && body.dateProperty.value !== null) || body.done === true
     const names = NAMES[addsProperty ? await requestLocale(req, user.id) : 'en']
 
-    const { row, privatized, logged } = await db.transaction(async (tx) => {
+    const { row, privatized, logged, properties } = await writeTx(async (tx) => {
       // Order before anything is read (docs/adr/2768-*). A new title moves the page only in a list sorted by title; the
       // sort mode is read with a share lock, so that it does not change under a rename that did not wait for the tree.
       const byTitle = async (hold: boolean) => {
@@ -595,7 +640,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
         .from(pages)
         .where(and(eq(pages.id, id), isNull(pages.deletedAt), visibleTo(user.id)))
         .limit(1)
-        .for('update')
+        .for('no key update')
       if (!page) throw notFound()
       // Edit lock (docs/adr/0970-*): any change of the page needs edit rights; a move to the top
       // level or a scope change carries the whole subtree along, so it needs them on every lock
@@ -603,7 +648,8 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       const carriesSubtree = (body.parentId === null && page.parentId !== null) || body.scope !== undefined
       await assertEditable(tx, id, user.id, role, { subtree: carriesSubtree, acl: gate.acl })
       if (rearranges) await assertDividerMayMove(tx, id)
-      if ((body.parentId !== undefined && body.parentId !== page.parentId) || (body.scope !== undefined && body.scope !== page.scope)) await assertExceptionsStay(tx, [id])
+      if (page.parentId && (treeChange || body.title !== undefined)) await writingRows(tx, user, [id]) // a claimed row (docs/adr/3080-*)
+      if ((body.parentId !== undefined && body.parentId !== page.parentId) || (body.scope !== undefined && body.scope !== sectionOf(page))) await assertExceptionsStay(tx, [id])
 
       const updates: Partial<typeof pages.$inferInsert> = {}
       // Dragging a page to another place is not an edit of it: its time stays, so it does not come up as
@@ -678,8 +724,8 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       if (props) updates.properties = props
 
       // ── Section (scope) computation ──────────────────────────────────
-      const scopeChanging = body.scope !== undefined && body.scope !== page.scope
-      const finalScope: PageScope = body.scope ?? page.scope
+      const scopeChanging = body.scope !== undefined && body.scope !== sectionOf(page)
+      const finalScope: PageScope = body.scope ?? sectionOf(page)
 
       // Parent change checks: cycle, depth, trash and public-folder rules, all at once under the tree lock.
       let newParentScope: PageScope | null = null
@@ -705,7 +751,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
             role,
             userId: user.id,
           })
-          newParentScope = chain[0].scope
+          newParentScope = sectionOf(chain[0])
           updates.parentId = newParentId
         }
       }
@@ -715,7 +761,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       //  - parent unchanged + scope changed: existing parent's scope (= page.scope) !== finalScope → 400
       const finalParentId = body.parentId !== undefined ? body.parentId : page.parentId
       if (finalParentId !== null) {
-        const parentScope: PageScope = newParentScope ?? page.scope
+        const parentScope: PageScope = newParentScope ?? sectionOf(page)
         if (parentScope !== finalScope) {
           throw badRequest("The parent page's section (shared/private) does not match")
         }
@@ -725,6 +771,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       let privatized: string[] = []
       let scopeChanged: string[] = []
       if (scopeChanging) {
+        await assertAiKeepsScope(tx, id)
         if (finalScope === 'private') {
           // shared → private: the whole subtree must be mine (or ownerless) so others' pages cannot be made private.
           const subtree = (await tx.execute(sql`
@@ -744,6 +791,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
           }
         }
         // private → shared: the locked row passed visibleTo, so only the author gets here.
+        await assertAiKeepsScope(tx, id, true)
 
         // Ownerless pages (author deleted) are claimed by the mover when they become private:
         // an ownerless private page is visible to nobody (pageDto.visibleTo).
@@ -759,6 +807,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
         scopeChanged = changed.map((r) => r.id)
       }
 
+      if (body.parentId !== undefined) await assertAiKeepsAudience(tx, page.parentId, body.parentId)
       const [row] = await tx
         .update(pages)
         .set({ ...updates, updatedAt: onlyArranged ? sql`${pages.updatedAt}` : new Date() })
@@ -768,10 +817,18 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       // a person said to take the level of the new place (docs/adr/2762-*, 2768-*).
       if (rearranges) {
         // a divider that left its list: the pages after it stand under the one before it now
-        if (wasIn?.dividerBefore && (row.parentId !== page.parentId || row.scope !== page.scope)) await settleList(tx, wasIn)
+        if (wasIn?.dividerBefore && (row.parentId !== page.parentId || sectionOf(row) !== sectionOf(page))) await settleList(tx, wasIn)
         await placed(tx, [id], row.parentId !== page.parentId ? 'moved' : undefined)
         await assertDividerMayMove(tx, id) // the list it came to
         if (body.aiAccess === 'follow') await followNewPlace(tx, [id], user, role === 'guest' ? null : role)
+      }
+      // A page keeps the limits of the place it leaves and comes under those of the new one (docs/adr/3014-*).
+      if (row.parentId !== page.parentId || scopeChanging) {
+        if (isLimited(row)) await assertKeepsSight(tx, id, user.id, role)
+        if (isLimited(row) && openToAll(page)) {
+          await assertNoInstructions(tx, id)
+          await recordAudit(tx, { workspaceId: page.workspaceId, actor: user, action: 'page.limited', target: { type: 'page', id, label: row.title || 'Untitled' }, after: { by: 'move' } })
+        }
       }
       // Old name keeps resolving [[old name]] to this page (docs/adr/1121-*).
       if (row.title !== page.title) await recordRename(tx, page.workspaceId, id, page.title, row.title)
@@ -783,8 +840,9 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       }
       for (const pid of scopeChanged) events.push({ pageId: pid, kind: 'page_visibility', before: page.scope, after: row.scope })
       if (events.length) await recordPageEvents(events, actorOf(user), tx)
-      return { row, privatized, logged: events.length > 0 }
+      return { row, privatized, logged: events.length > 0, properties: { was: page.properties, now: props } }
     })
+    if (properties.now) noteOwnProperties(user, id, properties.was, properties.now) // docs/adr/3161-*
     if (body.parentId !== undefined || body.sortOrder !== undefined) bumpTreeEpoch(visible.workspaceId)
     if (logged) outboxCommitted(['change'])
 
@@ -817,6 +875,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
         WHERE id IN (SELECT id FROM descendants) AND deleted_at IS NULL
         RETURNING id
       `)) as unknown as { id: string }[]
+      await writingRows(tx, user, rows.map((r) => r.id)) // rows another agent has claimed: thrown, so nothing is trashed (docs/adr/3080-*)
       if (wasIn?.dividerBefore) await settleList(tx, wasIn) // the pages after it stand under the divider before it
       // Change feed events commit with the trash (docs/adr/1150-*).
       await recordPageEvents(rows.map((r) => ({ pageId: r.id, kind: 'page_trashed' as const })), actorOf(user), tx)
@@ -854,19 +913,21 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
     if (!page) throw notFound()
     const role = await requireMembership(page.workspaceId, user.id)
     if (!isManagerRole(role)) throw forbidden('Only owners and admins can publish pages')
-    if (page.scope === 'private') throw badRequest("Private pages can't be shared")
+    if (isPrivate(page)) throw badRequest("Private pages can't be shared")
+    if (!openToAll(page)) throw notPublic()
     await assertWorkspaceWritable(db, page.workspaceId) // full workspace: LIMIT_STORAGE (docs/adr/2533-*)
     const requestedExpiry = resolveShareExpiry(body)
     const requestedStart = resolveShareStart(body) ?? null
     // argon2 outside the transaction: no row lock is held for its ~50 ms.
     const passwordHash = body.password !== undefined ? await hashSharePassword(body.password, req) : null
 
-    const result = await db.transaction(async (tx) => {
+    const result = await writeTx(async (tx) => {
       // FOR SHARE on the workspace row: a concurrent "disable public sharing" (FOR UPDATE) waits or wins.
       const policy = await lockSharePolicy(tx, page.workspaceId)
       const [current] = await tx
         .select({
           shareToken: pages.shareToken,
+          scope: pages.scope,
           enc: pages.shareTokenEnc,
           shareExpiresAt: pages.shareExpiresAt,
           shareStartsAt: pages.shareStartsAt,
@@ -878,8 +939,9 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
         })
         .from(pages)
         .where(eq(pages.id, id))
-        .for('update')
+        .for('update') // the token is a key: writing it takes this lock anyway
         .limit(1)
+      if (current && !openToAll(current)) throw notPublic() // limited meanwhile
       // Already shared: hand back the same link. When its copy cannot be opened (APP_SECRET_KEY
       // changed or removed), a new link replaces it — the only way to get a link to show again.
       const existing = current?.shareToken ? revealShareToken(id, current.enc) : null
@@ -964,11 +1026,12 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
     // (docs/adr/2444-*); read before the transaction like the password hash
     const sourcesNow = body.includeCharts === true || body.approveChartSources ? await currentChartSources((await linkDocPages(page)).docIds) : null
 
-    const result = await db.transaction(async (tx) => {
+    const result = await writeTx(async (tx) => {
       const policy = await lockSharePolicy(tx, page.workspaceId)
       const [cur] = await tx
         .select({
           shareToken: pages.shareToken,
+          scope: pages.scope,
           enc: pages.shareTokenEnc,
           shareExpiresAt: pages.shareExpiresAt,
           shareStartsAt: pages.shareStartsAt,
@@ -980,7 +1043,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
         })
         .from(pages)
         .where(eq(pages.id, id))
-        .for('update')
+        .for('no key update')
         .limit(1)
       if (!cur?.shareToken) throw new AppError(409, 'NOT_SHARED', 'This page has no public link')
       if (nextHash === null && policy.passwordRequired) throw sharePasswordPolicyError()
@@ -1113,7 +1176,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
     const role = await requireMembership(page.workspaceId, user.id)
     if (!isManagerRole(role)) throw forbidden('Only owners and admins can stop sharing')
 
-    await db.transaction(async (tx) => {
+    await writeTx(async (tx) => {
       // Expiry and password go with the token: a later link starts from the workspace defaults.
       const cleared = await tx
         .update(pages)
@@ -1147,6 +1210,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       await db
         .select({
           shareToken: pages.shareToken,
+          scope: pages.scope,
           enc: pages.shareTokenEnc,
           shareExpiresAt: pages.shareExpiresAt,
           shareStartsAt: pages.shareStartsAt,
@@ -1276,7 +1340,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: requireUser, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
     async (req) => {
       const user = getUser(req)
-      const { id, source } = z.object({ id: z.uuid(), source: z.uuid() }).parse(req.params)
+      const { id, source } = z.object({ id: z.uuid().toLowerCase(), source: z.uuid().toLowerCase() }).parse(req.params)
       if (user.via || user.tokenId) throw forbidden('Only a signed-in browser session can do this')
       const [target, from] = [await findVisiblePage(id, user.id), await findVisiblePage(source, user.id)]
       if (!target || !from || target.workspaceId !== from.workspaceId || target.id === from.id) throw notFound()
@@ -1400,6 +1464,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
           // promotion leaves a subtree range unless the page is the range's root (docs/adr/1202-*)
           if (currentRange(user.id)?.rootPageId !== id) assertTopLevelInRange(target.workspaceId, user.id)
           await assertExceptionsStay(tx, [id])
+          await assertAiKeepsAudience(tx, cur.parentId, null)
           await tx.update(pages).set({ parentId: null }).where(eq(pages.id, id))
           promoted = true
         }
@@ -1468,6 +1533,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
   //  - root: same parentId and scope, title "Copy of …" (creator's locale), sortOrder = siblings' max + 1000.
   //  - descendants: under the new parent (the copy), keeping relative structure/sortOrder/scope.
   //  - copies page_docs.state / props / kind / icon / page_texts; for collections also fields, views and row templates.
+  //  - relations between copied collections lead into the copy (docs/adr/3116-*).
   //  - wikilink hrefs are not rewritten in v1 (they keep pointing at the original pages).
   //  - a body (duplicatePageSchema, docs/adr/2913-*) names the copy, leaves the descendants out or puts it elsewhere.
   app.post(
@@ -1498,7 +1564,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
         .limit(1)) as SrcRow[]
       if (!rootRow) throw notFound()
       // the page alone leaves nothing out: that some of its subpages are hidden is not said (docs/adr/2761-*)
-      if (body.subpages !== false) await assertNothingHiddenBelow(db, id)
+      if (body.subpages !== false) await assertNothingHiddenBelow(db, id, user.id)
 
       // Collect descendants (BFS → topological order, parents always before children). Cycle/runaway guard.
       // Audit F1: visibleTo keeps others' private pages inside the subtree from leaking (inside collectSubtree).
@@ -1515,9 +1581,9 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       const moved = parentId !== rootRow.parentId
       const parent = moved && parentId ? await findVisiblePage(parentId, user.id) : null
       if (moved && parentId && parent?.workspaceId !== rootRow.workspaceId) throw badRequest('Parent page is invalid')
-      const scope: PageScope = parent?.scope ?? body.scope ?? rootRow.scope
+      const scope: PageScope = parent ? sectionOf(parent) : (body.scope ?? sectionOf(rootRow))
       // a copy is no way to show a private page to the workspace
-      if (rootRow.scope === 'private' && scope === 'shared') throw badRequest('A copy of a private page stays in the private section')
+      if (isPrivate(rootRow) && scope === 'shared') throw badRequest('A copy of a private page stays in the private section')
 
       // root sortOrder = max among siblings + 1000
       const siblingCond = parentId ? eq(pages.parentId, parentId) : isNull(pages.parentId)
@@ -1528,8 +1594,9 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
       const rootSortOrder = (maxSort ?? 0) + 1000
       const rootTitle = body.title ?? NAMES[await requestLocale(req, user.id)].copyOf(rootRow.title)
 
-      const pageInserts = ordered.map((p) => {
+      const inserts = (fieldsOf: Map<string, CollectionField[]>) => ordered.map((p) => {
         const isRoot = p.id === rootRow.id
+        const cells = fieldsOf.get(p.parentId ?? '')
         return {
           id: idMap.get(p.id)!,
           workspaceId: rootRow.workspaceId,
@@ -1539,7 +1606,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
           scope,
           title: isRoot ? rootTitle : p.title,
           // cells belong to the database the row is in
-          props: isRoot && moved ? {} : p.props,
+          props: isRoot && moved ? {} : cells ? copiedCells((p.props ?? {}) as Record<string, unknown>, cells, idMap) : p.props,
           icon: p.icon,
           sortOrder: isRoot ? rootSortOrder : p.sortOrder,
           createdBy: user.id,
@@ -1563,17 +1630,27 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
             height: orderedHeight(ordered),
             publicRule: moved,
           })
-          if (chain[0].scope !== scope) throw badRequest("The parent page's section (shared/private) does not match")
+          if (sectionOf(chain[0]) !== scope) throw badRequest("The parent page's section (shared/private) does not match")
           // an owner may publish by hand; a connection does not do it for them (docs/adr/2913-*)
           if (moved && isTokenRequest(req)) await assertNotIntoPublicFolder(tx, id, chain)
         }
         // 1) Insert pages first (satisfies child-table FKs). FKs are checked at statement end, so a
         //    child referencing its parent within one multi-row VALUES is safe; BFS order is kept anyway.
+        const cols = (
+          await tx
+            .select({ pageId: collections.pageId, fields: collections.fields })
+            .from(collections)
+            .where(inArray(collections.pageId, oldIds))
+        ).map((c) => ({ pageId: c.pageId, fields: (c.fields ?? []) as CollectionField[] }))
+        const fieldsOf = new Map(cols.map((c) => [c.pageId, c.fields]))
         // the whole copy or nothing (docs/adr/2505-*)
-        await assertWorkspaceRoom(tx, rootRow.workspaceId, { pages: pageInserts.length, bytes: await copiedPageBytes(tx, oldIds) })
-        const inserted = await tx.insert(pages).values(pageInserts).returning(pageColumns)
+        await assertWorkspaceRoom(tx, rootRow.workspaceId, { pages: ordered.length, bytes: await copiedPageBytes(tx, oldIds) })
+        const inserted = await tx.insert(pages).values(inserts(fieldsOf)).returning(pageColumns)
         await settleCreated(tx, idMap.get(id)!)
         await copyAiAccess(tx, idMap, id) // a copy is open to AI at most as its original (docs/adr/2762-*)
+        // and seen by at most the people who see the original (docs/adr/3014-*)
+        const limited = await copyLimits(tx, rootRow.workspaceId, idMap, id)
+        if (limited) await assertKeepsSight(tx, idMap.get(id)!, user.id, role)
 
         // 2) page_docs.state + 3) page_texts — copied inside Postgres (INSERT … SELECT over
         //    an old→new id map), so Yjs states / search text of the whole subtree never pass
@@ -1581,14 +1658,10 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
         await copySubtreeRows(tx, idMap, ['page_docs', 'page_texts', 'page_chunks'])
 
         // 4) copy collections (fields)
-        const cols = await tx
-          .select({ pageId: collections.pageId, fields: collections.fields })
-          .from(collections)
-          .where(inArray(collections.pageId, oldIds))
         if (cols.length > 0) {
           await tx
             .insert(collections)
-            .values(cols.map((c) => ({ pageId: idMap.get(c.pageId)!, fields: openVotes((c.fields ?? []) as CollectionField[]) })))
+            .values(cols.map((c) => ({ pageId: idMap.get(c.pageId)!, fields: openVotes(copiedFields(c.fields, idMap)) })))
         }
 
         // 5) copy collection_views (new view ids)
@@ -1608,7 +1681,7 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
               pageId: idMap.get(v.pageId)!,
               name: v.name,
               type: v.type,
-              config: v.config,
+              config: copiedView((v.config ?? {}) as ViewConfig, fieldsOf.get(v.pageId) ?? [], idMap),
               sortOrder: v.sortOrder,
             })),
           )
@@ -1621,7 +1694,8 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
         await recordPageEvents([...idMap.values()].map((pid) => ({ pageId: pid, kind: 'page_added' as const })), actorOf(user), tx)
 
         // Response: root first, then descendants (BFS order). returning order is not guaranteed, so map by id.
-        const byId = new Map(inserted.map((r) => [r.id, r]))
+        const rows = limited ? await tx.select(pageColumns).from(pages).where(inArray(pages.id, [...idMap.values()])) : inserted
+        const byId = new Map(rows.map((r) => [r.id, r]))
         return ordered.map((p) => toPageDTO(byId.get(idMap.get(p.id)!)!))
       })
       outboxCommitted(['change'])
@@ -1715,6 +1789,12 @@ export async function registerPageRoutes(app: FastifyInstance): Promise<void> {
         await tx.insert(pageDocs).values({ pageId: created.id, state })
         await settleCreated(tx, created.id)
         await copyAiAccess(tx, new Map([[id, created.id]]), id) // docs/adr/2762-*
+        // the map says what the page says, so it is for the same people (docs/adr/3014-*)
+        if (await copyLimits(tx, page.workspaceId, new Map([[id, created.id]]), id)) {
+          await assertKeepsSight(tx, created.id, user.id, role)
+          const [now] = await tx.select(pageColumns).from(pages).where(eq(pages.id, created.id))
+          return now
+        }
         return created
       })
 

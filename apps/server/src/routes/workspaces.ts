@@ -1,4 +1,5 @@
 import { pageInRangeSql } from '../tokenRange'
+import { seesPageSql } from '../sight'
 import { assertUserRoom, assertWorkspaceRoom, assertWorkspacesTotalRoom } from '../quota/room'
 import { randomUUID } from 'node:crypto'
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
@@ -133,8 +134,8 @@ const calendarQuerySchema = z.object({
   to: ymdSchema.optional(),
 })
 const invitePreviewQuerySchema = z.object({ code: z.string().trim().min(1).max(20) })
-const memberParamsSchema = z.object({ id: z.uuid(), userId: z.uuid() })
-const tagPagesParamsSchema = z.object({ id: z.uuid(), tag: z.string().trim().min(1).max(80) })
+const memberParamsSchema = z.object({ id: z.uuid().toLowerCase(), userId: z.uuid().toLowerCase() })
+const tagPagesParamsSchema = z.object({ id: z.uuid().toLowerCase(), tag: z.string().trim().min(1).max(80) })
 
 /**
  * Body match snippet: ±60 chars around the first (case-insensitive) match.
@@ -201,7 +202,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
         // sidebar order (docs/adr/2591-*, 2592-*): the shared top level, the caller's private one, the agents' default place
         rootChildSort: workspaces.rootChildSort,
         privateChildSort: workspaceMembers.privateChildSort,
-        agentDefaultParentId: sql<string | null>`(SELECT p.id FROM pages p WHERE p.id = ${workspaces.agentDefaultParentId} AND p.deleted_at IS NULL AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, user.id)})`,
+        agentDefaultParentId: sql<string | null>`(SELECT p.id FROM pages p WHERE p.id = ${workspaces.agentDefaultParentId} AND p.deleted_at IS NULL AND ${seesPageSql(sql`p`, user.id)} AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, user.id)})`,
       })
       .from(workspaceMembers)
       .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))

@@ -45,6 +45,10 @@ migrations + `pnpm test:db` against Postgres 16, then a Docker build.
   are refused by `requireMembership` unless a route opts in with `{ guests: true }`; their visibility is the guest
   scope that `visibleTo`/`pageInRangeSql` add (`pageGrants.ts`). A route opened to guests needs a line in
   `guests.db.test.ts`. Levels (`page_grants`) are intersected with lock bits in `editLock.ts`.
+  The condition itself is written only in `sight.ts` ([ADR 3010](docs/adr/3010-who-may-see-a-page-is-said-in-one-place.md)): raw SQL uses
+  `seesPageSql`, `seesLogSql` or, for what goes to nobody in particular, `openToAllSql`. `sight.test.ts` fails otherwise.
+  Pages only some roles see ([ADR 3012–3016](docs/adr/3012-roles-and-pages-only-some-roles-see.md)) have `pages.scope = 'limited'`, kept by triggers: never compare
+  scope with `'shared'`. What acts on a whole tree calls `assertNothingHiddenBelow`, what copies pages `copyLimits`, what changes who sees something `bumpAcl`.
 - **Request limit** ([ADR 2660](docs/adr/2660-requests-count-against-the-person-not-the-address.md)): code that turns a
   credential into a user calls `credentialChecked` / `credentialRefused` (`requestLimit.ts`); a route with its own
   `config.rateLimit` and no sign-in needs `addressKey` (`rateLimitByAddress.test.ts`).

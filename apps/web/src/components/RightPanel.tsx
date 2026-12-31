@@ -50,6 +50,7 @@ import { PageChanges } from './PageChanges'
 import { PageReviewCard } from './PageReview'
 import { SaveAsTemplateModal } from './SaveAsTemplateModal'
 import { useWordCounts } from './WordCount'
+import { buttonClass, IconButton } from './ui/Button'
 import {
   ChevronRightIcon,
   HistoryIcon,
@@ -84,33 +85,20 @@ function Section({
   children: React.ReactNode
   /** Marks the section for a request that opens it from elsewhere (lib/panelSections.ts) */
   id: PanelSection
-  /** Inside "Links and history": no rule between sections, a lighter title, and the count shown at 0 too
+  /** Inside "Links and history": no surface of its own, a lighter title, and the count shown at 0 too
       (an empty section stays closed, so the 0 is what says that there is nothing) */
   nested?: boolean
 }) {
   return (
-    <div className={nested ? '' : 'border-b border-line'} data-panel-section={id}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className={`flex w-full items-center gap-1.5 text-left text-xs text-sub hover:text-ink pointer-coarse:min-h-11 ${
-          nested ? 'py-1.5 pl-5 pr-3 font-medium' : 'px-3 py-2 font-semibold uppercase tracking-wide'
-        }`}
-      >
-        <span
-          className={`inline-flex transition-transform duration-200 ease-out ${
-            open ? 'rotate-90' : ''
-          }`}
-        >
-          <ChevronRightIcon size={13} />
-        </span>
-        <span className="flex-1">{title}</span>
+    <div className={nested ? '' : 'nd-panel'} data-panel-section={id}>
+      <button type="button" onClick={onToggle} aria-expanded={open} className={`nd-pane-row nd-pane-head ${nested ? 'font-normal!' : ''}`}>
+        <span className="min-w-0 flex-1 truncate">{title}</span>
         {count !== undefined && (count > 0 || nested) && (
-          <span className="text-xs font-normal text-sub" title={t('rightPanel.itemCount', { count })}>
+          <span className="text-xs font-normal tabular-nums text-sub" title={t('rightPanel.itemCount', { count })}>
             {count}
           </span>
         )}
+        <ChevronRightIcon size={14} className={`shrink-0 text-sub transition-transform duration-200 ease-out ${open ? 'rotate-90' : ''}`} />
       </button>
       {/* Smooth collapse/expand via a grid-rows 0fr↔1fr transition (avoids animating height) */}
       <div
@@ -121,9 +109,31 @@ function Section({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className={id === 'more' ? 'pb-2' : nested ? 'pb-2 pl-[2.35rem] pr-3' : 'px-3 pb-3'}>{children}</div>
+          <div className={id === 'more' ? '' : nested ? 'pb-2 pl-2' : 'pb-1'}>{children}</div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** A page in a list of the panel. */
+function PageRow({ page, onClick }: { page: PageMetaDTO; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="nd-pane-row min-w-0 flex-1">
+      <span className="flex w-4 shrink-0 justify-center leading-none text-sub">
+        <PageIconGlyph page={page} size={15} />
+      </span>
+      <span className="min-w-0 flex-1 truncate">{page.title || t('common.untitled')}</span>
+    </button>
+  )
+}
+
+/** Name and value of one fact about the page. */
+function Fact({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <div className="nd-pane-fact">
+      <dt>{name}</dt>
+      <dd>{children}</dd>
     </div>
   )
 }
@@ -184,13 +194,13 @@ function AliasEditor({
   const remove = (a: string) => commit(aliases.filter((x) => x !== a))
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap gap-1.5">
-        {aliases.length === 0 && <span className="text-xs text-sub">{tr('common.none')}</span>}
+    <div className="flex flex-col gap-2 px-2">
+      <div className="flex flex-wrap gap-1.5 empty:hidden">
+        {aliases.length === 0 && readOnly && <span className="text-[0.8125rem] text-sub">{tr('common.none')}</span>}
         {aliases.map((a) => (
           <span
             key={a}
-            className="flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent"
+            className="flex items-center gap-1 rounded-full bg-hover px-2.5 py-1 text-xs text-ink"
           >
             {a}
             {!readOnly && (
@@ -198,7 +208,7 @@ function AliasEditor({
                 type="button"
                 onClick={() => remove(a)}
                 aria-label={tr('rightPanel.removeAlias', { name: a })}
-                className="leading-none hover:opacity-70"
+                className="nd-tap leading-none text-sub hover:text-ink"
               >
                 <XIcon size={11} />
               </button>
@@ -220,7 +230,8 @@ function AliasEditor({
           }}
           onBlur={add}
           placeholder={tr('rightPanel.addAlias')}
-          className="w-full rounded border border-line bg-transparent px-2 py-1 text-xs text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+          aria-label={tr('rightPanel.addAlias')}
+          className="nd-field w-full"
         />
       )}
     </div>
@@ -437,29 +448,18 @@ export function RightPanel({
 
   const wordRows = counts && (
     <>
-      <div className="flex justify-between gap-2">
-        <dt className="text-sub">{tr('rightPanel.words')}</dt>
-        <dd className="tabular-nums text-ink">{fmtNumber(counts.words)}</dd>
-      </div>
-      <div className="flex justify-between gap-2">
-        <dt className="text-sub">{tr('rightPanel.chars')}</dt>
-        <dd className="tabular-nums text-ink">{fmtNumber(counts.chars)}</dd>
-      </div>
+      <Fact name={tr('rightPanel.words')}>{fmtNumber(counts.words)}</Fact>
+      <Fact name={tr('rightPanel.chars')}>{fmtNumber(counts.chars)}</Fact>
     </>
   )
 
   const content = (
     <>
-      <div className="flex items-center justify-between border-b border-line px-3 py-2.5 md:hidden">
-        <span className="text-sm font-semibold text-ink">{tr('rightPanel.title')}</span>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={tr('common.close')}
-          className="rounded-md p-1 text-sub hover:bg-hover hover:text-ink"
-        >
+      <div className="flex items-center justify-between pl-2 md:hidden">
+        <h2 className="text-[0.9375rem] font-semibold text-ink">{tr('rightPanel.title')}</h2>
+        <IconButton label={tr('common.close')} onClick={onClose}>
           <XIcon size={17} />
-        </button>
+        </IconButton>
       </div>
 
       {showDocSections && (
@@ -471,22 +471,22 @@ export function RightPanel({
           onToggle={() => toggleSection('outline')}
         >
           {headings.length === 0 ? (
-            <p className="text-xs text-sub">{tr('outline.empty')}</p>
+            <p className="nd-pane-none">{tr('outline.empty')}</p>
           ) : (
             <ul
-              // twelve lines and half of the next, then it scrolls inside: the comments under it stay on the first screen
-              className="nd-scroll flex max-h-[17.2rem] flex-col gap-0.5"
+              // nine lines and half of the next, then it scrolls inside: the comments under it stay on the first screen
+              className="nd-scroll flex max-h-[17.8rem] flex-col"
             >
               {headings.map((h, i) => (
                 <li key={`${h.id}-${i}`} className="shrink-0">
                   <button
                     type="button"
                     onClick={() => scrollToBlock(h.id)}
-                    style={{ paddingLeft: (h.level - 1) * 12 }}
-                    className="block w-full truncate py-0.5 text-left text-xs text-sub hover:text-ink"
+                    style={{ paddingLeft: `${0.5 + (h.level - 1) * 0.75}rem` }}
+                    className={`nd-pane-row ${h.level > 1 ? 'text-sub' : ''}`}
                     title={h.text}
                   >
-                    {h.text}
+                    <span className="truncate">{h.text}</span>
                   </button>
                 </li>
               ))}
@@ -524,14 +524,14 @@ export function RightPanel({
       >
         {parentIsCollection && rowDetail.data ? (
           collFields.length === 0 ? (
-            <p className="text-xs text-sub">{tr('rightPanel.noProperties')}</p>
+            <p className="nd-pane-none">{tr('rightPanel.noProperties')}</p>
           ) : (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2 px-2 pt-1">
               <VotingContext.Provider value={voting}>
               {collFields.map((f) => (
                 <div key={f.id} className="flex flex-col gap-0.5">
                   <span className="text-xs text-sub">{f.name}</span>
-                  <div className="rounded border border-line">
+                  <div className="rounded-md bg-hover">
                     <FieldCell
                       field={f}
                       value={rowProps[f.id]}
@@ -555,42 +555,22 @@ export function RightPanel({
                 </div>
               ))}
               </VotingContext.Provider>
-              {wordRows && <dl className="flex flex-col gap-1.5 text-xs">{wordRows}</dl>}
+              {wordRows && <dl className="flex flex-col">{wordRows}</dl>}
             </div>
           )
         ) : (
-          <div className="flex flex-col gap-2">
-            <dl className="flex flex-col gap-1.5 text-xs">
-              <div className="flex justify-between gap-2">
-                <dt className="text-sub">{tr('rightPanel.kind')}</dt>
-                <dd className="text-ink">{kindLabel(page.kind)}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-sub">{tr('rightPanel.section')}</dt>
-                <dd className="flex items-center gap-1 text-ink">
-                  {page.scope === 'private' ? (
-                    <>
-                      <LockIcon size={12} /> {tr('rightPanel.private')}
-                    </>
-                  ) : (
-                    <>
-                      <UsersIcon size={12} /> {tr('rightPanel.shared')}
-                    </>
-                  )}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-sub">{tr('rightPanel.created')}</dt>
-                <dd className="text-ink">{formatDateTime(page.createdAt)}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-sub">{tr('rightPanel.updated')}</dt>
-                <dd className="text-ink">{formatDateTime(page.updatedAt)}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-sub">{tr('rightPanel.backlinkCount')}</dt>
-                <dd className="text-ink">{backlinks.data?.length ?? 0}</dd>
-              </div>
+          <div className="flex flex-col">
+            <dl className="flex flex-col">
+              <Fact name={tr('rightPanel.kind')}>{kindLabel(page.kind)}</Fact>
+              <Fact name={tr('rightPanel.section')}>
+                <span className="inline-flex items-center gap-1">
+                  {page.scope === 'private' ? <LockIcon size={13} /> : <UsersIcon size={13} />}
+                  {tr(page.scope === 'private' ? 'rightPanel.private' : 'rightPanel.shared')}
+                </span>
+              </Fact>
+              <Fact name={tr('rightPanel.created')}>{formatDateTime(page.createdAt)}</Fact>
+              <Fact name={tr('rightPanel.updated')}>{formatDateTime(page.updatedAt)}</Fact>
+              <Fact name={tr('rightPanel.backlinkCount')}>{backlinks.data?.length ?? 0}</Fact>
               {wordRows}
             </dl>
             {/* A scope change carries the subtree: the edit lock denies it (docs/adr/0970-*) */}
@@ -599,22 +579,24 @@ export function RightPanel({
                 type="button"
                 onClick={toggleScope}
                 disabled={updatePage.isPending}
-                className="flex items-center justify-center gap-1.5 rounded-md border border-line px-2 py-1.5 text-xs text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60"
+                className="nd-pane-row disabled:opacity-60"
               >
-                {targetScope === 'private' ? <LockIcon size={12} /> : <UsersIcon size={12} />}
+                <span className="flex w-4 shrink-0 justify-center text-sub">{targetScope === 'private' ? <LockIcon size={15} /> : <UsersIcon size={15} />}</span>
                 {targetScope === 'private' ? tr('rightPanel.makePrivate') : tr('rightPanel.makeShared')}
               </button>
             )}
-            {scopeError && <p className="text-xs text-red-600">{scopeError}</p>}
+            {scopeError && <p role="alert" className="px-2 text-xs text-red-600">{scopeError}</p>}
             {/* Save as template — same modal as the row menu (templates table → template gallery).
                 The old isTemplate toggle set a field the gallery never reads, so it did nothing (replaced 2026-09-23). */}
             {page.kind === 'doc' && (
               <button
                 type="button"
                 onClick={() => setSaveTemplateOpen(true)}
-                className="flex items-center justify-center gap-1.5 rounded-md border border-line px-2 py-1.5 text-xs text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
+                className="nd-pane-row"
               >
-                <TemplateIcon size={12} />
+                <span className="flex w-4 shrink-0 justify-center text-sub">
+                  <TemplateIcon size={15} />
+                </span>
                 {tr('rightPanel.saveAsTemplate')}
               </button>
             )}
@@ -641,24 +623,17 @@ export function RightPanel({
           onToggle={() => setSection('backlinks', !shown('backlinks', backlinks.data?.length))}
         >
           {(backlinks.data?.length ?? 0) === 0 ? (
-            <p className="text-xs text-sub">{tr('common.none')}</p>
+            <p className="nd-pane-none">{tr('common.none')}</p>
           ) : (
-            <ul className="flex flex-col gap-0.5">
+            <ul className="flex flex-col">
               {backlinks.data!.map((p) => (
                 <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/w/${wsId}/p/${p.id}`)}
-                    className="flex w-full items-center gap-1.5 truncate py-0.5 text-left text-xs text-ink hover:text-accent"
-                  >
-                    <span className="shrink-0 leading-none"><PageIconGlyph page={p} size={13} /></span>
-                    <span className="min-w-0 flex-1 truncate">{p.title || tr('common.untitled')}</span>
-                  </button>
+                  <PageRow page={p} onClick={() => navigate(`/w/${wsId}/p/${p.id}`)} />
                   {/* which headings of this page its section links name (docs/adr/2101-*) */}
                   {(backlinkSections.data?.[p.id] ?? []).map((s) => (
                     <p
                       key={`${s.status}:${s.heading}`}
-                      className={`truncate pl-5 text-xs ${s.status === 'missing' ? 'text-red-600 dark:text-red-400' : 'text-sub'}`}
+                      className={`truncate pb-1 pl-8 pr-2 text-xs ${s.status === 'missing' ? 'text-red-600 dark:text-red-400' : 'text-sub'}`}
                       title={s.heading}
                     >
                       # {s.status === 'missing' ? tr('sectionLink.backlinkMissing', { heading: s.heading }) : s.heading}
@@ -693,21 +668,14 @@ export function RightPanel({
             onToggle={() => setSection('unlinked', !shown('unlinked', unlinked.data?.length))}
           >
             {!sections.unlinked ? null : unlinked.isLoading ? (
-              <p className="text-xs text-sub">{tr('common.loading')}</p>
+              <p className="nd-pane-none">{tr('common.loading')}</p>
             ) : (unlinked.data?.length ?? 0) === 0 ? (
-              <p className="text-xs text-sub">{tr('common.none')}</p>
+              <p className="nd-pane-none">{tr('common.none')}</p>
             ) : (
-              <ul className="flex flex-col gap-0.5">
+              <ul className="flex flex-col">
                 {unlinked.data!.map((p) => (
                   <li key={p.id} className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/w/${wsId}/p/${p.id}`)}
-                      className="flex min-w-0 flex-1 items-center gap-1.5 truncate py-0.5 text-left text-xs text-ink hover:text-accent"
-                    >
-                      <span className="shrink-0 leading-none"><PageIconGlyph page={p} size={13} /></span>
-                      <span className="min-w-0 flex-1 truncate">{p.title || tr('common.untitled')}</span>
-                    </button>
+                    <PageRow page={p} onClick={() => navigate(`/w/${wsId}/p/${p.id}`)} />
                     {p.kind === 'doc' && (
                       <button
                         type="button"
@@ -715,7 +683,7 @@ export function RightPanel({
                         disabled={linkMention.isPending}
                         aria-label={tr('backlinks.linkMentionAria', { title: p.title || tr('common.untitled') })}
                         title={tr('backlinks.linkMentionTitle')}
-                        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-sub hover:bg-hover hover:text-ink disabled:opacity-50"
+                        className={`${buttonClass('default', 'sm')} mr-1`}
                       >
                         {tr('backlinks.linkMention')}
                       </button>
@@ -724,7 +692,7 @@ export function RightPanel({
                 ))}
               </ul>
             )}
-            {linkMention.isError && <p className="pt-1 text-xs text-sub">{linkMention.error.message}</p>}
+            {linkMention.isError && <p role="alert" className="px-2 pt-1 text-xs text-red-600">{linkMention.error.message}</p>}
           </Section>
         )}
 
@@ -738,27 +706,18 @@ export function RightPanel({
             onToggle={() => setSection('outgoing', !shown('outgoing', outgoingIds.length))}
           >
             {outgoingIds.length === 0 ? (
-              <p className="text-xs text-sub">{tr('common.none')}</p>
+              <p className="nd-pane-none">{tr('common.none')}</p>
             ) : (
-              <ul className="flex flex-col gap-0.5">
+              <ul className="flex flex-col">
                 {outgoingIds.map((id) => {
                   const target = byId.get(id)
                   return (
                     <li key={id}>
                       {target ? (
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/w/${wsId}/p/${id}`)}
-                          className="flex w-full items-center gap-1.5 truncate py-0.5 text-left text-xs text-ink hover:text-accent"
-                        >
-                          <span className="shrink-0 leading-none"><PageIconGlyph page={target} size={13} /></span>
-                          <span className="min-w-0 flex-1 truncate">
-                            {target.title || tr('common.untitled')}
-                          </span>
-                        </button>
+                        <PageRow page={target} onClick={() => navigate(`/w/${wsId}/p/${id}`)} />
                       ) : (
-                        <span className="flex items-center gap-1.5 py-0.5 text-xs text-sub">
-                          <LinkIcon size={12} /> {tr('rightPanel.deletedPage')}
+                        <span className="nd-pane-row text-sub!">
+                          <LinkIcon size={15} /> {tr('rightPanel.deletedPage')}
                         </span>
                       )}
                     </li>
@@ -779,16 +738,16 @@ export function RightPanel({
             onToggle={() => setSection('tags', !shown('tags', tags.length))}
           >
             {tags.length === 0 ? (
-              <p className="text-xs text-sub">{tr('common.none')}</p>
+              <p className="nd-pane-none">{tr('common.none')}</p>
             ) : (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5 px-2">
                 {tags.map((tag) => (
                   <button
                     key={tag}
                     type="button"
                     // The body stores '#tag' literally, so prefix the hash for an exact full-text search hit.
                     onClick={() => onOpenSearch(`#${tag}`)}
-                    className="rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent hover:opacity-80"
+                    className="nd-tap rounded-full bg-hover px-2.5 py-1 text-xs text-ink transition-colors duration-150 hover:bg-active"
                   >
                     #{tag}
                   </button>
@@ -838,22 +797,22 @@ export function RightPanel({
             onToggle={() => setSection('history', !shown('history', historySize))}
           >
             {snapshots.isLoading ? (
-              <p className="text-xs text-sub">{tr('common.loading')}</p>
+              <p className="nd-pane-none">{tr('common.loading')}</p>
             ) : recentSnapshots.length === 0 ? (
-              <p className="text-xs text-sub">{tr('rightPanel.noVersions')}</p>
+              <p className="nd-pane-none">{tr('rightPanel.noVersions')}</p>
             ) : (
-              <div className="flex flex-col gap-0.5">
+              <div className="flex flex-col">
                 <ul className="flex flex-col">
                   {recentSnapshots.map((s) => (
                     <li key={s.id}>
                       <button
                         type="button"
                         onClick={() => openHistory(s.id)}
-                        className="flex w-full items-center gap-2 rounded py-1 text-left hover:bg-hover"
+                        className="nd-pane-row"
                         title={snapLabel(s.label)}
                       >
-                        <HistoryIcon size={12} className="shrink-0 text-sub" />
-                        <span className="min-w-0 flex-1 truncate text-xs text-ink">
+                        <HistoryIcon size={15} className="shrink-0 text-sub" />
+                        <span className="min-w-0 flex-1 truncate">
                           {snapLabel(s.label)}
                         </span>
                         <span className="shrink-0 text-xs text-sub">
@@ -866,7 +825,7 @@ export function RightPanel({
                 <button
                   type="button"
                   onClick={() => openHistory(null)}
-                  className="mt-1 self-start text-xs text-accent hover:underline"
+                  className="nd-pane-row text-sub!"
                 >
                   {tr('rightPanel.viewAll')}
                 </button>
@@ -885,14 +844,14 @@ export function RightPanel({
     <>
       {wide ? (
         // Desktop: fixed 280px on the right — nd-enter when opened
-        <aside className="nd-enter w-[280px] shrink-0 overflow-y-auto border-l border-line transition-colors duration-200">
+        <aside className="nd-pane nd-enter w-[280px] shrink-0">
           {content}
         </aside>
       ) : (
         // Mobile: right overlay drawer (backdrop fade + panel slides in from the right)
         <div className="fixed inset-0 z-40">
           <div className="nd-backdrop absolute inset-0 bg-black/40" onClick={onClose} />
-          <aside className="nd-drawer-r absolute inset-y-0 right-0 w-[320px] max-w-[88%] overflow-y-auto border-l border-line bg-app pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-xl transition-colors duration-200">
+          <aside className="nd-pane nd-drawer-r absolute inset-y-0 right-0 w-[320px] max-w-[88%] pb-[max(0.5rem,env(safe-area-inset-bottom))]! pt-[max(0.5rem,env(safe-area-inset-top))]! shadow-xl">
             {content}
           </aside>
         </div>

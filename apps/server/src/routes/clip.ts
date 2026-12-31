@@ -34,6 +34,7 @@ import { findVisiblePage, pageColumns, toPageDTO, visibleTo } from '../pageDto'
 import { assertPlacement, withTreeLock } from '../pageTree'
 import { assertTopLevelInRange } from '../tokenRange'
 import { enqueueWebhookEvent } from '../webhooks'
+import { openToAll, sectionOf } from '../sight'
 
 /**
  * Web clipper (docs/adr/2260-* .. 2263-*).
@@ -76,7 +77,7 @@ const NAMES = {
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
 const oneLine = (s: string) => s.replace(CONTROL, '').replace(/\s+/g, ' ').trim()
 
-const lookupQuery = z.object({ workspaceId: z.uuid(), url: z.string().min(1).max(4096) })
+const lookupQuery = z.object({ workspaceId: z.uuid().toLowerCase(), url: z.string().min(1).max(4096) })
 
 export async function registerClipRoutes(app: FastifyInstance): Promise<void> {
   app.post(
@@ -183,7 +184,7 @@ export async function registerClipRoutes(app: FastifyInstance): Promise<void> {
         let scope: 'shared' | 'private' = 'shared'
         if (parentId) {
           const chain = await assertPlacement(tx, { workspaceId: body.workspaceId, parentId, role, userId: user.id })
-          scope = chain[0].scope as 'shared' | 'private'
+          scope = sectionOf(chain[0])
         }
         const parentCond = parentId ? eq(pages.parentId, parentId) : isNull(pages.parentId)
         const [{ maxSort }] = await tx
@@ -208,7 +209,7 @@ export async function registerClipRoutes(app: FastifyInstance): Promise<void> {
         await tx.insert(pageDocs).values({ pageId: page.id, state })
         await settleCreated(tx, page.id) // docs/adr/2762-*
         const queued =
-          page.scope === 'shared'
+          openToAll(page)
             ? await enqueueWebhookEvent(tx, { type: 'page_created', workspaceId: body.workspaceId, pageId: page.id, actorId: user.id })
             : 0
         return { ...page, queued }

@@ -18,7 +18,7 @@ function DefaultLocationName({ loc }: { loc: ClipLocation }) {
   const parent = loc.parentId ? pages.data?.find((p) => p.id === loc.parentId) : null
   if (!ws) return null
   return (
-    <span className="text-xs text-ink">
+    <span className="text-xs text-sub">
       {ws.name}
       {parent ? ` › ${parent.title || '—'}` : ''}
     </span>
@@ -50,31 +50,37 @@ export function WebClipperSettings() {
   }
 
   return (
-    <Group title={t('clipSettings.title')} desc={t('clipSettings.desc')}>
-      <div className="px-4 py-3" data-pref="webClipper">
-        <div className="text-sm text-ink">{t('clipSettings.bookmarklet')}</div>
-        <div className="mt-0.5 text-xs leading-relaxed text-sub">{t('clipSettings.bookmarkletDesc')}</div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <a
-            ref={linkRef}
-            data-bookmarklet
-            draggable
-            onClick={(e) => e.preventDefault()}
-            className="inline-flex cursor-grab items-center gap-1 rounded-md border border-accent px-3 py-1 text-sm font-medium text-accent active:cursor-grabbing"
-            title={t('clipSettings.bookmarkletLabel')}
-          >
-            <img src="/icon.svg" alt="" className="h-4 w-4" />
-            {t('clipSettings.bookmarkletLabel')}
-          </a>
-          <button type="button" className={btn} onClick={copy}>
-            {copied ? t('common.copied') : t('clipSettings.copyCode')}
-          </button>
-        </div>
-        <div className="mt-1 text-xs leading-relaxed text-sub">{t('clipSettings.copyCodeDesc')}</div>
-        <div className="mt-2 text-xs leading-relaxed text-sub">{t('clipSettings.csp', { path: `${origin}/clip?url=…` })}</div>
-      </div>
-      <Row title={t('clipSettings.share')} desc={t('clipSettings.shareDesc')} />
-      <Row id="clipDefault" title={t('clipSettings.defaultLocation')} desc={t('clipSettings.defaultLocationDesc')} deviceOnly stack>
+    <Group title={t('clipSettings.title')}>
+      <Row
+        id="webClipper"
+        title={t('clipSettings.bookmarklet')}
+        help={
+          <>
+            <span>{t('clipSettings.desc')}</span>
+            <span>{t('clipSettings.bookmarkletDesc')}</span>
+            <span>{t('clipSettings.copyCodeDesc')}</span>
+            <span>{t('clipSettings.csp', { path: `${origin}/clip?url=…` })}</span>
+          </>
+        }
+        stack
+      >
+        <a
+          ref={linkRef}
+          data-bookmarklet
+          draggable
+          onClick={(e) => e.preventDefault()}
+          className={`${btn} cursor-grab active:cursor-grabbing`}
+          title={t('clipSettings.bookmarkletLabel')}
+        >
+          <img src="/icon.svg" alt="" className="h-4 w-4" />
+          {t('clipSettings.bookmarkletLabel')}
+        </a>
+        <button type="button" className={btn} onClick={copy}>
+          {copied ? t('common.copied') : t('clipSettings.copyCode')}
+        </button>
+      </Row>
+      <Row title={t('clipSettings.share')} help={t('clipSettings.shareDesc')} />
+      <Row id="clipDefault" title={t('clipSettings.defaultLocation')} help={t('clipSettings.defaultLocationDesc')}>
         {def ? <DefaultLocationName loc={def} /> : <span className="text-xs text-sub">{t('clipSettings.defaultNone')}</span>}
         {def && (
           <button

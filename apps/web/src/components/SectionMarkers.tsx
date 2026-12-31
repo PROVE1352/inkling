@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { createPortal } from 'react-dom'
 import { useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { workerTag } from '@inkling/shared'
 import type { SectionProvenanceDTO } from '@inkling/shared'
 import { FOLDS_EVENT } from '../lib/headingFolds'
 import { toRevertSource, visibleMarks } from '../lib/sectionProvenance'
@@ -68,7 +69,7 @@ export function SectionMarkers({
   for (const c of q.data?.claims ?? []) {
     if (!c.blockId) continue
     const m = byBlock.get(c.blockId) ?? { blockId: c.blockId, ...empty() }
-    m.claim = { by: c.by, until: c.expiresAt }
+    m.claim = { by: `${c.by}${workerTag(c.agent, c.run)}`, until: c.expiresAt }
     byBlock.set(c.blockId, m)
   }
   const key = [...byBlock.values()]

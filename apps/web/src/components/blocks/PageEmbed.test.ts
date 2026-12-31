@@ -17,6 +17,7 @@ import {
   buttonBlockConfig,
   calloutConfig,
   chartBlockConfig,
+  inlineImageConfig,
   inlineMathConfig,
   linkEmbedConfig,
   mathBlockConfig,
@@ -45,7 +46,7 @@ delete g.document
 
 // Every custom node config of @inkling/shared (the configs the server schema registers too).
 const CUSTOM_BLOCKS = [calloutConfig, pageEmbedConfig, linkEmbedConfig, pluginBlockConfig, mathBlockConfig, chartBlockConfig, buttonBlockConfig]
-const CUSTOM_INLINES = [mentionConfig, inlineMathConfig]
+const CUSTOM_INLINES = [mentionConfig, inlineMathConfig, inlineImageConfig]
 // Columns (docs/adr/2420-*) are ProseMirror nodes built from @inkling/shared's columnNodes, not block configs.
 CUSTOM_BLOCKS.push({ type: 'columnList' }, { type: 'column' })
 
@@ -86,6 +87,13 @@ const page = [
       { type: 'column', props: { width: 1.2 }, children: [{ type: 'paragraph', content: 'left' }] },
       { type: 'column', props: { width: 0.8 }, children: [{ type: 'checkListItem', content: 'right' }] },
     ],
+  },
+  {
+    type: 'table',
+    content: {
+      type: 'tableContent',
+      rows: [{ cells: [['cell ', { type: 'inlineImage', props: { url: '/files/00000000-0000-4000-8000-000000000000', name: 'a.png' } }], ['b']] }],
+    },
   },
   { type: 'paragraph', content: 'after' },
 ]
@@ -144,7 +152,7 @@ describe('page-embed viewer schema (1539)', () => {
     yXmlFragmentToBlocks(BlockNoteEditor.create({ schema: BlockNoteSchema.create() }), fragment)
     const after = fragment.toString()
     assert.notEqual(after, before)
-    for (const tag of ['<callout', '<mention', '<linkembed', '<pluginblock', '<math', '<inlinemath', '<pageembed', '<button']) {
+    for (const tag of ['<callout', '<mention', '<linkembed', '<pluginblock', '<math', '<inlinemath', '<inlineimage', '<pageembed', '<button']) {
       assert.ok(before.toLowerCase().includes(tag), `fixture writes ${tag}`)
       assert.ok(!after.toLowerCase().includes(tag), `default schema keeps ${tag}?`)
     }

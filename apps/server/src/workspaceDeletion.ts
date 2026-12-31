@@ -5,7 +5,7 @@ import { bumpAcl } from './aclVersion'
 import { db, relaxStatementTimeout } from './db/index'
 import { files, notifications, users, workspaceMembers, workspaces } from './db/schema'
 import { env } from './env'
-import { badRequest, forbidden, notFound } from './errors'
+import { badRequest, errorText, forbidden, notFound } from './errors'
 import { lockWorkspaceMembers, memberRoleTx } from './helpers'
 import { lockTree, type Tx } from './pageTree'
 import { permanentDeleteFrom, sharedPurgeGraceDays, workspaceRestoreMs } from './workspaceLive'
@@ -217,7 +217,7 @@ export async function purgeExpiredWorkspaces(now: Date, log: (msg: string) => vo
         await unlinkUploadBlobs(fileIds)
       }
     } catch (err) {
-      log(`[inkling] workspace purge failed ${c.id}: ${String(err)}`)
+      log(`[inkling] workspace purge failed ${c.id}: ${errorText(err)}`)
     }
   }
   return purged

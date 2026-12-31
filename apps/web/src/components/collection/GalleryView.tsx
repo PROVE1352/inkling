@@ -1,29 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
 import type { CollectionField, CollectionViewDTO, MemberDTO, RowDTO } from '@inkling/shared'
+import { fileItems, isPictureItem } from '@inkling/shared'
 import { applyView } from '../../lib/collection'
 import { useCovers } from '../../lib/collectionApi'
 import { galleryCardFields } from '../../lib/galleryFields'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { useWindowedRows } from '../../lib/useWindowedRows'
 import { FileTextIcon, PlusIcon } from '../Icons'
-import { FieldValue } from './cells/FieldValue'
+import { CardProps, cardGroups } from './CardProps'
 import { VoteCell } from './cells/VoteCell'
+import { useOpenRow } from './embedContext'
 import { useCollectionReadOnly } from './readOnlyContext'
 import { S } from './strings'
+import { RowMarks } from './RowMarks'
 
 const MIN_WIDTH = { sm: 180, md: 240, lg: 320 } as const
 const COVER_H = { sm: 96, md: 136, lg: 184 } as const
-const GAP = 12
-const TITLE_H = 40
+const GAP = 10
+const TITLE_H = 38
 const PROP_H = 24
 const VOTE_H = 34
 const VOTE_H_TOUCH = 48
 const MAX_PROPS = 6
-
-function isEmpty(v: unknown): boolean {
-  return v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)
-}
 
 /**
  * Gallery (card grid). Cards have a fixed height so rows of cards can be windowed with the
@@ -48,7 +46,7 @@ export function GalleryView({
   onCreateRow: () => void
   creatingRow?: boolean
 }) {
-  const navigate = useNavigate()
+  const openRow = useOpenRow(wsId)
   const readOnly = useCollectionReadOnly()
   const config = view.config
   const size = config.cardSize ?? 'md'
@@ -56,13 +54,18 @@ export function GalleryView({
   const covers = useCovers(pageId, coverMode === 'firstImage')
   const display = useMemo(() => applyView(rows, fields, config), [rows, fields, config])
   const cardAll = useMemo(() => galleryCardFields(fields, config).slice(0, MAX_PROPS), [fields, config])
-  const cardFields = useMemo(() => cardAll.filter((f) => f.type !== 'votes'), [cardAll])
+  // the labels share one line, every other property has its own (CardProps)
+  const propLines = useMemo(() => {
+    const { labels, others } = cardGroups(cardAll)
+    return (labels.length ? 1 : 0) + others.length
+  }, [cardAll])
   // votes have their own buttons, under the one that opens the row
   const votes = useMemo(() => cardAll.filter((f) => f.type === 'votes'), [cardAll])
   const voteH = useMediaQuery('(pointer: coarse)') ? VOTE_H_TOUCH : VOTE_H
   const coverOf = (row: RowDTO): string | null => {
     if (coverMode === 'cover') return row.coverUrl
     if (coverMode === 'firstImage') return covers.data?.[row.id] ?? row.coverUrl
+    if (coverMode === 'field') return fileItems(row.props[config.coverFieldId ?? '']).find(isPictureItem)?.url ?? row.coverUrl
     return null
   }
   // no card has a picture: no picture area either (looks at every row, not only the filtered ones, so
@@ -81,7 +84,7 @@ export function GalleryView({
 
   const cols = Math.max(1, Math.floor((width + GAP) / (MIN_WIDTH[size] + GAP)))
   const coverH = anyCover ? COVER_H[size] : 0
-  const cardH = coverH + TITLE_H + cardFields.length * PROP_H + (cardFields.length ? 8 : 0) + (votes.length ? votes.length * voteH + 6 : 0)
+  const cardH = coverH + TITLE_H + propLines * PROP_H + (propLines ? 8 : 0) + (votes.length ? votes.length * voteH + 6 : 0)
   const rowH = cardH + GAP
   const lineCount = Math.ceil(display.length / cols)
   const win = useWindowedRows({ count: lineCount, rowHeight: rowH, listRef, threshold: 30 })
@@ -90,7 +93,7 @@ export function GalleryView({
   for (let i = win.start; i < win.end; i++) lines.push(display.slice(i * cols, i * cols + cols))
 
   return (
-    <div className="pt-3">
+    <div className="pt-1.5">
       <div ref={listRef} style={{ paddingTop: win.padTop, paddingBottom: win.padBottom }}>
         {lines.map((line, li) => (
           <div
@@ -108,20 +111,20 @@ export function GalleryView({
               return (
                 <div
                   key={row.id}
-                  className="nd-print-avoid flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-app shadow-sm transition hover:shadow"
+                  className="nd-print-avoid nd-card flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-lg)]!"
                   style={{ height: cardH }}
                 >
                 <button
                   type="button"
-                  onClick={() => navigate(`/w/${wsId}/p/${row.id}`)}
-                  className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden rounded-lg text-left -outline-offset-2 hover:bg-hover/40"
+                  onClick={() => openRow(row.id)}
+                  className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-lg)] text-left -outline-offset-2"
                 >
                   {coverH > 0 && (
-                    <div className="w-full shrink-0 overflow-hidden bg-side/60" style={{ height: coverH }}>
+                    <div className="w-full shrink-0 overflow-hidden bg-hover" style={{ height: coverH }}>
                       {cover ? (
                         <img src={cover} alt="" loading="lazy" className="h-full w-full object-cover" />
                       ) : (
-                        <div className="flex h-full items-center justify-center text-3xl text-sub/40">
+                        <div className="flex h-full items-center justify-center text-3xl text-sub">
                           {row.icon ?? <FileTextIcon size={28} />}
                         </div>
                       )}
@@ -129,20 +132,15 @@ export function GalleryView({
                   )}
                   <div className="flex min-w-0 items-center gap-1.5 px-3" style={{ height: TITLE_H }}>
                     {row.icon && <span className="shrink-0">{row.icon}</span>}
-                    <span className="truncate text-sm font-medium text-ink">
+                    <span className="truncate text-[length:var(--nd-row-text)] font-medium text-ink" title={row.title}>
                       {row.title || <span className="text-sub">{S.untitled}</span>}
                     </span>
+                    <RowMarks row={row} />
                   </div>
-                  {cardFields.length > 0 && (
-                    <div className="flex min-w-0 flex-col px-3 pb-2">
-                      {cardFields.map((f) => (
-                        <div key={f.id} className="flex min-w-0 items-center overflow-hidden" style={{ height: PROP_H }}>
-                          {isEmpty(row.props[f.id]) ? null : (
-                            <FieldValue field={f} value={row.props[f.id]} members={members} rowProps={row.props} />
-                          )}
-                        </div>
-                      ))}
-                    </div>
+                  {propLines > 0 && (
+                    <span className="flex min-w-0 flex-col px-3 pb-2">
+                      <CardProps fields={cardAll} row={row} members={members} lines />
+                    </span>
                   )}
                 </button>
                 {votes.length > 0 && (
@@ -166,7 +164,8 @@ export function GalleryView({
           onClick={onCreateRow}
           disabled={creatingRow}
           data-print-hide
-          className="mt-1 flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
+          data-new-row
+          className="nd-grid-new"
         >
           <PlusIcon size={15} /> {S.newCard}
         </button>

@@ -187,6 +187,8 @@ export default {
   'cover.uploadFailed': 'Couldn\'t upload the cover.',
   'cover.alt': 'Cover',
   'cover.change': 'Change',
+  'cover.changeMenu': 'Change cover',
+  'cover.removeMenu': 'Remove cover',
   'cover.dropToSet': 'Drop to set as cover',
   'cover.add': 'Add cover',
 
@@ -218,6 +220,7 @@ export default {
   'comments.deleteThreadConfirm_other': 'Delete the whole thread? Its {count} replies go too. This cannot be undone.',
   'comments.block': 'Block',
   'comments.goToBlock': 'Go to block',
+  'comments.wholePage': 'On the whole page',
   'comments.blockGone': 'The commented paragraph was deleted',
   'comments.blockGoneHint': 'The paragraph this comment was written on is no longer on the page. If it is restored, the comment points to it again.',
   'comments.replyPlaceholder': 'Reply…',

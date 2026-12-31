@@ -7,14 +7,14 @@ import type { CollectionField, MemberDTO } from '@inkling/shared'
 import { ACTION_PROPS_MAX, FIELD_CAPS } from '@inkling/shared'
 import { useT } from '../../i18n'
 import { XIcon } from '../Icons'
+import { IconButton } from '../ui/Button'
 import { DefaultValueEditor } from './RowTemplateDefaults'
 
-const INPUT =
-  'w-full rounded-md border border-line bg-app px-2 py-1 text-sm text-ink outline-none focus:border-accent disabled:opacity-70'
+const INPUT = 'nd-field nd-db-field w-full'
 
-/** Fields an action may write (no formulas, rollups or automatic values). */
+/** Fields an action may write (no formulas, rollups or automatic values; no files, which belong to one row). */
 export function writableFields(fields: CollectionField[]): CollectionField[] {
-  return fields.filter((f) => FIELD_CAPS[f.type]?.write)
+  return fields.filter((f) => FIELD_CAPS[f.type]?.write && f.type !== 'files')
 }
 
 /** The value a field gets when it is added to the list. */
@@ -145,7 +145,7 @@ export function ActionValuesEditor({
         const f = byId.get(k)
         return (
           <div key={k} className="flex items-start gap-2">
-            <span className="w-28 shrink-0 truncate pt-1 text-xs text-sub" title={f?.name ?? k}>
+            <span className="w-28 shrink-0 truncate pt-1.5 text-[13px] text-sub" title={f?.name ?? k}>
               {f?.name ?? t('automation.value.deletedField')}
             </span>
             <div className="min-w-0 flex-1">
@@ -157,22 +157,16 @@ export function ActionValuesEditor({
               {f?.type === 'date' && <p className="mt-0.5 text-xs text-sub">{t('automation.value.dateHint')}</p>}
             </div>
             {!readOnly && (
-              <button
-                type="button"
-                onClick={() => remove(k)}
-                aria-label={t('automation.value.remove')}
-                title={t('automation.value.remove')}
-                className="rounded p-1 text-sub hover:bg-hover hover:text-red-600"
-              >
-                <XIcon size={13} />
-              </button>
+              <IconButton label={t('automation.value.remove')} onClick={() => remove(k)}>
+                <XIcon size={14} />
+              </IconButton>
             )}
           </div>
         )
       })}
       {!readOnly && addable.length > 0 && keys.length < ACTION_PROPS_MAX && (
         <select
-          className={`${INPUT} w-auto self-start text-xs`}
+          className={`${INPUT} w-auto self-start`}
           name="add-value-field"
           aria-label={t('automation.value.add')}
           value={pick}

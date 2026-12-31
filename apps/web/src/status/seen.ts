@@ -1,52 +1,68 @@
-// "The same problem at most once a day" for the admin status banner (docs/adr/1233-*).
-//
-// A problem is identified by `<item key>:<level>` (so a warning that becomes an error is new).
-// When the banner shows, every problem in it is stamped with the time; a problem stamped in the
-// last 24 hours does not raise the banner again. Stored per admin in localStorage — a convenience,
-// so a blocked or cleared storage only means the banner shows once more.
+// What the admin status strip at the foot of the app shows (docs/adr/2941-*): only what cannot wait, until it is
+// closed. A new failure shows at once, the same one again after a day. Everything else stands on the admin screen alone.
 
-export const SEEN_TTL_MS = 24 * 60 * 60 * 1000
+export type Problem = { key: string; level: string; data?: Record<string, unknown> }
+
+/**
+ * Something that worked has failed, or data is about to be lost: every error, a scheduled backup that did not
+ * happen, a disk running full. A setting that was never made, an ordinary new version and a hint are not.
+ */
+export function isUrgent(p: Problem): boolean {
+  if (p.level === 'error') return true
+  if (p.level !== 'warn') return false
+  if (p.key === 'backup.lastRun') return p.data?.reason === 'missed' || p.data?.reason === 'never'
+  return p.key === 'storage.dataDisk' || p.key === 'storage.backupDisk' || p.key === 'storage.instanceFuse'
+}
+
+/**
+ * The same news: the item, how bad it is, why, and which failure of a backup it was (each run that fails is one). Not
+ * the numbers or the time of a check, which change by themselves.
+ */
+export function problemId(p: Problem): string {
+  const why = p.data?.reason ?? p.data?.state ?? p.data?.latest
+  const failed = p.level === 'error' && p.key.startsWith('backup.') ? (p.data?.failedAt ?? p.data?.at) : undefined
+  return [p.key, p.level, why, failed].filter((x) => typeof x === 'string' && x).join(':')
+}
+
+/** Closing the strip is for a day: what still fails tomorrow is said again. */
+export const CLOSED_MS = 24 * 60 * 60 * 1000
+
+/** What was closed, and when. */
+export type Closed = Record<string, number>
+
 const MAX_ENTRIES = 100
+const storageKey = (userId: string) => `inkling-admin-status-closed:${userId}`
 
-export type SeenMap = Record<string, number>
-
-export const problemId = (p: { key: string; level: string }) => `${p.key}:${p.level}`
-
-const storageKey = (userId: string) => `inkling-admin-status-seen:${userId}`
-
-export function readSeen(userId: string): SeenMap {
+/**
+ * Closed on this browser. Per admin in localStorage: cleared storage only means the strip shows once more, and so does
+ * the list without times of 0.30.
+ */
+export function readClosed(userId: string): Closed {
   try {
     const raw = JSON.parse(localStorage.getItem(storageKey(userId)) ?? '{}') as unknown
-    if (!raw || typeof raw !== 'object') return {}
-    const out: SeenMap = {}
-    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) if (typeof v === 'number') out[k] = v
-    return out
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+    return Object.fromEntries(Object.entries(raw).filter((e): e is [string, number] => typeof e[1] === 'number'))
   } catch {
     return {}
   }
 }
 
-export function writeSeen(userId: string, seen: SeenMap): void {
+export function writeClosed(userId: string, closed: Closed): void {
   try {
-    localStorage.setItem(storageKey(userId), JSON.stringify(seen))
+    localStorage.setItem(storageKey(userId), JSON.stringify(Object.fromEntries(Object.entries(closed).slice(-MAX_ENTRIES))))
   } catch {
-    // storage unavailable: the banner may show again next time
+    // storage unavailable: the strip may show again next time
   }
 }
 
-/** Problems not shown in the last 24 h. */
-export function freshProblems<T extends { key: string; level: string }>(issues: T[], seen: SeenMap, now: number): T[] {
-  return issues.filter((p) => {
-    const at = seen[problemId(p)]
-    return !(typeof at === 'number' && now - at < SEEN_TTL_MS && at <= now)
-  })
+/** Closed less than a day ago and still there. One that was solved is forgotten, so that it is news when it comes back. */
+export const stillClosed = (closed: Closed, issues: Problem[], now: number): Closed => {
+  const there = new Set(issues.map(problemId))
+  // a time in the future is a clock that was wrong: not a reason to stay quiet
+  return Object.fromEntries(Object.entries(closed).filter(([id, at]) => there.has(id) && at <= now && now - at < CLOSED_MS))
 }
 
-/** The map after showing `issues` at `now`; expired entries are dropped and the size is bounded. */
-export function markShown(issues: { key: string; level: string }[], seen: SeenMap, now: number): SeenMap {
-  const out: SeenMap = {}
-  for (const [k, at] of Object.entries(seen)) if (now - at < SEEN_TTL_MS) out[k] = at
-  for (const p of issues) out[problemId(p)] = now
-  const entries = Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, MAX_ENTRIES)
-  return Object.fromEntries(entries)
+export const openProblems = <T extends Problem>(issues: T[], closed: Closed, now: number): T[] => {
+  const quiet = stillClosed(closed, issues, now)
+  return issues.filter((p) => isUrgent(p) && !(problemId(p) in quiet))
 }

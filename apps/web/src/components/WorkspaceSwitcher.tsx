@@ -23,7 +23,8 @@ import { Modal } from './Modal'
 import { GuestBadge } from './GuestBadge'
 import { WorkspaceSwitcherList } from './WorkspaceSwitcherList'
 import { WorkspaceOrganizer } from './WorkspaceOrganizer'
-import { Spinner } from './Spinner'
+import { Button } from './ui/Button'
+import { Input } from './ui/Field'
 import { useDismiss } from '../lib/useDismiss'
 import { t, useT } from '../i18n'
 
@@ -61,7 +62,7 @@ export function WorkspaceSwitcher({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-hover"
+        className="flex min-h-9 w-full items-center gap-2 rounded-lg py-1.5 pl-3 pr-2 text-left transition-colors duration-150 hover:bg-hover"
       >
         <WorkspaceAvatar name={current?.name ?? t('workspace.fallbackName')} icon={current?.icon} />
         <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
@@ -216,22 +217,17 @@ function CreateWorkspaceModal({
   return (
     <Modal open={open} onClose={onClose} title={t('workspace.new')}>
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <input
+        <Input
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={t('workspace.namePlaceholder')}
-          className="rounded-md border border-line bg-app px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          
         />
         {error && <p className="text-xs text-red-600">{error}</p>}
-        <button
-          type="submit"
-          disabled={create.isPending}
-          className="flex items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition duration-150 hover:opacity-90 active:scale-[.98] disabled:opacity-60"
-        >
-          {create.isPending && <Spinner size={16} className="border-white/40 border-t-white" />}
+        <Button type="submit" variant="primary" busy={create.isPending}>
           {t('common.create')}
-        </button>
+        </Button>
       </form>
     </Modal>
   )
@@ -277,22 +273,17 @@ function JoinWorkspaceModal({
   return (
     <Modal open={open} onClose={onClose} title={t('workspace.joinWithCode')}>
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <input
+        <Input
           autoFocus
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
           placeholder={t('workspace.codePlaceholder')}
-          className="rounded-md border border-line bg-app px-3 py-2 text-sm uppercase tracking-wider text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="uppercase tracking-wider"
         />
         {error && <p className="text-xs text-red-600">{error}</p>}
-        <button
-          type="submit"
-          disabled={join.isPending}
-          className="flex items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition duration-150 hover:opacity-90 active:scale-[.98] disabled:opacity-60"
-        >
-          {join.isPending && <Spinner size={16} className="border-white/40 border-t-white" />}
+        <Button type="submit" variant="primary" busy={join.isPending}>
           {t('workspace.join')}
-        </button>
+        </Button>
       </form>
     </Modal>
   )

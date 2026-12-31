@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
 import {
   ApiError,
   useCreateSnapshot,
@@ -10,9 +9,12 @@ import {
 import { useSnapshotDiff } from '../notificationsApi'
 import { relativeTime } from '../lib/time'
 import { ConfirmPopover } from './ConfirmPopover'
-import { DiffView } from './DiffView'
-import { HistoryIcon, RestoreIcon, XIcon } from './Icons'
+import { DiffView, MarkdownText } from './DiffView'
+import { HistoryIcon, RestoreIcon } from './Icons'
+import { Modal } from './Modal'
 import { Spinner } from './Spinner'
+import { Button } from './ui/Button'
+import { Segmented } from './ui/Field'
 import { t, useT, type TKey } from '../i18n'
 import type { SnapshotDTO } from '@inkling/shared'
 
@@ -83,20 +85,9 @@ export function HistoryModal({
   const [error, setError] = useState<string | null>(null)
   const [confirmRestore, setConfirmRestore] = useState(false)
   // 'diff' = compare the selected snapshot with the current document (docs/adr/1004-*).
-  const [mode, setMode] = useState<'preview' | 'diff'>('preview')
+  const [mode, setMode] = useState<'preview' | 'diff'>('diff')
   const preview = useSnapshotPreview(pageId, open && mode === 'preview' ? selected : null)
   const diff = useSnapshotDiff(pageId, open && mode === 'diff' ? selected : null, 'current')
-
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
-
-  if (!open) return null
 
   const list = snapshots.data ?? []
 
@@ -120,46 +111,16 @@ export function HistoryModal({
     })
   }
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-4 pt-[8dvh]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="nd-dialog flex max-h-[80dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-line bg-app shadow-xl"
-      >
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-            <HistoryIcon size={17} /> {t('history.title')}
-          </h2>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={doCreate}
-              disabled={create.isPending}
-              className="flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-xs text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60"
-            >
-              {create.isPending ? <Spinner size={14} /> : <HistoryIcon size={14} />}
-              {t('history.snapshotNow')}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t('common.close')}
-              className="rounded-md p-1 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-            >
-              <XIcon size={18} />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+  return (
+    <Modal open={open} onClose={onClose} title={t('history.title')} size="xl">
+      <div className="flex h-[min(48rem,76dvh)] flex-col gap-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row">
           {/* list */}
-          <div className="max-h-48 shrink-0 overflow-y-auto border-b border-line p-1.5 md:max-h-none md:w-64 md:border-b-0 md:border-r">
+          <div className="flex max-h-[40%] shrink-0 flex-col gap-1 md:max-h-none md:w-60">
+            <Button size="sm" busy={create.isPending} icon={<HistoryIcon size={14} />} onClick={doCreate} className="self-start">
+              {t('history.snapshotNow')}
+            </Button>
+            <div className="nd-scroll min-h-0 flex-1">
             {snapshots.isLoading ? (
               <div className="flex justify-center py-8">
                 <Spinner size={18} />
@@ -178,7 +139,7 @@ export function HistoryModal({
                     selected === s.id ? 'bg-active' : 'hover:bg-hover'
                   }`}
                 >
-                  <span className="truncate text-xs font-medium text-ink">
+                  <span className="truncate text-sm font-medium text-ink">
                     {s.step ? t('history.aiStep', { n: s.step.n }) : snapLabel(s.label)}
                   </span>
                   {snapStep(s.step) && <span className="truncate text-xs text-sub">{snapStep(s.step)}</span>}
@@ -194,26 +155,23 @@ export function HistoryModal({
               ))
             )}
           </div>
+          </div>
 
           {/* preview */}
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col rounded-lg bg-hover">
             {selected && (
-              <div className="sticky top-0 z-10 flex justify-end gap-1 border-b border-line bg-app px-3 py-1.5">
-                {(['preview', 'diff'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMode(m)}
-                    aria-pressed={mode === m}
-                    className={`rounded-md px-2 py-0.5 text-xs transition-colors duration-150 ${
-                      mode === m ? 'bg-active font-medium text-ink' : 'text-sub hover:bg-hover hover:text-ink'
-                    }`}
-                  >
-                    {m === 'preview' ? t('historyDiff.preview') : t('historyDiff.compare')}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label={t('history.title')}
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: 'diff', label: t('historyDiff.compare') },
+                  { value: 'preview', label: t('historyDiff.preview') },
+                ]}
+                className="self-start bg-transparent!"
+              />
             )}
+            <div className="nd-scroll min-h-0 flex-1">
             {!selected ? (
               <p className="px-4 py-10 text-center text-xs text-sub">
                 {t('history.selectHint')}
@@ -227,6 +185,7 @@ export function HistoryModal({
                 <p className="px-4 py-10 text-center text-xs text-red-600">{t('diff.loadFailed')}</p>
               ) : (
                 <div className="px-4 py-3">
+                  <p className="mb-2 text-xs text-sub">{t('historyDiff.legend')}</p>
                   <DiffView ops={diff.data.ops} large={diff.data.large} />
                 </div>
               )
@@ -239,15 +198,18 @@ export function HistoryModal({
                 {t('history.previewFailed')}
               </p>
             ) : (
-              <pre className="whitespace-pre-wrap break-words px-4 py-3 text-xs leading-relaxed text-ink">
-                {preview.data || t('history.emptyDoc')}
-              </pre>
+              <div className="px-2 py-3">
+                {preview.data ? <MarkdownText text={preview.data} /> : <p className="px-2 text-xs text-sub">{t('history.emptyDoc')}</p>}
+              </div>
             )}
           </div>
         </div>
+        </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-3">
-          <span className="min-w-0 flex-1 truncate text-xs text-red-600">{error}</span>
+        <div className="flex items-center justify-between gap-2">
+          <span role={error ? 'alert' : undefined} className="min-w-0 flex-1 text-xs text-red-600">
+            {error}
+          </span>
           <ConfirmPopover
             open={confirmRestore}
             onCancel={() => setConfirmRestore(false)}
@@ -255,23 +217,12 @@ export function HistoryModal({
             message={t('history.restoreConfirm')}
             confirmLabel={t('common.restore')}
           >
-            <button
-              type="button"
-              onClick={() => setConfirmRestore(true)}
-              disabled={!selected || restore.isPending}
-              className="flex shrink-0 items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition duration-150 hover:opacity-90 active:scale-[.98] disabled:opacity-50"
-            >
-              {restore.isPending ? (
-                <Spinner size={14} className="border-white/40 border-t-white" />
-              ) : (
-                <RestoreIcon size={14} />
-              )}
+            <Button variant="primary" busy={restore.isPending} disabled={!selected} icon={<RestoreIcon size={15} />} onClick={() => setConfirmRestore(true)}>
               {t('history.restoreThis')}
-            </button>
+            </Button>
           </ConfirmPopover>
         </div>
       </div>
-    </div>,
-    document.body,
+    </Modal>
   )
 }

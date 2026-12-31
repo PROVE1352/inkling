@@ -1,24 +1,24 @@
 import { assertWorkspaceRoom, fileStorageBytes } from '../quota/room'
 import { fileLimitApplies, fileLimitError, uploadCapBytes } from '../quota/files'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { currentRange, guestOutside, outOfRange } from '../tokenRange'
 import { assertPageEditable, suggestionRight } from '../editLock'
 import { existsSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
-import { readFile, rename, rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
 import type { FileDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import { db } from '../db/index'
 import { files } from '../db/schema'
-import { AppError, badRequest, notFound } from '../errors'
+import { AppError, badRequest, forbidden, notFound } from '../errors'
 import { PRIVATE_FILE_CACHE, SAFE_INLINE_MIME, sendStoredFile, uploadPath } from '../fileSend'
 import { idParam, requireMembership } from '../helpers'
 import { PERSON_FILES_PER_MINUTE } from '../requestLimit'
 import { memberOrGuestSql } from '../pageGrants'
 import { findVisiblePage } from '../pageDto'
+import { keepFile, tempUploadPath } from '../storedFiles'
 import { cutUploadError, streamToFile } from './exportImport'
 import { AGENT_UPLOAD_MAX_BYTES, agentUploadMime } from '../uploadCheck'
 import { assertAgentUploadsAllowed, assertDailyUploadBudget, mbText, recheckDailyUploadBudget } from '../agentUploads'
@@ -26,9 +26,11 @@ import { currentConnectionKey } from '../agentAccess'
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024
 
+const moveFilesSchema = z.object({ ids: z.array(z.uuid().toLowerCase()).min(1).max(1000), from: z.uuid().toLowerCase(), to: z.uuid().toLowerCase() })
+
 const uploadQuerySchema = z.object({
-  workspaceId: z.uuid(),
-  pageId: z.uuid().optional(),
+  workspaceId: z.uuid().toLowerCase(),
+  pageId: z.uuid().toLowerCase().optional(),
 })
 
 // Allowed upload MIME types: safe rasters + pdf + mp4/webm video + mpeg/mp4/wav audio + text/plain.
@@ -114,9 +116,9 @@ export async function registerFileRoutes(app: FastifyInstance): Promise<void> {
     const tooLarge = () =>
       capped ? fileLimitError(cap, cap + 1) : new AppError(413, 'PAYLOAD_TOO_LARGE', bearer ? `File is too large (max ${mbText(AGENT_UPLOAD_MAX_BYTES)} through a connection)` : 'File is too large (max 25MB)')
 
-    // Stream straight to a temp file next to the final location, then rename (docs/adr/0751-*).
+    // Stream straight to a temp file next to the final location (docs/adr/0751-*).
     // Previously toBuffer() held the whole file (up to 25 MB) per concurrent upload.
-    const tmp = uploadPath(`.upload-${randomUUID()}`)
+    const tmp = tempUploadPath()
     let size: number
     try {
       size = await streamToFile(mp.file, tmp, maxBytes)
@@ -138,39 +140,39 @@ export async function registerFileRoutes(app: FastifyInstance): Promise<void> {
       mime = typed.mime
     }
 
-    let row: { id: string }
-    try {
-      ;[row] = await db.transaction(async (tx) => {
-        await assertWorkspaceRoom(tx, workspaceId, { bytes: fileStorageBytes(size) }) // LIMIT_STORAGE, reserves the counted bytes
-        // Parallel uploads through a connection: count the day's bytes again under a per-person lock
-        if (bearer) await recheckDailyUploadBudget(tx, user.id)
-        return tx
-          .insert(files)
-          .values({
-            workspaceId,
-            pageId: filePageId,
-            name,
-            mime,
-            size,
-            createdBy: user.id,
-            uploadedVia: bearer ? (currentConnectionKey() ?? 'bearer') : null,
-          })
-          .returning({ id: files.id })
-      })
-      await rename(tmp, uploadPath(row.id))
-    } catch (err) {
-      await rm(tmp, { force: true })
-      throw err
-    }
+    const uploadedVia = bearer ? (currentConnectionKey() ?? 'bearer') : null
+    const id = await keepFile(tmp, { workspaceId, pageId: filePageId, name, mime, size, createdBy: user.id, uploadedVia }, async (tx) => {
+      await assertWorkspaceRoom(tx, workspaceId, { bytes: fileStorageBytes(size) }) // LIMIT_STORAGE, reserves the counted bytes
+      // Parallel uploads through a connection: count the day's bytes again under a per-person lock
+      if (bearer) await recheckDailyUploadBudget(tx, user.id)
+    })
 
     const dto: FileDTO = {
-      id: row.id,
-      url: `/files/${row.id}`,
+      id,
+      url: `/files/${id}`,
       name,
       mime,
       size,
     }
     return { file: dto }
+  })
+
+  // The pictures of a private page go with its blocks to another page ("add to another page", docs/adr/3043-*): a file
+  // is shown to whoever sees the page it belongs to, and the note itself goes to the trash. Only out of a private
+  // page, so nobody else loses sight of anything, and only what is asked for and belongs there.
+  app.post('/files/move', { preHandler: requireUser }, async (req) => {
+    const user = getUser(req)
+    if (req.authVia === 'bearer') throw forbidden('Only the web app moves files')
+    const { ids, from, to } = moveFilesSchema.parse(req.body)
+    const pagesOf = await Promise.all([findVisiblePage(from, user.id), findVisiblePage(to, user.id)])
+    const [a, b] = pagesOf
+    if (!a || !b || a.workspaceId !== b.workspaceId) throw notFound()
+    if (a.scope !== 'private') throw badRequest('Files move out of private pages only')
+    const role = await requireMembership(a.workspaceId, user.id)
+    await assertPageEditable(from, user.id, { role })
+    await assertPageEditable(to, user.id, { role })
+    const moved = await db.update(files).set({ pageId: to }).where(and(inArray(files.id, ids), eq(files.pageId, from))).returning({ id: files.id })
+    return { moved: moved.length }
   })
 
   // File metadata (for MCP read_file, docs/adr/1514-*): the download route's checks, without the

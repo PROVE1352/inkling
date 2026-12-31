@@ -67,11 +67,12 @@ export function voteEpoch(id: string): string {
  * Cheap change marker for a workspace: any page edit (doc store bumps pages.updated_at), trash /
  * restore, creation, rearranging, or collection field change alters it. One indexed aggregate over the
  * workspace's pages (pages_workspace_deleted_idx).
- * Hiding a page from AI touches no page row, so for a connection with hidden pages the access version is part of
- * it: an answer kept from before the change is not given again (docs/adr/2761-*).
+ * Hiding a page from AI touches no page row, and neither does taking a role from someone. So for a connection with
+ * hidden pages, and in a workspace with limited pages, the access version is part of it: an answer kept from before the change
+ * is not given again (docs/adr/2761-*, 3012-*).
  */
 export async function workspaceVersion(workspaceId: string): Promise<string> {
-  const ai = aiCacheKey() ? sql`(SELECT version::text FROM workspace_acl_versions WHERE workspace_id = ${workspaceId})` : sql`NULL::text`
+  const access = sql`(SELECT version::text FROM workspace_acl_versions WHERE workspace_id = ${workspaceId}${aiCacheKey() ? sql`` : sql` AND EXISTS (SELECT 1 FROM page_limits WHERE workspace_id = ${workspaceId})`})`
   // read before the rows, like every marker here
   const tree = `${BOOT_ID}:${treeEpochs.get(workspaceId) ?? 0}`
   const rows = (await db.execute(sql`
@@ -79,7 +80,7 @@ export async function workspaceVersion(workspaceId: string): Promise<string> {
       (SELECT max(greatest("updated_at", coalesce("deleted_at", "updated_at")))::text FROM "pages" WHERE "workspace_id" = ${workspaceId}) AS "a",
       (SELECT count(*)::text FROM "pages" WHERE "workspace_id" = ${workspaceId} AND "deleted_at" IS NULL) AS "b",
       (SELECT max("c"."updated_at")::text FROM "collections" "c" JOIN "pages" "p" ON "p"."id" = "c"."page_id" WHERE "p"."workspace_id" = ${workspaceId}) AS "c",
-      ${ai} AS "d"
+      ${access} AS "d"
   `)) as unknown as { a: string | null; b: string | null; c: string | null; d: string | null }[]
   const r = rows[0]
   return `${r?.a ?? ''}|${r?.b ?? ''}|${r?.c ?? ''}|${tree}${r?.d ? `|ai${r.d}` : ''}`

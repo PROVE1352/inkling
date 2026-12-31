@@ -14,6 +14,7 @@ import { closeConnectionsOfGonePages, closeUserConnections } from '../liveConnec
 import { forgetAccount } from '../rateLimitKey'
 import { broadcastToUser } from '../collab'
 import { lockTree, purgeDeletedSubtrees, type Tx } from '../pageTree'
+import { forgetQueuedActor } from '../rowHistory/store'
 import { recordAudit } from '../workspaceAdmin'
 import { AUDIT_NAME_ID_PAIRS } from './auditIds'
 import { purgeWorkspacesTx } from '../workspaceDeletion'
@@ -253,6 +254,9 @@ export async function deleteAccount(userId: string, opts: DeleteAccountOptions):
       purgedIds = purgeIds
     }
 
+    // cell values that wait to be stored lose the person; those of the pages below go with them (docs/adr/2820-*)
+    await forgetQueuedActor(tx, userId)
+
     // Private pages (and the trash's copies of them) elsewhere: deleted now, with their attachments.
     // Nobody else could see those files and every private page of the account goes, so no other page can
     // take them (docs/adr/2606-*).
@@ -269,7 +273,10 @@ export async function deleteAccount(userId: string, opts: DeleteAccountOptions):
     }
     // The change log keeps no foreign key to users or pages: private-page entries go, others lose the author.
     await tx.execute(sql`DELETE FROM page_changes WHERE owner_id = ${userId}`)
-    await tx.execute(sql`UPDATE page_changes SET actor_id = NULL WHERE actor_id = ${userId}`)
+    await tx.execute(sql`UPDATE page_changes SET actor_id = NULL, agent = NULL, run_id = NULL WHERE actor_id = ${userId}`)
+    // The row history likewise (docs/adr/2820-*): lines only this person could read go, others lose the author.
+    await tx.execute(sql`DELETE FROM row_changes WHERE owner_id = ${userId}`)
+    await tx.execute(sql`UPDATE row_changes SET actor_id = NULL, agent = NULL, run_id = NULL WHERE actor_id = ${userId}`)
     // Private templates (only their author sees them).
     await tx.execute(sql`DELETE FROM templates WHERE created_by = ${userId} AND scope = 'private'`)
     // Invitations addressed to the account's email.

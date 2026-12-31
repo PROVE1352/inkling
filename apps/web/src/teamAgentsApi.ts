@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { agentPropKey, agentRefOfCell } from '@inkling/shared'
-import type { SuggestOnlyDTO, TeamAgentsDTO, WorkspaceConnectionDTO } from '@inkling/shared'
-import { api, useMemberScope } from './api'
+import type { OldSuggestionDTO, SuggestionDTO, SuggestOnlyDTO, TeamAgentsDTO, WorkspaceConnectionDTO } from '@inkling/shared'
+import { api, ApiError, useMemberScope } from './api'
 
 // Team agents (docs/adr/1860-* .. 1866-*): the members' live agent connections (mention and assignee
 // pickers) and the workspace board. Kept out of api.ts like suggestionsApi.ts.
@@ -9,6 +9,7 @@ import { api, useMemberScope } from './api'
 export const qkTeamAgents = {
   connections: (wsId: string) => ['agentConnections', wsId] as const,
   board: (wsId: string, since: string) => ['teamAgents', wsId, since] as const,
+  old: (wsId: string) => ['teamAgents', wsId, 'old-suggestions'] as const,
 }
 
 /** Live connections of the workspace's members ("Bob · Claude Code"). Members only; empty for guests. */
@@ -37,6 +38,59 @@ export function useTeamAgents(wsId: string | undefined, since: string) {
     enabled: !!wsId && member,
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
+  })
+}
+
+/** The reader has looked at a result (docs/adr/3163-*). When it does not arrive the result is new again on the next visit, which is right. */
+export function markRunSeen(rowId: string): void {
+  void api<void>(`/api/pages/${rowId}/run-seen`, { method: 'PUT' }).catch(() => {})
+}
+
+/** Suggestions that have waited too long (docs/adr/3140-*); read when their list is opened. */
+export function useOldSuggestions(wsId: string) {
+  const member = useMemberScope(wsId)
+  return useQuery({
+    queryKey: qkTeamAgents.old(wsId),
+    queryFn: () => api<{ suggestions: OldSuggestionDTO[] }>(`/api/workspaces/${wsId}/old-suggestions`).then((r) => r.suggestions),
+    enabled: !!wsId && member,
+  })
+}
+
+/**
+ * Rejects these suggestions one after the other, each by the route of a single one, which asks for the right to do so.
+ * Answers how many it rejected; what was decided meanwhile, or may not be decided by this person any more, is passed over.
+ */
+export function useRejectSuggestions(wsId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      let done = 0
+      for (const id of ids) {
+        try {
+          await api<{ suggestion: SuggestionDTO }>(`/api/suggestions/${id}/reject`, { method: 'POST', body: '{}' })
+          done++
+        } catch (err) {
+          if (!(err instanceof ApiError) || ![403, 404, 409].includes(err.status)) throw err
+        }
+      }
+      return done
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['teamAgents', wsId] })
+      qc.invalidateQueries({ queryKey: ['pageSuggestions'] })
+    },
+  })
+}
+
+/** Give back a row one of the reader's own agents has claimed (docs/adr/3080-*). */
+export function useReleaseRow(wsId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (rowId: string) => api<{ released: boolean }>(`/api/pages/${rowId}/claims`, { method: 'DELETE' }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['teamAgents', wsId] })
+      qc.invalidateQueries({ queryKey: ['collection'] })
+    },
   })
 }
 

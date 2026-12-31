@@ -22,7 +22,7 @@ import type {
   WorkspaceGuestDTO,
   WorkspaceRole,
 } from '@inkling/shared'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { pageGrants, pageInvites, pages, users, workspaces } from '../db/schema'
 import { getUser, requireUser } from '../auth'
 import { AppError, badRequest, forbidden, logSafeError, notFound } from '../errors'
@@ -34,10 +34,12 @@ import { subtreeIds } from '../editLock'
 import { effectiveLevel, isManager, nearestGrants } from '../pageGrants'
 import { loadPolicy, recordAudit } from '../workspaceAdmin'
 import { refreshUserAccess } from '../liveAccess'
-import { closeUserPageConnections, closeUserWorkspaceConnections } from '../liveConnections'
+import { closeUserWorkspaceConnections } from '../liveConnections'
 import { verificationEnforced } from '../accounts'
 import { mailEnabled } from '../env'
 import { appOrigin, pageInviteMail, sendMail } from '../mail'
+import { isPrivate, notPrivateSql, openToAll, openToAllSql, seesPageSql } from '../sight'
+import type { StoredScope } from '../sight'
 
 /**
  * People with access to a page tree and guests (docs/adr/1250-*, 1251-*).
@@ -81,8 +83,10 @@ function mayInviteGuests(policy: GuestInvitePolicy, role: WorkspaceRole, myLevel
   }
 }
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
 interface Ctx {
-  page: { id: string; workspaceId: string; title: string; scope: 'shared' | 'private' }
+  page: { id: string; workspaceId: string; title: string; scope: StoredScope }
   role: WorkspaceRole
   myLevel: PageAccessLevel
   canManage: boolean
@@ -90,23 +94,39 @@ interface Ctx {
   policy: GuestInvitePolicy
 }
 
-async function loadCtx(pageId: string, userId: string): Promise<Ctx> {
-  const page = await findVisiblePage(pageId, userId)
+async function loadCtx(pageId: string, userId: string, tx?: Tx): Promise<Ctx> {
+  const page = await findVisiblePage(pageId, userId, tx)
   if (!page) throw notFound()
   // Members only: a guest never sees the access list (docs/adr/1252-*).
-  const role = await requireMembership(page.workspaceId, userId)
-  const nearest = (await nearestGrants(db, [pageId], userId)).get(pageId)?.level ?? null
-  const myLevel = page.scope === 'private' ? 'full' : (effectiveLevel(role, nearest) ?? 'view')
-  const policy = (await loadPolicy(db, page.workspaceId)).guestInvitePolicy ?? 'admins'
-  const shared = page.scope === 'shared'
+  const role = tx ? await memberRoleTx(tx, page.workspaceId, userId) : await requireMembership(page.workspaceId, userId)
+  if (!role) throw forbidden()
+  const nearest = (await nearestGrants(tx ?? db, [pageId], userId)).get(pageId)?.level ?? null
+  const myLevel = isPrivate(page) ? 'full' : (effectiveLevel(role, nearest) ?? 'view')
+  const policy = (await loadPolicy(tx ?? db, page.workspaceId)).guestInvitePolicy ?? 'admins'
+  const shared = !isPrivate(page)
+  const canManage = shared && (isManager(role) || myLevel === 'full')
   return {
     page: { id: page.id, workspaceId: page.workspaceId, title: page.title, scope: page.scope },
     role,
     myLevel,
-    canManage: shared && (isManager(role) || myLevel === 'full'),
-    canInviteGuests: shared && mayInviteGuests(policy, role, myLevel),
+    canManage,
+    // inviting someone to a limited page opens it for them: only who decides about the limit does that (docs/adr/3012-*)
+    canInviteGuests: shared && mayInviteGuests(policy, role, myLevel) && (canManage || openToAll(page)),
     policy,
   }
+}
+
+/**
+ * A change of who has access, with the actor's rights as they are once the locks are held: what was read before may be from before a
+ * limit, a lower level or another guest policy (docs/adr/3012-*). `settle`: the change decides who may write.
+ */
+function underLock<T>(ctx: Ctx, actorId: string, fn: (tx: Tx, now: Ctx) => Promise<T>, settle = true): Promise<T> {
+  return writeTx(async (tx) => {
+    await lockTree(tx, ctx.page.workspaceId)
+    await lockWorkspaceMembers(tx, ctx.page.workspaceId)
+    if (settle) await bumpAcl(tx, ctx.page.workspaceId)
+    return fn(tx, await loadCtx(ctx.page.id, actorId, tx))
+  })
 }
 
 /** Rows on the page's path, nearest per person (the ones that decide), with names and guest flags. */
@@ -118,7 +138,8 @@ async function peopleOnPath(pageId: string, workspaceId: string, viewerId: strin
       SELECT p.id, p.parent_id, u.depth + 1 FROM pages p JOIN up u ON p.id = u.parent_id WHERE u.depth < 64
     )
     SELECT DISTINCT ON (g.user_id) g.user_id AS "userId", g.level, g.page_id AS "pageId",
-           u.name, u.email, p.title, (p.scope = 'shared' OR p.created_by = ${viewerId}) AS "titleVisible",
+           u.name, u.email, p.title, ${seesPageSql(sql`p`, viewerId)} AS "titleVisible",
+           inkling_sees(${pageId}::uuid, g.user_id) AS sees,
            NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = ${workspaceId} AND m.user_id = g.user_id) AS guest
       FROM up
       JOIN page_grants g ON g.page_id = up.id
@@ -133,6 +154,7 @@ async function peopleOnPath(pageId: string, workspaceId: string, viewerId: strin
     email: string
     title: string
     titleVisible: boolean
+    sees: boolean
     guest: boolean
   }[]
   return rows
@@ -143,6 +165,7 @@ async function peopleOnPath(pageId: string, workspaceId: string, viewerId: strin
       level: r.guest && r.level === 'full' ? ('edit' as const) : r.level,
       guest: r.guest,
       inheritedFrom: r.pageId === pageId ? null : { pageId: r.pageId, title: r.titleVisible ? r.title : '' },
+      ...(r.sees ? {} : { blocked: true as const }),
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || (a.userId < b.userId ? -1 : 1))
 }
@@ -163,49 +186,36 @@ async function invitesOf(pageId: string): Promise<PageInviteDTO[]> {
 }
 
 async function accessDTO(ctx: Ctx, viewerId: string): Promise<PageAccessDTO> {
-  const isPrivate = ctx.page.scope === 'private'
+  const own = isPrivate(ctx.page)
   // A guest's address is for whoever manages this list (like the workspace guest list); members' addresses
   // are on the members list anyway.
   const seesGuestEmails = ctx.canManage || ctx.canInviteGuests
-  const people = isPrivate ? [] : await peopleOnPath(ctx.page.id, ctx.page.workspaceId, viewerId)
+  const people = own ? [] : await peopleOnPath(ctx.page.id, ctx.page.workspaceId, viewerId)
   return {
     pageId: ctx.page.id,
     people: seesGuestEmails ? people : people.map((p) => (p.guest ? { ...p, email: '' } : p)),
-    invites: !isPrivate && (ctx.canManage || ctx.canInviteGuests) ? await invitesOf(ctx.page.id) : [],
+    invites: !own && (ctx.canManage || ctx.canInviteGuests) ? await invitesOf(ctx.page.id) : [],
     myLevel: ctx.myLevel,
     canManage: ctx.canManage,
     canInviteGuests: ctx.canInviteGuests,
     guestPolicy: ctx.policy,
-    private: isPrivate,
+    private: own,
   }
 }
 
 /**
- * Writes one row inside the page-tree lock with a new access version. Re-reads the target's role and
- * the page under the lock. Returns whether anything changed.
+ * Writes one row inside the page-tree lock with a new access version. Everything that allows it is read again
+ * under the lock. Returns whether anything changed.
  */
 async function writeRow(
-  ctx: Ctx,
+  before: Ctx,
   actor: { id: string; name: string },
   targetId: string,
   level: PageAccessLevel,
 ): Promise<boolean> {
-  return db.transaction(async (tx) => {
-    await lockTree(tx, ctx.page.workspaceId)
-    await lockWorkspaceMembers(tx, ctx.page.workspaceId)
-    await bumpAcl(tx, ctx.page.workspaceId)
-    const [p] = await tx
-      .select({ scope: pages.scope, deletedAt: pages.deletedAt })
-      .from(pages)
-      .where(eq(pages.id, ctx.page.id))
-      .limit(1)
-    if (!p || p.deletedAt) throw notFound()
-    if (p.scope !== 'shared') throw badRequest('Private pages are their author’s only')
-    const myRole = await memberRoleTx(tx, ctx.page.workspaceId, actor.id)
-    if (myRole !== ctx.role) throw forbidden()
+  return underLock(before, actor.id, async (tx, ctx) => {
+    await assertMayChange(ctx, actor.id, targetId, level, tx)
     const targetRole = await memberRoleTx(tx, ctx.page.workspaceId, targetId)
-    if (isManager(targetRole)) throw badRequest('Owners and admins always have full access')
-    if (!targetRole && level === 'full') throw badRequest('Guests can have view, comment or edit access')
     const [existing] = await tx
       .select({ level: pageGrants.level })
       .from(pageGrants)
@@ -221,8 +231,8 @@ async function writeRow(
     }
     await tx
       .insert(pageGrants)
-      .values({ pageId: ctx.page.id, userId: targetId, level, createdBy: actor.id })
-      .onConflictDoUpdate({ target: [pageGrants.pageId, pageGrants.userId], set: { level, updatedAt: new Date() } })
+      .values({ pageId: ctx.page.id, userId: targetId, level, createdBy: actor.id, updatedAt: sql`clock_timestamp()` })
+      .onConflictDoUpdate({ target: [pageGrants.pageId, pageGrants.userId], set: { level, updatedAt: sql`clock_timestamp()` } })
     const [who] = await tx.select({ name: users.name }).from(users).where(eq(users.id, targetId)).limit(1)
     await recordAudit(tx, {
       workspaceId: ctx.page.workspaceId,
@@ -237,10 +247,10 @@ async function writeRow(
   })
 }
 
-/** Checks what the caller may do to `targetId`'s row (role read now; the write re-reads it under the lock). */
-async function assertMayChange(ctx: Ctx, actorId: string, targetId: string, level: PageAccessLevel | null): Promise<void> {
-  if (ctx.page.scope !== 'shared') throw badRequest('Private pages are their author’s only')
-  const targetRole = await memberRoleTx(db, ctx.page.workspaceId, targetId)
+/** Checks what the caller may do to `targetId`'s row: before anything else, and again under the lock (`tx`). */
+async function assertMayChange(ctx: Ctx, actorId: string, targetId: string, level: PageAccessLevel | null, tx: Pick<Tx, 'select' | 'execute'> = db): Promise<void> {
+  if (isPrivate(ctx.page)) throw badRequest('Private pages are their author’s only')
+  const targetRole = await memberRoleTx(tx, ctx.page.workspaceId, targetId)
   if (targetId === actorId && !isManager(ctx.role) && level !== null) {
     throw badRequest('Ask someone with full access to change your own access')
   }
@@ -251,7 +261,7 @@ async function assertMayChange(ctx: Ctx, actorId: string, targetId: string, leve
   } else {
     // A new guest needs the guest policy, even for owners and admins (policy 'off' means nobody);
     // an existing guest's row can be lowered, changed or removed by whoever manages the page.
-    const [row] = await db
+    const [row] = await tx
       .select({ level: pageGrants.level })
       .from(pageGrants)
       .where(and(eq(pageGrants.pageId, ctx.page.id), eq(pageGrants.userId, targetId)))
@@ -282,20 +292,27 @@ async function leavingRaises(tx: Pick<typeof db, 'execute' | 'select'>, ctx: Ctx
   return levelRank(after) > levelRank(before)
 }
 
-const userParams = z.object({ id: z.uuid(), userId: z.uuid() })
-const inviteParams = z.object({ id: z.uuid(), inviteId: z.uuid() })
+const userParams = z.object({ id: z.uuid().toLowerCase(), userId: z.uuid().toLowerCase() })
+const inviteParams = z.object({ id: z.uuid().toLowerCase(), inviteId: z.uuid().toLowerCase() })
 const tokenParams = z.object({ token: z.string().min(20).max(100) })
 const candidatesQuery = z.object({ q: z.string().trim().max(320).default('') })
 
-async function loadInvite(token: string) {
-  const [row] = (await db.execute(sql`
-    SELECT i.id, i.page_id AS "pageId", i.email, i.level, i.expires_at AS "expiresAt",
-           p.workspace_id AS "workspaceId", p.title, w.name AS "workspaceName", iu.name AS "invitedBy"
+/**
+ * A live invitation by its secret address. One to a page the invited person would not see after accepting it is not valid: a limit above
+ * the page, or one the page brought along since (docs/adr/3012-*, 3014-*). It is valid again when that limit is gone. A limit of the page's
+ * own lets the invited pass, and only them: for another address there is no such invitation (`invited`).
+ */
+async function loadInvite(token: string, exec: Pick<typeof db, 'execute'> = db) {
+  const [row] = (await exec.execute(sql`
+    SELECT i.id, i.page_id AS "pageId", i.email, i.level, i.expires_at AS "expiresAt", i.created_at AS "createdAt",
+           p.workspace_id AS "workspaceId", p.title, w.name AS "workspaceName", iu.name AS "invitedBy", NOT ${openToAllSql(sql`p`)} AS limited
       FROM page_invites i
-      JOIN pages p ON p.id = i.page_id AND p.deleted_at IS NULL AND p.scope = 'shared'
+      JOIN pages p ON p.id = i.page_id AND p.deleted_at IS NULL AND ${notPrivateSql(sql`p`)}
       JOIN workspaces w ON w.id = p.workspace_id AND w.deleted_at IS NULL
       LEFT JOIN users iu ON iu.id = i.invited_by
      WHERE i.token_hash = ${sha256(token)} AND i.expires_at > now()
+       AND (${openToAllSql(sql`p`)} OR NOT EXISTS (
+         SELECT 1 FROM inkling_limits_from(p.id) l WHERE NOT (l.page_id = p.id AND (l.origin = 'own' OR i.created_at > l.set_at))))
   `)) as unknown as {
     id: string
     pageId: string
@@ -304,10 +321,22 @@ async function loadInvite(token: string) {
     workspaceId: string
     title: string
     workspaceName: string
+    createdAt: string | Date
     invitedBy: string | null
+    limited: boolean
   }[]
-  if (!row) throw notFound('INVALID_INVITE', 'This invitation is not valid any more')
+  if (!row) throw invalidInvite()
   return row
+}
+
+const invalidInvite = () => notFound('INVALID_INVITE', 'This invitation is not valid any more')
+
+/** The invitation, and whether it is for this account. */
+async function invited(token: string, userId: string) {
+  const inv = await loadInvite(token)
+  const matches = await emailMatches(userId, inv.email)
+  if (!matches && inv.limited) throw invalidInvite()
+  return { inv, matches }
 }
 
 /**
@@ -359,19 +388,15 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
     }
     if (!targetId) {
       // No account with that address we can trust: an invitation (guests only, so the guest policy decides).
-      if (!ctx.canInviteGuests) {
-        throw forbidden('The workspace settings do not allow you to share this page with people outside the workspace')
-      }
-      if (ctx.page.scope !== 'shared') throw badRequest('Private pages are their author’s only')
       if (body.level === 'full') throw badRequest('Guests can have view, comment or edit access')
-      if (!isManager(ctx.role) && levelRank(body.level) > levelRank(ctx.myLevel)) throw forbidden('You cannot give more access than you have')
+      assertMayInvite(ctx, body.level)
       return createInvite(req, ctx, user, body.email!.toLowerCase(), body.level)
     }
     const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.id, targetId)).limit(1)
     if (!exists) throw notFound()
     await assertMayChange(ctx, user.id, targetId, body.level)
     const changed = await writeRow(ctx, user, targetId, body.level)
-    if (changed) closeUserPageConnections(targetId, await subtreeIds(db, ctx.page.id))
+    if (changed) await refreshUserAccess(targetId, ctx.page.workspaceId) // in place (docs/adr/3148-*)
     return { access: await accessDTO(await loadCtx(ctx.page.id, user.id), user.id) }
   })
 
@@ -383,13 +408,11 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
     // a fuller row above) would lift you to that level, so it needs the same right as anyone else's row.
     const self = userId === user.id
     if (!self) await assertMayChange(ctx, user.id, userId, null)
-    const removed = await db.transaction(async (tx) => {
-      await lockTree(tx, ctx.page.workspaceId)
-      await lockWorkspaceMembers(tx, ctx.page.workspaceId)
-      if (self && !ctx.canManage && (await leavingRaises(tx, ctx, id, user.id))) {
+    const removed = await underLock(ctx, user.id, async (tx, now) => {
+      if (!self) await assertMayChange(now, user.id, userId, null, tx)
+      else if (!now.canManage && (await leavingRaises(tx, now, id, user.id))) {
         throw forbidden('Ask someone with full access to change your own access')
       }
-      await bumpAcl(tx, ctx.page.workspaceId)
       const rows = await tx
         .delete(pageGrants)
         .where(and(eq(pageGrants.pageId, id), eq(pageGrants.userId, userId)))
@@ -406,7 +429,7 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
       return true
     })
     if (!removed) throw notFound()
-    closeUserPageConnections(userId, await subtreeIds(db, id))
+    await refreshUserAccess(userId, ctx.page.workspaceId)
     return { access: await accessDTO(await loadCtx(id, user.id), user.id) }
   })
 
@@ -414,11 +437,13 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
     const user = getUser(req)
     const { id, inviteId } = inviteParams.parse(req.params)
     const ctx = await loadCtx(id, user.id)
-    if (!(ctx.canManage || ctx.canInviteGuests)) throw forbidden()
-    const rows = await db
-      .delete(pageInvites)
-      .where(and(eq(pageInvites.id, inviteId), eq(pageInvites.pageId, id)))
-      .returning({ id: pageInvites.id })
+    const rows = await underLock(ctx, user.id, async (tx, now) => {
+      if (!(now.canManage || now.canInviteGuests)) throw forbidden()
+      return tx
+        .delete(pageInvites)
+        .where(and(eq(pageInvites.id, inviteId), eq(pageInvites.pageId, id)))
+        .returning({ id: pageInvites.id })
+    }, false)
     if (!rows.length) throw notFound()
     return { access: await accessDTO(ctx, user.id) }
   })
@@ -484,7 +509,7 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
     const user = getUser(req)
     const id = idParam(req.params)
     const body = removeGuestsSchema.parse(req.body)
-    const removed = await db.transaction(async (tx) => {
+    const removed = await writeTx(async (tx) => {
       await lockTree(tx, id)
       await lockWorkspaceMembers(tx, id)
       await bumpAcl(tx, id)
@@ -524,13 +549,13 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
     async (req) => {
       const user = getUser(req)
       const { token } = tokenParams.parse(req.params)
-      const inv = await loadInvite(token)
+      const { inv, matches } = await invited(token, user.id)
       const preview: PageInvitePreviewDTO = {
         workspaceName: inv.workspaceName,
         pageTitle: inv.title,
         level: inv.level,
         invitedBy: inv.invitedBy,
-        emailMatches: await emailMatches(user.id, inv.email),
+        emailMatches: matches,
       }
       return { invite: preview }
     },
@@ -542,17 +567,18 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
     async (req) => {
       const user = getUser(req)
       const { token } = tokenParams.parse(req.params)
-      const inv = await loadInvite(token)
+      const { inv, matches } = await invited(token, user.id)
       // A forwarded link is not an invitation: the account must have the invited address.
-      if (!(await emailMatches(user.id, inv.email))) {
+      if (!matches) {
         throw new AppError(403, 'INVITE_EMAIL_MISMATCH', 'This invitation is for another email address')
       }
-      await db.transaction(async (tx) => {
+      await writeTx(async (tx) => {
         await lockTree(tx, inv.workspaceId)
         await lockWorkspaceMembers(tx, inv.workspaceId)
         await bumpAcl(tx, inv.workspaceId)
+        await loadInvite(token, tx) // a limit may have come while this waited
         const gone = await tx.delete(pageInvites).where(eq(pageInvites.id, inv.id)).returning({ id: pageInvites.id })
-        if (!gone.length) throw notFound('INVALID_INVITE', 'This invitation is not valid any more')
+        if (!gone.length) throw invalidInvite()
         // A member already sees the page; their level stays what it is.
         if (await memberRoleTx(tx, inv.workspaceId, user.id)) return
         const [cur] = await tx
@@ -563,8 +589,9 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
         if (cur && levelRank(cur.level) >= levelRank(inv.level)) return
         await tx
           .insert(pageGrants)
-          .values({ pageId: inv.pageId, userId: user.id, level: inv.level, createdBy: null })
-          .onConflictDoUpdate({ target: [pageGrants.pageId, pageGrants.userId], set: { level: inv.level, updatedAt: new Date() } })
+          // dated by the invitation: a limit the page brought along since then is not opened by it (docs/adr/3014-*)
+          .values({ pageId: inv.pageId, userId: user.id, level: inv.level, createdBy: null, updatedAt: new Date(inv.createdAt) })
+          .onConflictDoUpdate({ target: [pageGrants.pageId, pageGrants.userId], set: { level: inv.level } })
         await recordAudit(tx, {
           workspaceId: inv.workspaceId,
           actor: user,
@@ -579,6 +606,12 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
   )
 }
 
+function assertMayInvite(ctx: Ctx, level: GuestAccessLevel): void {
+  if (isPrivate(ctx.page)) throw badRequest('Private pages are their author’s only')
+  if (!ctx.canInviteGuests) throw forbidden('The workspace settings do not allow you to share this page with people outside the workspace')
+  if (!isManager(ctx.role) && levelRank(level) > levelRank(ctx.myLevel)) throw forbidden('You cannot give more access than you have')
+}
+
 async function createInvite(
   req: FastifyRequest,
   ctx: Ctx,
@@ -588,7 +621,8 @@ async function createInvite(
 ): Promise<SetPageAccessResult> {
   const token = randomBytes(24).toString('base64url')
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 86_400_000)
-  const invite = await db.transaction(async (tx) => {
+  const invite = await underLock(ctx, actor.id, async (tx, now) => {
+    assertMayInvite(now, level)
     const [{ n }] = (await tx.execute(sql`
       SELECT (SELECT count(*) FROM page_grants WHERE page_id = ${ctx.page.id})
            + (SELECT count(*) FROM page_invites WHERE page_id = ${ctx.page.id} AND expires_at > now()) AS n
@@ -608,7 +642,7 @@ async function createInvite(
       after: { email, level },
     })
     return row
-  })
+  }, false)
   const url = `${appOrigin(req)}/invite/page/${token}`
   let mailed = false
   // invitation mail turned off (DISABLED_FEATURES email-invites, docs/adr/2507-*): the link is handed back instead

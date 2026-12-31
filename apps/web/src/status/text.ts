@@ -68,7 +68,9 @@ export function itemValue(it: StatusItem): string {
     case 'storage.database':
       return it.level === 'off' ? tk('adminStatus.storage.off') : tk(`${k}.ok`, { size: fmtBytes(d.bytes) })
     case 'storage.uploads':
-      return it.level === 'off' ? tk('adminStatus.storage.off') : tk(`${k}.ok`, { size: fmtBytes(d.bytes), count: num(d.files) })
+      return it.level === 'off'
+        ? tk('adminStatus.storage.off')
+        : [tk(`${k}.ok`, { size: fmtBytes(d.bytes), count: num(d.files) }), ...(num(d.strayFiles) > 0 ? [tk(`${k}.stray`, { size: fmtBytes(d.strayBytes), count: num(d.strayFiles) })] : [])].join(' · ')
     case 'storage.largePages':
       return it.level === 'off' ? tk('adminStatus.storage.off') : tk(`${k}.ok`, { count: num(d.count) })
     case 'storage.instanceFuse':

@@ -434,7 +434,7 @@
   // Blocks rise into place as they are scrolled to. Blocks already on screen at load stay as they are.
   feature('reveal', () => {
     if (!canAnimate()) return
-    const picked = $$('[data-reveal], .section-head, .step, .grid > .card, .stat, .shot, .fig, .split > *, .points > li, .callout, .ill, .scene, .feature > *').filter(
+    const picked = $$('[data-reveal], .section-head, .step, .grid > .card, .stat, .shot, .fig, .split > *, .points > li, .callout, .ill, .feature > *').filter(
       (n) => !n.closest('.hero') && n.getBoundingClientRect().top > window.innerHeight * 0.92,
     )
     // A block inside a block that already moves does not move a second time.
@@ -524,34 +524,5 @@
       },
       { threshold: 0.25 },
     ).observe(demo)
-  })
-
-  // Promo video: plays (muted) while it is on screen and stops when it leaves. Not with reduced motion or
-  // data saver, and not again once the viewer has paused it.
-  feature('video', () => {
-    const video = $('.promo-shot video')
-    if (!video || reduced() || !('IntersectionObserver' in window)) return
-    if (navigator.connection && navigator.connection.saveData) return
-    let auto = false
-    let stopped = false
-    video.addEventListener('pause', () => {
-      if (!auto) stopped = true
-      auto = false
-    })
-    new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting && !stopped && video.paused) {
-            video.muted = true
-            const p = video.play()
-            if (p && p.catch) p.catch(() => {})
-          } else if (!e.isIntersecting && !video.paused) {
-            auto = true
-            video.pause()
-          }
-        }
-      },
-      { threshold: 0.6 },
-    ).observe(video)
   })
 })()

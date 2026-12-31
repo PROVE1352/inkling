@@ -1,5 +1,4 @@
 import { createContext, useContext, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
 import {
   DndContext,
   MouseSensor,
@@ -18,19 +17,25 @@ import type {
   RowDTO,
   ViewConfig,
 } from '@inkling/shared'
-import { fmtMonthYear, useT, weekdayNames } from '../../i18n'
+import { fmtDate, fmtMonthYear, useT, weekdayNames } from '../../i18n'
 import { applyView } from '../../lib/collection'
 import { toISODate, todayISODate } from '../../lib/time'
 import { useIsPhone } from '../../lib/useMediaQuery'
 import { ChevronRightIcon, PlusIcon } from '../Icons'
+import { Button, IconButton } from '../ui/Button'
+import { RowText } from '../ui/Group'
+import { useOpenRow } from './embedContext'
 import { useCollectionReadOnly, useCollectionSetupLocked } from './readOnlyContext'
 
 // Values are 'YYYY-MM-DD' strings (M3 convention). Build them from local fields (toISODate) to
 // avoid UTC drift, and do all matching/comparison on the strings (no toISOString / Date compares).
 
 const MAX_CHIPS = 3
-// On phones the 7 columns are squeezed to the screen width, so cells are narrow: 2 chips + "+N".
-const MAX_CHIPS_PHONE = 2
+// A phone's seven columns are too narrow for words: a day shows dots, and the chosen day's rows stand under the month.
+const MAX_DOTS = 3
+
+/** 'YYYY-MM-DD' → "January 3, Sun", from its own parts: parsed as a string it would be UTC */
+const dayName = (ymd: string) => fmtDate(new Date(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)), { month: 'long', day: 'numeric', weekday: 'short' })
 
 type Cell = { date: string; day: number; inMonth: boolean; isToday: boolean }
 
@@ -40,9 +45,9 @@ const CalDnd = createContext<{ activeId: string | null; overDay: string | null }
 })
 
 // Row chip inside a day cell: draggable (moves the date), click opens the page.
-function Chip({ row, wsId }: { row: RowDTO; wsId: string }) {
+function Chip({ row, wsId, line = false }: { row: RowDTO; wsId: string; /** a line of the chosen day (phones) */ line?: boolean }) {
   const t = useT()
-  const navigate = useNavigate()
+  const openRow = useOpenRow(wsId)
   const { activeId } = useContext(CalDnd)
   const readOnly = useCollectionReadOnly()
   const { setNodeRef, listeners, attributes } = useDraggable({ id: row.id, disabled: readOnly })
@@ -52,13 +57,11 @@ function Chip({ row, wsId }: { row: RowDTO; wsId: string }) {
       ref={setNodeRef}
       {...listeners}
       {...attributes}
-      onClick={() => navigate(`/w/${wsId}/p/${row.id}`)}
+      onClick={() => openRow(row.id)}
       title={row.title || t('common.untitled')}
-      className={`cursor-pointer truncate rounded bg-accent-soft px-0.5 py-0.5 text-xs leading-tight text-accent hover:opacity-90 sm:px-1.5 ${
-        dragging ? 'opacity-40' : ''
-      }`}
+      className={`cursor-pointer ${line ? 'nd-row nd-card' : 'nd-card truncate rounded-[0.375rem]! px-1.5 py-1 text-xs leading-4'} ${dragging ? 'opacity-40' : ''}`}
     >
-      {row.title || t('common.untitled')}
+      {line ? <RowText title={row.title || t('common.untitled')} /> : row.title || t('common.untitled')}
     </div>
   )
 }
@@ -68,61 +71,77 @@ function DayCell({
   rows,
   wsId,
   onCreate,
+  phone,
+  chosen,
+  onChoose,
 }: {
   cell: Cell
   rows: RowDTO[]
   wsId: string
   onCreate: (date: string) => void
+  phone: boolean
+  chosen: boolean
+  onChoose: (date: string) => void
 }) {
   const t = useT()
   const { overDay } = useContext(CalDnd)
   const readOnly = useCollectionReadOnly()
   const { setNodeRef } = useDroppable({ id: `day:${cell.date}` })
   const active = overDay === cell.date
-  const isPhone = useIsPhone()
-  const shown = rows.slice(0, isPhone ? MAX_CHIPS_PHONE : MAX_CHIPS)
-  const overflow = rows.length - shown.length
+  const number = (
+    <span
+      className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[13px] tabular-nums ${
+        cell.isToday ? 'bg-accent-fill font-semibold text-white' : cell.inMonth ? 'text-ink' : 'text-sub'
+      }`}
+    >
+      {cell.day}
+    </span>
+  )
 
+  if (phone) {
+    return (
+      <button
+        ref={setNodeRef}
+        type="button"
+        aria-pressed={chosen}
+        aria-label={`${dayName(cell.date)}, ${t('calendarView.rowCount', { count: rows.length })}`}
+        onClick={() => onChoose(cell.date)}
+        className={`flex h-12 min-w-0 flex-col items-center gap-0.5 rounded-[var(--radius-sm)] pt-1 -outline-offset-2 ${active ? 'bg-accent-soft' : chosen ? 'bg-active' : ''}`}
+      >
+        {number}
+        <span className="flex h-1.5 gap-0.5" aria-hidden>
+          {rows.slice(0, MAX_DOTS).map((r) => (
+            <span key={r.id} className="size-1.5 rounded-full bg-accent" />
+          ))}
+        </span>
+      </button>
+    )
+  }
+
+  const shown = rows.slice(0, MAX_CHIPS)
+  const overflow = rows.length - shown.length
   return (
     <div
       ref={setNodeRef}
-      className={`group/day flex min-h-[68px] min-w-0 flex-col gap-0.5 border-b border-r border-line p-0.5 sm:min-h-[92px] sm:gap-1 sm:p-1 ${
-        cell.inMonth ? '' : 'bg-side/30'
-      } ${active ? 'bg-accent-soft' : ''}`}
+      className={`group/day flex min-h-[104px] min-w-0 flex-col gap-1 rounded-[var(--radius-sm)] p-1 ${active ? 'bg-accent-soft' : cell.inMonth ? 'bg-(--nd-lane)' : ''}`}
     >
-      <div className={`flex items-center justify-between ${readOnly ? '' : 'pointer-coarse:min-h-11 pointer-coarse:items-start'}`}>
-        <span
-          className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs ${
-            cell.isToday
-              ? 'bg-accent font-semibold text-white'
-              : cell.inMonth
-                ? 'text-ink'
-                : 'text-sub'
-          }`}
-        >
-          {cell.day}
-        </span>
+      <div className="flex items-center justify-between">
+        {number}
         {!readOnly && (
-          <button
-            type="button"
+          <IconButton
+            label={t('calendarView.newRowOnDate')}
             onClick={() => onCreate(cell.date)}
-            aria-label={t('calendarView.newRowOnDate')}
-            title={t('calendarView.newRowOnDate')}
-            // Touch has no hover, so the button used to be tapped while invisible; keep it faintly visible. The
-            // 44px to press are the top right of its own day: centred, they would reach into the next one.
-            className="relative flex h-5 w-5 items-center justify-center rounded text-sub opacity-0 hover:bg-hover hover:text-ink group-hover/day:opacity-100 pointer-coarse:opacity-40 pointer-coarse:after:absolute pointer-coarse:after:right-0 pointer-coarse:after:top-0 pointer-coarse:after:h-11 pointer-coarse:after:w-11 pointer-coarse:after:content-['']"
+            className="size-6! opacity-0 focus-visible:opacity-100 group-hover/day:opacity-100 pointer-coarse:opacity-100"
           >
-            <PlusIcon size={13} />
-          </button>
+            <PlusIcon size={14} />
+          </IconButton>
         )}
       </div>
-      <div className="flex min-h-0 flex-col gap-0.5">
+      <div className="flex min-h-0 flex-col gap-1">
         {shown.map((row) => (
           <Chip key={row.id} row={row} wsId={wsId} />
         ))}
-        {overflow > 0 && (
-          <span className="px-0.5 text-xs text-sub sm:px-1">+{overflow}</span>
-        )}
+        {overflow > 0 && <span className="px-1.5 text-xs text-sub">+{overflow}</span>}
       </div>
     </div>
   )
@@ -153,6 +172,9 @@ export function CalendarView({
     const now = new Date()
     return { year: now.getFullYear(), month: now.getMonth() }
   })
+  const phone = useIsPhone()
+  const readOnly = useCollectionReadOnly()
+  const [day, setDay] = useState(todayISODate)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [overDay, setOverDay] = useState<string | null>(null)
   const sensors = useSensors(
@@ -226,7 +248,7 @@ export function CalendarView({
           {t('calendarView.pickDatePrompt')}
         </p>
         {dateFields.length === 0 ? (
-          <p className="text-xs text-sub">{t('calendarView.addDateFirst')}</p>
+          <p className="text-sm text-sub">{t('calendarView.addDateFirst')}</p>
         ) : (
           <select
             value=""
@@ -234,7 +256,7 @@ export function CalendarView({
               e.target.value &&
               onUpdateConfig({ ...view.config, dateFieldId: e.target.value })
             }
-            className="rounded border border-line bg-app px-2 py-1 text-sm text-ink outline-none focus-visible:border-accent"
+            className="nd-field"
           >
             <option value="">{t('calendarView.pickDateField')}</option>
             {dateFields.map((f) => (
@@ -266,37 +288,19 @@ export function CalendarView({
   }
 
   return (
-    <div className="mt-2">
+    <div className="mt-1.5">
       {/* header: navigation + today */}
-      <div className="mb-2 flex items-center gap-1 px-1">
-        <button
-          type="button"
-          onClick={goPrev}
-          aria-label={t('calendarView.prevMonth')}
-          className="flex h-7 w-7 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink"
-        >
-          <span className="inline-flex rotate-180">
-            <ChevronRightIcon size={16} />
-          </span>
-        </button>
-        <div className="min-w-[92px] text-center text-sm font-medium text-ink">
-          {fmtMonthYear(cursor.year, cursor.month)}
-        </div>
-        <button
-          type="button"
-          onClick={goNext}
-          aria-label={t('calendarView.nextMonth')}
-          className="flex h-7 w-7 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink"
-        >
-          <ChevronRightIcon size={16} />
-        </button>
-        <button
-          type="button"
-          onClick={goToday}
-          className="ml-1 rounded-md border border-line px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
-        >
+      <div className="mb-1 flex items-center gap-1">
+        <h2 className="min-w-0 flex-1 truncate px-2 text-[0.9375rem] font-semibold text-ink">{fmtMonthYear(cursor.year, cursor.month)}</h2>
+        <Button size="sm" variant="quiet" onClick={goToday}>
           {t('common.today')}
-        </button>
+        </Button>
+        <IconButton label={t('calendarView.prevMonth')} onClick={goPrev}>
+          <ChevronRightIcon size={16} className="rotate-180" />
+        </IconButton>
+        <IconButton label={t('calendarView.nextMonth')} onClick={goNext}>
+          <ChevronRightIcon size={16} />
+        </IconButton>
       </div>
 
       <CalDnd.Provider value={{ activeId, overDay }}>
@@ -310,34 +314,43 @@ export function CalendarView({
           onDragEnd={onDragEnd}
           onDragCancel={onDragCancel}
         >
-          <div className="overflow-x-auto">
-            {/* Fit the 7 columns to the screen width instead of scrolling horizontally (weekdays used to get cut off on phones/tablets). */}
-            <div className="min-w-0">
-              {/* weekday header */}
-              <div className="grid grid-cols-7 border-l border-t border-line">
-                {weekdayNames('short').map((w, i) => (
-                  <div
-                    key={i}
-                    className="border-b border-r border-line bg-side/40 px-1 py-1 text-center text-xs font-medium text-sub"
-                  >
-                    {w}
-                  </div>
-                ))}
+          <div className="grid grid-cols-7 gap-1">
+            {weekdayNames('short').map((w, i) => (
+              <div key={i} className="py-1 text-center text-xs font-medium text-sub">
+                {w}
               </div>
-              {/* date grid */}
-              <div className="grid grid-cols-7 border-l border-line">
-                {cells.map((cell) => (
-                  <DayCell
-                    key={cell.date}
-                    cell={cell}
-                    rows={byDate.get(cell.date) ?? []}
-                    wsId={wsId}
-                    onCreate={(date) => onCreateRowOnDate(dateField.id, date)}
-                  />
-                ))}
-              </div>
-            </div>
+            ))}
+            {cells.map((cell) => (
+              <DayCell
+                key={cell.date}
+                cell={cell}
+                rows={byDate.get(cell.date) ?? []}
+                wsId={wsId}
+                onCreate={(date) => onCreateRowOnDate(dateField.id, date)}
+                phone={phone}
+                chosen={cell.date === day}
+                onChoose={setDay}
+              />
+            ))}
           </div>
+          {phone && (
+            <section className="mt-2" aria-live="polite">
+              <div className="nd-label px-1!">
+                <h3 className="font-medium">{dayName(day)}</h3>
+                {!readOnly && (
+                  <Button size="sm" variant="quiet" className="ml-auto" icon={<PlusIcon size={14} />} onClick={() => onCreateRowOnDate(dateField.id, day)}>
+                    {t('table.newRow')}
+                  </Button>
+                )}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {(byDate.get(day) ?? []).map((row) => (
+                  <Chip key={row.id} row={row} wsId={wsId} line />
+                ))}
+                {!byDate.get(day)?.length && <p className="px-1 py-2 text-sm text-sub">{t('calendarView.noRowsOnDay')}</p>}
+              </div>
+            </section>
+          )}
         </DndContext>
       </CalDnd.Provider>
     </div>

@@ -8,6 +8,8 @@ import { pages, workspaceMembers, workspaces } from './db/schema'
 import { AppError } from './errors'
 import { currentGuest, guestCacheKey, guestPageSql, guestSubtreeSql } from './pageGrants'
 import { aiCacheKey, aiVisibleSql, currentAi } from './aiScope'
+import { limitsHideAnything } from './pageLimits'
+import { notLimitedAwaySql } from './sight'
 
 /**
  * Connection range (docs/adr/1200-*, 1202-*).
@@ -137,11 +139,15 @@ export function pageInRangeSql(idCol: AnyPgColumn | SQL, wsCol: AnyPgColumn | SQ
 
 /**
  * The same, or null where every page of the workspaces that were already narrowed to is in range: for statistics that
- * must not count what a connection cannot see (docs/adr/2761-*), without costing anyone else a condition.
+ * must not count what the person or a connection cannot see (docs/adr/2761-*, 3012-*), without costing anyone else a condition.
  */
-export function pageLimitedSql(idCol: AnyPgColumn | SQL, userId?: string): SQL | null {
+export async function pageLimitedSql(idCol: AnyPgColumn | SQL, userId: string): Promise<SQL | null> {
   const scope = currentRange(userId)
-  return allOf(scope?.kind === 'subtree' ? tokenRangePageSql(idCol, null, userId) : null, aiVisibleSql(idCol, userId))
+  return allOf(
+    scope?.kind === 'subtree' ? tokenRangePageSql(idCol, null, userId) : null,
+    aiVisibleSql(idCol, userId),
+    (await limitsHideAnything(db, userId)) ? notLimitedAwaySql(idCol, userId) : null, // docs/adr/3012-*
+  )
 }
 
 /** The conditions that are there, joined; null when none is. */
@@ -426,9 +432,9 @@ export async function rangeView(userId: string, c: StoredRange): Promise<AccessR
 }
 
 /** A short string that differs per range, for result caches keyed by user (query.ts). '' = no range. */
-export function rangeCacheKey(userId: string): string {
+export function rangeCacheKey(userId: string, ai = aiCacheKey(userId)): string {
   const s = currentRange(userId)
-  const g = [guestCacheKey(userId), aiCacheKey(userId)].filter(Boolean).join('|')
+  const g = [guestCacheKey(userId), ai].filter(Boolean).join('|')
   if (!s) return g
   return (s.kind === 'subtree' ? `t:${s.rootPageId}` : `w:${s.workspaceIds.join(',')}`) + (g ? `|${g}` : '')
 }

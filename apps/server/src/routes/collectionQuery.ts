@@ -47,6 +47,7 @@ import { AppError } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { findVisiblePage, pageColumns, visibleTo } from '../pageDto'
 import { ifNoneMatch } from '../httpCache'
+import { openQuestionCounts } from '../questions'
 import { collectionEtag, loadCollectionDTO, requireCollectionPage, rowsForViewer } from './collections'
 import { connectionKey } from '../leases'
 import { serverToday } from '../serverDay'
@@ -74,6 +75,8 @@ export interface QueryRowsDTO {
    * describe, and when counting them took too long (the rows still come).
    */
   total?: number
+  /** Rows listed here with a question of an agent that waits for an answer; absent when there is none (docs/adr/3074-*). */
+  questionOpen?: string[]
   /** groupBy / measure: counts and numbers instead of rows (docs/adr/2870-*) */
   groups?: RowGroups
   /**
@@ -88,8 +91,11 @@ export interface RawCollectionRowDTO {
   collection: { id: string; title: string }
   workspaceId: string
   fields: CollectionField[]
-  /** `props` equal this row's in GET /pages/:id/collection */
-  row: { id: string; title: string; props: Record<string, unknown> }
+  /**
+   * `props` equal this row's in GET /pages/:id/collection. `version` goes back as `baseVersion` of PATCH …/props; not
+   * for guests: it is of all stored cells, also of those they are not shown.
+   */
+  row: { id: string; title: string; props: Record<string, unknown>; version?: string }
   refs: Record<string, RowRefDTO>
   /** property order and hidden properties of the first view with columns (not a form or chart) */
   view: Pick<ViewConfig, 'columnOrder' | 'hiddenFields'> | null
@@ -533,6 +539,7 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
         : null
     const rows = await formatRows(page.workspaceId, fields, columns, pageRows, user.id, now)
     const people = personIdsShown(columns, pageRows)
+    const asked = await openQuestionCounts(rows.map((r) => r.id))
     return {
       collection,
       workspaceId: page.workspaceId,
@@ -542,6 +549,7 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
       nextCursor,
       ...(total !== null ? { total } : {}),
       ...(people.length ? { people } : {}),
+      ...(asked.size ? { questionOpen: rows.map((r) => r.id).filter((x) => asked.has(x)) } : {}),
     }
   })
 
@@ -572,11 +580,11 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
       const def = await loadCollectionDTO(parent.id)
       watchVotes(parent.id, user.id, def.fields)
       const found = await db
-        .select({ ...pageColumns, props: pages.props, ...autoSourceColumns })
+        .select({ ...pageColumns, props: pages.props, version: rowVersionSql(), ...autoSourceColumns })
         .from(pages)
         .where(and(eq(pages.id, id), eq(pages.parentId, parent.id), isNull(pages.deletedAt), visibleTo(user.id)))
         .limit(1)
-      const seen = await rowsForViewer({ id: parent.id, workspaceId: page.workspaceId, role }, def.fields, found, user.id)
+      const seen = await rowsForViewer({ id: parent.id, workspaceId: page.workspaceId, role }, def.fields, found, user)
       const one = seen.rows[0]
       if (!one) throw new AppError(404, 'NOT_FOUND', 'Not found')
       const config = def.views.find((v) => v.type !== 'form' && v.type !== 'chart')?.config
@@ -584,7 +592,7 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
         collection: { id: parent.id, title: parent.title },
         workspaceId: page.workspaceId,
         fields: seen.fields,
-        row: { id: one.id, title: one.title, props: one.props },
+        row: { id: one.id, title: one.title, props: one.props, ...(one.openQuestions ? { openQuestions: one.openQuestions } : {}), ...(one.claim ? { claim: one.claim } : {}), ...(role === 'guest' ? {} : { version: found[0].version as string }) },
         refs: seen.refs,
         view: config
           ? {

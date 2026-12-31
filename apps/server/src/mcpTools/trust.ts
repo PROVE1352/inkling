@@ -81,6 +81,12 @@ export function cleanText(s: string): string {
   return oneLine(sanitizeAndEscape(s).text)
 }
 
+/** What a person or an app is called, as something quoted: on one line, short, and with no quotation mark of its own that would end it. */
+export function quoted(name: string | null | undefined): string {
+  const t = cleanText(name ?? '').replace(/["“”„‟«»＂]/g, "'").trim()
+  return `"${[...t].length > 40 ? `${[...t].slice(0, 39).join('')}…` : t || 'no name'}"`
+}
+
 /** Attribute value: one line, sanitised, quotes and angle brackets replaced. */
 export function attr(s: string): string {
   return oneLine(sanitizeInvisible(s).text)

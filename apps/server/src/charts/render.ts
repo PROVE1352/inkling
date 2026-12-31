@@ -21,6 +21,10 @@ import { markdownToBlocks } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
 import { findVisiblePage, visibleTo } from '../pageDto'
 import { queryDay } from '../serverDay'
+import { isPrivate, openToAll } from '../sight'
+import type { StoredScope } from '../sight'
+import { workspaceHasLimits } from '../pageLimits'
+import { runInRange } from '../tokenRange'
 import { aggregateCollection, aggregateQuery } from './aggregate'
 
 export type ChartDataFn = (cfg: ChartBlockConfig) => Promise<ChartDataDTO | null>
@@ -91,7 +95,7 @@ export async function chartsToTables(blocks: AnyBlock[], dataFor: ChartDataFn): 
   })
 }
 
-type ChartTarget = { kind: 'query'; query: string } | { kind: 'collection'; id: string; title: string; view?: { name: string; config: ViewConfig } }
+type ChartTarget = { kind: 'query'; query: string } | { kind: 'collection'; id: string; title: string; scope: StoredScope; view?: { name: string; config: ViewConfig } }
 
 /**
  * Where a member's chart takes its data from, or null when the member cannot use it: a collection of
@@ -104,11 +108,44 @@ export async function exportTarget(userId: string, workspaceId: string, cfg: Cha
   if (!page || page.kind !== 'collection' || page.workspaceId !== workspaceId) return null
   const view = cfg.source.viewId ? await loadView(cfg.source.viewId, page.id) : undefined
   if (view === null) return null
-  return { kind: 'collection', id: page.id, title: page.title, ...(view ? { view } : {}) }
+  return { kind: 'collection', id: page.id, title: page.title, scope: page.scope, ...(view ? { view } : {}) }
+}
+
+/** Data of a chart for a member exporting a page of `workspaceId`. */
+export function exportFor(userId: string, workspaceId: string): ChartDataFn {
+  return async (cfg) => {
+    const target = await exportTarget(userId, workspaceId, cfg)
+    return target ? targetData(target, cfg, workspaceId, userId) : null
+  }
+}
+
+/** No account has this id: `visibleTo` of it is the pages every member sees. The caller holds it to a workspace or to what a link shares. */
+export const PUBLIC_READER_ID = '00000000-0000-0000-0000-000000000000'
+
+/**
+ * Whose eyes a chart that `userId` approved for a public page is made with, or null when it stays out. In a workspace without limits
+ * theirs, as they approved it. With limits (docs/adr/3012-*) the numbers come from the pages every member sees, so no limited page comes
+ * into a number, a rollup or a name; a database of their own Private section is still theirs to publish while it links to no other.
+ */
+export async function publicReader(target: ChartTarget, userId: string, workspaceId: string): Promise<string | null> {
+  if (!(await workspaceHasLimits(db, workspaceId))) return userId
+  if (target.kind === 'query' || openToAll(target)) return PUBLIC_READER_ID
+  return isPrivate(target) && !(await linkedCollections(target.id, workspaceId, userId)).length ? userId : null
+}
+
+/** Data of a chart that `userId` lets a public page show, read as `publicReader` says. `used`: see `targetData`. */
+export function exportForAll(userId: string, workspaceId: string, used?: Set<string>): ChartDataFn {
+  return async (cfg) => {
+    const target = await exportTarget(userId, workspaceId, cfg)
+    const reader = target && (await publicReader(target, userId, workspaceId))
+    if (!reader) return null
+    if (reader === userId) return targetData(target, cfg, workspaceId, userId, used)
+    return runInRange({ userId: reader, kind: 'workspaces', workspaceIds: [workspaceId], rootPageId: null }, () => targetData(target, cfg, workspaceId, reader, used))
+  }
 }
 
 /**
- * The collections `collectionId` links to that the member sees. Their values reach a chart through a rollup it
+ * The collections `collectionId` links to that the reader sees. Their values reach a chart through a rollup it
  * groups by, measures or filters on, or through a formula reading one, so all of them count, used or not: a
  * wrong guess would leave a hidden database's values on a public page, a spare one costs one more render.
  */
@@ -124,34 +161,30 @@ async function linkedCollections(collectionId: string, workspaceId: string, user
 }
 
 /**
- * Data of a chart for a member exporting a page of `workspaceId`. `used` receives the pages the data came
+ * Data of a chart as `userId` reads it. `used` receives the pages the data came
  * from: the collection, the collections it links to and the linked pages named by its groups, or the rows of the query and the pages they
  * name. A public page keeps them to check that they are still visible (charts/publicCharts.ts).
  */
-export function exportFor(userId: string, workspaceId: string, used?: Set<string>): ChartDataFn {
-  return async (cfg) => {
-    const target = await exportTarget(userId, workspaceId, cfg)
-    if (!target) return null
-    const { source: _source, ...rest } = chartAggregateInput(cfg)
-    if (target.kind === 'query') {
-      const { today, tz } = queryDay()
-      return aggregateQuery(userId, workspaceId, target.query, rest, today, tz, used)
-    }
-    // read before the data: a database hidden in between is then still in the list, and noticed
-    const linked = used ? await linkedCollections(target.id, workspaceId, userId) : []
-    const data = await aggregateCollection(
-      { collectionId: target.id, workspaceId, title: target.title, ...(target.view ? { view: target.view } : {}) },
-      rest,
-      { kind: 'user', userId },
-    )
-    if (used) {
-      for (const id of linked) used.add(id)
-      used.add(target.id)
-      if (data.group.type === 'relation') for (const g of data.groups) if (g.key) used.add(g.key)
-      if (data.series?.type === 'relation') for (const g of data.seriesKeys ?? []) if (g.key) used.add(g.key)
-    }
-    return data
+async function targetData(target: ChartTarget, cfg: ChartBlockConfig, workspaceId: string, userId: string, used?: Set<string>): Promise<ChartDataDTO> {
+  const { source: _source, ...rest } = chartAggregateInput(cfg)
+  if (target.kind === 'query') {
+    const { today, tz } = queryDay()
+    return aggregateQuery(userId, workspaceId, target.query, rest, today, tz, used)
   }
+  // read before the data: a database hidden in between is then still in the list, and noticed
+  const linked = used ? await linkedCollections(target.id, workspaceId, userId) : []
+  const data = await aggregateCollection(
+    { collectionId: target.id, workspaceId, title: target.title, ...(target.view ? { view: target.view } : {}) },
+    rest,
+    { kind: 'user', userId },
+  )
+  if (used) {
+    for (const id of linked) used.add(id)
+    used.add(target.id)
+    if (data.group.type === 'relation') for (const g of data.groups) if (g.key) used.add(g.key)
+    if (data.series?.type === 'relation') for (const g of data.seriesKeys ?? []) if (g.key) used.add(g.key)
+  }
+  return data
 }
 
 /** The pages a public link shares, by id (`publicFor`). */
@@ -164,7 +197,7 @@ export async function publicTarget(workspaceId: string, shared: SharedLookup, cf
   if (!page || page.kind !== 'collection' || page.workspaceId !== workspaceId) return null
   const view = cfg.source.viewId ? await loadView(cfg.source.viewId, page.id) : undefined
   if (view === null) return null
-  return { kind: 'collection', id: page.id, title: page.title, ...(view ? { view } : {}) }
+  return { kind: 'collection', id: page.id, title: page.title, scope: 'shared', ...(view ? { view } : {}) }
 }
 
 /**

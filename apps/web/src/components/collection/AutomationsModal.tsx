@@ -9,7 +9,11 @@ import { askConfirm } from '../../lib/confirm'
 import { useAutomationRuns, useAutomations, useDeleteAutomation, useUpdateAutomation } from '../../lib/automationsApi'
 import { Modal } from '../Modal'
 import { Spinner } from '../Spinner'
-import { ArrowLeftIcon, EditIcon, HistoryIcon, PlusIcon, TrashIcon } from '../Icons'
+import { ArrowLeftIcon, HistoryIcon, PlusIcon, RefreshIcon } from '../Icons'
+import { Button, IconButton } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
+import { RowText } from '../ui/Group'
+import { Switch } from '../ui/Switch'
 import { AutomationEditor, automationActionKey } from './AutomationEditor'
 
 function RunRow({ run, rule }: { run: AutomationRunDTO; rule: AutomationDTO }) {
@@ -17,10 +21,10 @@ function RunRow({ run, rule }: { run: AutomationRunDTO; rule: AutomationDTO }) {
   const failed = run.status === 'failed'
   const act = run.failedAction !== null ? rule.actions[run.failedAction] : undefined
   return (
-    <li className="flex flex-col gap-0.5 px-3 py-1.5 text-xs" data-automation-run={run.status}>
+    <li className="flex flex-col gap-0.5 rounded-[var(--radius-sm)] px-2 py-2 text-sm" data-automation-run={run.status}>
       <div className="flex items-center gap-2">
         <span
-          className={`shrink-0 rounded px-1.5 text-xs ${
+          className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${
             run.status === 'ok'
               ? 'bg-green-100 text-green-800 dark:bg-green-500/25 dark:text-green-100'
               : failed
@@ -31,7 +35,7 @@ function RunRow({ run, rule }: { run: AutomationRunDTO; rule: AutomationDTO }) {
           {t(`automation.status.${run.status}` as never)}
         </span>
         <span className="min-w-0 flex-1 truncate text-ink">{run.rowTitle === null ? t('automation.runNoRow') : run.rowTitle.trim() || t('button.untitled')}</span>
-        <time className="shrink-0 text-sub" dateTime={run.at} title={new Date(run.at).toLocaleString()}>
+        <time className="shrink-0 text-xs text-sub" dateTime={run.at} title={new Date(run.at).toLocaleString()}>
           {fmtRelative(run.at)}
         </time>
       </div>
@@ -77,9 +81,9 @@ function RunsPanel({ collectionId, rule, onBack }: { collectionId: string; rule:
   return (
     <div className="flex flex-col gap-3" data-automation-runs>
       <div className="flex items-center gap-2">
-        <button type="button" onClick={onBack} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink">
-          <ArrowLeftIcon size={13} /> {t('automation.back')}
-        </button>
+        <Button size="sm" variant="quiet" className="-ml-2.5" icon={<ArrowLeftIcon size={14} />} onClick={onBack}>
+          {t('automation.back')}
+        </Button>
         <span className="min-w-0 truncate text-sm font-medium text-ink">{rule.name}</span>
       </div>
       {runs.isLoading ? (
@@ -87,9 +91,9 @@ function RunsPanel({ collectionId, rule, onBack }: { collectionId: string; rule:
       ) : runs.isError ? (
         <p className="text-xs text-red-600">{(runs.error as Error).message}</p>
       ) : !runs.data?.length ? (
-        <p className="text-xs text-sub">{t('automation.noRuns')}</p>
+        <p className="py-6 text-center text-sm text-sub">{t('automation.noRuns')}</p>
       ) : (
-        <ul className="max-h-[50vh] divide-y divide-line overflow-y-auto rounded-md border border-line">
+        <ul className="nd-scroll -mx-2 max-h-[50vh]">
           {runs.data.map((r) => (
             <RunRow key={r.id} run={r} rule={rule} />
           ))}
@@ -141,6 +145,16 @@ export function AutomationsModal({
         members={members}
         initial={screen === 'new' ? null : screen.edit}
         onDone={() => setScreen(null)}
+        onDelete={
+          screen === 'new'
+            ? undefined
+            : () =>
+                void askConfirm(t('automation.deleteConfirm', { name: screen.edit.name })).then((ok) => {
+                  if (!ok) return
+                  setScreen(null)
+                  del.mutate(screen.edit.id, { onError: (err) => setError((err as Error).message) })
+                })
+        }
       />
     )
   } else if (screen && 'runs' in screen) {
@@ -148,104 +162,80 @@ export function AutomationsModal({
   } else {
     body = (
       <div className="flex flex-col gap-3">
-        <p className="text-xs text-sub">{t('automation.intro')}</p>
         {list.isLoading ? (
           <Spinner size={16} />
         ) : list.isError ? (
-          <p className="text-xs text-red-600">{(list.error as Error).message}</p>
+          <p className="text-sm text-red-600">{(list.error as Error).message}</p>
         ) : rules.length === 0 ? (
-          <p className="text-sm text-sub">{t('automation.empty')}</p>
+          <EmptyState
+            icon={<RefreshIcon size={20} />}
+            title={t('automation.empty')}
+            hint={t('automation.intro')}
+            action={
+              canEdit && (
+                <Button variant="primary" data-automation-new onClick={() => setScreen('new')}>
+                  {t('automation.new')}
+                </Button>
+              )
+            }
+          />
         ) : (
-          <ul className="divide-y divide-line rounded-md border border-line">
-            {rules.map((rule) => (
-              <li key={rule.id} className="flex items-start gap-2 px-3 py-2" data-automation-rule={rule.id}>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium text-ink">{rule.name}</span>
-                    {rule.autoDisabledAt && (
-                      <span
-                        className="shrink-0 rounded bg-red-100 px-1.5 text-xs text-red-800 dark:bg-red-500/25 dark:text-red-100"
-                        title={t('automation.autoDisabledHint', { n: AUTOMATION_DISABLE_AFTER })}
-                        data-automation-auto-disabled
-                      >
-                        {t('automation.autoDisabled')}
-                      </span>
-                    )}
-                  </div>
-                  <p className="truncate text-xs text-sub" title={summary(rule, fields, t)}>
-                    {summary(rule, fields, t)}
-                  </p>
-                  {rule.createdByName && <p className="text-xs text-sub">{t('automation.author', { name: rule.createdByName })}</p>}
-                </div>
-                <label className="flex shrink-0 items-center gap-1 pt-0.5 text-xs text-sub">
-                  <input
-                    type="checkbox"
-                    name={`automation-enabled-${rule.id}`}
-                    aria-label={t('automation.enabled')}
-                    checked={rule.enabled}
-                    disabled={!canEdit || update.isPending}
-                    onChange={(e) =>
-                      update.mutate({ id: rule.id, patch: { enabled: e.target.checked } }, { onError: (err) => setError((err as Error).message) })
-                    }
-                  />
-                  {rule.enabled ? t('automation.on') : t('automation.off')}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setScreen({ runs: rule })}
-                  aria-label={t('automation.runs')}
-                  title={t('automation.runs')}
-                  data-automation-open-runs
-                  className="shrink-0 rounded-md p-1 text-sub hover:bg-hover hover:text-ink"
-                >
-                  <HistoryIcon size={14} />
-                </button>
-                {canEdit && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setScreen({ edit: rule })}
-                      aria-label={t('automation.edit')}
-                      title={t('automation.edit')}
-                      className="shrink-0 rounded-md p-1 text-sub hover:bg-hover hover:text-ink"
-                    >
-                      <EditIcon size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void askConfirm(t('automation.deleteConfirm', { name: rule.name })).then(
-                          (ok) => ok && del.mutate(rule.id, { onError: (err) => setError((err as Error).message) }),
-                        )
+          <>
+            <p className="text-xs leading-relaxed text-sub">{t('automation.intro')}</p>
+            <ul className="-mx-2">
+              {rules.map((rule) => (
+                <li key={rule.id} className="nd-row nd-row-press" data-automation-rule={rule.id}>
+                  {/* the row opens the rule; whoever may not change it goes straight to what it did */}
+                  <button
+                    type="button"
+                    className="nd-row-main"
+                    onClick={() => setScreen(canEdit ? { edit: rule } : { runs: rule })}
+                    title={rule.createdByName ? t('automation.author', { name: rule.createdByName }) : undefined}
+                  >
+                    <RowText
+                      title={
+                        <>
+                          {rule.name}
+                          {rule.autoDisabledAt && (
+                            <span
+                              className="ml-1.5 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800 dark:bg-red-500/25 dark:text-red-100"
+                              title={t('automation.autoDisabledHint', { n: AUTOMATION_DISABLE_AFTER })}
+                              data-automation-auto-disabled
+                            >
+                              {t('automation.autoDisabled')}
+                            </span>
+                          )}
+                        </>
                       }
-                      aria-label={t('automation.delete')}
-                      title={t('automation.delete')}
-                      className="shrink-0 rounded-md p-1 text-sub hover:bg-hover hover:text-red-500"
-                    >
-                      <TrashIcon size={14} />
-                    </button>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
+                      sub={<span className="truncate">{[summary(rule, fields, t), rule.createdByName && t('automation.author', { name: rule.createdByName })].filter(Boolean).join(' · ')}</span>}
+                    />
+                  </button>
+                  <span className="relative z-[1] flex shrink-0 items-center gap-2">
+                    <IconButton label={t('automation.runs')} data-automation-open-runs onClick={() => setScreen({ runs: rule })}>
+                      <HistoryIcon size={16} />
+                    </IconButton>
+                    <Switch
+                      label={`${rule.name}: ${t('automation.enabled')}`}
+                      checked={rule.enabled}
+                      disabled={!canEdit || update.isPending}
+                      onChange={(enabled) => update.mutate({ id: rule.id, patch: { enabled } }, { onError: (err) => setError((err as Error).message) })}
+                    />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         {error && (
-          <p className="text-xs text-red-600" role="alert">
+          <p className="text-sm text-red-600" role="alert">
             {error}
           </p>
         )}
         {list.data && !canEdit && <p className="text-xs text-sub">{t('automation.readOnly')}</p>}
-        {canEdit && (
-          <button
-            type="button"
-            data-automation-new
-            disabled={rules.length >= AUTOMATIONS_MAX_PER_COLLECTION}
-            onClick={() => setScreen('new')}
-            className="flex items-center gap-1.5 self-start rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
-          >
-            <PlusIcon size={14} /> {t('automation.new')}
-          </button>
+        {canEdit && rules.length > 0 && (
+          <Button variant="primary" className="self-start" data-automation-new disabled={rules.length >= AUTOMATIONS_MAX_PER_COLLECTION} icon={<PlusIcon size={15} />} onClick={() => setScreen('new')}>
+            {t('automation.new')}
+          </Button>
         )}
       </div>
     )

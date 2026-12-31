@@ -59,12 +59,12 @@ export function NotionPublishModal({
             href={result.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="block truncate rounded-md border border-line bg-hover px-3 py-2 text-sm text-accent hover:underline"
+            className="nd-btn truncate"
           >
             {result.url}
           </a>
           {result.warnings.length > 0 && (
-            <div className="rounded-md border border-line bg-app px-3 py-2">
+            <div className="rounded-lg bg-hover px-3.5 py-3">
               <p className="mb-1 text-xs font-medium text-sub">
                 {t('notion.warnings', { count: result.warnings.length })}
               </p>
@@ -79,7 +79,7 @@ export function NotionPublishModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+              className="nd-btn nd-btn-primary"
             >
               {t('common.close')}
             </button>
@@ -102,12 +102,12 @@ export function NotionPublishModal({
               autoFocus
               onChange={(e) => setParentUrl(e.target.value)}
               placeholder="https://www.notion.so/…"
-              className="w-full rounded-md border border-line bg-app px-3 py-2 text-sm text-ink placeholder:text-sub focus-visible:border-accent focus-visible:outline-none"
+              className="nd-field w-full"
             />
           </div>
 
           {disabled ? (
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+            <div className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
               {withNodes(t('notion.disabled'), {
                 env: <code>.env</code>,
                 token: <code>NOTION_TOKEN</code>,
@@ -115,7 +115,7 @@ export function NotionPublishModal({
             </div>
           ) : (
             err && (
-              <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+              <div className="rounded-md bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
                 {err.message}
               </div>
             )
@@ -125,14 +125,14 @@ export function NotionPublishModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md border border-line px-3 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink"
+              className="nd-btn"
             >
               {t('common.cancel')}
             </button>
             <button
               type="submit"
               disabled={publish.isPending || parentUrl.trim().length === 0}
-              className="flex items-center gap-2 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="nd-btn nd-btn-primary"
             >
               {publish.isPending && <Spinner size={14} />}
               {publish.isPending ? t('notion.sending') : t('notion.send')}

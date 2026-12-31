@@ -22,7 +22,9 @@ import {
   TrashIcon,
   GlobeIcon,
   LockIcon,
+  UsersIcon,
 } from './Icons'
+import { outbox } from '../lib/offline/runtime'
 import { isMod } from '../lib/platform'
 import { usePresence } from '../lib/motion'
 import { openNewDatabase } from '../lib/newDatabase'
@@ -309,13 +311,13 @@ export const PageTreeItem = memo(function PageTreeItem({
     },
   })
 
-  const rowStateClass = overHere === 'child'
+  const rowState = overHere === 'child'
     ? 'bg-accent-soft ring-1 ring-inset ring-accent'
     : inMulti
-      ? 'bg-accent/15 text-ink'
+      ? 'bg-accent/15'
       : isActive
-        ? 'bg-active text-ink'
-        : 'text-sub hover:bg-hover'
+        ? 'bg-active font-medium'
+        : ''
 
   return (
     <div>
@@ -388,12 +390,12 @@ export const PageTreeItem = memo(function PageTreeItem({
           setMenuOpen(false)
           setCtxMenu({ x: e.clientX, y: e.clientY })
         }}
-        // Touch devices: 44px row height (tap target) + no text selection/callout on long press.
-        className={`group relative flex items-center gap-1 rounded-md pr-1 text-sm transition-colors duration-150 pointer-coarse:min-h-11 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${rowStateClass} ${
+        data-on={isActive || inMulti || overHere === 'child' || undefined}
+        className={`nd-tree-row pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${rowState} ${
           // the open page has its background; the ring is for a row the arrow keys are on
           isSelected && !isActive && overHere !== 'child' ? 'ring-2 ring-inset ring-accent/50' : ''
         } ${isDragging ? 'opacity-40' : ''}`}
-        style={{ paddingLeft: 4 + depth * 14 }}
+        style={{ paddingLeft: depth * 14 }}
       >
         {!guest && !page.dividerBefore && !dividerEdit && !renaming && !dragging && (
           <DividerGap depth={depth} onAdd={() => openDividerEdit('add')} onMiss={onTitleClick} />
@@ -409,14 +411,12 @@ export const PageTreeItem = memo(function PageTreeItem({
         <button
           type="button"
           onClick={() => hasChildren && toggleExpanded(page.id)}
-          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded pointer-coarse:h-11 pointer-coarse:w-7 ${
-            hasChildren ? 'hover:bg-hover' : 'invisible'
-          }`}
+          className={`nd-tree-fold ${hasChildren ? 'hover:text-ink' : 'invisible'}`}
           aria-label={isOpen ? t('tree.collapse') : t('tree.expand')}
           tabIndex={hasChildren ? 0 : -1}
         >
           <span className="nd-chevron flex" data-open={isOpen}>
-            <ChevronRightIcon size={14} />
+            <ChevronRightIcon size={13} />
           </span>
         </button>
 
@@ -429,7 +429,7 @@ export const PageTreeItem = memo(function PageTreeItem({
           }}
           aria-label={t('tree.changeIcon')}
           title={t('tree.changeIcon')}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[15px] leading-none hover:bg-hover"
+          className="nd-side-icon h-5 rounded text-[15px] leading-none hover:bg-hover"
         >
           <PageIconGlyph page={page} size={15} />
         </button>
@@ -450,49 +450,38 @@ export const PageTreeItem = memo(function PageTreeItem({
                 nav.setRenamingId(null)
               }
             }}
-            className="my-0.5 min-w-0 flex-1 rounded border border-accent bg-app px-1 py-0.5 text-sm text-ink focus-visible:outline-none"
+            className="my-0.5 ml-2 min-w-0 flex-1 rounded border border-accent bg-app px-1 py-0.5 text-sm text-ink focus-visible:outline-none"
           />
         ) : (
           <button
             type="button"
             onClick={onTitleClick}
-            className="min-w-0 flex-1 truncate py-1 text-left"
-            data-full-title={page.title || t('common.untitled')}
+            className="ml-2 flex min-w-0 flex-1 items-center gap-1 self-stretch text-left"
           >
-            {page.title || t('common.untitled')}
-            {isWebShared && (
-              <GlobeIcon
-                size={11}
-                aria-label={t('tree.sharedToWeb')}
-                className="ml-1 inline-block align-[-1px] text-accent/80"
-              />
+            {outbox.unmade(page.id) && (
+              <span role="img" aria-label={t('offline.onlyHere')} title={t('offline.onlyHere')} className="mr-0.5 size-1.5 shrink-0 rounded-full bg-amber-500" />
             )}
-            {page.editLocked && (
-              <LockIcon
-                size={11}
-                aria-label={t('tree.editLocked')}
-                className="ml-1 inline-block align-[-1px] text-sub"
+            {/* what the page is stands beside the title, not at the end of it: a long title is cut, the signs stay */}
+            <span className="min-w-0 truncate" data-full-title={page.title || t('common.untitled')}>
+              {page.title || t('common.untitled')}
+            </span>
+            {isWebShared && <GlobeIcon size={12} aria-label={t('tree.sharedToWeb')} className="shrink-0 text-sub" />}
+            {page.editLocked && <LockIcon size={12} aria-label={t('tree.editLocked')} className="shrink-0 text-sub" />}
+            {page.limitedTo && (
+              <UsersIcon
+                size={12}
+                aria-label={page.limitedTo.length ? t('roles.onlyThese', { roles: page.limitedTo.join(', ') }) : t('roles.onlySome')}
+                className="shrink-0 text-sub"
               />
             )}
             {aiMark && <AiSign mark={aiMark} />}
-            {page.pinned && (
-              <PinIcon
-                size={11}
-                aria-label={t('tree.pinned')}
-                className="ml-1 inline-block align-[-1px] text-sub"
-              />
-            )}
+            {page.pinned && <PinIcon size={12} aria-label={t('tree.pinned')} className="shrink-0 text-sub" />}
           </button>
         )}
 
         {/* Hover actions */}
         {!renaming && (
-          // Touch has no hover — always show +/⋯ on the current/selected row (other rows: long-press for the menu).
-          <div
-            className={`flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 ${
-              isActive || isSelected ? 'pointer-coarse:opacity-100' : ''
-            }`}
-          >
+          <div className="nd-tree-tools">
             <button
               type="button"
               onClick={() => addChild('doc')}

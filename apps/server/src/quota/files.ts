@@ -32,13 +32,17 @@ export function fileLimitError(limit: number, used: number): AppError {
   })
 }
 
-/** Remove file rows and their blobs (best effort): uploads of an import that made no page. */
+/**
+ * Remove file rows and their blobs (best effort): uploads of an import that made no page. When the rows may
+ * still be there, the blobs stay (docs/adr/3190-*).
+ */
 export async function dropFiles(ids: string[]): Promise<void> {
   if (ids.length === 0) return
   try {
     await db.delete(files).where(inArray(files.id, ids))
   } catch (err) {
     console.warn('[inkling] could not remove the files of a refused import', err)
+    return
   }
   for (const id of ids) await rm(path.join(env.dataDir, 'uploads', id), { force: true }).catch(() => {})
 }

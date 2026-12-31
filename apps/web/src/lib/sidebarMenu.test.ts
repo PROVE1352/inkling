@@ -15,22 +15,59 @@ import {
   setEntryHidden,
   sidebarLayout,
   sidebarTreeMinHeight,
+  splitFixed,
   toSidebarPrefs,
   visibleSidebarMenu,
 } from './sidebarMenu'
 
 const KNOWN = ['search', 'graph', 'tags', 'shared', 'due', 'calendar', 'activity', 'today']
 // 0.11 adds Later and Threads right after search (docs/adr/1410-*, 1412-*).
-const CURRENT = ['search', 'later', 'threads', 'graph', 'tags', 'shared', 'due', 'calendar', 'activity', 'today']
+const CURRENT = ['search', 'later', 'threads', 'graph', 'tags', 'shared', 'due', 'calendar', 'templates', 'activity', 'team-agents', 'today']
+
+describe('splitFixed: search has its own place (docs/adr/2950-*)', () => {
+  const store = (prefs, top) => {
+    const { fixed, rest } = splitFixed(resolveSidebarMenu(prefs, CURRENT, SIDEBAR_MENU_DEFAULT_HIDDEN), 'search')
+    return toSidebarPrefs([top ?? fixed, ...rest], CURRENT, prefs, SIDEBAR_MENU_DEFAULT_HIDDEN)
+  }
+  it('an order saved earlier that moved search is read without it, and the next save puts it first', () => {
+    const prefs = { order: ['today', 'due', 'search', 'later', 'threads', 'graph', 'tags', 'shared', 'calendar', 'activity'], hidden: ['tags'] }
+    const { fixed, rest } = splitFixed(resolveSidebarMenu(prefs, CURRENT), 'search')
+    assert.deepEqual(fixed, { id: 'search', hidden: false })
+    assert.deepEqual(rest.map((e) => e.id), ['today', 'due', 'later', 'threads', 'graph', 'tags', 'shared', 'calendar', 'templates', 'activity', 'team-agents'])
+    assert.equal(store(prefs).order[0], 'search')
+  })
+  it('only search was moved: nothing differs from the default, so there is nothing to reset', () => {
+    const order = [...CURRENT.slice(1), 'search']
+    assert.deepEqual(store({ order, hidden: [...SIDEBAR_MENU_DEFAULT_HIDDEN] }), { order: [], hidden: [] })
+  })
+  it('search can still be hidden and shown', () => {
+    const hidden = store({ order: [], hidden: [] }, { id: 'search', hidden: true })
+    assert.ok(hidden.hidden.includes('search'))
+    assert.ok(!visibleSidebarMenu(hidden, CURRENT, SIDEBAR_MENU_DEFAULT_HIDDEN).includes('search'))
+    assert.deepEqual(store(hidden, { id: 'search', hidden: false }), { order: [], hidden: [] })
+  })
+  it('a list without it is left alone', () => {
+    assert.deepEqual(splitFixed([{ id: 'due', hidden: false }], 'search'), { fixed: null, rest: [{ id: 'due', hidden: false }] })
+  })
+})
 
 describe('visibleSidebarMenu', () => {
   it('the shared default list is the current sidebar order', () => {
     assert.deepEqual([...SIDEBAR_MENU_IDS], CURRENT)
   })
 
+  it('a hidden menu that something waits in shows at its place, and only while it does', () => {
+    const hidden = ['threads', 'graph']
+    assert.ok(!visibleSidebarMenu(null, CURRENT, hidden).includes('threads'))
+    assert.deepEqual(visibleSidebarMenu(null, CURRENT, hidden, ['threads']).slice(0, 4), ['search', 'later', 'threads', 'tags'])
+    // hidden by hand as well; one that shows anyway shows once
+    assert.deepEqual(visibleSidebarMenu({ order: [], hidden: ['threads'] }, ['search', 'threads'], [], ['threads']), ['search', 'threads'])
+    assert.deepEqual(visibleSidebarMenu(null, ['search', 'threads'], [], ['threads']), ['search', 'threads'])
+  })
+
   it('a list saved before 0.11 shows Later and Threads after search, wherever search is', () => {
     const prefs = { order: ['today', 'graph', 'search', 'tags', 'shared', 'due', 'calendar', 'activity'], hidden: ['tags'] }
-    assert.deepEqual(visibleSidebarMenu(prefs, CURRENT), ['today', 'graph', 'search', 'later', 'threads', 'shared', 'due', 'calendar', 'activity'])
+    assert.deepEqual(visibleSidebarMenu(prefs, CURRENT), ['today', 'graph', 'search', 'later', 'threads', 'shared', 'due', 'calendar', 'templates', 'activity', 'team-agents'])
   })
 
   it('nothing stored, or empty lists → every menu in the default order', () => {
@@ -117,14 +154,14 @@ describe('resolveSidebarMenu / toSidebarPrefs', () => {
 describe('default-hidden menus (0.13)', () => {
   const DH = SIDEBAR_MENU_DEFAULT_HIDDEN
 
-  it('new default: search, later, due, calendar', () => {
-    assert.deepEqual(visibleSidebarMenu(null, CURRENT, DH), ['search', 'later', 'due', 'calendar'])
-    assert.deepEqual(visibleSidebarMenu({ order: [], hidden: [] }, CURRENT, DH), ['search', 'later', 'due', 'calendar'])
+  it('new default: search, later, due, calendar, templates', () => {
+    assert.deepEqual(visibleSidebarMenu(null, CURRENT, DH), ['search', 'later', 'due', 'calendar', 'templates'])
+    assert.deepEqual(visibleSidebarMenu({ order: [], hidden: [] }, CURRENT, DH), ['search', 'later', 'due', 'calendar', 'templates'])
   })
 
   it('a saved value is read as before: only its own hidden ids are hidden', () => {
     assert.deepEqual(visibleSidebarMenu({ order: [], hidden: ['graph'] }, CURRENT, DH), CURRENT.filter((id) => id !== 'graph'))
-    const order = ['today', 'search', 'later', 'threads', 'graph', 'tags', 'shared', 'due', 'calendar', 'activity']
+    const order = ['today', 'search', 'later', 'threads', 'graph', 'tags', 'shared', 'due', 'calendar', 'templates', 'activity', 'team-agents']
     assert.deepEqual(visibleSidebarMenu({ order, hidden: [] }, CURRENT, DH), order)
   })
 
@@ -143,7 +180,7 @@ describe('default-hidden menus (0.13)', () => {
   it('hiding one more menu from the new default keeps the others hidden', () => {
     const list = setEntryHidden(resolveSidebarMenu(null, CURRENT, DH), 'later', true)
     const saved = toSidebarPrefs(list, CURRENT, null, DH)
-    assert.deepEqual(visibleSidebarMenu(saved, CURRENT, DH), ['search', 'due', 'calendar'])
+    assert.deepEqual(visibleSidebarMenu(saved, CURRENT, DH), ['search', 'due', 'calendar', 'templates'])
   })
 })
 

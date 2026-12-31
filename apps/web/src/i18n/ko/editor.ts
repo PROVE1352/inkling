@@ -185,6 +185,8 @@ export default {
   'cover.uploadFailed': '커버 업로드에 실패했습니다.',
   'cover.alt': '커버',
   'cover.change': '변경',
+  'cover.changeMenu': '커버 바꾸기',
+  'cover.removeMenu': '커버 지우기',
   'cover.dropToSet': '놓으면 커버로',
   'cover.add': '커버 추가',
 
@@ -212,6 +214,7 @@ export default {
   'comments.deleteThreadConfirm_other': '스레드 전체를 지울까요? 답글 {count}개도 함께 지워지고 되돌릴 수 없습니다.',
   'comments.block': '블록',
   'comments.goToBlock': '블록으로 이동',
+  'comments.wholePage': '글 전체에 단 댓글',
   'comments.blockGone': '댓글이 달린 문단이 지워졌습니다',
   'comments.blockGoneHint': '이 댓글이 달린 문단은 이제 글에 없습니다. 문단을 되돌리면 댓글 위치도 다시 이어집니다.',
   'comments.replyPlaceholder': '답글…',

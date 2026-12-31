@@ -117,7 +117,7 @@ export function OnboardingHost({ wsId }: { wsId: string }) {
     markAgentNoticeShown()
     toast({
       message: t('mcpSetup.connected'),
-      actionLabel: t('teamAgents.open'),
+      actionLabel: t('teamAgents.title'),
       onAction: () => navigate(`/w/${wsId}/team-agents`),
       duration: 12_000,
       wrap: true,

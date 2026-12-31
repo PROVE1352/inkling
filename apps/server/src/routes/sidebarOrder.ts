@@ -13,7 +13,7 @@ import { gateWrite } from '../aclVersion'
 import { assertAgentAllowed } from '../agentAccess'
 import { getUser, requireUser } from '../auth'
 import { assertAgentMayRearrange } from '../autoAccept'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { pages, workspaceMembers, workspaces } from '../db/schema'
 import { actorFor, assertCan } from '../editLock'
 import { AppError, badRequest, forbidden, notFound } from '../errors'
@@ -28,6 +28,7 @@ import type { Tx } from '../pageTree'
 import { assertPlaceInRange } from '../tokenRange'
 import { bumpTreeEpoch } from '../versions'
 import { capabilitiesFor, loadPolicy, recordAudit, requireManager } from '../workspaceAdmin'
+import { openToAll } from '../sight'
 
 /**
  * Sidebar order (docs/adr/2590-*, 2591-*, 2592-*) and dividers (docs/adr/2598-*). Pins, dividers and the title order of one
@@ -94,7 +95,7 @@ async function setPageFlag(
   if (isGuestIn(visible.workspaceId, user.id)) throw forbidden('Guests cannot change how the workspace sidebar is ordered')
   await assertAgentMayRearrange(visible, 'arranging the sidebar') // docs/adr/2911-*
   if (set.childSort === undefined) assertPlaceInRange(id, user.id)
-  const row = await db.transaction(async (tx) => {
+  const row = await writeTx(async (tx) => {
     // before the order is read: a page made meanwhile is placed after this, or seen by it (docs/adr/2768-*)
     await lockTree(tx, visible.workspaceId)
     const gate = await gateWrite(tx, visible.workspaceId, user.id)
@@ -105,7 +106,7 @@ async function setPageFlag(
       .from(pages)
       .where(and(eq(pages.id, id), isNull(pages.deletedAt), visibleTo(user.id)))
       .limit(1)
-      .for('update')
+      .for('no key update')
     if (!page) throw notFound()
     // the edit lock and page levels decide, as for a rename (docs/adr/0970-*)
     await assertCan(tx, id, actorFor(user.id, gate.role), { acl: gate.acl })
@@ -195,7 +196,7 @@ export async function registerSidebarOrderRoutes(app: FastifyInstance): Promise<
     const body = setRootSortSchema.parse(req.body)
     // members only: requireMembership refuses guests (they have no top level)
     await requireMembership(id, user.id)
-    await db.transaction(async (tx) => {
+    await writeTx(async (tx) => {
       await lockTree(tx, id)
       if (body.section === 'shared') await tx.update(workspaces).set({ rootChildSort: body.childSort }).where(eq(workspaces.id, id))
       else {
@@ -219,7 +220,7 @@ export async function registerSidebarOrderRoutes(app: FastifyInstance): Promise<
       const page = await findVisiblePage(body.pageId, user.id)
       // another workspace's page answers like a missing one (docs/adr/1301-*)
       if (!page || page.workspaceId !== id) throw badRequest('Page is invalid')
-      if (page.scope !== 'shared') {
+      if (!openToAll(page)) {
         throw new AppError(400, 'DEFAULT_PARENT_PRIVATE', 'Pick a page in the shared section: agents create shared pages')
       }
       if (page.kind === 'collection') {
@@ -231,7 +232,7 @@ export async function registerSidebarOrderRoutes(app: FastifyInstance): Promise<
       }
       target = { id: page.id, title: page.title }
     }
-    const result = await db.transaction(async (tx) => {
+    const result = await writeTx(async (tx) => {
       const role = await memberRoleTx(tx, id, user.id)
       if (!role) throw forbidden()
       requireManager(role)
@@ -254,7 +255,7 @@ export async function registerSidebarOrderRoutes(app: FastifyInstance): Promise<
           after: { agentDefaultParentId: next },
         })
       }
-      return { role, settings: await loadPolicy(tx, id) }
+      return { role, settings: await loadPolicy(tx, id, user.id) }
     })
     return { settings: result.settings, role: result.role, can: capabilitiesFor(result.role, result.settings) }
   })

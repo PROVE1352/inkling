@@ -42,11 +42,16 @@ export const batchUpdateRowsSchema = z.object({
   rows: z
     .array(
       z.object({
-        id: z.uuid(),
+        id: z.uuid().toLowerCase(),
         title: z.string().max(500).optional(),
         /** merged like PATCH /pages/:id/props (null deletes a key) */
         props: propsRecord.optional(),
-      }),
+        /**
+         * What the cells written here must still hold: a cell that holds something else is left as it is
+         * (docs/adr/2834-*). Only cells in `title` and `props` are looked at, and no relation or computed one.
+         */
+        was: z.object({ title: z.string().max(500).optional(), props: propsRecord.optional() }).optional(),
+      }).refine((r) => !r.was || r.title !== undefined || Object.keys(r.props ?? {}).length > 0, { message: 'was needs a title or props to write' }),
     )
     .min(1)
     .max(BATCH_MAX_ROWS),

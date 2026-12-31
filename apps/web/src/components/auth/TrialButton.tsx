@@ -8,6 +8,7 @@ import { trialDelayMs, trialErrorKey, trialFormMs, trialLandingPath } from '../.
 import { useSignupShownAt } from '../account/SignupExtras'
 import { SignupAgreementLine } from '../legal/SignupConsent'
 import { Spinner } from '../Spinner'
+import { Notice } from '../ui/Notice'
 
 interface TrialResult {
   user: UserDTO
@@ -64,22 +65,11 @@ export function TrialButton({ placement }: { placement: 'login' | 'register' }) 
 
   return (
     <div className="mb-4 flex flex-col gap-2" data-testid={`trial-${placement}`}>
-      <button
-        type="button"
-        onClick={() => void start()}
-        disabled={busy}
-        aria-busy={busy}
-        data-testid="trial-button"
-        className="flex items-center justify-center gap-2 rounded-md border border-line px-3 py-2 text-sm text-ink transition-colors duration-150 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60"
-      >
+      <button type="button" onClick={() => void start()} disabled={busy} aria-busy={busy} data-testid="trial-button" className="nd-tile justify-center!">
         {busy && <Spinner size={16} />}
         {t('trial.button')}
       </button>
-      {error && (
-        <p className="text-center text-xs text-red-600" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <Notice tone="danger">{error}</Notice>}
       <SignupAgreementLine />
       <p className="break-keep text-center text-xs leading-relaxed text-sub">{t('trial.hint', { hours: trial.hours })}</p>
     </div>
@@ -92,7 +82,7 @@ export function TrialFullLine() {
   const trial = useAuthMode().data?.trial
   if (!trial || trial.available || trial.reason !== 'full') return null
   return (
-    <p className="mt-4 break-keep text-center text-xs text-sub" data-testid="trial-full">
+    <p className="mt-4 break-keep text-center text-sm text-sub" data-testid="trial-full">
       {t('trial.full')}
     </p>
   )

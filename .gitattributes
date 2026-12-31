@@ -1,0 +1,5 @@
+# These run in Linux containers and in WSL: a checkout on Windows must keep their line ends.
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.yaml text eol=lf
+.env.example text eol=lf

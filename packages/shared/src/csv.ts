@@ -255,7 +255,8 @@ export function coerceCellValue(
   opts: CoerceOptions = {},
 ): unknown {
   const t = raw.trim()
-  if (field.type === 'relation' || field.type === 'rollup' || field.type === 'formula') return undefined
+  // nor files: a name is no file, and an empty cell pasted over photos must not take them away (docs/adr/2952-*)
+  if (field.type === 'relation' || field.type === 'rollup' || field.type === 'formula' || field.type === 'files') return undefined
   // automatic values (docs/adr/2140-*) are never written from a cell
   if (isAutoFieldType(field.type)) return undefined
   if (t === '') return field.type === 'checkbox' ? false : null

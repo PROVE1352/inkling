@@ -40,7 +40,7 @@ export default {
   'Only owners and admins can regenerate the invite code': '소유자와 관리자만 초대 코드를 재생성할 수 있습니다',
   'Only owners can rename the workspace': '소유자만 이름을 변경할 수 있습니다',
   'Range must be 0–62 days': '조회 범위는 0~62일이어야 합니다',
-  'Only owners can change member roles': '소유자만 멤버 역할을 변경할 수 있습니다',
+  'Only owners can change member roles': '소유자만 멤버 권한을 변경할 수 있습니다',
   'The last owner cannot be demoted': '마지막 소유자는 강등할 수 없습니다',
   'Only owners and admins can remove members': '소유자와 관리자만 멤버를 내보낼 수 있습니다',
   'The last owner cannot leave': '마지막 소유자는 나갈 수 없습니다',
@@ -89,6 +89,12 @@ export default {
   'Folders are not reviewed': '폴더는 검토 대상이 아닙니다',
   'An owner or admin of this workspace has blocked this agent connection here. Other workspaces are not affected':
     '이 워크스페이스의 소유자나 관리자가 이 에이전트 연결을 차단했습니다. 다른 워크스페이스에는 영향이 없습니다',
+  // routes/roles.ts (docs/adr/3012-*)
+  'Only owners and admins manage roles': '역할은 소유자와 관리자만 관리할 수 있습니다',
+  'Only people with full access to this page decide who may see it': '볼 수 있는 사람은 이 페이지에 전체 권한이 있는 사람만 정할 수 있습니다',
+  'Roles and who may see a page are changed in the web app only': '역할과 볼 수 있는 사람은 웹 앱에서만 바꿀 수 있습니다',
+  'A role is not one of this workspace': '이 워크스페이스의 역할이 아닙니다',
+  'Only some people can see this row, so it cannot become a template for everyone': '정한 사람만 보는 행이라 모두가 쓰는 템플릿으로 만들 수 없습니다',
   // routes/twoFactor.ts, routes/auth.ts (docs/adr/1061-*)
   'Sign-in timed out. Enter your password again.': '로그인 시간이 지났습니다. 비밀번호부터 다시 입력해 주세요.',
   'Too many wrong codes. Enter your password again.': '잘못된 코드를 너무 많이 입력했습니다. 비밀번호부터 다시 입력해 주세요.',

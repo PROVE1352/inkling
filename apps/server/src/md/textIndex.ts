@@ -1,5 +1,5 @@
 import { eq, isNull } from 'drizzle-orm'
-import { INLINE_MATH_TYPE, MATH_BLOCK_TYPE } from '@inkling/shared'
+import { INLINE_IMAGE_TYPE, INLINE_MATH_TYPE, MATH_BLOCK_TYPE } from '@inkling/shared'
 import { db } from '../db/index'
 import { bumpIndexEpoch } from '../versions'
 import { pageDocs, pageTexts } from '../db/schema'
@@ -20,13 +20,15 @@ interface InlineLike {
   text?: unknown
   href?: unknown
   content?: unknown
-  props?: { latex?: unknown }
+  props?: { latex?: unknown; name?: unknown }
 }
 
-/** Extract the display text of one inline (links use their display content, inline math its LaTeX). */
+/** Extract the display text of one inline (links use their display content, inline math its LaTeX, a picture its name). */
 function inlineText(inl: InlineLike): string {
   if (!inl || typeof inl !== 'object') return ''
   if (inl.type === INLINE_MATH_TYPE) return typeof inl.props?.latex === 'string' ? inl.props.latex : ''
+  // the words before and after it stay two words
+  if (inl.type === INLINE_IMAGE_TYPE) return typeof inl.props?.name === 'string' && inl.props.name ? ` ${inl.props.name} ` : ' '
   if (inl.type === 'link' && Array.isArray(inl.content)) {
     return (inl.content as InlineLike[]).map(inlineText).join('')
   }

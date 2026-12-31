@@ -37,7 +37,7 @@ export const ACTION_PROPS_MAX = 20
 /** Largest `actions` JSON a button block keeps (characters). */
 export const BUTTON_ACTIONS_MAX_CHARS = 8_000
 
-const id = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+const id = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).toLowerCase()
 const propsSchema = z
   .record(z.string().max(40), z.unknown())
   .refine((p) => Object.keys(p).length <= ACTION_PROPS_MAX, { message: `At most ${ACTION_PROPS_MAX} values` })
@@ -205,6 +205,8 @@ export function resolveActionProps(
       case 'email':
       case 'phone':
         out[key] = typeof value === 'string' ? renderTextVars(value, ctx).slice(0, 10_000) : value
+        break
+      case 'files': // a file belongs to its row; no action puts one in (docs/adr/2952-*)
         break
       default:
         out[key] = value

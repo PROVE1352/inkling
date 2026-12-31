@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-10
+- Amended by: ADR 3041 (pages can be made without a connection)
 
 ## Context
 Opening the app needs `/api/auth/me` (RequireAuth), `/api/workspaces` and the workspace's page tree

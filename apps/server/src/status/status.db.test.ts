@@ -72,6 +72,7 @@ describe('[db] admin status summary', { skip: !HAS_DB }, async () => {
     // the probes ran against the real database
     assert.ok(Number(items['storage.database'].data.bytes) > 0)
     assert.equal(typeof items['storage.uploads'].data.files, 'number')
+    assert.equal(typeof items['storage.uploads'].data.strayFiles, 'number')
     assert.equal(typeof items['storage.largePages'].data.count, 'number')
     assert.equal(items['app.migrations'].data.state, 'current', JSON.stringify(items['app.migrations']))
     assert.equal(items['update.check'].level, 'off') // UPDATE_CHECK is not set: no outbound request

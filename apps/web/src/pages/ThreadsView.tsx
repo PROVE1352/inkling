@@ -3,20 +3,27 @@ import { useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { CommentDTO, ThreadSummaryDTO } from '@inkling/shared'
 import { ApiError, qk, qkAdmin, useComments, useMe, useMembers, usePageLock, useUpdateComment } from '../api'
-import { useLayout } from '../components/AppLayout'
 import { CommentRow } from '../components/comments/CommentRow'
+import { OpenQuestions } from '../components/comments/OpenQuestions'
+import { QuestionAnswer } from '../components/comments/QuestionAnswer'
 import { ReplyBox } from '../components/comments/ReplyBox'
 import { useSeenThreads } from '../components/comments/useSeenThreads'
-import { ThemeToggle } from '../components/ThemeToggle'
-import { NavButtons } from '../components/NavButtons'
 import { Spinner } from '../components/Spinner'
-import { CheckIcon, ChevronRightIcon, MenuIcon, MessageIcon } from '../components/Icons'
+import { CheckIcon, MessageIcon } from '../components/Icons'
+import { WorkspaceAvatar } from '../components/WorkspaceAvatar'
+import { Button, IconButton } from '../components/ui/Button'
+import { EmptyState } from '../components/ui/EmptyState'
+import { Segmented } from '../components/ui/Field'
+import { Group, RowText } from '../components/ui/Group'
+import { Notice } from '../components/ui/Notice'
+import { Screen } from '../components/ui/Screen'
 import { useFollowThread, useMarkThreadRead, useThreads } from '../laterApi'
 import { commentPreview } from '../lib/commentMarkup'
 import { buildThreads, threadRows, type CommentThread } from '../lib/commentThreads'
 import { relativeTime } from '../lib/time'
 import { toast } from '../lib/toast'
 import { useT } from '../i18n'
+import '../components/lists.css'
 
 // Threads view (docs/adr/1412-*, 2651-*): followed comment threads with replies by others since I last
 // read them, newest activity first. A thread opens in place: it is read, answered and resolved here, and
@@ -25,8 +32,7 @@ import { useT } from '../i18n'
 const NO_THREADS: CommentThread[] = []
 const NONE: ReadonlySet<string> = new Set()
 
-const chip = 'nd-tap rounded px-1.5 py-1 text-xs text-sub hover:bg-hover hover:text-ink'
-const ACTIONS = '-ml-1.5 flex flex-wrap items-center gap-1 pointer-coarse:gap-3'
+const ACTIONS = '-ml-2.5 flex flex-wrap items-center gap-1'
 
 /** The whole thread under its row: comments, the reply box, Resolve. */
 function OpenThread({
@@ -74,7 +80,10 @@ function OpenThread({
   return (
     <div className="flex flex-col gap-3">
       {row(thread.root, thread.replies.length)}
-      {thread.replies.length > 0 && <div className="flex flex-col gap-3 border-l border-line pl-3">{thread.replies.map((r) => row(r))}</div>}
+      {thread.root.question && (
+        <QuestionAnswer pageId={th.pageId} threadId={th.threadId} blockId={thread.blockId} question={thread.root.question} canComment={canComment} resolved={thread.resolved} />
+      )}
+      {thread.replies.length > 0 && <div className="flex flex-col gap-3 pl-4">{thread.replies.map((r) => row(r))}</div>}
       <span ref={seenRef} data-seen-thread={th.threadId} aria-hidden className="-mt-3 block h-px" />
       {canComment && myId ? (
         <ReplyBox pageId={th.pageId} threadId={th.threadId} blockId={thread.blockId} myId={myId} members={people} onEscape={onClose} />
@@ -83,8 +92,10 @@ function OpenThread({
       )}
       <div className={ACTIONS}>
         {canComment && (
-          <button
-            type="button"
+          <Button
+            variant="quiet"
+            size="sm"
+            icon={<CheckIcon size={14} />}
             disabled={update.isPending}
             onClick={() =>
               update.mutate(
@@ -98,10 +109,9 @@ function OpenThread({
               )
             }
             data-testid="thread-resolve"
-            className={`${chip} flex items-center gap-1`}
           >
-            <CheckIcon size={13} /> {thread.resolved ? t('comments.reopen') : t('comments.resolve')}
-          </button>
+            {thread.resolved ? t('comments.reopen') : t('comments.resolve')}
+          </Button>
         )}
         {actions}
       </div>
@@ -156,24 +166,26 @@ function ThreadRow({
   const resolved = thread?.resolved ?? th.resolved
   const actions = (
     <>
-      <button type="button" onClick={() => navigate(`/w/${wsId}/p/${th.pageId}?thread=${th.threadId}`)} className={chip}>
+      <Button variant="quiet" size="sm" onClick={() => navigate(`/w/${wsId}/p/${th.pageId}?thread=${th.threadId}`)}>
         {t('threads.showInPage')}
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="quiet"
+        size="sm"
         onClick={() => {
           follow.mutate({ threadId: th.threadId, following: false })
           onLeave(th.threadId)
         }}
-        className={chip}
       >
         {t('threads.unfollow')}
-      </button>
+      </Button>
     </>
   )
+  // who spoke last, else who began it
+  const by = th.lastReply ? (th.lastReply.author ?? t('notifications.someone')) : (th.rootAuthor ?? t('notifications.someone'))
+  const page = th.pageTitle || t('common.untitled')
   return (
     <li
-      className={`group rounded-md border px-3 py-2.5 ${fresh ? 'border-accent/40 bg-accent-soft/30' : 'border-line'}`}
       data-testid="thread-item"
       data-new={th.newReplies}
       onKeyDown={(e) => {
@@ -183,87 +195,75 @@ function ThreadRow({
         close()
       }}
     >
-      <div className="flex items-start gap-2">
+      <div className="nd-row nd-row-press">
         <button
           ref={toggleRef}
           type="button"
           onClick={() => (open ? onClose(th.threadId) : onOpen(th))}
           aria-expanded={open}
           aria-controls={open ? bodyId : undefined}
-          className="nd-tap flex min-w-0 flex-1 flex-col gap-1 text-left"
+          className="nd-row-main gap-2.5"
         >
-          <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 text-xs text-sub">
-            <span className={`inline-flex shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}>
-              <ChevronRightIcon size={13} />
-            </span>
-            <span className="min-w-0 truncate font-medium text-ink/80">{th.pageTitle || t('common.untitled')}</span>
-            {resolved && <span className="shrink-0 text-green-700 dark:text-green-400">· {t('threads.resolved')}</span>}
-            {th.anchorGone && (
-              <span className="shrink-0" title={t('comments.blockGoneHint')} data-testid="thread-block-gone">
-                · {t('threads.blockGone')}
+          <WorkspaceAvatar name={by} size={20} />
+          <RowText
+            title={<span className={fresh ? 'font-semibold' : ''}>{open ? page : commentPreview(th.rootExcerpt)}</span>}
+            sub={
+              <span className="truncate">
+                {!open && `${page} · `}
+                {resolved && `${t('threads.resolved')} · `}
+                {th.anchorGone && (
+                  <span title={t('comments.blockGoneHint')} data-testid="thread-block-gone">
+                    {t('threads.blockGone')} ·{' '}
+                  </span>
+                )}
+                {th.lastReply && !open ? `${by}: ${commentPreview(th.lastReply.excerpt)}` : t('threads.replies', { count: th.replies })}
+              </span>
+            }
+          />
+          <span className="flex shrink-0 items-center gap-1.5 text-xs text-sub">
+            {fresh && !open && (
+              <span className="min-w-5 rounded-full bg-accent-fill px-1.5 text-center font-medium leading-5 tabular-nums text-white" data-testid="thread-new">
+                {th.newReplies}
+                <span className="sr-only">{` ${t('threads.newReplies', { count: th.newReplies })}`}</span>
               </span>
             )}
-            <span className="shrink-0">· {relativeTime(th.lastActivityAt)}</span>
+            {relativeTime(th.lastActivityAt)}
           </span>
-          {!open && (
-            <>
-              <span className="line-clamp-2 text-sm text-ink">
-                {th.rootAuthor && <span className="font-medium">{th.rootAuthor}: </span>}
-                {commentPreview(th.rootExcerpt)}
-              </span>
-              {th.lastReply && (
-                <span className="line-clamp-2 border-l border-line pl-2 text-xs text-sub">
-                  <span className="font-medium text-ink/80">{th.lastReply.author ?? t('notifications.someone')}: </span>
-                  {commentPreview(th.lastReply.excerpt)}
-                </span>
-              )}
-              <span className="flex items-center gap-2 text-xs">
-                {fresh ? (
-                  <span className="rounded-full bg-accent px-1.5 py-px font-medium text-white" data-testid="thread-new">
-                    {t('threads.newReplies', { count: th.newReplies })}
-                  </span>
-                ) : (
-                  <span className="text-sub">{t('threads.replies', { count: th.replies })}</span>
-                )}
-              </span>
-            </>
-          )}
         </button>
+        {/* not under a finger: opening the thread reads it */}
         {fresh && !open && (
-          <button
-            type="button"
-            onClick={() => read.mutate(th.threadId)}
-            aria-label={t('threads.markRead')}
-            title={t('threads.markRead')}
-            className="nd-tap shrink-0 rounded p-1.5 text-sub hover:bg-hover hover:text-ink"
-          >
+          <IconButton label={t('threads.markRead')} onClick={() => read.mutate(th.threadId)} className="nd-late-tool pointer-coarse:hidden!">
             <CheckIcon size={15} />
-          </button>
+          </IconButton>
         )}
       </div>
       {open && (
-        <div id={bodyId} className="mt-2">
+        // under the words of the row, on a phone a little further out
+        <div id={bodyId} className="px-2 pb-3 pt-1 sm:pl-[2.375rem]">
           {thread ? (
             <OpenThread th={th} thread={thread} wsId={wsId} onClose={close} actions={actions} />
-          ) : all ? (
-            <p className="text-xs text-sub">{t('threads.deleted')}</p>
-          ) : comments.isError ? (
-            <p className="text-xs text-red-600 dark:text-red-400">{t('threads.loadError')}</p>
           ) : (
-            <div className="flex justify-center py-3">
-              <Spinner size={16} />
-            </div>
+            <>
+              {all ? (
+                <p className="text-sm text-sub">{t('threads.deleted')}</p>
+              ) : comments.isError ? (
+                <Notice tone="danger">{t('threads.loadError')}</Notice>
+              ) : (
+                <div className="flex justify-center py-3">
+                  <Spinner size={16} />
+                </div>
+              )}
+              <div className={`${ACTIONS} mt-1`}>{actions}</div>
+            </>
           )}
         </div>
       )}
-      {!thread && <div className={`${ACTIONS} mt-1`}>{actions}</div>}
     </li>
   )
 }
 
 export function ThreadsView() {
   const { wsId } = useParams()
-  const { onToggleSidebar } = useLayout()
   const t = useT()
   const ws = wsId ?? ''
   const [all, setAll] = useState(false)
@@ -294,52 +294,45 @@ export function ThreadsView() {
     [onClose],
   )
 
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
-        <button
-          type="button"
-          onClick={onToggleSidebar}
-          aria-label={t('due.toggleSidebar')}
-          className="rounded-md p-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-        >
-          <MenuIcon size={18} />
-        </button>
-        <NavButtons />
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink">
-          <MessageIcon size={16} className="text-sub" />
-          <span className="font-medium">{t('threads.title')}</span>
-          {threads.isFetching && <Spinner size={12} />}
-        </div>
-        <ThemeToggle />
-      </header>
+  const asked = threads.data?.questions ?? []
 
-      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
-        <div className="nd-enter mx-auto max-w-3xl px-3 py-5 sm:px-6 sm:py-8">
-          <div className="flex flex-wrap items-center gap-2 px-1">
-            <p className="min-w-0 flex-1 text-xs text-sub">{t('threads.subtitle')}</p>
-            <label className="flex items-center gap-1.5 text-xs text-sub pointer-coarse:min-h-11">
-              <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
-              {t('threads.showAll')}
-            </label>
-          </div>
-          <div className="mt-4">
-            {threads.isLoading ? (
-              <div className="flex justify-center py-8">
-                <Spinner size={20} />
-              </div>
-            ) : list.length === 0 ? (
-              <p className="py-8 text-center text-sm text-sub">{all ? t('threads.emptyAll') : t('threads.empty')}</p>
-            ) : (
-              <ul className="flex flex-col gap-2" data-testid="threads-list">
-                {list.map((th) => (
-                  <ThreadRow key={th.threadId} th={th} wsId={ws} open={open.has(th.threadId)} onOpen={onOpen} onClose={onClose} onLeave={onLeave} />
-                ))}
-              </ul>
-            )}
-          </div>
+  return (
+    <Screen title={<>{t('threads.title')}{threads.isFetching && <Spinner size={12} />}</>}>
+      <OpenQuestions key={ws} wsId={ws} questions={asked} />
+      <Segmented
+        className="self-start"
+        label={t('threads.title')}
+        value={all ? 'all' : 'new'}
+        onChange={(v) => setAll(v === 'all')}
+        options={[
+          { value: 'new', label: t('threads.tabNew') },
+          { value: 'all', label: t('threads.tabAll') },
+        ]}
+      />
+      {threads.isLoading ? (
+        <div className="flex justify-center py-8">
+          <Spinner size={20} />
         </div>
-      </div>
-    </div>
+      ) : threads.isError ? (
+        <Notice tone="danger" action={<Button size="sm" onClick={() => void threads.refetch()}>{t('common.retry')}</Button>}>
+          {t('lists.loadFailed')}
+        </Notice>
+      ) : list.length === 0 ? (
+        // "nothing new" is not what the reader of an open question should see
+        asked.length > 0 ? null : all ? (
+          <EmptyState icon={<MessageIcon size={20} />} title={t('threads.emptyAll')} hint={t('threads.emptyAllHint')} />
+        ) : (
+          <EmptyState icon={<MessageIcon size={20} />} title={t('threads.empty')} action={<Button onClick={() => setAll(true)}>{t('threads.seeAll')}</Button>} />
+        )
+      ) : (
+        <Group>
+          <ul data-testid="threads-list">
+            {list.map((th) => (
+              <ThreadRow key={th.threadId} th={th} wsId={ws} open={open.has(th.threadId)} onOpen={onOpen} onClose={onClose} onLeave={onLeave} />
+            ))}
+          </ul>
+        </Group>
+      )}
+    </Screen>
   )
 }

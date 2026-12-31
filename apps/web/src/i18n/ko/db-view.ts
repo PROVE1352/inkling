@@ -15,4 +15,10 @@ export default {
   'dbView.changeView': '보기 바꾸기',
   'dbView.viewDeleted': '저장된 보기가 삭제되어 “{name}” 보기를 보여 줍니다.',
   'dbView.noViews': '이 데이터베이스에는 보기가 없습니다.',
+  'dbView.undoKept': '그사이 다른 사람이 바꾼 칸은 그대로 두었습니다.',
+  'dbView.undoRowKept': '추가한 뒤에 내용이 바뀐 행이라 그대로 두었습니다.',
+  'dbView.rowTrashed': '행을 휴지통으로 옮겼습니다.',
+  'dbView.rowBack': '행을 되돌려 놓았습니다.',
+  'dbView.rowBeside': '행',
+  'dbView.openRowPage': '전체 화면으로 열기',
 } as const

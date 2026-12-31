@@ -5,8 +5,11 @@ import { fmtRelative, useT } from '../i18n'
 import { deviceState, disablePush, enablePush, type PushDeviceState } from '../lib/push'
 import { useQueryClient } from '@tanstack/react-query'
 import { qkPush, usePushSettings, useRemovePushDevice, useTestPush, useUpdatePushSettings } from '../pushApi'
-import { Group, Row, ROW_BUTTON, ROW_BUTTON_SIZE, SettingsFlat, Toggle, useSettingsFlat } from './SettingsRows'
+import { MonitorIcon } from './Icons'
+import { Group, Row, SettingsFlat, Toggle, useSettingsFlat } from './SettingsRows'
 import { Spinner } from './Spinner'
+import { Button } from './ui/Button'
+import { RowText } from './ui/Group'
 
 // Settings → Notifications → Push notifications (docs/adr/2220-* .. 2223-*). Permission is asked only
 // when the person clicks "Turn on" here; nothing on the first screen asks for it.
@@ -114,7 +117,7 @@ function PushSection() {
   const deviceOn = state === 'on' && !!current
 
   return (
-    <Group title={t('push.title')} desc={t('push.desc')}>
+    <Group title={t('push.title')} help={t('push.desc')}>
       <Row
         id="pushDevice"
         title={t('push.thisDevice')}
@@ -127,24 +130,13 @@ function PushSection() {
         {busy || state === null ? (
           <Spinner size={16} />
         ) : deviceOn ? (
-          <button
-            type="button"
-            data-testid="push-disable"
-            onClick={() => void turnOff()}
-            className={ROW_BUTTON}
-          >
+          <Button size="sm" data-testid="push-disable" onClick={() => void turnOff()}>
             {t('push.disable')}
-          </button>
+          </Button>
         ) : state === 'off' || state === 'on' ? (
-          <button
-            type="button"
-            data-testid="push-enable"
-            onClick={() => void turnOn()}
-            disabled={!me.data}
-            className={`${ROW_BUTTON_SIZE} border-transparent bg-accent font-medium text-white hover:opacity-90`}
-          >
+          <Button size="sm" variant="primary" data-testid="push-enable" onClick={() => void turnOn()} disabled={!me.data}>
             {t('push.enable')}
-          </button>
+          </Button>
         ) : null}
       </Row>
 
@@ -156,17 +148,19 @@ function PushSection() {
         <p className="px-4 py-3 text-xs text-red-600">{settings.error instanceof OfflineError ? settings.error.message : t('push.loadFailed')}</p>
       ) : data.available ? (
         <>
-          <Row id="pushEnabled" title={t('push.enabled')} desc={t('push.enabledDesc')}>
+          <Row id="pushEnabled" title={t('push.enabled')} help={t('push.enabledDesc')}>
             <Toggle label={t('push.enabled')} checked={data.enabled} onChange={(v) => update.mutate({ enabled: v })} />
           </Row>
-          <div className="px-4 py-3" data-pref="pushKinds">
-            <div className="text-sm text-ink">{t('push.kinds')}</div>
-            <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+          <fieldset className="px-4 py-3" data-pref="pushKinds" data-row={t('push.kinds')}>
+            <legend className="float-left mb-1 w-full">
+              <span className="block text-[length:var(--nd-row-text)] font-medium leading-6 text-ink">{t('push.kinds')}</span>
+              {me.data?.isAdmin && <span className="block text-[0.8125rem] leading-normal text-sub">{t('push.backupAlways')}</span>}
+            </legend>
+            <div className="grid clear-both grid-cols-2 gap-x-4">
               {PUSH_KIND_GROUPS.map((k) => (
-                <label key={k} className="flex items-center gap-2 text-sm text-ink">
+                <label key={k} className="flex min-h-9 items-center gap-2.5 text-[length:var(--nd-row-text)] text-ink pointer-coarse:min-h-11">
                   <input
                     type="checkbox"
-                    className="accent-[var(--color-accent)]"
                     checked={kinds.has(k)}
                     disabled={!data.enabled}
                     onChange={(e) => toggleKind(k, e.target.checked)}
@@ -175,44 +169,32 @@ function PushSection() {
                 </label>
               ))}
             </div>
-            {me.data?.isAdmin && <p className="mt-2 text-xs text-sub">{t('push.backupAlways')}</p>}
-          </div>
-          <Row id="pushHideContent" title={t('push.hideContent')} desc={t('push.hideContentDesc')}>
+          </fieldset>
+          <Row id="pushHideContent" title={t('push.hideContent')} help={t('push.hideContentDesc')}>
             <Toggle label={t('push.hideContent')} checked={data.hideContent} onChange={(v) => update.mutate({ hideContent: v })} />
           </Row>
-          <div className="px-4 py-3">
-            <div className="flex items-center gap-2">
-              <div className="flex-1 text-sm text-ink">{t('push.devices')}</div>
-              {data.devices.length > 0 && (
-                <button
-                  type="button"
-                  data-testid="push-test"
-                  onClick={() => sendTest()}
-                  disabled={test.isPending}
-                  className={ROW_BUTTON}
-                >
-                  {t('push.test')}
-                </button>
-              )}
-            </div>
-            {data.devices.length === 0 ? (
-              <p className="mt-2 text-xs text-sub">{t('push.noDevices')}</p>
-            ) : (
-              <ul className="mt-2 divide-y divide-line rounded-md border border-line" data-testid="push-devices">
-                {data.devices.map((d) => (
-                  <DeviceRow
-                    key={d.id}
-                    device={d}
-                    // removing this browser's own row also drops its subscription, so the app does not re-register it
-                    onRemoved={() => void (d.current ? disablePush() : Promise.resolve()).finally(() => void refresh())}
-                  />
-                ))}
-              </ul>
+          <Row title={t('push.devices')} desc={data.devices.length === 0 ? t('push.noDevices') : undefined}>
+            {data.devices.length > 0 && (
+              <Button size="sm" data-testid="push-test" onClick={() => sendTest()} busy={test.isPending}>
+                {t('push.test')}
+              </Button>
             )}
-          </div>
+          </Row>
+          {data.devices.length > 0 && (
+            <ul className="px-2 pb-1" data-testid="push-devices">
+              {data.devices.map((d) => (
+                <DeviceRow
+                  key={d.id}
+                  device={d}
+                  // removing this browser's own row also drops its subscription, so the app does not re-register it
+                  onRemoved={() => void (d.current ? disablePush() : Promise.resolve()).finally(() => void refresh())}
+                />
+              ))}
+            </ul>
+          )}
         </>
       ) : null}
-      {msg && <p className={`px-4 py-2 text-xs ${msg.error ? 'text-red-600' : 'text-sub'}`}>{msg.text}</p>}
+      {msg && <p role="status" className={`px-4 py-2 text-xs ${msg.error ? 'text-red-600' : 'text-sub'}`}>{msg.text}</p>}
     </Group>
   )
 }
@@ -227,19 +209,14 @@ function DeviceRow({ device, onRemoved }: { device: PushDeviceDTO; onRemoved: ()
     device.lastSuccessAt ? t('push.lastSent', { when: fmtRelative(device.lastSuccessAt) }) : null,
   ].filter(Boolean)
   return (
-    <li className="flex items-center gap-3 px-3 py-2">
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm text-ink">{device.label || t('push.unknownDevice')}</div>
-        {details.length > 0 && <div className="truncate text-xs text-sub">{details.join(' · ')}</div>}
-      </div>
-      <button
-        type="button"
-        onClick={() => remove.mutate(device.id, { onSuccess: onRemoved })}
-        disabled={remove.isPending}
-        className={ROW_BUTTON}
-      >
+    <li className="nd-row py-1.5!">
+      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-hover text-sub">
+        <MonitorIcon size={15} />
+      </span>
+      <RowText title={device.label || t('push.unknownDevice')} sub={details.length > 0 && <span className="truncate">{details.join(' · ')}</span>} />
+      <Button size="sm" variant="quiet" busy={remove.isPending} onClick={() => remove.mutate(device.id, { onSuccess: onRemoved })}>
         {t('push.remove')}
-      </button>
+      </Button>
     </li>
   )
 }

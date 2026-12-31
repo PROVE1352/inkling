@@ -27,7 +27,7 @@ export function LanguageSelect({ compact = false }: { compact?: boolean }) {
       onChange={(e) => onChange(e.target.value)}
       className={
         compact
-          ? 'rounded-md border border-line bg-transparent px-2 py-1 text-xs text-sub'
+          ? 'nd-field max-w-full bg-transparent! text-sub! [field-sizing:content]'
           : SELECT_CLASS
       }
     >

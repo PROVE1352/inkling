@@ -14,7 +14,7 @@ export function watchHeldConnections(): { take: () => string[] } {
   const found = new Set<string>()
   const note = () => {
     if (!inside.getStore()?.open) return // work started in a transaction and still running after it holds nothing
-    const at = (new Error().stack ?? '').split('\n').filter((l) => /\/src\//.test(l) && !/heldConnections|node_modules/.test(l))
+    const at = (new Error().stack ?? '').replaceAll('\\', '/').split('\n').filter((l) => /\/src\//.test(l) && !/heldConnections|node_modules/.test(l))
     if (at.some((l) => OWN_JOBS.test(l))) return
     found.add(at.slice(0, 2).map((l) => l.replace(/^\s*at /, '').replace(/\(?\S*\/src\//, '(src/')).join(' < '))
   }

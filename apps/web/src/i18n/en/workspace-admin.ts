@@ -32,7 +32,6 @@ export default {
   'wsSettings.groupWorkspace': 'Workspace',
   'wsSettings.name': 'Name',
   'wsSettings.icon': 'Icon',
-  'wsSettings.iconDesc': 'Shown in the workspace switcher.',
   'wsSettings.groupPeople': 'People',
   'wsSettings.inviteLink': 'Invite link',
   'wsSettings.inviteLinkDesc': 'Anyone signed in with the link can join as a member. Off: the link stops working until it is turned back on.',
@@ -58,7 +57,7 @@ export default {
   'wsSettings.groupAudit': 'Audit log',
   'wsSettings.auditRetention': 'Keep audit events for',
   'wsSettings.auditRetentionDesc': 'Older events are deleted ({min}–{max} days).',
-  'wsSettings.groupPublic': 'Public web links',
+  'wsSettings.groupPublicRules': 'Rules for public links',
   'wsSettings.publicOff': "Don't allow public links",
   'wsSettings.publicOffDesc': 'Nobody can publish a page to the web while this is on. Existing links keep working unless you remove them.',
   'wsSettings.publicOffTitle': 'Turn off public links?',
@@ -71,6 +70,7 @@ export default {
   'wsSettings.noPublicPages': 'No page is published to the web.',
   'wsSettings.publicListNote': 'Only pages you can see are listed. "Remove all" also removes links on pages you cannot see.',
   'wsSettings.unpublish': 'Remove link',
+  'wsSettings.unpublishConfirm': 'Remove the public link of "{name}"? It stops working right away.',
   'wsSettings.unpublishAll': 'Remove all',
   'wsSettings.unpublishAllConfirm_one': 'Remove {count} public link? It stops working right away.',
   'wsSettings.unpublishAllConfirm_other': 'Remove all {count} public links? They stop working right away.',
@@ -85,6 +85,7 @@ export default {
 
   'wsTwoFactor.group': 'Security',
   'wsTwoFactor.title': 'Require two-step verification',
+  'wsTwoFactor.effect': 'After the grace period, members without it cannot open this workspace.',
   'wsTwoFactor.desc':
     'Members without two-step verification can no longer open this workspace once the grace period ends. Their agent connections follow them. Accounts that sign in with a delegated or single sign-on service use that service’s second factor.',
   'wsTwoFactor.unavailable': 'Not available on this server: the administrator has to set APP_SECRET_KEY.',
@@ -113,12 +114,19 @@ export default {
 
   'agents.intro':
     'AI agents (MCP connections) that members used in this workspace. A connection belongs to its member and reaches all their workspaces; blocking it here only closes this workspace to it.',
-  'agents.connections': 'Connections',
+  'agents.scopeNote': 'Blocking stops it in this workspace only.',
+  'agents.blockAllTitle': "Block all of a member's agents",
+  'agents.pickMember': 'Pick a member',
+  'agents.allowed': 'What agents may do',
+  'agentPolicy.may.direct': 'Reads and edits directly',
+  'agentPolicy.may.auto': 'Reads, edits by rules',
+  'agentPolicy.may.review': 'Reads, suggests edits',
+  'agentPolicy.lockNote': 'Locked pages and folders can have their own setting, in the lock dialog.',
+  'agents.connections': 'Connected AI',
   'agents.empty': 'No agent has accessed this workspace yet.',
   'agents.emptyNext': 'When a member connects an AI agent and it reads or edits this workspace, it shows up here, and you can block it here.',
   'agents.lastUsed': 'last used {when}',
   'agents.accessRead': 'read only',
-  'agents.accessWrite': 'can edit',
   'agents.usage.calls_one': '{count} call here',
   'agents.usage.calls_other': '{count} calls here',
   'agents.usage.tokens': '~{tokens} tokens returned',
@@ -130,23 +138,18 @@ export default {
   'agents.blocked': 'Blocked here',
   'agents.block': 'Block here',
   'agents.blocks': 'Blocks',
-  'agents.blockAll': "Block all of a member's agents…",
-  'agents.noBlocks': 'No agent is blocked.',
   'agents.allAgents': 'All agents',
   'agents.blockedBy': 'by {name}, {date}',
   'agents.unblock': 'Unblock',
   'agents.revokeNote':
     'To cut a connection everywhere, its member disconnects it under Settings → Connections (or a server admin removes the account).',
-  'agentInk.group': 'Handwriting',
   'agentInk.title': 'Agents can read handwriting',
   'agentInk.desc':
     "Off by default. When on, AI agents connected to this workspace can ask for a picture of a page's pen and highlighter strokes (read_ink). Page text is not affected.",
-  'agentTaint.group': 'Suspicious content',
   'agentTaint.title': 'Agents that read suspicious text only suggest for an hour',
   'agentTaint.desc':
     'On by default. When an agent reads text that looks like a prompt injection, its edits here wait for a person for an hour and other changes are refused. Turn it off if the warnings keep firing on harmless pages; the connection’s owner or an admin can also lift it for one agent.',
 
-  'agentUploads.group': 'File uploads',
   'agentUploads.title': 'Uploads by AI agents',
   'agentUploads.desc':
     'Whether AI agents connected to this workspace may attach files to pages (upload_file, attachments in a zip imported with import_zip, or an API token posting a file). Uploads by people in the browser and agents reading attachments are not affected.',

@@ -1,4 +1,5 @@
 import type { AnyBlock } from '../md/convert'
+import { INLINE_IMAGE_TYPE } from '@inkling/shared'
 import { parseInternalHref, sectionLinkMarkdown } from '@inkling/shared/sectionLink'
 
 // ---------------------------------------------------------------------------
@@ -141,6 +142,11 @@ function inlinesToRichText(inlines: Inline[]): NotionBlock[] {
         // unresolvable link (/files etc.) → plain text without a link
         out.push(...textRuns(label, {}))
       }
+    } else if (inl.type === INLINE_IMAGE_TYPE) {
+      // Notion's cells and lines hold text only (docs/adr/2953-*): the name, linked when anyone can open the address
+      const p = (inl as { props?: Record<string, unknown> }).props ?? {}
+      const url = str(p.url)
+      out.push(...textRuns(`[Image: ${str(p.name) || basename(url) || 'image'}]`, {}, /^https?:/i.test(url) ? url : undefined))
     } else {
       // unknown inline → plain text if it has a text field
       const text = str((inl as StyledText).text)
@@ -294,7 +300,7 @@ async function mapOne(
       }
     }
     case 'table':
-      return mapTable(block)
+      return mapTable(block, warnings)
     case 'image':
       return mapImage(props, opts, warnings)
     case 'file':
@@ -320,13 +326,15 @@ function normalizeCells(cells: Inline[][] | TableCellObj[]): Inline[][] {
   })
 }
 
-function mapTable(block: AnyBlock): NotionBlock | null {
+function mapTable(block: AnyBlock, warnings: string[]): NotionBlock | null {
   const content = block.content
   if (!content || Array.isArray(content) || (content as TableContent).type !== 'tableContent') {
     return null
   }
   const tc = content as TableContent
   const rows = tc.rows.map((r) => normalizeCells(r.cells))
+  const pictures = rows.flat(2).filter((i) => i.type === INLINE_IMAGE_TYPE).length
+  if (pictures) warnings.push(`Notion tables hold no images; ${pictures} in table cells ${pictures === 1 ? 'was' : 'were'} replaced with the file name.`)
   const width = Math.max(1, ...rows.map((r) => r.length))
   const tableRows: NotionBlock[] = rows.map((cells) => {
     const padded: Inline[][] = []

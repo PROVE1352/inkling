@@ -69,13 +69,21 @@ export { archivedNote, ARCHIVED_NOTE_NAMES } from './workspaceArchivedNote'
 
 /** The caller's arrangement of each workspace in `ids` (GET /workspaces' `listing`). */
 export async function listingsFor(userId: string): Promise<Map<string, WorkspaceListingDTO>> {
+  // `inside`: the groups that stand in another one, with the names from the top (docs/adr/3171-*)
   const rows = (await db.execute(sql`
-    SELECT l.workspace_id AS "workspaceId", l.group_id AS "groupId", g.name AS "group", l.position,
+    WITH RECURSIVE inside AS (
+      SELECT id, name AS path, 1 AS depth FROM workspace_list_groups WHERE user_id = ${userId} AND parent_id IS NULL
+      UNION ALL
+      SELECT g.id, i.path || ' / ' || g.name, i.depth + 1
+        FROM workspace_list_groups g JOIN inside i ON g.parent_id = i.id WHERE g.user_id = ${userId}
+    )
+    SELECT l.workspace_id AS "workspaceId", l.group_id AS "groupId", g.name AS "group", i.path AS "groupPath", l.position,
            (l.archived_at IS NOT NULL) AS archived
       FROM workspace_listings l
       LEFT JOIN workspace_list_groups g ON g.id = l.group_id AND g.user_id = l.user_id
+      LEFT JOIN inside i ON i.id = g.id AND i.depth > 1
      WHERE l.user_id = ${userId}
-  `)) as unknown as { workspaceId: string; groupId: string | null; group: string | null; position: number | null; archived: boolean }[]
+  `)) as unknown as { workspaceId: string; groupId: string | null; group: string | null; groupPath: string | null; position: number | null; archived: boolean }[]
   const out = new Map<string, WorkspaceListingDTO>()
   for (const r of rows) {
     const dto: WorkspaceListingDTO = {}
@@ -83,6 +91,7 @@ export async function listingsFor(userId: string): Promise<Map<string, Workspace
     if (r.groupId && r.group !== null) {
       dto.groupId = r.groupId
       dto.group = r.group
+      if (r.groupPath) dto.groupPath = r.groupPath
     }
     if (r.position !== null && r.position !== undefined) dto.position = Number(r.position)
     if (Object.keys(dto).length) out.set(r.workspaceId, dto)

@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-25
 - Amends: 2204 (when the line above the page shows)
+- Amended by: ADR 3044 (the pages go up without being opened)
 
 ## Context
 A device copy uploads only while its page is open (KNOWN-ISSUES OFFLINE-7). Somebody who edited three pages without a connection and

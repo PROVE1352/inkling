@@ -12,6 +12,8 @@
  * cap like the batch route, webhooks and createdVia like POST /pages, assignments for person
  * defaults, indexing after commit like instantiateTree.
  */
+import { gateWrite } from './aclVersion'
+import { assertAgentAllowed } from './agentAccess'
 import { hideFromAi } from './aiAccess'
 import { assertAiAddition } from './aiFormat'
 import { currentAi } from './aiScope'
@@ -23,7 +25,7 @@ import type { CollectionField, RowDTO, RowTemplateDTO, TemplateCursorDTO, Templa
 import { AGENT_PROP_PREFIX, agentPropKey, COLLECTION_MAX_ROWS, ROW_TEMPLATE_BODY_MAX_BYTES, ROW_TEMPLATE_DATE_RE, ROW_TEMPLATES_MAX, WAS_PROP_PREFIX } from '@inkling/shared'
 import { db } from './db/index'
 import { collectionRowTemplates, collections, pageDocs, pages, workspaces } from './db/schema'
-import { AppError, badRequest, notFound } from './errors'
+import { AppError, badRequest, forbidden, notFound } from './errors'
 import type { AuthUser } from './auth'
 import type { Locale } from './i18n'
 import { stateToBlocks } from './md/convert'
@@ -45,13 +47,14 @@ import { enqueueAssignments, newAssignees, taskAssignments } from './notify/prod
 import { enqueueWebhookEvent } from './webhooks'
 import { outboxCommitted } from './outbox'
 import type { OutboxTopic } from './outbox'
-import { assertPlacement, withTreeLock } from './pageTree'
+import { assertPlacement, lockRows, withTreeLock } from './pageTree'
 import { pageColumns, toRowDTO } from './pageDto'
 import type { PageRow } from './pageDto'
 import { applyStoredState, toV1 } from './yState'
 import { docTexts, transformDocState } from './templates/structure'
 import { collectInputs, formatDate, renderString, wallClock } from './templates/variables'
 import type { VarContext } from './templates/variables'
+import { openToAll } from './sight'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -274,6 +277,8 @@ export interface CreateRowsArgs extends Omit<CreateRowArgs, 'title' | 'props'> {
   ids?: string[]
   /** Under the tree lock, before anything is written: rows this key already made end the call. */
   already?: (tx: Exec) => Promise<boolean>
+  /** With the rows, in their transaction and order. */
+  then?: (tx: Exec, rowIds: string[]) => Promise<void>
 }
 
 export interface CreateRowsResult {
@@ -298,6 +303,9 @@ export function rowsInvalid(errors: { row: number; message: string }[]): AppErro
     { rows: errors.slice(0, 200) },
   )
 }
+
+/** Files belong to the row they are uploaded to, so the row comes first (docs/adr/2952-*). */
+export const FILES_AFTER_ROW = 'files are uploaded to a row that exists; add the row first, then upload to it and set the property'
 
 /** Thrown inside the transaction when `already` says the rows are there. */
 class AlreadyMade extends Error {}
@@ -379,7 +387,8 @@ export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | 
     if (a.strict) {
       for (const [k, v] of Object.entries(given)) {
         if (v === null || k in explicit || k.startsWith(AGENT_PROP_PREFIX) || relations.some((f) => f.id === k)) continue
-        errors.push({ row: i + 1, message: byId.has(k) ? `the value of "${byId.get(k)!.name}" does not fit its type` : `there is no property ${k}` })
+        const f = byId.get(k)
+        errors.push({ row: i + 1, message: f?.type === 'files' ? `"${f.name}": ${FILES_AFTER_ROW}` : f ? `the value of "${f.name}" does not fit its type` : `there is no property ${k}` })
       }
     }
     for (const x of agentAssigned) explicit[agentPropKey(x.fieldId)] = given[agentPropKey(x.fieldId)]
@@ -442,14 +451,20 @@ export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | 
   }
 
   let queued: OutboxTopic[] = []
+  const plain = prepared.map((r) => r.props)
   const written = withTreeLock(coll.workspaceId, async (tx) => {
     if (a.already && (await a.already(tx))) throw new AlreadyMade()
+    // Write gate (docs/adr/1071-*), read again at each try after a deadlock (docs/adr/2824-*): the role as it is now, and a
+    // connection that was blocked meanwhile adds nothing.
+    const gate = a.role === 'guest' ? await gateWrite(tx, coll.workspaceId, a.user.id, { guests: true }) : await gateWrite(tx, coll.workspaceId, a.user.id)
+    if (!gate.role) throw forbidden()
+    await assertAgentAllowed(coll.workspaceId, gate.acl.version, tx)
     // Placement re-checks the collection under the tree lock: live, editable for this person or
     // agent (edit lock, docs/adr/0970-*), within the depth cap. New rows add nothing public.
     const chain = await assertPlacement(tx, {
       workspaceId: coll.workspaceId,
       parentId: coll.id,
-      role: a.role,
+      role: gate.role,
       userId: a.user.id,
       publicRule: false,
       append: true,
@@ -466,6 +481,9 @@ export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | 
     // (others dropped, as PATCH /props does; an error for a batch); two-way targets must be editable,
     // or no row is made. Rows of a batch often link the same rows: each distinct cell is looked up once.
     const seen = new Map<string, string[]>()
+    // what a first try left that a deadlock ended (writeTx)
+    errors.length = 0
+    for (const [i, r] of prepared.entries()) r.props = plain[i]
     const links: { field: CollectionField; ids: string[]; row: number }[] = []
     for (const [i, r] of prepared.entries()) {
       for (const f of relations) {
@@ -487,7 +505,8 @@ export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | 
     }
     if (errors.length) throw rowsInvalid(errors)
     const mirrored = [...new Set(links.flatMap((l) => (l.field.relation?.twoWay ? l.ids : [])))]
-    if (mirrored.length) await assertAllEditable(tx, mirrored, actorFor(a.user.id, a.role))
+    await lockRows(tx, coll.workspaceId, mirrored)
+    if (mirrored.length) await assertAllEditable(tx, mirrored, actorFor(a.user.id, gate.role))
     // all rows or none (docs/adr/2505-*)
     await assertWorkspaceRoom(tx, coll.workspaceId, { pages: prepared.length, bytes: prepared.reduce((sum, r) => sum + (r.state?.length ?? 0), 0) })
     const made = await tx
@@ -513,6 +532,7 @@ export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | 
     const created = [...made].sort((x, y) => x.sortOrder - y.sortOrder)
     if (tpl?.aiHidden) await hideFromAi(tx, coll.workspaceId, created.map((r) => r.id), a.user.id) // docs/adr/2761-*
     for (const l of links) await syncPairedLinks(tx, l.field, created[l.row].id, [], l.ids)
+    if (a.then) await a.then(tx, created.map((r) => r.id))
     const docs = prepared.flatMap((r, i) => (r.state ? [{ pageId: created[i].id, state: r.state }] : []))
     if (docs.length) await tx.insert(pageDocs).values(docs)
     // Person defaults and values are assignments (docs/adr/1000-*); webhooks like POST /pages.
@@ -535,7 +555,7 @@ export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | 
           .map((x) => ({ workspaceId: coll.workspaceId, pageId: created[i].id, actorId: a.user.id, via: a.user.via ?? null, kind: 'task_assigned' as const, userIds: [x.conn.userId], field: x.field, connection: x.conn.key })),
       ]),
     )
-    if (chain[0].scope === 'shared') {
+    if (openToAll(chain[0])) {
       let hooks = 0
       for (const c of created) {
         const sent = await enqueueWebhookEvent(tx, { type: 'page_created', workspaceId: coll.workspaceId, pageId: c.id, actorId: a.user.id })

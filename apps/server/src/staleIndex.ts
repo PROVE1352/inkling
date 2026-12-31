@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { CHUNKER_VERSION } from './context/chunker'
 import { db } from './db/index'
-import { docIndexIdle, scheduleDocIndex } from './docIndexer'
+import { docIndexIdle, indexStoredBody } from './docIndexer'
 
 /**
  * Boot pass for derived indexes a crash left behind (docs/adr/1924-*).
@@ -70,7 +70,7 @@ export async function reindexStalePages(
                       ELSE d.updated_at <> ci.doc_updated_at END
         `)) as unknown as { state: Buffer; stamp: string }[]
         if (!row || !docIndexIdle(c.pageId)) continue
-        await scheduleDocIndex(c.pageId, row.state, true, row.stamp)
+        await indexStoredBody(c.pageId, row.state, true, row.stamp)
         done++
         if (pause > 0) await new Promise((r) => setTimeout(r, pause).unref?.())
         else await new Promise((r) => setImmediate(r))

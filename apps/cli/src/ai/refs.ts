@@ -36,6 +36,17 @@ export function titleHits(hits: Hit[], title: string, kind?: string): Hit[] {
   return exact.length ? exact : all
 }
 
+/** `--from <page>` or `--from "<page>§<anchor>"`, as the tools take them. */
+export async function resolveFrom(mcp: Mcp, refs: string[], workspace?: string): Promise<{ from?: string[] }> {
+  if (!refs.length) return {}
+  const from: string[] = []
+  for (const r of refs) {
+    const at = r.indexOf('§')
+    from.push(`${await resolvePage(mcp, at < 0 ? r : r.slice(0, at), { workspace })}${at < 0 ? '' : r.slice(at)}`)
+  }
+  return { from }
+}
+
 export async function resolvePage(mcp: Mcp, ref: string, opts: { kind?: 'collection'; workspace?: string } = {}): Promise<string> {
   const id = idIn(ref, mcp.server)
   if (id) return id

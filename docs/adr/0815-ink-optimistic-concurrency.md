@@ -1,6 +1,6 @@
 # 0815. Ink layer: optimistic concurrency with 412
 
-- Status: Accepted
+- Status: Accepted (a save without an answer: ADR 3007)
 - Date: 2026-11-07
 - Audit: A-M14 (server part); builds on 0854 (single in-flight save)
 

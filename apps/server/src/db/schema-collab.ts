@@ -50,6 +50,9 @@ export const sectionSuggestions = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     via: text('via'),
     connection: text('connection').notNull().default(''),
+    /** The worker inside the connection, in its own words; the task it named, when this connection made it (docs/adr/3081-*). */
+    agent: text('agent'),
+    runId: uuid('run_id'),
     decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     /** Auto-accept (docs/adr/1544-*): the rule that accepted it ('workspace' or 'page:<id>'). */
@@ -64,7 +67,7 @@ export const sectionSuggestions = pgTable(
     index('section_suggestions_auto_idx').on(t.autoAt).where(sql`status = 'open' AND auto_at IS NOT NULL`),
     index('section_suggestions_page_open_idx').on(t.pageId, t.createdAt).where(sql`status = 'open'`),
     index('section_suggestions_author_idx').on(t.authorId, t.createdAt),
-    uniqueIndex('section_suggestions_open_key').on(t.pageId, t.anchor, t.authorId, t.connection).where(sql`status = 'open'`),
+    uniqueIndex('section_suggestions_open_key').on(t.pageId, t.anchor, t.authorId, t.connection, sql`coalesce(agent, '')`).where(sql`status = 'open'`),
   ],
 )
 
@@ -72,7 +75,8 @@ export const sectionSuggestions = pgTable(
  * Section claims (docs/adr/1535-*, 1536-*): "this connection is working on this section until …".
  * Short-lived, but kept in the database so every server process sees the same claim. A row whose
  * `expires_at` has passed is free: claims overwrite it, reads ignore it, housekeeping deletes it.
- * One claim per (page, anchor); `connection` is 'grant:<id>' / 'token:<id>'.
+ * One claim per (page, anchor); `connection` is 'grant:<id>' / 'token:<id>'. A database row is claimed with the
+ * anchor '(row)' and stays for a day after it ended (rowClaims.ts, docs/adr/3080-*).
  */
 export const sectionLeases = pgTable(
   'section_leases',
@@ -90,6 +94,9 @@ export const sectionLeases = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     connection: text('connection').notNull(),
     via: text('via'),
+    /** As in section_suggestions. */
+    agent: text('agent'),
+    runId: uuid('run_id'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

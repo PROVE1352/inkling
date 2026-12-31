@@ -18,7 +18,7 @@ import { peopleScopeFor, runAsGuest } from './pageGrants'
 import { CAP_EDIT, capsFor } from './editLock'
 import { liveWorkspace } from './workspaceLive'
 import { isTwoFactorBlocked } from './twoFactorPolicy'
-import { flushDocIndex, flushDocIndexes, indexPassSeq, scheduleDocIndex } from './docIndexer'
+import { docIndexIdle, flushDocIndex, flushDocIndexes, indexPassSeq, indexStoredBody, scheduleDocIndex } from './docIndexer'
 import { noteLiveEdit, returnEdits, takeEdits, trackEdits } from './context/attribution'
 import type { Edits, Step } from './context/attribution'
 import { keepOneDocument } from './collabUnload'
@@ -47,9 +47,11 @@ import {
 } from './quota/collabGrowth'
 import { onInstanceFullChange } from './quota/instance'
 import { liveStructCount, pendingUpdateBytes, structGrowthBound, syncUpdateBounds, updateShape } from './collabUpdateShape'
-import { admitAwarenessFrame, frameMessageType, newSocketAwareness, releaseAwareness, type AwarenessLike, type SocketAwareness } from './collabAwareness'
+import { admitAwarenessFrame, frameDocName, frameMessageType, newSocketAwareness, releaseAwareness, type AwarenessLike, type SocketAwareness } from './collabAwareness'
+import { forgetDoc, newSocketLimits, noteFrameName, readAtRate, withinDocLimit, type SocketLimits } from './collabSocketRate'
 import { ipPrefixKey } from './ipPrefix'
-import { liveDocChangedSinceStore, liveDocSeq, noteLiveStored, registerHocuspocus, trackLiveDoc } from './liveConnections'
+import { refreshUserAccess } from './liveAccess'
+import { liveDocChangedSinceStore, liveDocSeq, noteLiveStored, reconnectUserInWorkspace, registerHocuspocus, trackLiveDoc } from './liveConnections'
 import { createHash } from 'node:crypto'
 import { parseCookies } from './util'
 import { trustedClientIp } from './guard'
@@ -57,8 +59,11 @@ import { lifecycle, withRetry } from './lifecycle'
 import { applyStoredState, encodeStoredState, STATE_V1, STATE_V2, wholeStateFormat } from './yState'
 import { DOC_SCHEMA_VERSION, parseSchemaVersion, SCHEMA_PARAM } from '@inkling/shared'
 import { docSchemaNeeds, refreshDocSchema, schemaOfStoredState, watchDocSchema } from './docSchema'
+import { kickLive, liveConnected } from './liveChanges'
 
-const uuidSchema = z.uuid()
+// Lower case only (docs/adr/3150-*): PostgreSQL takes an id in either case, but documents, connections and locks are told apart by this
+// name, and a page under a second name would be a second document that no lock and no removal of a member reaches.
+const uuidSchema = z.uuid().regex(/^[0-9a-f-]+$/)
 
 // inbox channel document-name convention: `inbox:<userId>`. An empty document used only for stateless notifications;
 // it is never part of Yjs persistence (page_docs), snapshots, or backlink/text/tag indexing.
@@ -101,7 +106,10 @@ const persistence: Extension = {
     if (!isPageDocument(documentName)) return
     const [row] = (await db.execute(sql`
       SELECT d.state, d.updated_at::text AS stamp,
-             EXISTS (SELECT 1 FROM page_chunk_index m WHERE m.page_id = ${documentName}) AS indexed
+             -- of the state that is stored (as in staleIndex.ts)
+             EXISTS (SELECT 1 FROM page_chunk_index m WHERE m.page_id = ${documentName}
+                      AND (d.updated_at IS NULL OR CASE WHEN m.doc_updated_at IS NULL THEN d.updated_at <= m.indexed_at
+                                                        ELSE d.updated_at = m.doc_updated_at END)) AS indexed
         FROM (SELECT 1) one LEFT JOIN page_docs d ON d.page_id = ${documentName}
     `)) as unknown as { state: Buffer | null; stamp: string | null; indexed: boolean }[]
     const state = row?.state && row.state.length > 0 ? row.state : null
@@ -120,28 +128,7 @@ const persistence: Extension = {
   async onStoreDocument({ documentName, document, socketId }) {
     // Non-UUID documents such as inbox are never stored/snapshotted/indexed: skip every store hook.
     if (!isPageDocument(documentName)) return
-    // Its load failed: it is empty, and storing it would replace the page's text with nothing.
-    if (!loadedDocs.has(document)) {
-      console.error(`[inkling] ${documentName} was not loaded and is not stored`)
-      if (socketId === 'server') throw new Error(`document ${documentName} is not loaded`)
-      return
-    }
-    try {
-      await storeLive(documentName, document, socketId)
-    } catch (err) {
-      if (await pageIsGone(documentName, err)) {
-        dropUnsaved(documentName, document)
-        if (socketId === 'server') throw err
-        return
-      }
-      // The write failed after its retries (docs/adr/1921-*). Hocuspocus would only store again on
-      // the next change, and once the last client leaves nothing comes: a retry timer stores it,
-      // and the unload guard below keeps the document in memory until one store succeeds.
-      console.error(`[inkling] collab store of ${documentName} failed; retrying in the background`, err)
-      scheduleStoreRetry(documentName, document)
-      // A DirectConnection write (REST/MCP) awaits this store: it must still see the failure.
-      if (socketId === 'server') throw err
-    }
+    await storeFromHook(documentName, document, socketId)
   },
   /**
    * Unload guard (docs/adr/1921-*): a document that changed since its last successful store is
@@ -170,6 +157,31 @@ const persistence: Extension = {
       pinUnsaved(documentName, document)
     }
   },
+}
+
+async function storeFromHook(documentName: string, document: Y.Doc, socketId: string | undefined): Promise<void> {
+  // Its load failed: it is empty, and storing it would replace the page's text with nothing.
+  if (!loadedDocs.has(document)) {
+    console.error(`[inkling] ${documentName} was not loaded and is not stored`)
+    if (socketId === 'server') throw new Error(`document ${documentName} is not loaded`)
+    return
+  }
+  try {
+    await storeLive(documentName, document, socketId)
+  } catch (err) {
+    if (await pageIsGone(documentName, err)) {
+      dropUnsaved(documentName, document)
+      if (socketId === 'server') throw err
+      return
+    }
+    // The write failed after its retries (docs/adr/1921-*). Hocuspocus would only store again on
+    // the next change, and once the last client leaves nothing comes: a retry timer stores it,
+    // and the unload guard keeps the document in memory until one store succeeds.
+    console.error(`[inkling] collab store of ${documentName} failed; retrying in the background`, err)
+    scheduleStoreRetry(documentName, document)
+    // A DirectConnection write (REST/MCP) awaits this store: it must still see the failure.
+    if (socketId === 'server') throw err
+  }
 }
 
 /** Set while destroyCollab runs: the unload guard stores but no longer keeps documents. */
@@ -203,16 +215,76 @@ async function storeBody(documentName: string, document: Y.Doc & { getConnection
     // the growth counted for the storage limit that this encode covers (quota/collabGrowth.ts)
     const pending = collabPendingBytes(documentName)
     const state = Buffer.from(encodeStoredState(document))
+    const vector = Buffer.from(Y.encodeStateVector(document))
     const edits = takeEdits(document)
-    const stored = await storeDocument(documentName, state, Buffer.from(Y.encodeStateVector(document)), document, socketId, document, seq, edits).catch((err) => {
+    const stored = await storeDocument(documentName, state, vector, document, socketId, document, seq, edits).catch((err) => {
       returnEdits(document, edits, state)
       throw err
     })
     indexed = stored.indexed
     noteCollabStored(documentName, state.length, pending, stored.used)
+    storedVectors.set(document, vector)
+    answerStored(document, seq)
     clearStoreRetry(documentName, document)
   })
   return { indexed }
+}
+
+// "Is it stored?" (docs/adr/3110-*). A client asks on its page's connection once its edits are acknowledged; the answer goes
+// out when a store that covers them is in the database. Until then the browser keeps the edits: a killed server loses what
+// it had only in memory.
+
+/** State vector of what page_docs holds of each open document. */
+const storedVectors = new WeakMap<Y.Doc, Uint8Array>()
+type AskingConnection = { sendStateless: (payload: string) => void }
+/** The last question of each connection, and the update that was the document's latest when it came. */
+const storedAsks = new WeakMap<Y.Doc, Map<AskingConnection, { n: number; seq: number }>>()
+/** When somebody who left the page had it stored at once; not more than once a second. */
+const storedNow = new WeakMap<Y.Doc, number>()
+const STORE_NOW_MS = 1_000
+
+/** What page_docs holds of an open page that is ahead of it, or null. */
+export function storedVectorIfBehind(pageId: string): Uint8Array | null {
+  const doc = hocuspocus.documents.get(pageId)
+  return doc && liveDocChangedSinceStore(doc) ? (storedVectors.get(doc) ?? null) : null
+}
+
+function sendStored(document: Y.Doc, connection: AskingConnection, n: number): void {
+  try {
+    const sv = storedVectors.get(document)
+    connection.sendStateless(JSON.stringify({ t: 'stored', n, ...(sv ? { stored: Buffer.from(sv).toString('base64') } : {}) }))
+  } catch {
+    // the socket went away meanwhile
+  }
+}
+
+/** A store of the document as it was at `seq` is in the database. */
+function answerStored(document: Y.Doc, seq: number | null): void {
+  const asks = storedAsks.get(document)
+  if (!asks || seq === null) return
+  for (const [connection, ask] of asks) {
+    if (ask.seq > seq) continue
+    asks.delete(connection)
+    sendStored(document, connection, ask.n)
+  }
+}
+
+function askStored(documentName: string, document: Y.Doc, connection: AskingConnection, payload: string): void {
+  if (payload.length > 200) return
+  let msg: { t?: unknown; n?: unknown; now?: unknown } | null
+  try {
+    msg = JSON.parse(payload)
+  } catch {
+    return
+  }
+  if (msg?.t !== 'stored?' || typeof msg.n !== 'number' || !isPageDocument(documentName) || !loadedDocs.has(document)) return
+  if (!liveDocChangedSinceStore(document)) return sendStored(document, connection, msg.n)
+  let asks = storedAsks.get(document)
+  if (!asks) storedAsks.set(document, (asks = new Map()))
+  asks.set(connection, { n: msg.n, seq: liveDocSeq(document) ?? 0 })
+  if (msg.now !== true || Date.now() - (storedNow.get(document) ?? 0) < STORE_NOW_MS) return
+  storedNow.set(document, Date.now())
+  void storeFromHook(documentName, document, undefined).catch((err) => console.error('[inkling] store on request failed', documentName, err))
 }
 
 interface StoreRetry {
@@ -488,6 +560,7 @@ export const hocuspocus = new Hocuspocus({
     trackLiveDoc(document, loaded?.stamp ?? null)
     trackEdits(document, documentName)
     loadedDocs.add(document)
+    storedVectors.set(document, Y.encodeStateVector(document))
     // What an update from a socket really added (0.22.1 N4, quota/collabGrowth.ts): Yjs encodes only the
     // new structs and deletions, and emits nothing for an update the document already held. Hocuspocus
     // listens to the same event, so the encoding is shared. A no-op without a storage limit.
@@ -498,13 +571,14 @@ export const hocuspocus = new Hocuspocus({
     // the page gains a node type they do not know.
     watchDocSchema(document, onSchemaRaised)
     if (loaded?.digest) persisted.set(document, { digest: loaded.digest, stamp: loaded.stamp, legacy: loaded.legacy })
-    // A page never indexed (created without the indexer, or with no stored state yet) gets its
-    // current state indexed before the first edit, so that edit is diffed against it in the change
-    // feed instead of being the silent first index. Unchanged stores used to do this as a side
+    // A page never indexed (created without the indexer, or with no stored state yet), or whose last pass was
+    // lost with the process, gets its current state indexed before the first edit, so that edit is diffed
+    // against it in the change feed instead of being the silent first index. Not as the change of
+    // whoever opens the page now, who did not write what it has (docs/adr/2937-*). Unchanged stores used to do this as a side
     // effect; they are skipped now (docs/adr/1042-*).
     // The bytes just loaded are that state: no re-encode (docs/adr/1102-*).
-    if (loaded && !loaded.indexed) {
-      await scheduleDocIndex(documentName, loaded.state ?? encodeStoredState(document), true, loaded.stamp)
+    if (loaded && !loaded.indexed && docIndexIdle(documentName)) {
+      await indexStoredBody(documentName, loaded.state ?? encodeStoredState(document), true, loaded.stamp)
     }
   },
 
@@ -513,13 +587,17 @@ export const hocuspocus = new Hocuspocus({
     const uid = (data.context as { userId?: unknown } | undefined)?.userId
     if (typeof uid === 'string' && isPageDocument(data.documentName)) noteLiveEdit(data.documentName, uid)
   },
+  async onStateless({ connection, document, documentName, payload }) {
+    askStored(documentName, document, connection, payload)
+  },
   // The storage counters of a page leave with it (quota/collabGrowth.ts).
   async afterUnloadDocument({ documentName }) {
     if (isPageDocument(documentName)) noteCollabUnloaded(documentName)
   },
   async onDisconnect({ documentName, context }) {
-    const ctx = context as { queueGuard?: SocketQueueGuard; awareness?: SocketAwareness } | undefined
+    const ctx = context as { queueGuard?: SocketQueueGuard; awareness?: SocketAwareness; limits?: SocketLimits } | undefined
     if (ctx?.queueGuard) noteSocketDisconnected(ctx.queueGuard, documentName)
+    if (ctx?.limits) forgetDoc(ctx.limits, documentName)
     if (ctx) releaseAwareness(ctx, ctx.awareness)
   },
   // Document schema guard (docs/adr/2425-*), before every message a connection sends: a client older
@@ -538,8 +616,9 @@ export const hocuspocus = new Hocuspocus({
     // or sizes is never applied, and the socket is closed. Read-only connections included: Hocuspocus
     // applies their awareness too.
     if (messageType === AWARENESS_MESSAGE) {
-      const ctx = (context ?? {}) as { awareness?: SocketAwareness }
-      const why = admitAwarenessFrame(update, ctx, ctx.awareness, (document as unknown as { awareness?: AwarenessLike }).awareness, !!connection.readOnly)
+      const ctx = (context ?? {}) as { awareness?: SocketAwareness; userId?: string; name?: string }
+      const sender = ctx.userId && ctx.name !== undefined ? { id: ctx.userId, name: ctx.name, again: (f: Uint8Array) => connection.handleMessage(f) } : undefined
+      const why = admitAwarenessFrame(update, ctx, ctx.awareness, (document as unknown as { awareness?: AwarenessLike }).awareness, !!connection.readOnly, sender)
       if (why) refuseFrame(connection, `awareness ${why}`)
     }
     // The inbox (0.22.1 N1(b)): the server only sends on it (stateless notices) and the web app never
@@ -584,7 +663,7 @@ export const hocuspocus = new Hocuspocus({
       reconnectForSchema([connection as unknown as SchemaConnection])
     }
   },
-  async onAuthenticate(data) {
+  onAuthenticate: (data) => withinDocLimit((data.context as { limits?: SocketLimits } | undefined)?.limits, data.documentName, async () => {
     // 1) Session -> user from the upgrade request cookie
     const cookies = parseCookies(data.requestHeaders.cookie)
     const token = cookies[SESSION_COOKIE]
@@ -602,7 +681,7 @@ export const hocuspocus = new Hocuspocus({
       if (inboxUserId !== user.id) throw new Error('Forbidden')
       // nothing a client sends is applied to it (0.22.1 N1(b), beforeHandleMessage)
       data.connection.readOnly = true
-      return { userId: user.id, sessionToken: token }
+      return { userId: user.id, name: user.name, sessionToken: token }
     }
 
     // 2) Check that documentName is a UUID
@@ -614,6 +693,7 @@ export const hocuspocus = new Hocuspocus({
     //    Even if someone else knows the URL, a private page is rejected here as not found.
     //    An account with page rows runs the lookup in its guest scope (docs/adr/1252-*): in a workspace
     //    where it is a guest, only the pages under its rows exist.
+    const seenAt = await accessVersionOfPage(pageId)
     const scope = await peopleScopeFor(user.id, !!user.hasGrants, false)
     const page = await runAsGuest(scope, async () =>
       (
@@ -675,14 +755,22 @@ export const hocuspocus = new Hocuspocus({
     // docGen is read here, before any content is sent to this connection, and handed to it in
     // `connected` (docs/adr/2201-*): a client never pairs a newer generation with older content.
     // workspaceId: the storage counters of live editing (quota/collabGrowth.ts) are per workspace
-    return { userId: user.id, sessionToken: token, docGen: page.docGen, schema, schemaNeeds, workspaceId: page.workspaceId, ...(guest ? { guest: true } : {}) }
-  },
+    // name: what the others see on this person's cursor (collabAwareness.ts)
+    return { userId: user.id, name: user.name, sessionToken: token, docGen: page.docGen, schema, schemaNeeds, workspaceId: page.workspaceId, seenAt, ...(guest ? { guest: true } : {}) }
+  }),
   // The page's document generation for device copies (docs/adr/2201-*). Older clients ignore it.
+  // `stored`: what the database has of it, and the sign that this server answers "stored?" (docs/adr/3110-*).
   async connected({ context, connectionInstance, documentName }) {
+    void followAccess(documentName, context as { userId?: string; workspaceId?: string; seenAt?: number })
+    liveConnected(documentName, connectionInstance)
     const ctx = context as { docGen?: unknown; schemaNeeds?: unknown; queueGuard?: SocketQueueGuard } | undefined
     if (ctx?.queueGuard) noteSocketConnected(ctx.queueGuard, documentName)
     try {
-      if (typeof ctx?.docGen === 'number') connectionInstance.sendStateless(JSON.stringify({ t: 'gen', gen: ctx.docGen }))
+      if (typeof ctx?.docGen === 'number') {
+        const doc = hocuspocus.documents.get(documentName)
+        const sv = doc ? storedVectors.get(doc) : undefined
+        connectionInstance.sendStateless(JSON.stringify({ t: 'gen', gen: ctx.docGen, stored: Buffer.from(sv ?? [0]).toString('base64') }))
+      }
       // read-only because the page needs a newer app (docs/adr/2425-*): clients that know the
       // message say so; 0.19 ignores unknown messages
       if (typeof ctx?.schemaNeeds === 'number') connectionInstance.sendStateless(JSON.stringify({ t: 'schema', needs: ctx.schemaNeeds }))
@@ -692,6 +780,27 @@ export const hocuspocus = new Hocuspocus({
   },
 })
 keepOneDocument(hocuspocus)
+
+async function accessVersionOfPage(pageId: string): Promise<number> {
+  const [r] = (await db.execute(sql`
+    SELECT a.version::float8 AS v FROM pages p JOIN workspace_acl_versions a ON a.workspace_id = p.workspace_id WHERE p.id = ${pageId}
+  `)) as unknown as { v: number }[]
+  return r?.v ?? 0
+}
+
+/**
+ * Rights are read while a connection opens and followed once it is there (docs/adr/2721-*). A change in between would reach neither:
+ * the version read first is compared once the connection can be found (docs/adr/3015-*).
+ */
+async function followAccess(pageId: string, ctx: { userId?: string; workspaceId?: string; seenAt?: number }): Promise<void> {
+  if (!ctx.userId || !ctx.workspaceId || ctx.seenAt === undefined) return
+  try {
+    if ((await accessVersionOfPage(pageId)) !== ctx.seenAt) await refreshUserAccess(ctx.userId, ctx.workspaceId)
+  } catch (err) {
+    console.error('[inkling] reading the access version of a new connection failed', err)
+    reconnectUserInWorkspace(ctx.userId, ctx.workspaceId)
+  }
+}
 
 registerHocuspocus(hocuspocus)
 
@@ -842,6 +951,7 @@ export function broadcastToPage(pageId: string, msg: object, opts: { membersOnly
   try {
     const filter = opts.membersOnly ? (c: { context?: unknown }) => !(c.context as { guest?: boolean } | undefined)?.guest : undefined
     hocuspocus.documents.get(pageId)?.broadcastStateless(JSON.stringify(msg), filter)
+    kickLive()
   } catch (err) {
     console.error('[inkling] broadcastToPage failed', pageId, err)
   }
@@ -856,6 +966,7 @@ export function broadcastToUser(userId: string, msg: object): void {
     hocuspocus.documents
       .get(`${INBOX_PREFIX}${userId}`)
       ?.broadcastStateless(JSON.stringify(msg))
+    kickLive()
   } catch (err) {
     console.error('[inkling] broadcastToUser failed', userId, err)
   }
@@ -908,8 +1019,18 @@ export function attachCollab(httpServer: HttpServer): void {
   wss.on('connection', (socket: WebSocket, request: IncomingMessage) => {
     // the awareness each socket keeps (0.22.1 N1(c), every server)
     const awareness = newSocketAwareness()
+    // and how fast it may speak (docs/adr/3117-*). Before Hocuspocus listens, as below.
+    const limits = newSocketLimits()
+    readAtRate(socket, limits)
+    socket.on('message', (data: Buffer) => {
+      const name = frameDocName(data)
+      if (name === null || noteFrameName(limits, name)) return
+      console.warn('[inkling] collab socket closed: it names too many documents')
+      limits.cut = true
+      socket.terminate()
+    })
     if (!collabGuardsOn()) {
-      hocuspocus.handleConnection(socket, request, { awareness })
+      hocuspocus.handleConnection(socket, request, { awareness, limits })
       return
     }
     // Storage limit or instance fuse set (docs/adr/2530-*): bound the bytes a socket sends per second
@@ -929,11 +1050,12 @@ export function attachCollab(httpServer: HttpServer): void {
       const why = admitSocketFrame(queueGuard, data)
       if (!why) return
       closing = true
+      limits.cut = true
       console.warn(`[inkling] collab socket closed: ${why === 'rate' ? 'it sent faster than the storage guard allows' : 'too many bytes for documents it has not opened'}`)
       // terminate, not close: the frames already received must not be handled while a close handshake runs
       socket.terminate()
     })
-    hocuspocus.handleConnection(socket, request, { queueGuard, awareness })
+    hocuspocus.handleConnection(socket, request, { queueGuard, awareness, limits })
   })
 
   const reject = (socket: Duplex, status: string): void => {

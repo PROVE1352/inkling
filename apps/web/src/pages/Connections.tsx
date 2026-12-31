@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
   AGENT_TOKEN_DEFAULT_EXPIRY_DAYS,
@@ -21,12 +21,15 @@ import {
 import { RangeBadge, RangePicker, rangeFromView } from '../components/RangePicker'
 import { AgentPendingLine } from '../components/AgentPendingLine'
 import { useAgentPendingWorkspaces } from '../agentInclusion'
+import { QuestionsSwitch } from '../components/QuestionsSwitch'
 import { Spinner } from '../components/Spinner'
 import { McpSetup } from '../components/McpSetup'
 import { fmtDate, fmtRelative, useT } from '../i18n'
 import { useOnboarding } from '../onboarding/api'
 import { markAgentNoticeShown, useAgentNotice } from '../onboarding/agentNotice'
-import { ArrowLeftIcon } from '../components/Icons'
+import { ArrowLeftIcon, PlusIcon } from '../components/Icons'
+import { Button, buttonClass } from '../components/ui/Button'
+import { Choice, Field, Input, SelectInput } from '../components/ui/Field'
 
 /** The workspace the app opened last (as '/' does), else the first one: where the team agents link goes. */
 function lastWorkspaceId(ids: readonly string[]): string | null {
@@ -67,13 +70,13 @@ export function Connections() {
   const pending = useAgentPendingWorkspaces()
 
   return (
-    <div className="min-h-full bg-app px-4 py-12">
-      <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
-        <div className="flex items-center justify-between">
-          <h1 className="text-xl font-bold text-ink">{t('connections.title')}</h1>
-          <Link to="/" className="flex shrink-0 items-center gap-1 text-xs text-accent hover:underline">
-            <ArrowLeftIcon size={13} /> {t('common.back')}
+    <div className="nd-ground min-h-full px-3 pb-16 pt-2">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+        <div className="-mb-3 flex min-h-12 items-center gap-1">
+          <Link to="/" className={buttonClass('quiet', 'sm')}>
+            <ArrowLeftIcon size={14} /> {t('common.back')}
           </Link>
+          <h1 className="text-[0.9375rem] font-semibold text-ink">{t('connections.title')}</h1>
         </div>
 
         <McpSetup
@@ -85,7 +88,7 @@ export function Connections() {
                 {t('mcpSetup.connected')}{' '}
                 {boardWs && (
                   <Link to={`/w/${boardWs}/team-agents`} className="text-accent hover:underline" data-testid="mcp-connected-board">
-                    {t('teamAgents.open')}
+                    {t('teamAgents.title')}
                   </Link>
                 )}
               </>
@@ -93,12 +96,9 @@ export function Connections() {
           }
         />
 
-        <AgentTokensSection secret={agentSecret} setSecret={setAgentSecret} />
-
-        <section className="flex flex-col gap-2 rounded-lg border border-line p-4">
-          <h2 className="text-sm font-semibold text-ink">{t('connections.apps')}</h2>
+        <Part title={t('connections.apps')}>
           {!!pending.data?.length && (
-            <ul className="flex flex-col divide-y divide-line border-b border-line">
+            <ul className="flex flex-col">
               {pending.data.map((p) => (
                 <li key={p.workspaceId} className="py-2">
                   <AgentPendingLine workspaceId={p.workspaceId} workspaceName={p.workspaceName} actorName={p.addedByName} />
@@ -115,17 +115,35 @@ export function Connections() {
           ) : !grants.data || grants.data.length === 0 ? (
             <p className="text-xs text-sub">{t('connections.empty')}</p>
           ) : (
-            <ul className="flex flex-col divide-y divide-line">
+            <ul className="flex flex-col">
               {grants.data.map((g) => (
                 <GrantRow key={g.id} grant={g} onRevoke={() => revoke.mutate(g.id)} revoking={revoke.isPending} />
               ))}
             </ul>
           )}
-        </section>
+        </Part>
+
+        <AgentTokensSection secret={agentSecret} setSecret={setAgentSecret} />
 
         <ApiTokensSection />
       </div>
     </div>
+  )
+}
+
+/** A named surface of this screen: its explanation, then what is in it. */
+function Part({ title, action, intro, children, ...rest }: { title: string; action?: ReactNode; intro?: ReactNode; children: ReactNode; id?: string; 'data-testid'?: string }) {
+  return (
+    <section {...rest}>
+      <div className="mb-1 flex min-h-8 items-center justify-between gap-2 pl-4 pr-1">
+        <h2 className="text-xs font-medium text-sub">{title}</h2>
+        {action}
+      </div>
+      <div className="nd-panel flex flex-col gap-2 px-4! py-3!">
+        {intro && <p className="text-xs leading-relaxed text-sub">{intro}</p>}
+        {children}
+      </div>
+    </section>
   )
 }
 
@@ -134,7 +152,7 @@ function AccessBadge({ access }: { access: 'read' | 'write' | undefined }) {
   return (
     <span
       className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${
-        access === 'read' ? 'bg-hover text-sub' : 'bg-accent/10 text-accent'
+        access === 'read' ? 'bg-hover text-sub' : 'bg-hover text-ink'
       }`}
     >
       {access === 'read' ? t('connections.readOnly') : t('connections.readWrite')}
@@ -175,14 +193,9 @@ export function SuggestOnlyLine({ state, connection }: { state: SuggestOnlyDTO |
       >
         {t('suggestOnly.badge', { time: fmtDate(state.until, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) })}
       </span>
-      <button
-        type="button"
-        disabled={release.isPending}
-        onClick={() => release.mutate(connection)}
-        className="rounded-md border border-line px-2 py-0.5 text-xs text-ink hover:bg-hover disabled:opacity-60"
-      >
+      <Button size="sm" disabled={release.isPending} onClick={() => release.mutate(connection)}>
         {t('suggestOnly.release')}
-      </button>
+      </Button>
       {release.isError && <span className="text-xs text-red-600">{t('suggestOnly.releaseFailed')}</span>}
     </div>
   )
@@ -222,27 +235,19 @@ function GrantRow({
             })}
           </div>
           <SuggestOnlyLine state={g.suggestOnly} connection={`grant:${g.id}`} />
+          {g.access !== 'read' && <QuestionsSwitch connection={`grant:${g.id}`} />}
         </div>
         <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
-          <button
-            type="button"
-            onClick={() => setEditing((v) => !v)}
-            className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover"
-          >
+          <Button size="sm" onClick={() => setEditing((v) => !v)}>
             {t('range.change')}
-          </button>
-          <button
-            type="button"
-            disabled={revoking}
-            onClick={onRevoke}
-            className="rounded-md border border-line px-2 py-1 text-xs text-red-600 hover:bg-hover disabled:opacity-60"
-          >
+          </Button>
+          <Button size="sm" variant="danger" disabled={revoking} onClick={onRevoke}>
             {t('connections.revoke')}
-          </button>
+          </Button>
         </div>
       </div>
       {editing && (
-        <div className="flex flex-col gap-2 rounded-md border border-line p-2">
+        <div className="flex flex-col gap-3 pt-1">
           <RangePicker
             name={`grant-range-${g.id}`}
             initial={rangeFromView(g.range)}
@@ -253,17 +258,12 @@ function GrantRow({
             <p className="text-xs text-red-600">{update.error instanceof ApiError ? update.error.message : ''}</p>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setEditing(false)} className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover">
+            <Button size="sm" onClick={() => setEditing(false)}>
               {t('range.cancel')}
-            </button>
-            <button
-              type="button"
-              disabled={!draft || update.isPending}
-              onClick={() => draft && update.mutate({ id: g.id, range: draft }, { onSuccess: () => setEditing(false) })}
-              className="rounded-md bg-accent px-2 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
-            >
+            </Button>
+            <Button size="sm" variant="primary" disabled={!draft || update.isPending} onClick={() => draft && update.mutate({ id: g.id, range: draft }, { onSuccess: () => setEditing(false) })}>
               {t('range.save')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -281,48 +281,34 @@ function ApiTokensSection() {
   const [copied, setCopied] = useState(false)
 
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-line p-4" id="tokens" data-testid="api-tokens">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-ink">{t('tokens.title')}</h2>
-        {!creating && !secret && (
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover"
-          >
+    <Part
+      id="tokens"
+      data-testid="api-tokens"
+      title={t('tokens.title')}
+      intro={t('tokens.intro')}
+      action={
+        !creating &&
+        !secret && (
+          <Button size="sm" variant="quiet" icon={<PlusIcon size={14} />} onClick={() => setCreating(true)}>
             {t('tokens.new')}
-          </button>
-        )}
-      </div>
-      <p className="text-xs leading-relaxed text-sub">{t('tokens.intro')}</p>
-
+          </Button>
+        )
+      }
+    >
       {secret && (
-        <div role="status" className="flex flex-col gap-2 rounded-md border border-accent/50 bg-accent/5 p-3">
+        <div role="status" className="flex flex-col gap-2 rounded-md bg-accent-soft p-3">
           <p className="text-sm font-medium text-ink">{t('tokens.createdTitle')}</p>
-          <code className="select-all break-all rounded bg-side px-2 py-1 font-mono text-xs text-ink" data-testid="token-secret">
+          <code className="nd-code select-all break-all" data-testid="token-secret">
             {secret}
           </code>
           <p className="text-xs text-sub">{t('tokens.createdHint')}</p>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                void navigator.clipboard?.writeText(secret).then(() => setCopied(true))
-              }}
-              className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover"
-            >
+            <Button size="sm" onClick={() => { void navigator.clipboard?.writeText(secret).then(() => setCopied(true)) }}>
               {copied ? t('common.copied') : t('common.copy')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSecret(null)
-                setCopied(false)
-              }}
-              className="rounded-md bg-accent px-2 py-1 text-xs font-medium text-white hover:opacity-90"
-            >
+            </Button>
+            <Button size="sm" variant="primary" onClick={() => { setSecret(null); setCopied(false) }}>
               {t('tokens.done')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -346,7 +332,7 @@ function ApiTokensSection() {
       ) : !tokens.data || tokens.data.length === 0 ? (
         <p className="text-xs text-sub">{t('tokens.empty')}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line">
+        <ul className="flex flex-col">
           {tokens.data.map((tok) => (
             <TokenRow
               key={tok.id}
@@ -359,7 +345,7 @@ function ApiTokensSection() {
           ))}
         </ul>
       )}
-    </section>
+    </Part>
   )
 }
 
@@ -389,27 +375,19 @@ function TokenRow({ token: tok, onRevoke, revoking }: { token: ApiTokenDTO; onRe
             {tok.lastUsedIp ? ` ${t('tokens.lastIp', { ip: tok.lastUsedIp })}` : ''}
           </div>
           <SuggestOnlyLine state={tok.suggestOnly} connection={`token:${tok.id}`} />
+          {tok.access !== 'read' && <QuestionsSwitch connection={`token:${tok.id}`} />}
         </div>
         <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
-          <button
-            type="button"
-            onClick={() => setEditing((v) => !v)}
-            className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover"
-          >
+          <Button size="sm" onClick={() => setEditing((v) => !v)}>
             {t('range.change')}
-          </button>
-          <button
-            type="button"
-            disabled={revoking}
-            onClick={onRevoke}
-            className="rounded-md border border-line px-2 py-1 text-xs text-red-600 hover:bg-hover disabled:opacity-60"
-          >
+          </Button>
+          <Button size="sm" variant="danger" disabled={revoking} onClick={onRevoke}>
             {t('tokens.revoke')}
-          </button>
+          </Button>
         </div>
       </div>
       {editing && (
-        <div className="flex flex-col gap-2 rounded-md border border-line p-2">
+        <div className="flex flex-col gap-3 pt-1">
           <RangePicker
             name={`token-range-${tok.id}`}
             initial={rangeFromView(tok.range)}
@@ -420,17 +398,12 @@ function TokenRow({ token: tok, onRevoke, revoking }: { token: ApiTokenDTO; onRe
             <p className="text-xs text-red-600">{update.error instanceof ApiError ? update.error.message : ''}</p>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setEditing(false)} className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover">
+            <Button size="sm" onClick={() => setEditing(false)}>
               {t('range.cancel')}
-            </button>
-            <button
-              type="button"
-              disabled={!draft || update.isPending}
-              onClick={() => draft && update.mutate({ id: tok.id, range: draft }, { onSuccess: () => setEditing(false) })}
-              className="rounded-md bg-accent px-2 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
-            >
+            </Button>
+            <Button size="sm" variant="primary" disabled={!draft || update.isPending} onClick={() => draft && update.mutate({ id: tok.id, range: draft }, { onSuccess: () => setEditing(false) })}>
               {t('range.save')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -460,29 +433,26 @@ function NewTokenForm({ onCancel, onCreated }: { onCancel: () => void; onCreated
   }
   return (
     <form
-      className="flex flex-col gap-3 rounded-md border border-line p-3"
+      className="flex flex-col gap-4 pt-1"
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
     >
-      <label className="flex flex-col gap-1 text-xs text-ink">
-        {t('tokens.name')}
-        <input
+      <Field label={t('tokens.name')}>
+        <Input
           value={name}
           maxLength={API_TOKEN_NAME_MAX}
           onChange={(e) => setName(e.target.value)}
           placeholder={t('tokens.namePlaceholder')}
-          className="rounded border border-line bg-app px-2 py-1 text-sm text-ink"
+          
           autoFocus
         />
-      </label>
-      <label className="flex items-center gap-2 text-xs text-ink">
-        {t('tokens.expiry')}
-        <select
+      </Field>
+      <Field label={t('tokens.expiry')}>
+        <SelectInput
           value={expiry}
           onChange={(e) => setExpiry(e.target.value as typeof expiry)}
-          className="rounded border border-line bg-app px-1.5 py-1 text-xs text-ink"
         >
           {API_TOKEN_EXPIRY_DAYS.map((d) => (
             <option key={d} value={String(d)}>
@@ -490,21 +460,19 @@ function NewTokenForm({ onCancel, onCreated }: { onCancel: () => void; onCreated
             </option>
           ))}
           <option value="never">{t('tokens.expiryNever')}</option>
-        </select>
-      </label>
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1 text-xs font-medium text-ink">{t('oauth.accessLabel')}</legend>
+        </SelectInput>
+      </Field>
+      <fieldset className="flex flex-col gap-0.5">
+        <legend className="mb-1.5 text-xs font-medium text-sub">{t('oauth.accessLabel')}</legend>
         {(['read', 'write'] as const).map((opt) => (
-          <label
+          <Choice
             key={opt}
-            className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${access === opt ? 'border-accent' : 'border-line'}`}
-          >
-            <input type="radio" name="token-access" className="mt-0.5" checked={access === opt} onChange={() => setAccess(opt)} />
-            <span className="flex flex-col">
-              <span className="font-medium text-ink">{opt === 'write' ? t('oauth.accessWrite') : t('oauth.accessRead')}</span>
-              <span className="text-sub">{opt === 'write' ? t('oauth.accessWriteHint') : t('oauth.accessReadHint')}</span>
-            </span>
-          </label>
+            name="token-access"
+            checked={access === opt}
+            onChange={() => setAccess(opt)}
+            title={opt === 'write' ? t('oauth.accessWrite') : t('oauth.accessRead')}
+            hint={opt === 'write' ? t('oauth.accessWriteHint') : t('oauth.accessReadHint')}
+          />
         ))}
       </fieldset>
       <RangePicker name="token-range-new" onChange={setRange} />
@@ -512,16 +480,12 @@ function NewTokenForm({ onCancel, onCreated }: { onCancel: () => void; onCreated
         <p className="text-xs text-red-600">{create.error instanceof ApiError ? create.error.message : ''}</p>
       )}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover">
+        <Button size="sm" onClick={onCancel}>
           {t('tokens.cancel')}
-        </button>
-        <button
-          type="submit"
-          disabled={!valid || create.isPending}
-          className="rounded-md bg-accent px-3 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
-        >
+        </Button>
+        <Button size="sm" variant="primary" type="submit" disabled={!valid || create.isPending}>
           {create.isPending ? t('tokens.creating') : t('tokens.create')}
-        </button>
+        </Button>
       </div>
     </form>
   )
@@ -539,48 +503,34 @@ function AgentTokensSection({ secret, setSecret }: { secret: string | null; setS
   const [copied, setCopied] = useState(false)
 
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-line p-4" id="agent-tokens" data-testid="agent-tokens">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-ink">{t('agentTokens.title')}</h2>
-        {!creating && !secret && (
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover"
-          >
+    <Part
+      id="agent-tokens"
+      data-testid="agent-tokens"
+      title={t('agentTokens.title')}
+      intro={t('agentTokens.intro')}
+      action={
+        !creating &&
+        !secret && (
+          <Button size="sm" variant="quiet" icon={<PlusIcon size={14} />} onClick={() => setCreating(true)}>
             {t('agentTokens.new')}
-          </button>
-        )}
-      </div>
-      <p className="text-xs leading-relaxed text-sub">{t('agentTokens.intro')}</p>
-
+          </Button>
+        )
+      }
+    >
       {secret && (
-        <div role="status" className="flex flex-col gap-2 rounded-md border border-accent/50 bg-accent/5 p-3">
+        <div role="status" className="flex flex-col gap-2 rounded-md bg-accent-soft p-3">
           <p className="text-sm font-medium text-ink">{t('agentTokens.createdTitle')}</p>
-          <code className="select-all break-all rounded bg-side px-2 py-1 font-mono text-xs text-ink" data-testid="agent-token-secret">
+          <code className="nd-code select-all break-all" data-testid="agent-token-secret">
             {secret}
           </code>
           <p className="text-xs text-sub">{t('agentTokens.createdHint')}</p>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                void navigator.clipboard?.writeText(secret).then(() => setCopied(true))
-              }}
-              className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover"
-            >
+            <Button size="sm" onClick={() => { void navigator.clipboard?.writeText(secret).then(() => setCopied(true)) }}>
               {copied ? t('common.copied') : t('common.copy')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSecret(null)
-                setCopied(false)
-              }}
-              className="rounded-md bg-accent px-2 py-1 text-xs font-medium text-white hover:opacity-90"
-            >
+            </Button>
+            <Button size="sm" variant="primary" onClick={() => { setSecret(null); setCopied(false) }}>
               {t('agentTokens.done')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -604,7 +554,7 @@ function AgentTokensSection({ secret, setSecret }: { secret: string | null; setS
       ) : !tokens.data || tokens.data.length === 0 ? (
         <p className="text-xs text-sub">{t('agentTokens.empty')}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line">
+        <ul className="flex flex-col">
           {tokens.data.map((tok) => (
             <AgentTokenRow
               key={tok.id}
@@ -617,7 +567,7 @@ function AgentTokensSection({ secret, setSecret }: { secret: string | null; setS
           ))}
         </ul>
       )}
-    </section>
+    </Part>
   )
 }
 
@@ -648,27 +598,19 @@ function AgentTokenRow({ token: tok, onRevoke, revoking }: { token: AgentTokenDT
             })}
           </div>
           <SuggestOnlyLine state={tok.suggestOnly} connection={`grant:${tok.id}`} />
+          {tok.access !== 'read' && <QuestionsSwitch connection={`grant:${tok.id}`} />}
         </div>
         <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
-          <button
-            type="button"
-            onClick={() => setEditing((v) => !v)}
-            className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover"
-          >
+          <Button size="sm" onClick={() => setEditing((v) => !v)}>
             {t('range.change')}
-          </button>
-          <button
-            type="button"
-            disabled={revoking}
-            onClick={onRevoke}
-            className="rounded-md border border-line px-2 py-1 text-xs text-red-600 hover:bg-hover disabled:opacity-60"
-          >
+          </Button>
+          <Button size="sm" variant="danger" disabled={revoking} onClick={onRevoke}>
             {t('agentTokens.revoke')}
-          </button>
+          </Button>
         </div>
       </div>
       {editing && (
-        <div className="flex flex-col gap-2 rounded-md border border-line p-2">
+        <div className="flex flex-col gap-3 pt-1">
           <RangePicker
             name={`agent-token-range-${tok.id}`}
             initial={rangeFromView(tok.range)}
@@ -679,17 +621,12 @@ function AgentTokenRow({ token: tok, onRevoke, revoking }: { token: AgentTokenDT
             <p className="text-xs text-red-600">{update.error instanceof ApiError ? update.error.message : ''}</p>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setEditing(false)} className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover">
+            <Button size="sm" onClick={() => setEditing(false)}>
               {t('range.cancel')}
-            </button>
-            <button
-              type="button"
-              disabled={!draft || update.isPending}
-              onClick={() => draft && update.mutate({ id: tok.id, range: draft }, { onSuccess: () => setEditing(false) })}
-              className="rounded-md bg-accent px-2 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
-            >
+            </Button>
+            <Button size="sm" variant="primary" disabled={!draft || update.isPending} onClick={() => draft && update.mutate({ id: tok.id, range: draft }, { onSuccess: () => setEditing(false) })}>
               {t('range.save')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -712,52 +649,46 @@ function NewAgentTokenForm({ onCancel, onCreated }: { onCancel: () => void; onCr
   }
   return (
     <form
-      className="flex flex-col gap-3 rounded-md border border-line p-3"
+      className="flex flex-col gap-4 pt-1"
       data-testid="agent-token-form"
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
     >
-      <label className="flex flex-col gap-1 text-xs text-ink">
-        {t('agentTokens.name')}
-        <input
+      <Field label={t('agentTokens.name')}>
+        <Input
           value={name}
           maxLength={AGENT_TOKEN_NAME_MAX}
           onChange={(e) => setName(e.target.value)}
           placeholder={t('agentTokens.namePlaceholder')}
-          className="rounded border border-line bg-app px-2 py-1 text-sm text-ink"
+          
           autoFocus
         />
-      </label>
-      <label className="flex flex-wrap items-center gap-2 text-xs text-ink">
-        {t('agentTokens.expiry')}
-        <select
+      </Field>
+      <Field label={t('agentTokens.expiry')} hint={t('agentTokens.expiryHint')}>
+        <SelectInput
           value={String(expiry)}
           onChange={(e) => setExpiry(Number(e.target.value) as AgentTokenExpiryDays)}
-          className="rounded border border-line bg-app px-1.5 py-1 text-xs text-ink"
         >
           {AGENT_TOKEN_EXPIRY_DAYS.map((d) => (
             <option key={d} value={String(d)}>
               {t('agentTokens.expiryDays', { days: d })}
             </option>
           ))}
-        </select>
-        <span className="text-sub">{t('agentTokens.expiryHint')}</span>
-      </label>
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1 text-xs font-medium text-ink">{t('oauth.accessLabel')}</legend>
+        </SelectInput>
+      </Field>
+      <fieldset className="flex flex-col gap-0.5">
+        <legend className="mb-1.5 text-xs font-medium text-sub">{t('oauth.accessLabel')}</legend>
         {(['write', 'read'] as const).map((opt) => (
-          <label
+          <Choice
             key={opt}
-            className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${access === opt ? 'border-accent' : 'border-line'}`}
-          >
-            <input type="radio" name="agent-token-access" className="mt-0.5" checked={access === opt} onChange={() => setAccess(opt)} />
-            <span className="flex flex-col">
-              <span className="font-medium text-ink">{opt === 'write' ? t('oauth.accessWrite') : t('oauth.accessRead')}</span>
-              <span className="text-sub">{opt === 'write' ? t('oauth.accessWriteHint') : t('oauth.accessReadHint')}</span>
-            </span>
-          </label>
+            name="agent-token-access"
+            checked={access === opt}
+            onChange={() => setAccess(opt)}
+            title={opt === 'write' ? t('oauth.accessWrite') : t('oauth.accessRead')}
+            hint={opt === 'write' ? t('oauth.accessWriteHint') : t('oauth.accessReadHint')}
+          />
         ))}
       </fieldset>
       <RangePicker name="agent-token-range-new" onChange={setRange} />
@@ -765,16 +696,12 @@ function NewAgentTokenForm({ onCancel, onCreated }: { onCancel: () => void; onCr
         <p className="text-xs text-red-600">{create.error instanceof ApiError ? create.error.message : ''}</p>
       )}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover">
+        <Button size="sm" onClick={onCancel}>
           {t('agentTokens.cancel')}
-        </button>
-        <button
-          type="submit"
-          disabled={!valid || create.isPending}
-          className="rounded-md bg-accent px-3 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
-        >
+        </Button>
+        <Button size="sm" variant="primary" type="submit" disabled={!valid || create.isPending}>
           {create.isPending ? t('agentTokens.creating') : t('agentTokens.create')}
-        </button>
+        </Button>
       </div>
     </form>
   )

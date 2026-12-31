@@ -45,6 +45,8 @@ describe('scope decisions', async () => {
     assert.equal(sanitizeClientName('a​b'), 'a b')
     assert.equal(sanitizeClientName('\u0001\u0002 '), null)
     assert.equal(sanitizeClientName(null), null)
+    assert.equal(sanitizeClientName('Cla\u{E0041}\u{E0042}ude\u3164\u2800'), 'Claude') // tag characters and blank glyphs
+    assert.equal(sanitizeClientName('Bot 👨‍👩‍👧'), 'Bot 👨‍👩‍👧')
     const long = sanitizeClientName('😀'.repeat(100))!
     assert.equal(Array.from(long).length, 60)
     assert.ok(long.endsWith('…'))

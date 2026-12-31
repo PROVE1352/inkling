@@ -4,7 +4,7 @@ export default {
   'shareLink.never': 'Never',
   'shareLink.days_one': 'In {count} day',
   'shareLink.days_other': 'In {count} days',
-  'shareLink.pickDate': 'On a date…',
+  'shareLink.pickDate': 'On a date',
   'shareLink.dateLabel': 'Last day the link works',
   'shareLink.apply': 'Apply',
   'shareLink.expiresOn': 'Works until {date}',

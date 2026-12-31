@@ -50,8 +50,8 @@ export function CommentRow({
 
   return (
     <div className="group/comment flex flex-col gap-0.5">
-      <div className="flex items-baseline gap-1.5">
-        <span className="truncate text-xs font-medium text-ink">
+      <div className="flex min-h-6 items-center gap-1.5">
+        <span className="truncate text-[0.8125rem] font-medium text-ink">
           {comment.author.name}
         </span>
         {comment.viaClient && (
@@ -68,7 +68,7 @@ export function CommentRow({
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="rounded px-1 py-0.5 pointer-coarse:px-2.5 pointer-coarse:py-2 text-xs text-sub hover:bg-hover hover:text-ink"
+              className="nd-tap rounded px-1 py-0.5 text-xs text-sub hover:bg-hover hover:text-ink pointer-coarse:px-2"
             >
               {tr('common.edit')}
             </button>
@@ -88,15 +88,15 @@ export function CommentRow({
                 type="button"
                 onClick={() => setAsking(true)}
                 aria-label={tr('comments.delete')}
-                className="rounded p-0.5 pointer-coarse:p-2.5 text-sub hover:bg-hover hover:text-red-500"
+                className="nd-tap rounded p-0.5 text-sub hover:bg-hover hover:text-red-500 pointer-coarse:mx-2.5"
               >
-                <TrashIcon size={12} />
+                <TrashIcon size={14} />
               </button>
             </ConfirmPopover>
           )}
         </span>
       </div>
-      <CommentBody body={comment.body} className={large ? 'text-sm' : 'text-xs'} />
+      <CommentBody body={comment.body} className={large ? 'text-sm' : 'text-[0.8125rem] leading-5'} />
     </div>
   )
 }

@@ -3,13 +3,13 @@ import type { WorkspaceDTO } from '@inkling/shared'
 import { WorkspaceAvatar } from './WorkspaceAvatar'
 import { GuestBadge } from './GuestBadge'
 import { CheckIcon, ChevronRightIcon } from './Icons'
-import { arrangeWorkspaces, hasArrangement } from '../lib/workspaceListing'
+import { arrangeWorkspaces, groupPath, hasArrangement, switcherParts } from '../lib/workspaceListing'
 import { useWorkspaceGroups, useWorkspaceListingChange } from '../workspaceListingApi'
 import { useT } from '../i18n'
 
 // The workspace list inside the switcher (docs/adr/2300-*). Without groups or archived workspaces it
 // is the plain list it always was; with them: ungrouped first, then each group (foldable, the fold is
-// saved on the account), then "Archived" (folded unless the open workspace is in it).
+// saved on the account) with the groups inside it further in, then "Archived" (folded unless the open workspace is in it).
 export function WorkspaceSwitcherList({
   wsId,
   workspaces,
@@ -51,7 +51,8 @@ export function WorkspaceSwitcherList({
   )
 
   // The list gives way to the actions under it: it alone scrolls, and in a very low window the whole menu does.
-  const scroller = 'nd-scroll min-h-0 max-h-[min(24rem,50dvh)] [@media(max-height:560px)]:max-h-none [@media(max-height:560px)]:shrink-0'
+  // It reaches 6px into the menu's own padding, where a scrollbar stands beside the rows and not on them.
+  const scroller = 'nd-scroll -mr-1.5 min-h-0 max-h-[min(24rem,50dvh)] pr-1.5 [@media(max-height:560px)]:max-h-none [@media(max-height:560px)]:shrink-0'
 
   if (!hasArrangement(workspaces, groups)) return <div ref={listRef} className={scroller}>{workspaces.map((w) => row(w))}</div>
 
@@ -75,18 +76,13 @@ export function WorkspaceSwitcherList({
   return (
     <div ref={listRef} className={scroller}>
       {a.ungrouped.map((w) => row(w))}
-      {a.groups.map(({ group, items }) => {
-        const open = !group.collapsed
-        // a folded group still shows the open workspace, so the check mark never disappears
-        const shown = open ? items : items.filter((w) => w.id === wsId)
-        return (
-          <div key={group.id} role="group" aria-label={group.name}>
-            {header(group.id, group.name, open, () => change.mutate({ kind: 'updateGroup', id: group.id, collapsed: open }), items.length)}
-            {shown.map((w) => row(w))}
-            {open && items.length === 0 && <div className="px-2 py-1 text-xs text-sub">{t('wsGroups.empty')}</div>}
-          </div>
-        )
-      })}
+      {switcherParts(a.groups, wsId).map(({ group, depth, open, count, shown, empty }) => (
+        <div key={group.id} role="group" aria-label={groupPath(groups, group.id)} style={{ paddingLeft: depth * 14 }}>
+          {header(group.id, group.name, open, () => change.mutate({ kind: 'updateGroup', id: group.id, collapsed: open }), count)}
+          {shown.map((w) => row(w))}
+          {empty && <div className="px-2 py-1 text-xs text-sub">{t('wsGroups.empty')}</div>}
+        </div>
+      ))}
       {a.archived.length > 0 && (
         <div role="group" aria-label={t('wsGroups.archived')}>
           {header('archived', t('wsGroups.archived'), archivedOpen, () => setArchivedOpen((v) => !v), a.archived.length)}

@@ -6,18 +6,19 @@ import type { TKey } from '../i18n'
 // not show. The server enforces every rule by itself.
 
 export const SETTINGS_SECTIONS = [
-  { id: 'account', label: 'settings.account' },
-  { id: 'security', label: 'settings.security' },
-  { id: 'notifications', label: 'notifSettings.title' },
-  { id: 'editor', label: 'settings.editor' },
-  { id: 'sidebar', label: 'sidebarSettings.title' },
-  { id: 'files', label: 'settings.filesLinks' },
-  { id: 'appearance', label: 'settings.appearance' },
-  { id: 'connections', label: 'settings.connections' },
-  { id: 'shortcuts', label: 'settings.shortcuts' },
-  { id: 'offline', label: 'settings.offline' },
-  { id: 'about', label: 'settings.about' },
-] as const satisfies readonly { id: string; label: TKey }[]
+  { id: 'account', label: 'settings.account', group: 'settings.groupAccount' },
+  { id: 'security', label: 'settings.security', group: 'settings.groupAccount' },
+  { id: 'connections', label: 'settings.connections', group: 'settings.groupAccount' },
+  { id: 'appearance', label: 'settings.appearance', group: 'settings.groupApp' },
+  { id: 'editor', label: 'settings.editor', group: 'settings.groupApp' },
+  { id: 'sidebar', label: 'sidebarSettings.title', group: 'settings.groupApp' },
+  { id: 'notifications', label: 'notifSettings.title', group: 'settings.groupApp' },
+  { id: 'shortcuts', label: 'settings.shortcuts', group: 'settings.groupApp' },
+  { id: 'files', label: 'settings.filesLinks', group: 'settings.groupDevice' },
+  { id: 'offline', label: 'settings.offline', group: 'settings.groupDevice' },
+  { id: 'about', label: 'settings.about', group: 'settings.groupDevice' },
+] as const satisfies readonly { id: string; label: TKey; group: TKey }[]
+export const SETTINGS_GROUPS = ['settings.groupAccount', 'settings.groupApp', 'settings.groupDevice'] as const satisfies readonly TKey[]
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id']
 
 type Can = WorkspaceCapabilities
@@ -56,26 +57,26 @@ export function visibleWorkspaceTabs(
 }
 
 /**
- * The screen has few tabs; what is opened now and then shares one (docs/adr/2692-*). The address keeps naming the part
- * (?tab=audit), so links from before, notifications and webhooks open the same thing as ever.
+ * The list at the left of the screen (docs/adr/2945-*): first what people come for, then what an owner looks at now and
+ * then, then other services. "Danger" is the end of the general part, not an item of its own. The address names the
+ * part (?tab=audit) as it always did.
  */
-const TAB_GROUPS: { id: string; label: TKey; parts: WorkspaceTabId[] }[] = [
-  { id: 'general', label: 'wsSettings.tabGeneral', parts: ['general', 'danger'] },
+const PART_GROUPS: { id: string; label?: TKey; parts: WorkspaceTabId[] }[] = [
+  { id: 'main', parts: ['general', 'members', 'agents', 'sharing', 'files'] },
   { id: 'manage', label: 'wsSettings.tabManage', parts: ['audit', 'review', 'large'] },
   { id: 'connect', label: 'wsSettings.tabConnect', parts: ['webhooks', 'slack'] },
 ]
-export type WorkspaceTabGroup = { id: string; label: TKey; parts: { id: WorkspaceTabId; label: TKey }[] }
+export type WorkspacePartGroup = { id: string; label?: TKey; parts: { id: WorkspaceTabId; label: TKey }[] }
 
-/** The visible parts, grouped, a group where its first part stands. One part alone goes by its own name. */
-export function groupWorkspaceTabs(visible: { id: WorkspaceTabId; label: TKey }[]): WorkspaceTabGroup[] {
-  const out: WorkspaceTabGroup[] = []
-  for (const part of visible) {
-    const def = TAB_GROUPS.find((g) => g.parts.includes(part.id))
-    const at = def && out.find((g) => g.id === def.id)
-    if (at) at.parts.push(part)
-    else out.push({ id: def?.id ?? part.id, label: part.label, parts: [part] })
+/** The visible parts in the groups of the list. A group with one part gives it to the first group: no name over one row. */
+export function groupWorkspaceParts(visible: { id: WorkspaceTabId; label: TKey }[]): WorkspacePartGroup[] {
+  const out: WorkspacePartGroup[] = []
+  for (const g of PART_GROUPS) {
+    const parts = g.parts.flatMap((id) => visible.find((v) => v.id === id) ?? [])
+    if (parts.length > 1 || !out[0]) out.push({ ...g, parts })
+    else out[0].parts.push(...parts)
   }
-  return out.map((g) => (g.parts.length > 1 ? { ...g, label: TAB_GROUPS.find((d) => d.id === g.id)!.label } : g))
+  return out
 }
 
 export type SettingsPlace = { id: string; group: TKey; label: TKey; to: string }

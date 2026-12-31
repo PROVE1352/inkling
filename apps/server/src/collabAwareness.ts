@@ -93,6 +93,14 @@ const byContext = new WeakMap<object, ConnectionAwareness>()
 /** Test and log hook. */
 export const awarenessStats = { refused: 0, dropped: 0, largestState: 0, largestMessage: 0, mostOwned: 0, newIds: 0, changedBytes: 0 }
 
+/** Who the server knows is on the other end, and how to hand it a message again that had to grow. */
+export interface AwarenessSender {
+  id: string
+  name: string
+  /** The frame with the right name, when that is longer than the one sent (it cannot be written in place). */
+  again: (frame: Uint8Array) => void
+}
+
 export type AwarenessRefusal = 'message' | 'state' | 'clients' | 'new-ids' | 'document' | 'socket' | 'rate' | 'malformed'
 
 function readVarUint(buf: Uint8Array, pos: number): [number, number] {
@@ -105,6 +113,19 @@ function readVarUint(buf: Uint8Array, pos: number): [number, number] {
     mult *= 128
   }
   return [-1, pos]
+}
+
+function varUint(n: number): number[] {
+  const out: number[] = []
+  for (; n >= 0x80; n = Math.floor(n / 128)) out.push((n & 0x7f) | 0x80)
+  out.push(n)
+  return out
+}
+
+/** The document name of a frame, or null. */
+export function frameDocName(frame: Uint8Array): string | null {
+  const [len, from] = readVarUint(frame, 0)
+  return len < 0 || from + len > frame.length ? null : stateDecoder.decode(frame.subarray(from, from + len))
 }
 
 /** The message type of a frame ([document name][type]…), or -1. */
@@ -127,8 +148,9 @@ export function admitAwarenessFrame(
   socket: SocketAwareness | undefined,
   awareness: AwarenessLike | undefined,
   readOnly = false,
+  sender?: AwarenessSender,
 ): AwarenessRefusal | null {
-  const why = check(frame, context, socket, awareness, readOnly)
+  const why = check(frame, context, socket, awareness, readOnly, sender)
   if (why) awarenessStats.refused++
   return why
 }
@@ -145,7 +167,7 @@ function dropFrame(frame: Uint8Array, from: number, to: number): null {
   return null
 }
 
-function check(frame: Uint8Array, context: object, socket: SocketAwareness | undefined, awareness: AwarenessLike | undefined, readOnly: boolean): AwarenessRefusal | null {
+function check(frame: Uint8Array, context: object, socket: SocketAwareness | undefined, awareness: AwarenessLike | undefined, readOnly: boolean, sender?: AwarenessSender): AwarenessRefusal | null {
   if (frame.length > AWARENESS_MAX_MESSAGE_BYTES) return 'message'
   const [nameLen, p1] = readVarUint(frame, 0)
   if (nameLen < 0) return 'malformed'
@@ -168,8 +190,8 @@ function check(frame: Uint8Array, context: object, socket: SocketAwareness | und
   let newIds = 0
   let broughtIn = 0
   let changed = 0
-  /** States this message applies: cleaned once it is within the caps and rates (only those bytes are parsed). */
-  const toClean: [number, number][] = []
+  /** States this message applies (where their length, where they start, how long): cleaned once it is within the caps and rates (only those bytes are parsed). */
+  const toClean: [number, number, number][] = []
   for (let i = 0; i < n; i++) {
     let id: number
     let clock: number
@@ -178,6 +200,7 @@ function check(frame: Uint8Array, context: object, socket: SocketAwareness | und
     if (id < 0) return 'malformed'
     ;[clock, pos] = readVarUint(frame, pos)
     if (clock < 0) return 'malformed'
+    const lenPos = pos
     ;[stateLen, pos] = readVarUint(frame, pos)
     if (stateLen < 0 || pos + stateLen > end) return 'malformed'
     if (stateLen > AWARENESS_MAX_STATE_BYTES) return 'state'
@@ -191,7 +214,7 @@ function check(frame: Uint8Array, context: object, socket: SocketAwareness | und
     const curClock = seen ? seen.clock : (meta.get(id)?.clock ?? 0)
     const curLive = seen ? seen.live : states.has(id)
     if (!(curClock < clock || (curClock === clock && isNull && curLive))) continue // an echo: nothing happens
-    if (!isNull) toClean.push([statePos, stateLen])
+    if (!isNull) toClean.push([lenPos, statePos, stateLen])
     if (!seen && !meta.has(id) && !pending?.has(id)) newIds++ // a clock record the document did not have
     clocks.set(id, { clock, live: !isNull })
     changed += stateLen
@@ -229,7 +252,25 @@ function check(frame: Uint8Array, context: object, socket: SocketAwareness | und
   for (const b of owned.values()) bytes += b
   if (socket && socket.bytes + (bytes - conn.bytes) > AWARENESS_MAX_SOCKET_BYTES) return 'socket'
   // what other people's editors draw from it (sec26 E-1): cleaned in place, or the whole message dropped
-  for (const [at, len] of toClean) if (!cleanAwarenessState(frame, at, len, readOnly)) return dropFrame(frame, p3, countEnd)
+  const parts: Uint8Array[] = []
+  let copied = p3
+  for (const [lenAt, at, len] of toClean) {
+    const longer = cleanAwarenessState(frame, at, len, readOnly, sender)
+    if (longer === false) return dropFrame(frame, p3, countEnd)
+    if (longer === true) continue
+    parts.push(frame.slice(copied, lenAt), Uint8Array.from(varUint(longer.length)), longer)
+    copied = at + len
+  }
+  if (parts.length > 0) {
+    // the right name takes more room than the one sent: this frame says nothing, and the longer one is handled in its place
+    parts.push(frame.slice(copied, end))
+    const size = parts.reduce((sum, p) => sum + p.length, 0)
+    const longer = Buffer.concat([frame.slice(0, p2), Uint8Array.from(varUint(size)), ...parts])
+    dropFrame(frame, p3, countEnd)
+    awarenessStats.dropped--
+    sender!.again(longer)
+    return null
+  }
   // admitted: record it
   if (socket) socket.bytes = Math.max(0, socket.bytes + (bytes - conn.bytes))
   conn.owned = owned
@@ -262,8 +303,11 @@ function check(frame: Uint8Array, context: object, socket: SocketAwareness | und
  * and load an outside image); a number threw in the cursor builder. So a state applied from a socket keeps a
  * colour only when it is `#rgb` or `#rrggbb` (anything else becomes AWARENESS_FALLBACK_COLOR, or no colour when that
  * does not fit; y-prosemirror then gives the cursor its own), a name only when
- * it is a string, and `user` only when it is an object. Names are still what the client says (KNOWN-ISSUES
- * C-L9: the server does not set the identity).
+ * it is a string, and `user` only when it is an object.
+ *
+ * The name and the account id are the ones the server knows (docs/adr/3117-*): with `sender`, whatever a state says instead is
+ * replaced. A state that is applied was written by whoever sent it, also when it is under someone else's client id: what a
+ * tab passes on of others is an echo, and never gets here.
  */
 /** Field with the cards someone moves on a canvas right now (web: components/canvas/liveMoves.ts, docs/adr/2710-*). */
 const CANVAS_MOVE_FIELD = 'canvasMove'
@@ -277,13 +321,14 @@ export const awarenessCleaned = { rewritten: 0, dropped: 0 }
  * Cleans the awareness state at frame[start, start + len) in place. The bytes are rewritten only when something
  * changes: the cleaned JSON, padded with spaces to the same length (y-protocols reads the state as a string of
  * that length and JSON.parse skips trailing white space), so every length and offset in the frame stays. Returns
- * false when the cleaned state would not fit (the caller drops the message). A state that is not JSON is left as
+ * false when the cleaned state would not fit (the caller drops the message), or its bytes when that is because the
+ * sender's own name is longer than the one in it. A state that is not JSON is left as
  * is: y-protocols fails on it the same way and applies nothing from that message.
  *
  * `readOnly`: the connection may not write the document, so it may not move cards on other people's screens
  * either (CANVAS_MOVE_FIELD). Other people's states it echoes never get here (`check` skips an echo).
  */
-function cleanAwarenessState(frame: Uint8Array, start: number, len: number, readOnly: boolean): boolean {
+function cleanAwarenessState(frame: Uint8Array, start: number, len: number, readOnly: boolean, sender?: AwarenessSender): boolean | Uint8Array {
   let state: unknown
   try {
     state = JSON.parse(stateDecoder.decode(frame.subarray(start, start + len)))
@@ -294,6 +339,7 @@ function cleanAwarenessState(frame: Uint8Array, start: number, len: number, read
   const st = state as Record<string, unknown>
   const user = st.user
   let changed = false
+  let renamed = false
   if (readOnly && Object.hasOwn(st, CANVAS_MOVE_FIELD)) {
     delete st[CANVAS_MOVE_FIELD]
     changed = true
@@ -313,9 +359,15 @@ function cleanAwarenessState(frame: Uint8Array, start: number, len: number, read
       delete u.name
       changed = true
     }
+    if (sender && (u.name !== sender.name || (Object.hasOwn(u, 'id') && u.id !== sender.id))) {
+      u.name = sender.name
+      if (Object.hasOwn(u, 'id')) u.id = sender.id
+      changed = renamed = true
+    }
   }
   if (!changed) return true
   let out = stateEncoder.encode(JSON.stringify(st))
+  if (renamed && out.length > len) return out
   // a short bad colour (a number) leaves no room for the fallback: without one, the cursor uses its own default
   if (out.length > len && typeof st.user === 'object' && st.user && (st.user as Record<string, unknown>).color === AWARENESS_FALLBACK_COLOR) {
     delete (st.user as Record<string, unknown>).color

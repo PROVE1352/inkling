@@ -15,7 +15,8 @@ describe('[db] index passes of one page', { skip: !HAS_DB }, async () => {
   const h = await import('./mcpTools/testHarness')
   const { db, closeDb } = await import('./db/index')
   const { sql } = await import('drizzle-orm')
-  const { docIndexStats, indexedStamp, scheduleDocIndex } = await import('./docIndexer')
+  const { docIndexStats, flushDocIndex, indexedStamp, scheduleDocIndex } = await import('./docIndexer')
+  const { editsTypedBy, editsBy, stepLimit, waitingStepBytes } = await import('./context/attribution')
   const { blocksToStateBuffer } = await import('./md/convert')
   const admin = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} })
   after(async () => {
@@ -80,5 +81,63 @@ describe('[db] index passes of one page', { skip: !HAS_DB }, async () => {
     const [row] = (await db.execute(sql`SELECT t.text, i.doc_updated_at::text AS s FROM page_texts t JOIN page_chunk_index i USING (page_id) WHERE page_id = ${page.id}`)) as unknown as { text: string; s: string }[]
     assert.deepEqual({ ...row }, { text: 'two, typing', s })
     assert.equal(indexedStamp(page.id), null, 'but the text is not that of the body')
+  })
+
+  const body = (text: string) => blocksToStateBuffer([{ type: 'paragraph', content: [{ type: 'text', text, styles: {} }] }] as never)
+  const textOf = async (id: string) => ((await db.execute(sql`SELECT text FROM page_texts WHERE page_id = ${id}`)) as unknown as { text: string }[])[0].text
+  const by = (userId: string, via: string) => ({ before: [], now: editsBy({ userId, via }) })
+
+  it('a flush waits for what was stored when it was called, not for what comes after (docs/adr/2937-*)', async () => {
+    const owner = await h.makeUser('Olivia')
+    const page = await h.makeDocPage((await h.makeWorkspace(owner)).id, owner.id, 'Doc', [])
+    const release = await hold()
+    const order: string[] = []
+    void scheduleDocIndex(page.id, body('one'), true, null, by(owner.id, 'A')).then(() => order.push('one'))
+    void scheduleDocIndex(page.id, body('two'), true, null, by(owner.id, 'B')).then(() => order.push('two'))
+    let seen = ''
+    const flushed = flushDocIndex(page.id).then(async () => {
+      order.push('flush')
+      seen = await textOf(page.id)
+    })
+    const last = scheduleDocIndex(page.id, body('three'), true, null, by(owner.id, 'A')).then(() => order.push('three'))
+    await release()
+    await Promise.all([flushed, last])
+    assert.deepEqual(order, ['one', 'two', 'flush', 'three'])
+    assert.match(seen, /two|three/)
+
+    // of a pass that runs already
+    const again = await hold()
+    void scheduleDocIndex(page.id, body('four'), true, null, by(owner.id, 'A'))
+    await new Promise((r) => setTimeout(r, 100))
+    const four = flushDocIndex(page.id).then(() => textOf(page.id))
+    await again()
+    assert.equal(await four, 'four')
+    await flushDocIndex(page.id)
+  })
+
+  it('the bodies that wait on all pages have one limit; the newest of each stays (docs/adr/2937-*)', async () => {
+    const owner = await h.makeUser('Olivia')
+    const ws = (await h.makeWorkspace(owner)).id
+    const pages = await Promise.all([1, 2, 3, 4].map(() => h.makeDocPage(ws, owner.id, 'Doc', [])))
+    const was = stepLimit.totalBytes
+    const words = Array.from({ length: 4_000 }, () => Math.random().toString(36).slice(2)).join(' ')
+    const size = body(words).byteLength
+    stepLimit.totalBytes = size * 7
+    const release = await hold()
+    try {
+      const all: Promise<void>[] = []
+      for (let i = 0; i < 6; i++) {
+        for (const p of pages) all.push(scheduleDocIndex(p.id, body(`${i} ${words}`), true, null, i % 2 ? by(owner.id, 'A') : { before: [], now: editsTypedBy(owner.id) }))
+        await new Promise((r) => setTimeout(r, 20))
+        assert.ok(waitingStepBytes() <= size * 7.1, `${waitingStepBytes()} of ${size * 7}`)
+      }
+      assert.ok(waitingStepBytes() > size * 4)
+      await release()
+      await Promise.all(all)
+      for (const p of pages) assert.match(await textOf(p.id), /^5 /)
+      assert.equal(waitingStepBytes(), 0)
+    } finally {
+      stepLimit.totalBytes = was
+    }
   })
 })

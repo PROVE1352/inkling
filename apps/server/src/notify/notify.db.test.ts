@@ -541,7 +541,7 @@ describe('[db] notifications, inbox, comment tools and activity', { skip: !HAS_D
       const list = (await mcp.tool('list_comments', { pageId: S.id, section: 'risks' })).text
       assert.match(list, /· 1 thread\(s\) \(open, §risks\)/)
       // 8-character thread ids since 0.15.1 (docs/adr/1942-*); reply/resolve take them
-      assert.match(list, new RegExp(`t:${added.threadId.slice(0, 8)} \\| §risks \\| open \\| Alice \\(via Test Agent\\) \\| 0 replies`))
+      assert.match(list, new RegExp(`t:${added.threadId.slice(0, 8)} \\| §risks \\| open \\| "Alice" \\(via "Test Agent"\\) \\| 0 replies`))
       assert.match(list, /Risk 2 is missing/)
       // a person's thread
       const doc = (await db.select({ s: schema.pageDocs.state }).from(schema.pageDocs).where(eq(schema.pageDocs.pageId, S.id)))[0]
@@ -555,7 +555,7 @@ describe('[db] notifications, inbox, comment tools and activity', { skip: !HAS_D
       assert.equal((await mcp.tool('resolve_comment', { threadId: added.threadId.slice(0, 8) })).isError, false)
       const all = (await mcp.tool('list_comments', { pageId: S.id, status: 'all' })).text
       assert.match(all, /§risks \| resolved/)
-      assert.match(all, /§goals \| open \| Bob \| 1 reply/)
+      assert.match(all, /§goals \| open \| "Bob" \| 1 reply/)
       assert.match((await mcp.tool('list_comments', { pageId: S.id, status: 'resolved' })).text, /· 1 thread\(s\)/)
       await mcp.close()
       await settle()

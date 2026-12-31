@@ -96,7 +96,7 @@ describe('registry', () => {
   })
 
   it('the tools behind "More" in the page menu are palette commands without a default key', () => {
-    for (const id of ['page.fullWidth', 'page.lock', 'page.expandCanvas', 'page.agentDefault', 'page.split', 'page.present', 'page.agentView', 'page.verify', 'page.exportPdf']) {
+    for (const id of ['page.fullWidth', 'page.lock', 'page.expandCanvas', 'page.agentDefault', 'page.split', 'page.present', 'page.recall', 'page.agentView', 'page.verify', 'page.exportPdf']) {
       const def = shortcutById(id)
       assert.ok(def, id)
       assert.equal(def.scope, 'page', id)

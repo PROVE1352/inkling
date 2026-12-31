@@ -25,6 +25,8 @@ export default {
   'fileDrop.unsupportedType': '지원하지 않는 파일 형식입니다.',
   'fileDrop.tooLarge': '파일이 너무 큽니다 (최대 {max}).',
   'fileDrop.uploadFailed': "'{name}' 업로드에 실패했습니다.",
+  'cellImage.uploading': '{name} 올리는 중…',
+  'cellImage.noPlace': "칸이 없어져서 '{name}' 이미지를 넣지 못했습니다.",
 
   'daily.folderName': '데일리',
 

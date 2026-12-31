@@ -11,11 +11,12 @@ import { assertPageEditable, lockAgentPolicies } from './editLock'
 import { normalizeLocale } from './i18n'
 import type { Locale } from './i18n'
 import { env } from './env'
-import { AppError } from './errors'
+import { AppError, errorMessage, errorText } from './errors'
 import { notify } from './notify/engine'
-import { findLivePage } from './pageDto'
+import { findVisiblePage } from './pageDto'
 import { dropSuggestionBases } from './suggestionMerge'
 import { suggestionsChanged } from './suggestionNotice'
+import { runAsRowCall } from './rowHistory/call'
 
 /**
  * Agent edit policy and auto-accept rules (docs/adr/1544-*, 1545-*).
@@ -84,13 +85,13 @@ export async function pagePolicyRow(exec: Pick<typeof db, 'execute'>, pageId: st
 }
 
 /** Policies for several pages: lock nodes first, else their workspace's default (fresh reads, no cache). */
-export async function effectivePolicies(pages: { id: string; workspaceId: string }[]): Promise<Map<string, EffectivePolicy>> {
+export async function effectivePolicies(pages: { id: string; workspaceId: string }[], exec: Pick<typeof db, 'select' | 'execute'> = db): Promise<Map<string, EffectivePolicy>> {
   const out = new Map<string, EffectivePolicy>()
   if (!pages.length) return out
-  const locks = await lockAgentPolicies(db, pages.map((p) => p.id))
+  const locks = await lockAgentPolicies(exec, pages.map((p) => p.id))
   const nodeIds = [...new Set([...locks.values()].filter((l) => l?.level === 'auto').map((l) => l!.nodeId))]
   const wsIds = [...new Set(pages.map((p) => p.workspaceId))]
-  const rows = (await db.execute(sql`
+  const rows = (await exec.execute(sql`
     SELECT ${POLICY_COLS}, workspace_id AS "workspaceId" FROM agent_edit_policies
      WHERE (page_id IS NULL AND workspace_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(wsIds)}::jsonb)::uuid))
         OR page_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(nodeIds)}::jsonb)::uuid)
@@ -179,8 +180,8 @@ export async function assertAgentMayRearrange(page: { id: string; workspaceId: s
 }
 
 /** The effective policy when an agent connection is asking, null for people (docs/adr/2610-*). */
-export async function agentPolicyOf(page: { id: string; workspaceId: string }): Promise<EffectivePolicy | null> {
-  return currentAgent() ? effectivePolicy(page) : null
+export async function agentPolicyOf(page: { id: string; workspaceId: string }, exec: Pick<typeof db, 'select' | 'execute'> = db): Promise<EffectivePolicy | null> {
+  return currentAgent() ? (await effectivePolicies([page], exec)).get(page.id)! : null
 }
 
 /** "the workspace rule" / "the rule of page <id>" (agent text, inbox excerpts). */
@@ -230,6 +231,8 @@ interface ApplyRow {
   baseVersion: string | null
   authorId: string
   via: string | null
+  agent: string | null
+  runId: string | null
 }
 
 async function authorUser(id: string): Promise<(AuthUser & { locale: Locale }) | null> {
@@ -262,20 +265,22 @@ export async function applyByRule(row: ApplyRow, currentAnchor: string, label: s
   try {
     const result = await outsideAgent(async (): Promise<ApplyResult> => {
       const author = await authorUser(row.authorId)
-      const page = await findLivePage(row.pageId)
-      if (!author || !page) return { ok: false, reason: 'the page or its author is gone' }
-      const access = await pageAccess(db, page.id, author.id)
-      if (!access) return { ok: false, reason: 'the author can no longer reach this page' }
+      if (!author) return { ok: false, reason: 'its author is gone' }
+      // Seen by the author's person now, not when it was suggested: the page may have become private, or they left.
+      const page = await findVisiblePage(row.pageId, author.id)
+      const access = page && (await pageAccess(db, page.id, author.id))
+      if (!page || !access?.role) return { ok: false, reason: 'its author can no longer see this page' }
       // The author's person must still be allowed to edit (the agent only ever suggested).
       await assertPageEditable(page.id, author.id, { role: access.role, acl: access.acl })
       const actor = { ...author, via: `${row.via ?? 'agent'} · auto-accepted`.slice(0, 100) }
-      const r = await patchSectionAs(
+      // under the name of the worker that suggested it (docs/adr/3081-*)
+      const r = await runAsRowCall({ source: 'mcp', agent: row.agent, run: row.runId && `${row.workspaceId}/${row.runId}` }, () => patchSectionAs(
         actor,
         page,
         access,
         { ref: currentAnchor, markdown: row.markdown, mode: row.mode as never, ...(row.baseVersion ? { baseVersion: row.baseVersion } : {}) },
         async () => author.locale,
-      )
+      ))
       if (r.status === 409) return { ok: false, reason: 'the section changed before it could be applied' }
       return { ok: true, anchor: r.body.section?.anchor ?? null, version: r.body.section?.version ?? null }
     })
@@ -286,7 +291,8 @@ export async function applyByRule(row: ApplyRow, currentAnchor: string, label: s
     }
     reason = result.reason
   } catch (err) {
-    reason = `it could not be applied (${err instanceof Error ? err.message.slice(0, 200) : 'error'})`
+    // everyone who sees the page reads this, and the message is for its author: the code only (docs/adr/3018-*)
+    reason = `it could not be applied (${err instanceof AppError ? err.code : 'error'})`
   }
   await db.execute(sql`
     UPDATE section_suggestions SET status = 'open', decided_by = NULL, decided_at = NULL, rule = NULL, review_reason = ${reason}
@@ -379,7 +385,7 @@ let timer: ReturnType<typeof setInterval> | null = null
 export function startAutoAcceptTimer(log: (msg: string) => void): void {
   if (timer) return
   timer = setInterval(() => {
-    runAutoAccepts().catch((err) => log(`[auto-accept] sweep failed: ${String(err)}`))
+    runAutoAccepts().catch((err) => log(`[auto-accept] sweep failed: ${errorText(err)}`))
   }, 30_000)
   timer.unref?.()
 }

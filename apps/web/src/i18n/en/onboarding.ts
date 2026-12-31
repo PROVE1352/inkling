@@ -15,7 +15,6 @@ export default {
   'getStarted.sampleFailed': 'Could not make the sample page.',
   'getStarted.sampleSuggestions': 'Before you connect one, the sample page shows how reviewing a suggestion works.',
   'getStarted.homeSampleHint': 'Start with a practice page that already has blocks, links and a database, or make a new page.',
-  'getStarted.homeHintNarrow': 'Open the page list with the menu button at the top left, or create a new page.',
   'getStarted.noRoom': 'No room to open it here: close “More” or make the window taller.',
   'getStarted.allDone': 'All done.',
   'getStarted.hintClose': 'Close',

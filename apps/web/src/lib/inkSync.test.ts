@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
-import { canSaveInk, inkSaveDelay, mergeConflict, mergeLoaded, mergeNewer } from './inkSync'
+import { canSaveInk, inkSaveDelay, mergeConflict, mergeLoaded, mergeNewer, unanswered } from './inkSync'
 import { hasInkVersion } from './inkNotices'
 
 const s = (id) => ({ id, color: '#000000', size: 2, points: [1, 2, 0.5] })
@@ -32,6 +32,30 @@ describe('mergeConflict (412 INK_CONFLICT)', () => {
   it('a stale local copy never removes strokes the server gained after the base', () => {
     const base = new Set(['a'])
     assert.deepEqual(ids(mergeConflict([s('a'), s('n1'), s('n2')], [s('a')], base)), ['a', 'n1', 'n2'])
+  })
+})
+
+describe('a save without an answer (docs/adr/3007-*)', () => {
+  const base = { updatedAt: '2026-01-01T00:00:00.000Z', ids: new Set(['a', 'b', 'c']) }
+  const merged = (b, server, local) => ids(mergeConflict(server.map(s), local.map(s), b.ids, b.unsure))
+  it('is unsure of what it added and erased, and several in a row add up', () => {
+    const one = unanswered(base, [s('a'), s('b'), s('x')])
+    assert.deepEqual([...one.unsure].sort(), ['c', 'x'])
+    assert.deepEqual([...unanswered(one, [s('b')]).unsure].sort(), ['a', 'c', 'x'])
+    assert.equal(base.unsure, undefined)
+  })
+  it('for those the screen decides, whether the save was done or not', () => {
+    const b = unanswered(base, [s('a'), s('x')]) // b and c erased, x drawn
+    assert.deepEqual(merged(b, ['a', 'x'], ['a', 'b', 'c']), ['a', 'b', 'c'], 'done, then all of it undone')
+    assert.deepEqual(merged(b, ['a', 'b', 'c', 'theirs'], ['a', 'x']), ['a', 'theirs', 'x'], 'not done, nothing undone')
+  })
+  it('a stroke somebody else erased still goes', () => {
+    assert.deepEqual(merged(unanswered(base, [s('a'), s('b')]), ['b'], ['a', 'b', 'c']), ['b', 'c'])
+  })
+  it('newer ink brings a base that is sure again', () => {
+    const b = unanswered(base, [])
+    const got = mergeNewer({ strokes: [], updatedAt: '2026-01-01T00:00:01.000Z' }, ['a', 'b', 'c'].map(s), b)
+    assert.deepEqual([ids(got.strokes), [...got.base.ids], got.base.unsure], [['a', 'b', 'c'], [], undefined])
   })
 })
 

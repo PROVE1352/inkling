@@ -1,0 +1,116 @@
+/* The settings of a person, a workspace and the server (docs/adr/2947-*, SettingsFrame.tsx): rows without boxes. Groups are
+   divided by room and a thin line; the list at the left stands on a darker ground of its own. */
+@layer components {
+  .nd-set {
+    --nd-set-ground: var(--color-ground);
+    background-color: var(--nd-set-ground);
+  }
+  .nd-set-window {
+    --nd-set-ground: var(--color-pop);
+    display: flex;
+    width: 100%;
+    max-width: 65rem;
+    height: min(88dvh, 60rem);
+    overflow: hidden;
+  }
+  .nd-set-side {
+    background-color: var(--color-side);
+    --color-app: var(--color-side);
+  }
+
+  .nd-set-body {
+    --nd-row-text: 0.9375rem;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  /* the surface of a list or a form: here only its rows */
+  .nd-set-body .nd-panel {
+    padding: 0 0.5rem;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+    --color-app: var(--nd-set-ground);
+  }
+  /* the name of a group (components/ui/Group.tsx; SettingsRows.tsx has the same) */
+  .nd-set-body .nd-label {
+    min-height: 2rem;
+    margin-bottom: 0.25rem;
+    padding-inline: 1rem;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+    color: var(--color-ink);
+  }
+  /* a name inside a group */
+  .nd-set-body .nd-panel .nd-label {
+    margin-bottom: 0;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--color-sub);
+  }
+  /* Two distances: the one of the rows inside a group, and a line with the same room over and under it between groups.
+     The first group has no line (SettingsFrame marks it). A row has 12px of its own, a name 4px. */
+  .nd-set-body [data-group]:not([data-first]) {
+    position: relative;
+    margin-top: 1rem;
+    padding-top: 1.5rem;
+  }
+  .nd-set-body [data-group='']:not([data-first]) {
+    padding-top: 1rem;
+  }
+  /* from the first letter of the rows to the end of their controls */
+  .nd-set-body [data-group]:not([data-first])::after {
+    content: '';
+    position: absolute;
+    inset: 0 1rem auto;
+    border-top: 1px solid var(--color-line);
+  }
+  .nd-set-body [data-group] {
+    scroll-margin-top: -1px;
+  }
+
+  /* found by the search: a wash that goes away */
+  .nd-set-found {
+    position: relative;
+  }
+  .nd-set-found::before {
+    content: '';
+    position: absolute;
+    inset: 0 0.375rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-active);
+    pointer-events: none;
+    animation: nd-set-found 2s var(--ease-in) forwards;
+  }
+  /* it stands still, and SettingsFrame takes it away */
+  @media (prefers-reduced-motion: reduce) {
+    .nd-set-found::before {
+      animation: none;
+    }
+  }
+  @keyframes nd-set-found {
+    40% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+}
+
+/* These win over utilities. The margins the groups have on other screens: */
+.nd-set-body [data-group] {
+  margin-bottom: 0;
+}
+/* a search in a list stands on the lines of the rows */
+.nd-set-body .nd-panel > input[type='search'] {
+  width: calc(100% - 1rem);
+  margin-inline: 0.5rem;
+}
+/* a notice stands on the lines of the rows, whatever holds it */
+.nd-set-body .nd-notice {
+  margin-inline: 1rem;
+}
+.nd-set-body .px-2 > .nd-notice {
+  margin-inline: 0.5rem;
+}

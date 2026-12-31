@@ -86,6 +86,21 @@ describe('offline store', () => {
     assert.equal(await s.owner(), null)
   })
 
+  it('the same words kept twice at once are one item; other words, pages and reasons are their own (docs/adr/3158-*)', async () => {
+    const s = createMemoryStore()
+    await s.claim('u1')
+    const item = { userId: 'u1', pageId: 'p', wsId: 'w', title: 't', reason: 'restored' as const, state: upd('x'), createdAt: 1 }
+    const [a, b] = await Promise.all([s.addRecovery(item), s.addRecovery({ ...item, state: item.state.slice(), createdAt: 2 })])
+    assert.equal(a.id, b.id)
+    await s.addRecovery({ ...item, state: upd('y') })
+    await s.addRecovery({ ...item, pageId: 'q' })
+    await s.addRecovery({ ...item, reason: 'trashed' })
+    assert.equal((await s.listRecovery('u1')).length, 4)
+    // taken out of the list by the person: the same words may come again
+    await s.deleteRecovery('u1', a.id)
+    assert.notEqual((await s.addRecovery(item)).id, a.id)
+  })
+
   it('subtractPending keeps entries the ack does not cover', () => {
     assert.deepEqual(subtractPending({ a: 3, b: 1 }, { a: 2, b: 5 }), { a: 3 })
   })

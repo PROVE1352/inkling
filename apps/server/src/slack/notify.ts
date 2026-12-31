@@ -16,6 +16,8 @@ import { BLOCKING_ERRORS, slackApi } from './api'
 import { botTokenOf, configuredOrigin, eventsOf, invalidateSlackCache, loadIntegration, pageLink, tapConfig } from './config'
 import type { IntegrationRow } from './config'
 import { esc, linkOr, slackText } from './messages'
+import { openToAllCond, openToAllSql } from '../sight'
+import { errorMessage, errorText } from '../errors'
 
 /**
  * Slack channel posts and link unfurls (docs/adr/1802-*, 1805-*).
@@ -180,7 +182,7 @@ export async function enqueueSlackInTx(tx: Tx, evs: readonly NotifyInput[]): Pro
     if (!rows.length) return false
     return await tx.transaction(async (sp) => (await enqueue(sp, await underCap(sp, rows))) > 0)
   } catch (err) {
-    log(`[slack] queueing channel posts failed: ${String(err)}`)
+    log(`[slack] queueing channel posts failed: ${errorText(err)}`)
     return false
   }
 }
@@ -330,7 +332,7 @@ async function runJob(r: Claimed): Promise<void> {
     const block = job.t === 'unfurl' ? TOKEN_ERRORS.has(res.error) : BLOCKING_ERRORS.has(res.error)
     await recordSlackError(integ.workspaceId, res.error, block)
   } catch (err) {
-    log(`[slack] job ${r.id} failed: ${String(err instanceof Error ? err.message : err).slice(0, 200)}`)
+    log(`[slack] job ${r.id} failed: ${errorMessage(err).slice(0, 200)}`)
     try {
       if (r.attempts < SLACK_RETRY.maxAttempts) await retryLater(r, backoffMs(r.attempts, SLACK_RETRY), 'internal error')
       else await settle(r, 'dead', 'internal error')
@@ -350,7 +352,7 @@ async function sharedPages(workspaceId: string, ids: string[]) {
   return db
     .select({ id: pages.id, title: pages.title, kind: pages.kind })
     .from(pages)
-    .where(and(inArray(pages.id, ids.slice(0, 100)), eq(pages.workspaceId, workspaceId), eq(pages.scope, 'shared'), sql`${pages.deletedAt} is null`))
+    .where(and(inArray(pages.id, ids.slice(0, 100)), eq(pages.workspaceId, workspaceId), openToAllCond(pages.scope), sql`${pages.deletedAt} is null`))
 }
 
 function plain(s: string, max: number): string {
@@ -511,9 +513,9 @@ export async function runSlackDigests(now = new Date(), opts: { force?: boolean;
     if (!claimed.length) continue
     const changed = (await db.execute(sql`
       SELECT c.page_id AS "pageId", count(*)::int AS n FROM page_changes c JOIN pages p ON p.id = c.page_id
-       WHERE c.workspace_id = ${ws.id} AND c.scope = 'shared'
+       WHERE c.workspace_id = ${ws.id} AND ${openToAllSql(sql`c`)}
          AND c.changed_at > ${iso}::timestamptz - interval '1 day' AND c.changed_at <= ${iso}::timestamptz
-         AND p.deleted_at IS NULL AND p.scope = 'shared' AND p.workspace_id = ${ws.id}
+         AND p.deleted_at IS NULL AND ${openToAllSql(sql`p`)} AND p.workspace_id = ${ws.id}
        GROUP BY c.page_id ORDER BY max(c.seq) DESC LIMIT ${DIGEST_PAGES}
     `)) as unknown as { pageId: string; n: number }[]
     if (!changed.length) continue
@@ -536,7 +538,7 @@ export async function runSlackHousekeeping(now: Date, logger: (msg: string) => v
     await pruneSlackState()
     if (n) logger(`[inkling] slack: ${n} daily change summar${n === 1 ? 'y' : 'ies'} queued`)
   } catch (err) {
-    logger(`[inkling] slack housekeeping failed: ${String(err instanceof Error ? err.message : err).slice(0, 200)}`)
+    logger(`[inkling] slack housekeeping failed: ${errorMessage(err).slice(0, 200)}`)
   }
 }
 

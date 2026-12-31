@@ -13,6 +13,7 @@ import { pages, users } from '../db/schema'
 import { findVisiblePage, visibleTo } from '../pageDto'
 import { FieldConfigError, isWorkspaceMember } from '../collectionRelations'
 import { definedConfig } from './servedProps'
+import { limitsHideAnything } from '../pageLimits'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -45,11 +46,10 @@ export async function guestPeopleNames(
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 
-/** View settings for an AI connection some pages are hidden from: a filter value that is a hidden page's id becomes the nil uuid (docs/adr/2761-*). */
+/** View settings for someone some pages are hidden from: a filter value that is a hidden page's id becomes the nil uuid (docs/adr/2761-*). */
 export async function viewsForAi<T extends { config: unknown }>(views: T[], userId: string, exec: Exec = db): Promise<T[]> {
-  if (!aiCacheKey(userId)) return views
   const ids = [...new Set((JSON.stringify(views.map((v) => v.config)).match(UUID) ?? []).map((x) => x.toLowerCase()))].filter((x) => x !== HIDDEN_RELATION_TARGET)
-  if (!ids.length) return views
+  if (!ids.length || !(await seesPart(userId, exec))) return views
   // an id that is no page at all is a field or an option
   const there = await exec.select({ id: pages.id, seen: sql<boolean>`${visibleTo(userId)}` }).from(pages).where(inArray(pages.id, ids))
   const hidden = new Set(there.filter((p) => !p.seen).map((p) => p.id))
@@ -59,7 +59,7 @@ export async function viewsForAi<T extends { config: unknown }>(views: T[], user
 
 /** The settings such a connection sends back: a condition it was given masked is stored as it was. */
 export async function restoreViewFilters<T>(stored: unknown, sent: T, userId: string, exec: Exec = db): Promise<T> {
-  if (!aiCacheKey(userId) || !JSON.stringify(sent).includes(HIDDEN_RELATION_TARGET)) return sent
+  if (!JSON.stringify(sent).includes(HIDDEN_RELATION_TARGET) || !(await seesPart(userId, exec))) return sent
   const [shown] = await viewsForAi([{ config: stored }], userId, exec)
   // by content, whatever the order of the keys (the database has its own)
   const key = (x: unknown): string => JSON.stringify(x, (_k, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v))
@@ -80,7 +80,10 @@ export async function restoreViewFilters<T>(stored: unknown, sent: T, userId: st
 }
 
 /** Inside a transaction pass it: a second connection from the pool while one is held stops the server once ten do it (docs/adr/2768-*). */
-type Exec = Pick<typeof db, 'select'>
+type Exec = Pick<typeof db, 'select' | 'execute'>
+
+/** Pages may be hidden from the one asking: from AI connections, or by a limit from the person (docs/adr/3012-*). */
+const seesPart = async (userId: string, exec: Exec): Promise<boolean> => aiCacheKey(userId) !== '' || limitsHideAnything(exec, userId)
 
 /**
  * Field definitions for a guest: a relation whose target collection is outside their trees names no
@@ -100,18 +103,18 @@ export async function redactHiddenTargets(fields: CollectionField[], userId: str
   )
 }
 
-/** Field definitions for an AI connection some pages are hidden from: the same masking (docs/adr/2761-*). Everyone else gets them as they are. */
+/** Field definitions for someone some pages are hidden from: the same masking (docs/adr/2761-*, 3012-*). Everyone else gets them as they are. */
 export async function fieldsForAi(fields: CollectionField[], userId: string, exec: Exec = db): Promise<CollectionField[]> {
-  return aiCacheKey(userId) ? redactHiddenTargets(fields, userId, exec) : fields
+  return fields.some((f) => f.type === 'relation') && (await seesPart(userId, exec)) ? redactHiddenTargets(fields, userId, exec) : fields
 }
 
-const hiddenRelation = (name: string) => new FieldConfigError(`"${name}" links to a database you cannot see. A person can change it`)
+const hiddenRelation = (name: string) => new FieldConfigError(`"${name}" links to a database you cannot see. Someone who sees it can change it`)
 
 /**
  * The property list an AI connection sends back, with the relations it was given masked put back as they are stored.
  */
 export async function restoreHiddenTargets(stored: CollectionField[], sent: CollectionField[], userId: string, exec: Exec): Promise<CollectionField[]> {
-  if (!aiCacheKey(userId)) return sent
+  if (!stored.some((f) => f.type === 'relation') || !(await seesPart(userId, exec))) return sent
   const shown = await redactHiddenTargets(stored, userId, exec)
   const masked = new Map(stored.filter((f, i) => shown[i] !== f).map((f) => [f.id, f]))
   if (!masked.size) return sent
@@ -130,7 +133,7 @@ export async function restoreHiddenTargets(stored: CollectionField[], sent: Coll
  * after the connection read the list is not mistaken for one it took away.
  */
 export async function assertHiddenPairsStay(stored: CollectionField[], next: CollectionField[], userId: string, exec: Exec): Promise<void> {
-  if (!aiCacheKey(userId)) return
+  if (!stored.some((f) => f.type === 'relation') || !(await seesPart(userId, exec))) return
   const shown = await redactHiddenTargets(stored, userId, exec)
   const now = new Map(next.map((f) => [f.id, f]))
   stored.forEach((f, i) => {

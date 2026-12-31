@@ -8,7 +8,9 @@ import { db } from '../db/index'
 import { notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { targetVisibleSql } from '../later'
+import { connectionKey } from '../leases'
 import { findVisiblePage } from '../pageDto'
+import { openQuestions } from '../questions'
 import { goneAnchors } from '../threadAnchors'
 
 /**
@@ -37,15 +39,19 @@ async function visibleThread(threadId: string, userId: string): Promise<{ pageId
   return { pageId: c.pageId, workspaceId: page.workspaceId }
 }
 
+/** An agent leaves the questions that wait for its person unread (docs/adr/3071-*). */
+const NOT_QUESTIONS = sql`AND type <> 'agent_question'`
+
 /** Mark a thread read: the Threads view and the bell items of that thread (reply, comment, mention). */
-export async function markThreadRead(userId: string, threadId: string): Promise<number> {
+export async function markThreadRead(userId: string, threadId: string, byAgent = false): Promise<number> {
   await db.execute(sql`
     UPDATE thread_follows SET last_read_at = now(), updated_at = now() WHERE user_id = ${userId} AND thread_id = ${threadId}
   `)
   const rows = (await db.execute(sql`
     UPDATE notifications SET read = '1'
-     WHERE user_id = ${userId} AND read = '0'
-       AND group_key IN (${`cr:${threadId}`}, ${`c:${threadId}`}, ${`cm:${threadId}`})
+     WHERE user_id = ${userId} AND read = '0' ${byAgent ? NOT_QUESTIONS : sql``}
+       AND (group_key IN (${`cr:${threadId}`}, ${`c:${threadId}`}, ${`cm:${threadId}`}, ${`aq:${threadId}`})
+         OR (type = 'question_answer' AND (connection IS NULL OR person_too) AND comment_id IN (SELECT id FROM comments WHERE thread_id = ${threadId})))
     RETURNING id
   `)) as unknown as { id: string }[]
   if (rows.length) broadcastToUser(userId, { t: 'notifications' })
@@ -54,7 +60,7 @@ export async function markThreadRead(userId: string, threadId: string): Promise<
 
 /** SQL over `notifications n JOIN comments c ON c.id = n.comment_id`: an unread comment item in the person's own bell. */
 const unreadBellSql = (userId: string) => sql`
-  n.user_id = ${userId} AND n.read = '0' AND n.type IN ('comment', 'comment_reply', 'comment_mention')
+  n.user_id = ${userId} AND n.read = '0' AND n.type IN ('comment', 'comment_reply', 'comment_mention', 'agent_question', 'question_answer')
   AND (n.connection IS NULL OR n.person_too)`
 
 /** Threads of a page the person has something unread in: new replies in a followed one, or a bell item. */
@@ -76,7 +82,7 @@ async function unreadThreadsOfPage(userId: string, pageId: string): Promise<stri
  * reply that arrived in between stays new. Ids that are not threads of this page change nothing and
  * are not reported. Returns the number of bell items read.
  */
-export async function markPageThreadsRead(userId: string, pageId: string, threads: ReadPageThreadsInput['threads']): Promise<number> {
+export async function markPageThreadsRead(userId: string, pageId: string, threads: ReadPageThreadsInput['threads'], byAgent = false): Promise<number> {
   const [r] = (await db.execute(sql`
     WITH seen AS (
       SELECT l.thread_id, max(l.created_at) AS upto
@@ -90,7 +96,7 @@ export async function markPageThreadsRead(userId: string, pageId: string, thread
     ), bell AS (
       UPDATE notifications SET read = '1'
        WHERE id IN (SELECT n.id FROM notifications n JOIN comments c ON c.id = n.comment_id JOIN seen s ON s.thread_id = c.thread_id
-                     WHERE ${unreadBellSql(userId)} AND c.created_at <= s.upto)
+                     WHERE ${unreadBellSql(userId)} AND c.created_at <= s.upto) ${byAgent ? NOT_QUESTIONS : sql``}
       RETURNING 1
     )
     SELECT (SELECT count(*) FROM followed)::int AS followed, (SELECT count(*) FROM bell)::int AS bell
@@ -101,11 +107,12 @@ export async function markPageThreadsRead(userId: string, pageId: string, thread
   return r.bell
 }
 
-export async function readThreads(userId: string, workspaceId: string, all: boolean): Promise<ThreadListDTO> {
+export async function readThreads(userId: string, workspaceId: string, all: boolean, /** listed elsewhere */ skip: string[] = []): Promise<ThreadListDTO> {
   const rows = (await db.execute(sql`
     WITH f AS (
       SELECT thread_id, last_read_at FROM thread_follows
        WHERE user_id = ${userId} AND workspace_id = ${workspaceId} AND following
+         ${skip.length ? sql`AND NOT (thread_id = ANY(${`{${skip.join(',')}}`}::uuid[]))` : sql``}
     ), s AS (
       SELECT f.thread_id, f.last_read_at,
              count(*) FILTER (WHERE c.id <> f.thread_id)::int AS replies,
@@ -189,7 +196,10 @@ export async function registerThreadRoutes(app: FastifyInstance): Promise<void> 
     const user = getUser(req)
     const q = threadsQuerySchema.parse(req.query)
     await requireMembership(q.workspaceId, user.id, { guests: true })
-    return readThreads(user.id, q.workspaceId, q.all)
+    // questions of agents that wait for me come first and are not repeated below (docs/adr/3074-*)
+    const questions = await openQuestions(user.id, q.workspaceId)
+    const list = await readThreads(user.id, q.workspaceId, q.all, questions.map((x) => x.threadId))
+    return questions.length ? { ...list, unread: list.unread + questions.length, questions } : list
   })
 
   // My follow rows on one page and its threads with something unread (the comment panel).
@@ -216,7 +226,7 @@ export async function registerThreadRoutes(app: FastifyInstance): Promise<void> 
     const page = await findVisiblePage(id, user.id)
     if (!page) throw notFound()
     await requireMembership(page.workspaceId, user.id, { guests: true })
-    return { ok: true, notificationsRead: await markPageThreadsRead(user.id, id, threads) }
+    return { ok: true, notificationsRead: await markPageThreadsRead(user.id, id, threads, !!connectionKey(user)) }
   })
 
   app.get('/threads/:id/follow', { preHandler: requireUser }, async (req) => {
@@ -249,7 +259,7 @@ export async function registerThreadRoutes(app: FastifyInstance): Promise<void> 
     const user = getUser(req)
     const id = idParam(req.params)
     await visibleThread(id, user.id)
-    const notifications = await markThreadRead(user.id, id)
+    const notifications = await markThreadRead(user.id, id, !!connectionKey(user))
     return { ok: true, notificationsRead: notifications }
   })
 }

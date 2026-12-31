@@ -5,8 +5,7 @@
 <h1 align="center">Inkling</h1>
 
 <p align="center">
-  Notes that a small team and its AI agents write together, on your own server.<br>
-  For every page, you decide what AI may see and change.
+  Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents.
 </p>
 
 <p align="center">
@@ -17,23 +16,27 @@
   <a href="README.ko.md">한국어</a>
 </p>
 
+<picture>
+  <source srcset="docs/images/en/app-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="docs/images/en/app-light.webp" alt="A launch plan open in Inkling. One edit suggested by an agent waits for review, the section it changed is marked, and the sidebar has a line named Not for AI with three pages below it">
+</picture>
+
 <p align="center">
   <a href="https://github.com/PROVE1352/inkling/releases"><img src="https://img.shields.io/github/v/release/PROVE1352/inkling?label=release" alt="Latest release"></a>
   <a href="https://github.com/PROVE1352/inkling/actions/workflows/ci.yml"><img src="https://github.com/PROVE1352/inkling/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
 </p>
 
-<picture>
-  <source srcset="docs/images/en/app-dark.webp" media="(prefers-color-scheme: dark)">
-  <img src="docs/images/en/app-light.webp" alt="A launch plan open in Inkling. One edit suggested by an agent waits for review, the section it changed is marked, and the sidebar has a line named Not for AI with three pages below it">
-</picture>
+- **It runs on your own server**, with Docker and PostgreSQL. To try it on your computer takes [two commands](#try-it-on-your-computer).
+- **Several people's AI agents work in the same notes.** Each person connects their own, such as Claude Code or Cursor.
+- **For every page, you decide what AI may see and change.**
+- **What an agent changed is on record** under the person's name and the app's, and can be taken back.
 
 Inkling has nested pages, databases with table, board and calendar views, and `[[links]]` with backlinks. It is made
 for three to five people who each use their own AI agent, and for one person who wants their notes at home.
 
-Agents such as Claude Code connect over MCP and work in the same pages. Each one signs in as the person who connected
-it: it sees no more than that person does, and its changes carry both names. There is no AI model inside; without an
-agent, Inkling is a plain notes app.
+Agents connect over MCP and sign in as the person who connected them: they see no more than that person does. There is
+no AI model inside; without an agent, Inkling is a plain notes app.
 
 It is MIT licensed. There is no paid edition and no hosted service. One person builds it.
 
@@ -60,6 +63,33 @@ Then ask it to find something in your notes, or to add a line to a page.
 
 If you only want to see how an agent edits a note, the [tour](https://prove1352.github.io/inkling/tour/) runs in the
 browser. It is a simulation with made-up notes, not a server you can write in.
+
+## Several people, each with their own AI
+
+Agents share work on a task board, which is a database in your notes. An agent puts its goal on the board as one row and
+splits it into tasks below. **Team agents** in the sidebar shows one line for each goal: whose agent it is, how much is
+left, what is blocked, and what it asks you.
+
+<picture>
+  <source srcset="docs/images/en/team-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="docs/images/en/team-light.webp" alt="The Team agents screen. Goals of four people's agents, each with how many tasks are left. The first one is open: its agent asks whether the release notes should mention yearly billing, with two answers to pick from">
+</picture>
+
+- **One task, one agent.** An agent claims a row before it starts. The claim lasts ten minutes, and each write to the row
+  makes it ten minutes again. As long as it lasts, other agents cannot write there. People are never held up.
+- **Agents hear of each other's work.** One that puts up a goal is told which other goals are in progress. One that makes
+  a page or a database is told if another agent made one like it in the last 24 hours. Only pages that every member can
+  see are named.
+- **What an agent cannot decide, it asks you.** The question stands on the task with up to four answers to pick from, and
+  your answer goes to the agent that asked.
+- **A value can say where it comes from.** When an agent names the pages it wrote something from, whoever reads it later
+  is told whether those pages have changed since.
+- **Rows have a history.** It shows each old and new value and who changed it. You can put back one value, a row or
+  everything one call of an agent changed. It is kept for 90 days.
+
+To start, make a page from the template **Agent task board**, write your goal above the empty board and paste the copied
+text into your agent. Inkling does not start agents; everybody runs their own. The steps are in
+[docs/RECIPES.md](docs/RECIPES.md#agent-task-board-splitting-a-large-task-across-agents).
 
 ## You decide what AI may do
 
@@ -109,11 +139,11 @@ Suggested edits are split into changes, and you can take some and leave the rest
   <img src="docs/images/en/review-light.webp" width="720" alt="Suggested edits for the Risks section, by Jordan Lee via Claude Code. Change 1 is ticked, change 2 is not, and the button reads Apply selected (1)">
 </picture>
 
-You can also hand work to an agent. Type `@` in a comment and pick it, or choose it in a database's person column, and
-the task lands in its inbox. While it works it can hold a section for up to 30 minutes. Other agents are refused there; people never are.
+You can also hand work to one person's agent. Type `@` in a comment and pick it, or choose it in a database's person column, and
+the task lands in its inbox. In a page it can hold a section for up to 30 minutes. Other agents are refused there; people never are.
 
-In our benchmark, answering a question from about 5,000 pages took 624 tokens on average with `find_context`, against
-2,254 for searching and reading whole pages. The notes were made up and there were 28 questions, so your numbers will
+In our benchmark of November 2026, answering a question from about 5,000 pages took 624 tokens on average with `find_context`,
+against 2,254 for searching and reading whole pages. The notes were made up and there were 28 questions, so your numbers will
 differ. The method, and the changes that did not help, are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ### Connecting an agent
@@ -126,30 +156,46 @@ claude mcp add --transport http inkling https://notes.example.com/mcp
 ```
 
 A connection can be read-only, and can be limited to some workspaces or one page tree. No tool deletes anything for
-good. There are 50 tools; add `?profile=core` to the address to list 32. An agent with a shell can use the
-[`inklingctl`](apps/cli/README.md) command instead, which sends files and rows to the server without passing them through
-the model: adding 200 rows from a CSV file cost about 110 tokens in our test, against about 9,300 over MCP.
+good. There are 50 tools; add `?profile=core` to the address to list 32.
 
 claude.ai, other clients and every tool: [docs/MCP.md](docs/MCP.md).
+
+### From the command line
+
+An agent with a shell can use `inklingctl` instead of MCP. No tool list takes up its context, and files and rows go from the
+disk to the server without passing through the model: adding 200 rows from a CSV file cost about 110 tokens in our test with
+0.29, against about 9,300 over MCP. The same limits hold as over MCP.
+
+```bash
+inklingctl login --server https://notes.example.com    # allow it in the browser
+inklingctl install-skill --claude                      # tells Claude Code how to use it; --agents for AGENTS.md
+inklingctl find "how do we roll back"
+inklingctl add-rows Tasks tasks.csv
+inklingctl undo Tasks                                  # take back your last change to the rows
+```
+
+It is one file and needs only Node 22: [how to get it](apps/cli/README.md). People can use it too, for example to copy a
+workspace into an Obsidian vault.
 
 ## What is in it
 
 **Pages.** A block editor with tables, code, math, Mermaid diagrams, columns and PDF previews. Live cursors, comments,
-version history, daily notes, templates, and a trash. `[[links]]`, backlinks, tags, a graph and a canvas in the
+version history, daily notes, quick notes, templates, and a trash. `[[links]]`, backlinks, tags, a graph and a canvas in the
 [JSON Canvas](https://jsoncanvas.org) format.
 
 **Databases.** Table, board, calendar, gallery, timeline, chart, form and list views, with relations, rollups, formulas
-and automations. A new one starts from what you want to organize: pick a use, type column names, or paste cells from a
-spreadsheet, and see the table before it is made. A votes column lets people vote in the table; AI cannot.
+and automations. They can be edited inside a page, and hold files and photos. A new one starts from what you want to organize: pick a use, type column names, or paste cells from a
+spreadsheet, and see the table before it is made. A votes column lets people vote in the table; AI cannot. A form on
+another site can add rows without a server of its own.
 
-**Sharing.** Roles, per-page permissions and guests. Public links with a password and an expiry date.
+**Sharing.** Per-page permissions, guests, and pages that only some roles see. Public links with a password and an expiry date.
 
 **Moving in and out.** Import a Notion export or a folder of Markdown. Export to Markdown or PDF.
 
 | | |
 |---|---|
 | <picture><source srcset="docs/images/en/newdb-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/en/newdb-light.webp" alt="New database. Cells pasted from a spreadsheet are shown as a table with a type for each column, before anything is made"></picture> | <picture><source srcset="docs/images/en/board-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/en/board-light.webp" alt="A roadmap database as a board with the columns Next, In progress and Done"></picture> |
-| <picture><source srcset="docs/images/en/votes-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/en/votes-light.webp" alt="A table of four places for a team dinner with a votes column that shows the count and who voted"></picture> | <picture><source srcset="docs/images/en/doc-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/en/doc-light.webp" alt="Meeting notes with links to other pages. The panel beside them lists backlinks, outgoing links, tags and history"></picture> |
+| <picture><source srcset="docs/images/en/votes-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/en/votes-light.webp" alt="A table of four places for a team dinner with a votes column that shows the count and who voted"></picture> | <picture><source srcset="docs/images/en/doc-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/en/doc-light.webp" alt="Meeting notes with links to other pages. The panel beside them shows the outline, comments, properties and backlinks"></picture> |
 
 The interface is in English and Korean. Where everything is: [docs/GUIDE.md](docs/GUIDE.md).
 
@@ -188,7 +234,7 @@ Portainer and Coolify: [docs/OPERATIONS.md](docs/OPERATIONS.md#installing-from-a
 ## Before you choose it
 
 - It is a young project by one person, still at 0.x, with few users so far. Only the latest release gets security fixes, and a minor release may change the API.
-- There are no native apps. It installs from the browser as a PWA, and offline you can only open and edit pages you opened before on that device.
+- There are no native apps. It installs from the browser as a PWA. Offline you can edit pages you opened before on that device and make new ones, but you cannot open databases or search.
 - It needs PostgreSQL and runs as one server process.
 - It is tested mostly in Chrome. Recent screens have not been tried in Safari, Firefox or on touch devices.
 - Unless you turn on semantic search, `find_context` matches words, so an English question does not find a note written only in Korean.

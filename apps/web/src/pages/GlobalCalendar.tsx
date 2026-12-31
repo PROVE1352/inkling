@@ -1,36 +1,32 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import {
   DndContext,
   DragOverlay,
   MouseSensor,
   TouchSensor,
+  pointerWithin,
+  rectIntersection,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
+  type Modifier,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
 import type { CalendarEventDTO, DateItemKind } from '@inkling/shared'
 import { useCalendar, useCreatePage, useQuickTask } from '../api'
-import { useLayout } from '../components/AppLayout'
 import { DayPopover } from '../components/DayPopover'
-import { ThemeToggle } from '../components/ThemeToggle'
-import { NavButtons } from '../components/NavButtons'
 import { Spinner } from '../components/Spinner'
-import {
-  CalendarDayIcon,
-  CalendarIcon,
-  CalendarWeekIcon,
-  CheckIcon,
-  CheckSquareIcon,
-  ChevronRightIcon,
-  DatabaseIcon,
-  FileTextIcon,
-  MenuIcon,
-  PlusIcon,
-} from '../components/Icons'
+import { CalendarDayIcon, CheckIcon, CheckSquareIcon, ChevronRightIcon, DatabaseIcon, FileTextIcon, PlusIcon, SlidersIcon } from '../components/Icons'
+import { Popover } from '../components/Popover'
+import { Button, IconButton } from '../components/ui/Button'
+import { Segmented } from '../components/ui/Field'
+import { Group, RowText } from '../components/ui/Group'
+import { Notice } from '../components/ui/Notice'
+import { ScreenHeader } from '../components/ui/Screen'
 import { useDailyNote } from '../lib/dailyNote'
 import {
   KIND_CHIP,
@@ -48,17 +44,19 @@ import { toISODate, todayISODate } from '../lib/time'
 import { toast } from '../lib/toast'
 import { useIsPhone } from '../lib/useMediaQuery'
 import { fmtDate, fmtMonthYear, intlLocale, useT, weekdayNames } from '../i18n'
+import '../components/lists.css'
 
 // Global calendar — collection rows (every date field) · page date properties · daily notes · tasks inside documents,
 // all on one calendar. Month/week views, kind filters, click an empty day → task/new page/daily, drag a chip → reschedule.
+// On a phone the month shows only how much a day has; a press on a day lists it below, with what comes after it.
 // Values are matched and compared only as local 'YYYY-MM-DD' strings (M9/M17 convention; avoids UTC shifts).
 
 // Week starts on Sunday (index 0), as before; weekday names come from Intl via weekdayNames().
 const KINDS: DateItemKind[] = ['row', 'page', 'daily', 'task']
 
 const MAX_CHIPS = 3
-// On phones 7 cells must fit in 412px, so cells are narrow — 2 chips + "+N"; the full list is in the agenda below.
-const MAX_CHIPS_PHONE = 2
+// A phone's cell is about 50px wide: no title fits in it, so a day has a dot for each item.
+const MAX_DOTS = 3
 
 type Cell = { date: string; day: number; inMonth: boolean; isToday: boolean }
 
@@ -71,9 +69,9 @@ function addDays(ymd: string, n: number): string {
   return toISODate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n))
 }
 
-/** Week label, e.g. "Nov 1 – 7, 2026" (Intl range formatting, current locale). */
-function fmtWeekRange(s: Date, e: Date): string {
-  const opts: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short', day: 'numeric' }
+/** Week label, e.g. "Nov 1 – 7, 2026" (Intl range formatting, current locale). `short`, on a phone: without the year. */
+function fmtWeekRange(s: Date, e: Date, short: boolean): string {
+  const opts: Intl.DateTimeFormatOptions = { ...(short ? {} : { year: 'numeric' }), month: 'short', day: 'numeric' }
   try {
     return new Intl.DateTimeFormat(intlLocale(), opts).formatRange(s, e)
   } catch {
@@ -85,6 +83,19 @@ const DnDState = createContext<{ activeKey: string | null; overDay: string | nul
   activeKey: null,
   overDay: null,
 })
+
+// The day under the finger or the pointer, not the one the dragged row covers most: a row of the list is as wide as the grid.
+const underPointer: CollisionDetection = (args) => {
+  const hit = pointerWithin(args)
+  return hit.length ? hit : rectIntersection(args)
+}
+
+/** What is carried hangs at the finger or the pointer, wherever on a wide row it was picked up. */
+const atPointer: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
+  const at = activatorEvent && 'touches' in activatorEvent ? (activatorEvent as TouchEvent).touches[0] : (activatorEvent as MouseEvent | null)
+  if (!at || !draggingNodeRect) return transform
+  return { ...transform, x: transform.x + at.clientX - draggingNodeRect.left - 24, y: transform.y + at.clientY - draggingNodeRect.top - 32 }
+}
 
 // Prevents the click from the same pointer right after a drag from opening the chip.
 let lastDragEndAt = 0
@@ -135,13 +146,13 @@ function ItemChip({
         navigate(itemHref(wsId, item))
       }}
       title={tip}
-      className={`flex w-full min-w-0 items-center gap-1 rounded px-0.5 py-0.5 text-left leading-tight transition-opacity text-xs hover:opacity-90 sm:px-1.5 ${
+      className={`flex w-full min-w-0 items-center gap-1 rounded-[0.3125rem] px-1.5 py-0.5 text-left text-xs leading-tight transition-opacity hover:opacity-90 ${
         item.done ? 'bg-hover text-sub' : KIND_CHIP[item.kind]
       } ${
         activeKey === key ? 'opacity-30' : ''
       } ${draggable ? 'touch-manipulation' : ''}`}
     >
-      <span className={`shrink-0 leading-none ${compact ? 'max-sm:hidden' : ''}`}>
+      <span className="shrink-0 leading-none">
         {item.kind === 'task' ? (
           item.done ? (
             <CheckIcon size={12} />
@@ -180,19 +191,48 @@ function MonthCell({
   cell,
   items,
   wsId,
+  picked,
+  onPick,
   onOpenDay,
   onMore,
 }: {
   cell: Cell
   items: CalendarEventDTO[]
   wsId: string
+  /** phone: the day the list below shows */
+  picked: boolean
+  onPick: (date: string) => void
   onOpenDay: (date: string, el: HTMLElement) => void
   onMore: (date: string) => void
 }) {
   const isPhone = useIsPhone()
   const t = useT()
   const { setNodeRef, over } = useDayDrop(cell.date)
-  const shown = items.slice(0, isPhone ? MAX_CHIPS_PHONE : MAX_CHIPS)
+  const full = fmtDate(parseYmd(cell.date), { dateStyle: 'full' })
+  const number = `grid h-6 min-w-6 place-items-center rounded-full px-1 text-xs tabular-nums ${
+    cell.isToday ? 'bg-accent-fill font-semibold text-white' : cell.inMonth ? 'text-ink' : 'text-sub'
+  }`
+  if (isPhone)
+    return (
+      <button
+        ref={setNodeRef}
+        type="button"
+        data-day={cell.date}
+        aria-pressed={picked}
+        aria-label={`${full}, ${t('calendar.itemCount', { count: items.length })}`}
+        onClick={() => onPick(cell.date)}
+        className={`flex min-h-[3.25rem] min-w-0 flex-col items-center gap-1 rounded-md pt-1 ${over ? 'bg-accent-soft' : picked ? 'bg-active' : ''}`}
+      >
+        <span className={number}>{cell.day}</span>
+        <span aria-hidden className="flex h-3 items-center gap-0.5">
+          {items.slice(0, MAX_DOTS).map((it) => (
+            <span key={itemKey(it)} className={`size-1.5 rounded-full ${it.done ? 'bg-sub/50' : KIND_DOT[it.kind]}`} />
+          ))}
+          {items.length > MAX_DOTS && <span className="text-xs leading-none text-sub">+</span>}
+        </span>
+      </button>
+    )
+  const shown = items.slice(0, MAX_CHIPS)
   const overflow = items.length - shown.length
   return (
     <div
@@ -201,31 +241,20 @@ function MonthCell({
       onClick={(e) => {
         if (isEmptyAreaClick(e)) onOpenDay(cell.date, e.currentTarget)
       }}
-      className={`group/day flex min-h-[68px] min-w-0 cursor-pointer flex-col gap-0.5 border-b border-r border-line p-0.5 sm:min-h-[96px] sm:gap-1 sm:p-1 ${
-        cell.inMonth ? '' : 'bg-side/30'
-      } ${over ? 'bg-accent-soft' : ''}`}
+      className={`nd-day group/day flex min-h-[6.5rem] min-w-0 cursor-pointer flex-col gap-0.5 p-1 ${over ? 'bg-accent-soft!' : ''}`}
+      data-out={!cell.inMonth || undefined}
     >
       <div className="flex items-center justify-between">
         {/* Day number = button that opens the popover from the keyboard (task/new page/daily) */}
         <button
           type="button"
           onClick={(e) => onOpenDay(cell.date, e.currentTarget.parentElement!.parentElement!)}
-          aria-label={t('calendar.dayButton', { date: fmtDate(parseYmd(cell.date), { dateStyle: 'full' }) })}
-          className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs hover:bg-hover ${
-            cell.isToday
-              ? 'bg-accent font-semibold text-white hover:bg-accent'
-              : cell.inMonth
-                ? 'text-ink'
-                : 'text-sub'
-          }`}
+          aria-label={t('calendar.dayButton', { date: full })}
+          className={`${number} ${cell.isToday ? '' : 'hover:bg-hover'}`}
         >
           {cell.day}
         </button>
-        <PlusIcon
-          size={13}
-          className="text-sub opacity-0 group-hover/day:opacity-100 max-sm:hidden"
-          aria-hidden
-        />
+        <PlusIcon size={13} className="mr-1 text-sub opacity-0 group-hover/day:opacity-100" aria-hidden />
       </div>
       <div className="flex min-h-0 flex-col gap-0.5">
         {shown.map((it) => (
@@ -236,7 +265,7 @@ function MonthCell({
             type="button"
             onClick={() => onMore(cell.date)}
             title={t('calendar.showWeek')}
-            className="self-start rounded px-0.5 text-xs text-sub hover:bg-hover hover:text-ink sm:px-1"
+            className="self-start rounded px-1.5 text-xs text-sub hover:bg-hover hover:text-ink"
           >
             +{overflow}
           </button>
@@ -246,47 +275,22 @@ function MonthCell({
   )
 }
 
-// One day in week view (desktop/tablet: vertical column · phone: one row per date) — the list is never truncated.
+// One day of the week view with a mouse: a column whose list is never cut.
 function WeekDay({
   date,
   items,
   wsId,
-  stacked,
   onOpenDay,
 }: {
   date: string
   items: CalendarEventDTO[]
   wsId: string
-  stacked: boolean
   onOpenDay: (date: string, el: HTMLElement) => void
 }) {
   const t = useT()
   const { setNodeRef, over } = useDayDrop(date)
   const d = parseYmd(date)
   const isToday = date === todayISODate()
-  const head = (
-    <div className={`flex items-center gap-1.5 ${stacked ? '' : 'justify-center'}`}>
-      <span className={`text-xs ${d.getDay() === 0 ? 'text-red-600' : 'text-sub'}`}>
-        {weekdayNames('short')[d.getDay()]}
-      </span>
-      <button
-        type="button"
-        onClick={(e) => onOpenDay(date, e.currentTarget)}
-        aria-label={t('calendar.dayButton', { date: fmtDate(d, { dateStyle: 'full' }) })}
-        className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs hover:bg-hover ${
-          isToday ? 'bg-accent font-semibold text-white hover:bg-accent' : 'text-ink'
-        }`}
-      >
-        {d.getDate()}
-      </button>
-      {stacked && (
-        <span className="text-xs text-sub">
-          {fmtDate(d, { month: 'long' })}
-          {isToday ? ` · ${t('common.today')}` : ''}
-        </span>
-      )}
-    </div>
-  )
   return (
     <div
       ref={setNodeRef}
@@ -294,73 +298,154 @@ function WeekDay({
       onClick={(e) => {
         if (isEmptyAreaClick(e)) onOpenDay(date, e.currentTarget)
       }}
-      className={`flex min-w-0 cursor-pointer flex-col gap-1 border-line p-1.5 ${
-        stacked ? 'border-b' : 'min-h-[60vh] border-r'
-      } ${over ? 'bg-accent-soft' : isToday && !stacked ? 'bg-accent-soft/40' : ''}`}
+      className={`nd-day flex min-h-[60vh] min-w-0 cursor-pointer flex-col gap-1 p-1.5 ${over ? 'bg-accent-soft!' : ''}`}
     >
-      {head}
-      <div className="flex flex-col gap-1">
-        {items.map((it) => (
-          <ItemChip key={itemKey(it)} item={it} wsId={wsId} compact={false} />
-        ))}
-        {items.length === 0 && stacked && (
-          <span className="px-1 text-xs text-sub">{t('calendar.emptyDay')}</span>
-        )}
+      <div className="flex items-center justify-center gap-1.5 pb-1">
+        <span className="text-xs text-sub">{weekdayNames('short')[d.getDay()]}</span>
+        <button
+          type="button"
+          onClick={(e) => onOpenDay(date, e.currentTarget)}
+          aria-label={t('calendar.dayButton', { date: fmtDate(d, { dateStyle: 'full' }) })}
+          className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-xs tabular-nums ${
+            isToday ? 'bg-accent-fill font-semibold text-white' : 'text-ink hover:bg-hover'
+          }`}
+        >
+          {d.getDate()}
+        </button>
       </div>
+      {items.map((it) => (
+        <ItemChip key={itemKey(it)} item={it} wsId={wsId} compact={false} />
+      ))}
     </div>
   )
 }
 
-// Phone only (below sm): list under the month view — every title (truncated in the narrow cells) in date order.
-function Agenda({ items, wsId }: { items: CalendarEventDTO[]; wsId: string }) {
+/** One item of a day's list on a phone. A long press picks it up, to be put on another day. */
+function DayRow({ item, wsId }: { item: CalendarEventDTO; wsId: string }) {
   const navigate = useNavigate()
   const t = useT()
-  const groups = useMemo(() => {
-    const m = new Map<string, CalendarEventDTO[]>()
-    for (const ev of items) {
-      const arr = m.get(ev.date)
-      if (arr) arr.push(ev)
-      else m.set(ev.date, [ev])
-    }
-    return [...m.entries()]
-  }, [items])
-  const today = todayISODate()
-  if (groups.length === 0) {
-    return <p className="mt-4 text-center text-xs text-sub sm:hidden">{t('calendar.emptyRange')}</p>
-  }
+  const { activeKey } = useContext(DnDState)
+  const key = itemKey(item)
+  const draggable = canReschedule(item)
+  const { setNodeRef, listeners, attributes } = useDraggable({ id: key, data: { item }, disabled: !draggable })
   return (
-    <div className="mt-4 flex flex-col gap-3 sm:hidden">
-      {groups.map(([date, evs]) => {
-        const d = parseYmd(date)
-        return (
-          <section key={date}>
-            <h3 className={`mb-1 text-xs font-semibold ${date === today ? 'text-accent' : 'text-sub'}`}>
-              {fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' })}
-              {date === today ? ` · ${t('common.today')}` : ''}
-            </h3>
-            <ul className="rounded-lg border border-line p-1.5">
-              {evs.map((ev) => (
-                <li key={itemKey(ev)}>
-                  <button
-                    type="button"
-                    onClick={() => navigate(itemHref(wsId, ev))}
-                    className={`nd-menu-row flex min-h-11 w-full items-center gap-2 py-2 text-left text-sm hover:bg-hover ${
-                      ev.done ? 'text-sub' : 'text-ink'
-                    }`}
-                  >
-                    <span className={`h-2 w-2 shrink-0 rounded-full ${KIND_DOT[ev.kind]}`} aria-hidden />
-                    <span className={`min-w-0 flex-1 truncate ${ev.done ? 'line-through' : ''}`}>
-                      {ev.title || t('common.untitled')}
-                    </span>
-                    <span className="max-w-[40%] shrink-0 truncate text-xs text-sub">{itemSource(ev)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )
-      })}
+    <li>
+      <button
+        ref={setNodeRef}
+        type="button"
+        {...(draggable ? { ...attributes, ...listeners } : {})}
+        onClick={() => {
+          if (Date.now() - lastDragEndAt < 250) return
+          navigate(itemHref(wsId, item))
+        }}
+        className={`nd-row select-none [-webkit-touch-callout:none] ${draggable ? 'touch-manipulation' : ''} ${activeKey === key ? 'opacity-30' : ''}`}
+      >
+        <span className="flex w-5 shrink-0 justify-center" aria-hidden>
+          <span className={`size-2 rounded-full ${item.done ? 'bg-sub/50' : KIND_DOT[item.kind]}`} />
+        </span>
+        <RowText
+          done={item.done}
+          title={item.title || t('common.untitled')}
+          sub={<span className="truncate">{`${KIND_LABEL[item.kind]} · ${itemSource(item)}`}</span>}
+        />
+      </button>
+    </li>
+  )
+}
+
+/** Phone: one day as a named group. In the week view it also takes what is dropped on it; in the month the grid does. */
+function DayGroup({
+  date,
+  items,
+  wsId,
+  drop,
+  onOpenDay,
+}: {
+  date: string
+  items: CalendarEventDTO[]
+  wsId: string
+  drop: boolean
+  onOpenDay: (date: string, el: HTMLElement) => void
+}) {
+  const t = useT()
+  const { overDay } = useContext(DnDState)
+  const { setNodeRef } = useDroppable({ id: drop ? `day:${date}` : `list:${date}`, disabled: !drop })
+  const label = fmtDate(parseYmd(date), { weekday: 'short', month: 'short', day: 'numeric' })
+  return (
+    <div ref={setNodeRef} data-day-list={date} className={`rounded-lg ${drop && overDay === date ? 'bg-accent-soft' : ''}`}>
+      <Group
+        title={date === todayISODate() ? `${label} · ${t('common.today')}` : label}
+        count={items.length || undefined}
+        action={
+          <IconButton label={t('calendar.dayButton', { date: label })} onClick={(e) => onOpenDay(date, e.currentTarget)}>
+            <PlusIcon size={16} />
+          </IconButton>
+        }
+      >
+        {items.length > 0 ? (
+          <ul>
+            {items.map((it) => (
+              <DayRow key={itemKey(it)} item={it} wsId={wsId} />
+            ))}
+          </ul>
+        ) : (
+          <button type="button" onClick={(e) => onOpenDay(date, e.currentTarget)} className="nd-row text-sub">
+            {t('calendar.emptyDay')}
+          </button>
+        )}
+      </Group>
     </div>
+  )
+}
+
+/** Which kinds of items show, with the colour each has in the calendar and how many there are. */
+function Filters({ counts }: { counts: Record<DateItemKind, number> }) {
+  const t = useT()
+  const prefs = usePrefs().calendar
+  const ref = useRef<HTMLSpanElement>(null)
+  const [open, setOpen] = useState(false)
+  const off = KINDS.filter((k) => !prefs[k]).length + (prefs.showDone ? 0 : 1)
+  const filterLabel = off ? t('calendar.filtersOff', { count: off }) : t('calendar.filterLabel')
+  const item = (on: boolean, toggle: () => void, mark: React.ReactNode, label: string, count?: number) => (
+    <button key={label} type="button" role="menuitemcheckbox" aria-checked={on} onClick={toggle} className="nd-menu-row flex min-h-8 w-full items-center gap-2 text-left text-sm text-ink hover:bg-hover">
+      <span className="flex w-5 shrink-0 justify-center text-sub">{mark}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {label}
+        {count !== undefined && <span className="ml-1.5 text-xs tabular-nums text-sub">{count}</span>}
+      </span>
+      {on && <CheckIcon size={15} className="shrink-0 text-accent" />}
+    </button>
+  )
+  return (
+    <span ref={ref} className="flex">
+      {/* not an IconButton: the bar over a screen widens its own buttons for a finger, and the two together move the area */}
+      <button
+        type="button"
+        title={filterLabel}
+        aria-label={filterLabel}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="nd-icon-btn relative"
+      >
+        <SlidersIcon size={18} />
+        {off > 0 && <span className="absolute right-0.5 top-0.5 size-2 rounded-full bg-accent" />}
+      </button>
+      {open && (
+        <Popover anchorRef={ref} align="end" autoFocus onClose={() => setOpen(false)} className="w-72">
+          <div role="menu" aria-label={t('calendar.filterLabel')}>
+            {KINDS.map((k) =>
+              item(prefs[k], () => setCalendarPref(k, !prefs[k]), <span className={`size-2 rounded-full ${KIND_DOT[k]}`} />, KIND_LABEL[k], counts[k]),
+            )}
+            <div role="separator" className="nd-menu-sep" />
+            {item(prefs.showDone, () => setCalendarPref('showDone', !prefs.showDone), <CheckSquareIcon size={15} />, t('calendar.showDone'))}
+          </div>
+          <p className="px-2 pb-1 pt-2 text-xs leading-relaxed text-sub [&_code]:whitespace-nowrap">
+            {t('calendar.help')} <code>{t('calendar.helpExample1')}</code>, <code>9/30</code>, <code>{t('calendar.helpExample3')}</code>.
+          </p>
+        </Popover>
+      )}
+    </span>
   )
 }
 
@@ -369,7 +454,6 @@ export function GlobalCalendar() {
   const ws = wsId ?? ''
   const navigate = useNavigate()
   const t = useT()
-  const { onToggleSidebar } = useLayout()
   const { openDaily, busy } = useDailyNote(ws)
   const prefs = usePrefs().calendar
   const view = prefs.view
@@ -380,6 +464,8 @@ export function GlobalCalendar() {
 
   // Anchor date (local YYYY-MM-DD). Month view shows its month; week view shows the week containing it (Sun–Sat).
   const [anchor, setAnchor] = useState(() => todayISODate())
+  // Phone: the day pressed in the month. Out of sight after a step to another month, then today or the 1st stands in.
+  const [picked, setPicked] = useState(() => todayISODate())
 
   const { cells, from, to, label } = useMemo(() => {
     const a = parseYmd(anchor)
@@ -395,7 +481,7 @@ export function GlobalCalendar() {
       }
       const s = parseYmd(start)
       const e = parseYmd(end)
-      const lbl = fmtWeekRange(s, e)
+      const lbl = fmtWeekRange(s, e, isPhone)
       return { cells: out, from: start, to: end, label: lbl }
     }
     const year = a.getFullYear()
@@ -414,9 +500,9 @@ export function GlobalCalendar() {
       cells: out,
       from: out[0].date,
       to: out[out.length - 1].date,
-      label: fmtMonthYear(year, month),
+      label: isPhone ? fmtDate(new Date(year, month, 1), { year: 'numeric', month: 'short' }) : fmtMonthYear(year, month),
     }
-  }, [anchor, view])
+  }, [anchor, view, isPhone])
 
   const calendar = useCalendar(ws, from, to)
   const all = useMemo(() => calendar.data ?? [], [calendar.data])
@@ -521,118 +607,72 @@ export function GlobalCalendar() {
   }
 
   const dayProps = { wsId: ws, onOpenDay }
+  const today = todayISODate()
+  const inSight = (d: string) => cells.some((c) => c.date === d && c.inMonth)
+  const day = cells.some((c) => c.date === picked) ? picked : inSight(today) ? today : (cells.find((c) => c.inMonth)?.date ?? from)
+  /** the pressed day, then the days after it that have something */
+  const listed = view === 'week' ? cells.map((c) => c.date) : [day, ...cells.map((c) => c.date).filter((d) => d > day && byDate.has(d))]
+  const lists = isPhone && (
+    <div className="flex flex-col gap-4" data-testid="day-lists">
+      {listed.map((d) => (
+        <DayGroup key={d} date={d} items={byDate.get(d) ?? []} drop={view === 'week'} {...dayProps} />
+      ))}
+    </div>
+  )
   const hasDaily = pop ? all.some((e) => e.kind === 'daily' && e.date === pop.date) : false
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
-        <button
-          type="button"
-          onClick={onToggleSidebar}
-          aria-label={t('calendar.toggleSidebar')}
-          className="rounded-md p-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-        >
-          <MenuIcon size={18} />
-        </button>
-        <NavButtons />
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink">
-          <CalendarIcon size={16} className="text-sub" />
-          <span className="font-medium">{t('calendar.title')}</span>
-        </div>
-        <ThemeToggle />
-      </header>
+    <div className="nd-ground flex h-full min-h-0 flex-col">
+      <ScreenHeader title={<>{t('calendar.title')}{calendar.isFetching && <Spinner size={12} />}</>} actions={<Filters counts={counts} />} />
 
       <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
-        <div className="nd-enter mx-auto max-w-6xl px-2 py-4 sm:px-6 sm:py-6">
-          {/* Row 1: navigation + Today + Month/Week */}
-          <div className="mb-2 flex flex-wrap items-center gap-1">
-            <button
-              type="button"
-              onClick={() => step(-1)}
-              aria-label={view === 'week' ? t('calendar.prevWeek') : t('calendar.prevMonth')}
-              className="flex h-7 w-7 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink"
-            >
-              <span className="inline-flex rotate-180">
-                <ChevronRightIcon size={16} />
-              </span>
-            </button>
-            <div className="min-w-[104px] text-center text-sm font-medium text-ink" data-testid="cal-label">
+        <div className="nd-enter mx-auto flex max-w-6xl flex-col gap-3 px-3 pb-16 pt-1 sm:px-6 sm:pt-4">
+          {/* the name of the month is never cut: where the row is too narrow, month/week goes under it */}
+          <div className="flex flex-wrap items-center gap-x-0.5 gap-y-2">
+            <h2 className="shrink-0 pl-2 pr-1 text-base font-semibold text-ink sm:text-lg" aria-live="polite" data-testid="cal-label">
               {label}
-            </div>
-            <button
-              type="button"
-              onClick={() => step(1)}
-              aria-label={view === 'week' ? t('calendar.nextWeek') : t('calendar.nextMonth')}
-              className="flex h-7 w-7 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink"
-            >
-              <ChevronRightIcon size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setAnchor(todayISODate())}
-              className="ml-1 rounded-md border border-line px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
+            </h2>
+            <IconButton label={view === 'week' ? t('calendar.prevWeek') : t('calendar.prevMonth')} onClick={() => step(-1)}>
+              <ChevronRightIcon size={18} className="rotate-180" />
+            </IconButton>
+            <IconButton label={view === 'week' ? t('calendar.nextWeek') : t('calendar.nextMonth')} onClick={() => step(1)}>
+              <ChevronRightIcon size={18} />
+            </IconButton>
+            <Button
+              variant="quiet"
+              size="sm"
+              onClick={() => {
+                setAnchor(todayISODate())
+                setPicked(todayISODate())
+              }}
             >
               {t('common.today')}
-            </button>
-            {calendar.isFetching && (
-              <span className="ml-1 inline-flex">
-                <Spinner size={14} />
-              </span>
-            )}
-            <div className="ml-auto inline-flex rounded-md border border-line p-0.5" role="group" aria-label={t('calendar.viewLabel')}>
-              {(['month', 'week'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  aria-pressed={view === v}
-                  onClick={() => setCalendarPref('view', v)}
-                  className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs transition-colors ${
-                    view === v ? 'bg-accent-soft font-medium text-accent' : 'text-sub hover:bg-hover hover:text-ink'
-                  }`}
-                >
-                  {v === 'month' ? <CalendarIcon size={13} /> : <CalendarWeekIcon size={13} />}
-                  {v === 'month' ? t('calendar.month') : t('calendar.week')}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Row 2: legend doubling as kind filter + show done */}
-          <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('calendar.filterLabel')}>
-            {KINDS.map((k) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={prefs[k]}
-                onClick={() => setCalendarPref(k, !prefs[k])}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs transition-colors ${
-                  prefs[k] ? 'border-line text-ink' : 'border-dashed border-line text-sub line-through'
-                }`}
-              >
-                <span className={`h-2 w-2 rounded-full ${KIND_DOT[k]} ${prefs[k] ? '' : 'opacity-40'}`} aria-hidden />
-                {KIND_LABEL[k]}
-                <span className="text-sub">{counts[k]}</span>
-              </button>
-            ))}
-            <button
-              type="button"
-              aria-pressed={prefs.showDone}
-              onClick={() => setCalendarPref('showDone', !prefs.showDone)}
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors ${
-                prefs.showDone ? 'border-line text-ink' : 'border-dashed border-line text-sub'
-              }`}
-            >
-              <CheckIcon size={12} />
-              {t('calendar.showDone')}
-            </button>
+            </Button>
+            <Segmented
+              className="ml-auto shrink-0 max-sm:grow max-sm:*:flex-1"
+              label={t('calendar.viewLabel')}
+              value={view}
+              onChange={(v) => {
+                // the week of the day that is being looked at
+                if (v === 'week' && isPhone && view === 'month') setAnchor(day)
+                setCalendarPref('view', v)
+              }}
+              options={[
+                { value: 'month', label: t('calendar.month') },
+                { value: 'week', label: t('calendar.week') },
+              ]}
+            />
           </div>
 
           {calendar.isError ? (
-            <p className="py-10 text-center text-sm text-sub">{t('calendar.loadFailed')}</p>
+            <Notice tone="danger" action={<Button size="sm" onClick={() => void calendar.refetch()}>{t('common.retry')}</Button>}>
+              {t('calendar.loadFailed')}
+            </Notice>
           ) : (
             <DnDState.Provider value={{ activeKey: active ? itemKey(active) : null, overDay }}>
               <DndContext
                 sensors={sensors}
+                collisionDetection={underPointer}
                 onDragStart={onDragStart}
                 onDragOver={(e) => {
                   const overId = e.over ? String(e.over.id) : null
@@ -642,24 +682,22 @@ export function GlobalCalendar() {
                 onDragCancel={endDrag}
               >
                 {view === 'month' ? (
-                  <div className="min-w-0">
-                    {/* Weekday header — the 7 cells fit the screen width (no horizontal scroll) */}
-                    <div className="grid grid-cols-7 border-l border-t border-line">
+                  <div className="nd-panel min-w-0">
+                    <div className="grid grid-cols-7 gap-0.5 sm:gap-1">
                       {weekdayNames('short').map((w, i) => (
-                        <div
-                          key={i}
-                          className="border-b border-r border-line bg-side/40 px-1 py-1 text-center text-xs font-medium text-sub"
-                        >
+                        <div key={i} className="py-1 text-center text-xs font-medium text-sub">
                           {w}
                         </div>
                       ))}
                     </div>
-                    <div className="grid grid-cols-7 border-l border-line" data-testid="month-grid">
+                    <div className="grid grid-cols-7 gap-0.5 sm:gap-1" data-testid="month-grid">
                       {cells.map((cell) => (
                         <MonthCell
                           key={cell.date}
                           cell={cell}
                           items={byDate.get(cell.date) ?? []}
+                          picked={cell.date === day}
+                          onPick={setPicked}
                           onMore={(date) => {
                             setAnchor(date)
                             setCalendarPref('view', 'week')
@@ -669,34 +707,22 @@ export function GlobalCalendar() {
                       ))}
                     </div>
                   </div>
-                ) : isPhone ? (
-                  // Phone week view: days stacked vertically (7 columns don't fit in 412px).
-                  <div className="overflow-hidden rounded-md border border-line" data-testid="week-grid">
-                    {cells.map((cell) => (
-                      <WeekDay key={cell.date} date={cell.date} items={byDate.get(cell.date) ?? []} stacked {...dayProps} />
-                    ))}
-                  </div>
                 ) : (
-                  // Tablet/desktop week view: 7 columns. When narrow, scroll horizontally inside this container only.
-                  <div className="overflow-x-auto rounded-md border-l border-t border-line">
-                    <div className="grid min-w-[700px] grid-cols-7" data-testid="week-grid">
-                      {cells.map((cell) => (
-                        <WeekDay
-                          key={cell.date}
-                          date={cell.date}
-                          items={byDate.get(cell.date) ?? []}
-                          stacked={false}
-                          {...dayProps}
-                        />
-                      ))}
+                  !isPhone && (
+                    // Seven columns. When narrow, scroll horizontally inside this container only.
+                    <div className="nd-panel overflow-x-auto">
+                      <div className="grid min-w-[700px] grid-cols-7 gap-1" data-testid="week-grid">
+                        {cells.map((cell) => (
+                          <WeekDay key={cell.date} date={cell.date} items={byDate.get(cell.date) ?? []} {...dayProps} />
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )
                 )}
-                <DragOverlay dropAnimation={null}>
+                {lists}
+                <DragOverlay dropAnimation={null} modifiers={[atPointer]}>
                   {active ? (
-                    <div
-                      className={`max-w-[200px] truncate rounded px-1.5 py-0.5 text-xs shadow-lg ${KIND_CHIP[active.kind]}`}
-                    >
+                    <div className={`w-fit max-w-[200px] truncate rounded-md px-2 py-1 text-xs shadow-lg ${KIND_CHIP[active.kind]}`}>
                       {active.title || t('common.untitled')}
                     </div>
                   ) : null}
@@ -704,12 +730,6 @@ export function GlobalCalendar() {
               </DndContext>
             </DnDState.Provider>
           )}
-
-          {!calendar.isError && view === 'month' && <Agenda items={visible} wsId={ws} />}
-          <p className="mt-4 text-xs text-sub max-sm:hidden [&_code]:whitespace-nowrap">
-            {t('calendar.help')} <code>{t('calendar.helpExample1')}</code>, <code>9/30</code>,{' '}
-            <code>{t('calendar.helpExample3')}</code>.
-          </p>
         </div>
       </div>
 

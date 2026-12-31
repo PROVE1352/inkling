@@ -1,46 +1,45 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { CollectionField, RowDTO, RowTemplateDTO, ViewConfig, ViewType } from '@inkling/shared'
 import {
-  ApiError,
   qk,
   usePages,
   useCollection,
   useCreateView,
-  useDeletePage,
   useDeleteView,
   useMe,
   useMembers,
   useUpdateFields,
   useUpdatePage,
-  useUpdateRowTitle,
-  useUpdateProps,
   useUpdateView,
   type CollectionBundle,
 } from '../../api'
 import { applyView, membersWithPeople, orderedFields } from '../../lib/collection'
 import {
-  useCreateRow,
   useCreateRowTemplate,
   useDeleteRowTemplate,
   useRowTemplates,
   useUpdateRowTemplate,
 } from '../../lib/rowTemplatesApi'
 import { useExperimental } from '../../lib/collectionApi'
-import { applyGridPaste } from '../../lib/collectionPaste'
-import { OPTION_COLORS } from '../../lib/optionColors'
+
 import { exportCsv, exportXlsx, toHtmlTable, toTsv, viewGrid } from '../../lib/spreadsheet'
 import { toast } from '../../lib/toast'
 import { tallyVotes } from '../../lib/votes'
 import { useVoting } from '../../lib/votesApi'
 import { useT } from '../../i18n'
 import { Spinner } from '../Spinner'
+import { AgentBrief, copyBrief } from './AgentBrief'
 import { BoardView } from './BoardView'
 import { CalendarView } from './CalendarView'
 import { CollectionMenu } from './CollectionMenu'
+import { EmptyDatabase } from './EmptyDatabase'
 import { FieldsModal } from './FieldsModal'
 import { AutomationsModal } from './AutomationsModal'
+import { ConnectModal } from './ConnectModal'
+import { useFeatureOff } from '../quota/features'
+import { RowHistoryModal } from './RowHistoryModal'
 import { GalleryView } from './GalleryView'
 import { ImportModal } from './ImportModal'
 import { NewRowButton, RowInputsModal, RowTemplatesModal } from './RowTemplateMenus'
@@ -56,9 +55,11 @@ import { TimelineView } from './TimelineView'
 import { ChartView } from './ChartView'
 import { FormView } from './FormView'
 import { withFormulas } from '../../lib/formulas'
-import { defaultFormSettings, subItemsField, viewConfigChanges } from '@inkling/shared'
+import { defaultFormSettings, parentOf, subItemsField, taskBoardOf, viewConfigChanges } from '@inkling/shared'
 import { ListView } from './ListView'
 import { ViewSettings } from './ViewSettings'
+import { useDatabaseKeys } from './useDatabaseKeys'
+import { useRowEditing } from './useRowEditing'
 import { ViewTabs } from './ViewTabs'
 import { VoteSummary } from './VoteSummary'
 import { VotingContext } from './votingContext'
@@ -90,15 +91,12 @@ export function CollectionView({
   const createView = useCreateView(pageId)
   const updateView = useUpdateView(pageId)
   const deleteView = useDeleteView(pageId)
-  const updateProps = useUpdateProps(pageId)
   const voting = useVoting(pageId, mayVote && !guest)
   const updatePage = useUpdatePage(wsId)
-  const updateTitle = useUpdateRowTitle(wsId, pageId)
   // Row templates (docs/adr/1180-*): every "new row" goes through one create call.
   const me = useMe()
   const navigate = useNavigate()
   const rowTemplates = useRowTemplates(pageId)
-  const createRow = useCreateRow(wsId, pageId)
   const createTemplate = useCreateRowTemplate(pageId)
   const updateTemplate = useUpdateRowTemplate(pageId)
   const deleteTemplate = useDeleteRowTemplate(pageId)
@@ -109,9 +107,6 @@ export function CollectionView({
     props?: Record<string, unknown>
     open?: boolean
   } | null>(null)
-  const deletePage = useDeletePage(wsId)
-  // the row the last "new row" made, until the table has shown it (or gave up waiting)
-  const [createdRow, setCreatedRow] = useState<{ id: string; until: number } | null>(null)
 
   const [fieldsOpen, setFieldsOpen] = useState(false)
   const [activeViewId, setActiveViewId] = useState<string | null>(null)
@@ -119,6 +114,9 @@ export function CollectionView({
   const [importFile, setImportFile] = useState<File | null>(null)
   const [syncOpen, setSyncOpen] = useState(false)
   const [automationsOpen, setAutomationsOpen] = useState(false)
+  const [connectOpen, setConnectOpen] = useState(false)
+  const formsOff = useFeatureOff('public-forms')
+  const [historyOpen, setHistoryOpen] = useState(false)
   const sheetsSync = useExperimental('sheets-sync')
   const pages = usePages(wsId)
   const pageMeta = useMemo(() => pages.data?.find((p) => p.id === pageId), [pages.data, pageId])
@@ -131,10 +129,17 @@ export function CollectionView({
   const people = (raw as (CollectionBundle & { people?: Record<string, string> }) | undefined)?.people
   const memberNames = useMemo(() => membersWithPeople(members.data, people), [members.data, people])
   const parentField = subItemsField(fields, pageId)
+  const taskBoard = taskBoardOf(fields, pageId)
   // Formulas recomputed from the rows' current props (after optimistic edits too), with the same
   // engine as the server (docs/adr/1825-*).
   const rowsWithFormulas = useMemo(() => (raw ? withFormulas(raw.rows, raw.collection.fields) : []), [raw])
   const data = raw ? { ...raw, rows: rowsWithFormulas } : raw
+  const view = views.find((v) => v.id === activeViewId) ?? views[0]
+
+  // Cells, titles, new and deleted rows, and their undo (docs/adr/2954-*): the same as for a database inside a page.
+  const boxRef = useRef<HTMLDivElement>(null)
+  const edit = useRowEditing({ wsId, collectionId: pageId, view, fields, rows: rowsWithFormulas, members: members.data, guest, openRow: (rowId) => navigate(`/w/${wsId}/p/${rowId}`) })
+  useDatabaseKeys(boxRef, readOnly ? null : edit.stepUndo)
 
   // Keep the active view valid: fall back to the first view when missing or deleted
   useEffect(() => {
@@ -144,23 +149,19 @@ export function CollectionView({
     }
   }, [views, activeViewId])
 
-  if (collection.isLoading || !data) {
-    return (
+  if (!data) {
+    // only when there is nothing to show: one failed refresh leaves the database, and what is open over it, where it is
+    return collection.isError ? (
+      <div className="px-2 py-10 text-center text-sm text-sub">
+        {t('collection.loadFailed')}
+      </div>
+    ) : (
       <div className="flex justify-center py-16">
         <Spinner size={22} />
       </div>
     )
   }
 
-  if (collection.isError) {
-    return (
-      <div className="px-2 py-10 text-center text-sm text-sub">
-        {t('collection.loadFailed')}
-      </div>
-    )
-  }
-
-  const view = views.find((v) => v.id === activeViewId) ?? views[0]
   const refs = data.refs ?? null
 
   // ---- spreadsheet: export / copy (current view: filters, sorts, visible columns) ----
@@ -194,42 +195,8 @@ export function CollectionView({
       toast({ message: (e as Error).message })
     }
   }
-  const onPasteGrid = (
-    grid: string[][],
-    rowsShown: RowDTO[],
-    cols: CollectionField[],
-    anchorRow: number,
-    anchorCol: number,
-  ) =>
-    void applyGridPaste({
-      pageId,
-      fields,
-      cols,
-      rows: rowsShown,
-      grid,
-      anchorRow,
-      anchorCol,
-      members: members.data,
-    })
-      .then((r) => toast({ message: S.pasteRows(r.updated + r.created) }))
-      .catch((e: Error) => toast({ message: `${S.pasteFailed}: ${e.message}` }))
-      .finally(() => {
-        qc.invalidateQueries({ queryKey: qk.collection(pageId) })
-        qc.invalidateQueries({ queryKey: ['pages'] })
-      })
 
   // ---- handlers ----
-  const onCommitProps = (rowId: string, patch: Record<string, unknown>) =>
-    updateProps.mutate(
-      { id: rowId, props: patch },
-      {
-        // the edit is reverted by the mutation; say why when the server refused a sub-item loop
-        onError: (e) => {
-          if (e instanceof ApiError && e.code === 'SUBITEM_CYCLE') toast({ message: e.message || t('errors.SUBITEM_CYCLE') })
-        },
-      },
-    )
-
   // Sub-items on/off (docs/adr/2144-*): on adds a "Parent item" relation to this collection itself;
   // off keeps that field as a plain relation.
   const onToggleSubItems = () => {
@@ -254,25 +221,6 @@ export function CollectionView({
     })
   }
 
-  const onAddOption = (fieldId: string, name: string): string => {
-    const id = crypto.randomUUID().slice(0, 8)
-    const target = fields.find((f) => f.id === fieldId)
-    const color = OPTION_COLORS[(target?.options?.length ?? 0) % OPTION_COLORS.length]
-    const next: CollectionField[] = fields.map((f) =>
-      f.id === fieldId
-        ? { ...f, options: [...(f.options ?? []), { id, name, color }] }
-        : f,
-    )
-    updateFields.mutate({ fields: next, baseFields: fields }, { onError: (e) => toast({ message: (e as Error).message }) })
-    return id
-  }
-
-  const onUpdateTitle = (rowId: string, title: string) => updateTitle.mutate({ id: rowId, title })
-
-  const onDeleteRow = (rowId: string) =>
-    deletePage.mutate(rowId, {
-      onSuccess: () => qc.invalidateQueries({ queryKey: qk.collection(pageId) }),
-    })
 
   const templates = rowTemplates.data?.templates ?? []
   const runCreate = (
@@ -281,14 +229,12 @@ export function CollectionView({
     open?: boolean,
     inputs?: Record<string, string>,
   ) =>
-    createRow.mutate(
+    edit.createOne(
       { template: template ? template.id : null, ...(props ? { props } : {}), ...(inputs ? { inputs } : {}) },
-      {
-        onSuccess: (r) => {
-          setAskInputs(null)
-          if (open) navigate(`/w/${wsId}/p/${r.row.id}`)
-          else if (view?.type === 'table') setCreatedRow({ id: r.row.id, until: Date.now() + 15000 })
-        },
+      (rowId) => {
+        setAskInputs(null)
+        if (open) navigate(`/w/${wsId}/p/${rowId}`)
+        else if (view?.type === 'table') edit.showCreated(rowId)
       },
     )
   /** undefined = the default template (none → empty row), null = empty row. Prompts for inputs first. */
@@ -364,13 +310,31 @@ export function CollectionView({
     }
   }
 
+  // no row at all (not: none that the filter keeps): the ways to the first one, instead of "No rows"
+  const empty = !readOnly && data.rows.length === 0 && (
+    <EmptyDatabase
+      onCreateRow={onCreateRow}
+      creating={edit.creating}
+      onOpenFields={schemaLocked ? undefined : () => setFieldsOpen(true)}
+      onImport={
+        schemaLocked
+          ? undefined
+          : (file) => {
+              setImportFile(file)
+              setImportOpen(true)
+            }
+      }
+    />
+  )
+
   return (
     <CollectionRefsContext.Provider value={refs}>
     <CollectionReadOnlyContext.Provider value={readOnly}>
     <CollectionSetupLockedContext.Provider value={schemaLocked}>
     <VotingContext.Provider value={voting}>
     <div
-      className="mt-2"
+      ref={boxRef}
+      className="mt-1 sm:mt-3"
       onDragOver={(e) => {
         if (Array.from(e.dataTransfer.types).includes('Files')) e.preventDefault()
       }}
@@ -384,9 +348,8 @@ export function CollectionView({
         setImportOpen(true)
       }}
     >
-      {/* Narrow panes (375 px): the actions wrap under the view tabs instead of running off the
-          right edge; on a wide pane both still share one line (docs/adr/1354-*). */}
-      <div className="flex flex-wrap items-center justify-between gap-y-1" data-print-hide>
+      {/* One line, a phone included: there the views are one switcher and the tools are icons (panel.tsx, collection.css) */}
+      <div className="nd-db-bar" data-print-hide>
         <ViewTabs
           views={views}
           activeViewId={view?.id ?? ''}
@@ -397,7 +360,7 @@ export function CollectionView({
           creating={createView.isPending}
         />
         {view && (
-          <div className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap pl-2 pointer-coarse:min-h-11">
+          <div className="flex shrink-0 items-center gap-0.5 @2xl:gap-1">
             {/* Read-only: filters/sorts/fields are saved on the server (writes the lock denies).
                 Guests edit cells and rows only, never properties or views (docs/adr/2146-*). */}
             {!schemaLocked && (
@@ -419,7 +382,7 @@ export function CollectionView({
             {!readOnly && (
               <NewRowButton
                 templates={templates}
-                busy={createRow.isPending}
+                busy={edit.creating}
                 onCreate={(id, o) => requestCreate(id, undefined, o?.open)}
                 onNewTemplate={guest ? undefined : onNewTemplate}
                 onManage={guest ? undefined : () => setManageOpen(true)}
@@ -428,6 +391,9 @@ export function CollectionView({
             {!guest && <CollectionMenu
               onRowTemplates={() => setManageOpen(true)}
               onAutomations={() => setAutomationsOpen(true)}
+              onConnect={schemaLocked || formsOff ? undefined : () => setConnectOpen(true)}
+              onHistory={() => setHistoryOpen(true)}
+              onAgentBrief={taskBoard && !readOnly ? () => void copyBrief({ wsId, pageId, board: taskBoard, fields, goal: '' }).then((ok) => !ok && toast({ message: t('agentBrief.copyFailed') })) : undefined}
               onImport={
                 schemaLocked
                   ? undefined
@@ -446,6 +412,9 @@ export function CollectionView({
           </div>
         )}
       </div>
+
+      {/* a board of the template (it has a place for decisions) on which nothing has been split into tasks yet */}
+      {taskBoard?.decision && !schemaLocked && !data.rows.some((r) => parentOf(r.props, taskBoard.parent)) && <AgentBrief wsId={wsId} pageId={pageId} board={taskBoard} fields={fields} />}
 
       {/* who voted and what is left to me: nothing in it for a guest, who sees the counts in the cells */}
       {view?.type !== 'form' && !guest && (
@@ -473,6 +442,8 @@ export function CollectionView({
         />
       ) : view?.type === 'chart' ? (
         <ChartView view={view} wsId={wsId} collectionId={pageId} onUpdateConfig={onUpdateConfig} />
+      ) : empty && (view?.type === 'list' || view?.type === 'gallery') ? (
+        empty
       ) : view?.type === 'list' ? (
         <ListView
           view={view}
@@ -481,7 +452,7 @@ export function CollectionView({
           members={memberNames}
           wsId={wsId}
           onCreateRow={onCreateRow}
-          creatingRow={createRow.isPending}
+          creatingRow={edit.creating}
           collectionId={pageId}
         />
       ) : view?.type === 'gallery' ? (
@@ -493,7 +464,7 @@ export function CollectionView({
           wsId={wsId}
           pageId={pageId}
           onCreateRow={onCreateRow}
-          creatingRow={createRow.isPending}
+          creatingRow={edit.creating}
         />
       ) : view?.type === 'timeline' ? (
         <TimelineView
@@ -501,7 +472,7 @@ export function CollectionView({
           fields={fields}
           rows={data.rows}
           wsId={wsId}
-          onCommitProps={onCommitProps}
+          onCommitProps={edit.onCommitProps}
           onUpdateConfig={onUpdateConfig}
         />
       ) : view?.type === 'board' ? (
@@ -511,7 +482,7 @@ export function CollectionView({
           rows={data.rows}
           members={memberNames}
           wsId={wsId}
-          onCommitProps={onCommitProps}
+          onCommitProps={edit.onCommitProps}
           onUpdateConfig={onUpdateConfig}
           onCreateRowInColumn={onCreateRowInColumn}
           onReorderRow={guest ? undefined : onReorderRow}
@@ -523,7 +494,7 @@ export function CollectionView({
           rows={data.rows}
           members={memberNames}
           wsId={wsId}
-          onCommitProps={onCommitProps}
+          onCommitProps={edit.onCommitProps}
           onUpdateConfig={onUpdateConfig}
           onCreateRowOnDate={onCreateRowOnDate}
         />
@@ -535,21 +506,23 @@ export function CollectionView({
           handlers={{
             wsId,
             members: memberNames,
-            onCommitProps,
-            onAddOption: guest ? undefined : onAddOption,
-            onUpdateTitle,
-            onDeleteRow: guest ? undefined : onDeleteRow,
-            onPasteGrid: schemaLocked ? undefined : onPasteGrid,
+            onCommitProps: edit.onCommitProps,
+            onCommitMany: edit.onCommitMany,
+            onAddOption: edit.onAddOption,
+            onUpdateTitle: edit.onUpdateTitle,
+            onDeleteRow: edit.onDeleteRow,
+            onPasteGrid: schemaLocked ? undefined : edit.onPasteGrid,
             refs,
           }}
           onUpdateConfig={onUpdateConfig}
           onOpenFields={() => setFieldsOpen(true)}
           onCreateRow={onCreateRow}
-          creatingRow={createRow.isPending}
+          creatingRow={edit.creating}
           collectionId={pageId}
           onCreateSubItem={parentField && !readOnly ? onCreateSubItem : undefined}
-          createdRow={createdRow}
-          onCreatedRowShown={() => setCreatedRow(null)}
+          createdRow={edit.createdRow}
+          onCreatedRowShown={edit.onCreatedRowShown}
+          empty={empty}
         />
       ) : null}
 
@@ -584,6 +557,7 @@ export function CollectionView({
         page={pageMeta}
         fields={fields}
         initialFile={importFile}
+        intoThis={data.rows.length === 0}
       />
       {sheetsSync && (
         <SheetSyncModal open={syncOpen} onClose={() => setSyncOpen(false)} pageId={pageId} />
@@ -612,9 +586,19 @@ export function CollectionView({
         fields={fields}
         members={members.data}
       />
+      <ConnectModal open={connectOpen} onClose={() => setConnectOpen(false)} wsId={wsId} page={pageMeta} pageId={pageId} fields={fields} views={views} />
+      <RowHistoryModal
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        pageId={pageId}
+        collectionId={pageId}
+        fields={fields}
+        members={members.data}
+        readOnly={schemaLocked}
+      />
       <RowInputsModal
         template={askInputs?.template ?? null}
-        busy={createRow.isPending}
+        busy={edit.creating}
         onCancel={() => setAskInputs(null)}
         onCreate={(inputs) => askInputs && runCreate(askInputs.template, askInputs.props, askInputs.open, inputs)}
       />

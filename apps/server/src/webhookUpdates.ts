@@ -7,6 +7,7 @@ import type { BundleEditor, BundleInput, UpdateBundle } from './webhookBundle'
 import { enabledHooks, targetCoverage } from './webhookTargets'
 import type { CachedHook } from './webhookTargets'
 import type { WebhookEventInput } from './webhooks'
+import { errorText } from './errors'
 
 /**
  * page_updated: body changes of a hook's target, collected into batches (docs/adr/2601-*).
@@ -124,7 +125,7 @@ export const collectUpdates: SectionEventHook = async (tx, ev, origin) => {
     // Its own savepoint: a notification that cannot be queued must not hold up the change log.
     return await tx.transaction((sp) => collect(sp, ev, hooks, origin))
   } catch (err) {
-    console.error(`[webhooks] collecting an update of ${ev.pageId} failed: ${String(err)}`)
+    console.error(`[webhooks] collecting an update of ${ev.pageId} failed: ${errorText(err)}`)
     return false
   }
 }

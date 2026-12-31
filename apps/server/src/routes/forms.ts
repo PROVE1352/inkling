@@ -13,9 +13,11 @@
  *   POST /public/forms/:token   one answer → one row through createRow (the same path as "New row":
  *                               change feed, catch_up, webhooks, assignments), made as the member who
  *                               published the link, via "public form". The answer is { ok: true }.
+ *                               Values by property id, or by name for a program (docs/adr/3165-*). The one
+ *                               route pages of other sites may call (CORS; csrf.ts FROM_ANY_SITE).
  *
  * Abuse limits on POST: a per-IP route limit, a per-form hourly cap, a body size cap, the strict
- * schema (only `values` and the honeypot), and a honeypot field whose filled-in submissions are
+ * schema (only `values` or `byName`, and the honeypot), and a honeypot field whose filled-in submissions are
  * answered like a success and dropped. No external CAPTCHA (self-hosted, no third party).
  *
  * A link answers 404 (as a token that never existed) when the view is gone or no longer a form, the
@@ -24,7 +26,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import {
   FORM_HONEYPOT_FIELD,
@@ -33,14 +35,17 @@ import {
   formFields,
   formDeadlineLater,
   formPastDeadline,
+  formQuestionName,
   formSettingsSchema,
   formSubmissionProps,
+  formValuesByName,
   publicFormSubmitSchema,
 } from '@inkling/shared'
 import type { CollectionField, FormLinkDTO, FormSettings, PublicFormDTO, PublicFormFieldDTO, WorkspaceRole } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { collectionFormLinks, collections, collectionViews, pages, users, workspaceMembers, workspaces } from '../db/schema'
+import { readableFromAnySite } from '../csrf'
 import { AppError, badRequest, forbidden, notFound } from '../errors'
 import { recordFailure } from '../guard'
 import { idParam, requireMembership } from '../helpers'
@@ -54,19 +59,37 @@ import { liveWorkspace } from '../workspaceLive'
 import { requestLocale } from '../i18n'
 import { PUBLIC_FORM_VIA } from '../agentVia'
 import { addressKey } from '../rateLimitKey'
+import { isPrivate, openToAll } from '../sight'
 
 /** Visitors' reads: as gentle as the other public routes; per address (rateLimitKey.ts addressKey). */
 const FORM_READ_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute', keyGenerator: addressKey('form') } }
 /** Visitors' answers per IP. */
-export const FORM_SUBMIT_PER_MINUTE = 10
+export const FORM_SUBMIT_PER_MINUTE = FORM_LIMITS.perAddressMinute
 /** Answers one form takes per hour, whatever their source (a distributed flood fills nothing more). */
-export const FORM_SUBMIT_PER_FORM_HOUR = 300
+export const FORM_SUBMIT_PER_FORM_HOUR = FORM_LIMITS.perFormHour
 /** `via` of rows made through a public form (change feed, catch_up: "Alice via public form"); a person's input, not an agent's (docs/adr/1870-*). */
 export { PUBLIC_FORM_VIA }
 
 const tokenParam = z.object({ token: z.string().min(1).max(128) })
 
 const formClosed = () => notFound()
+
+/**
+ * Pages of any site may send an answer and read what came of it (docs/adr/3165-*). Whoever is signed in to Inkling in that
+ * browser is nobody here: no credentials are allowed for, and what comes along anyway (a site next door, the app itself) is
+ * dropped before anything can read it. Runs before the route's rate limit, so its 429 can be read too.
+ */
+async function anySite(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+  delete req.headers.cookie
+  delete req.headers.authorization
+  req.cookies = {}
+  readableFromAnySite(reply)
+}
+
+/** The server's own words for a body that is too large are about files. */
+function answerTooLarge(err: Error & { statusCode?: number }): never {
+  throw err.statusCode === 413 ? new AppError(413, 'PAYLOAD_TOO_LARGE', `An answer may have at most ${FORM_LIMITS.bodyBytes / 1024} KB`) : err
+}
 
 function tokenAad(viewId: string): string {
   return `form:${viewId}`
@@ -135,8 +158,8 @@ async function openFormByToken(req: FastifyRequest, token: string): Promise<Open
     .where(eq(collectionFormLinks.tokenHash, hashShareToken(token)))
     .limit(1)
   if (!link) {
-    // token guesses count as failures (repeated ones ban the IP for a while), as for page links
-    await recordFailure(req, 'form-token')
+    // token guesses count as failures (repeated ones ban the IP for a while), as for page links; the same one again is no new guess
+    await recordFailure(req, 'form-token', null, hashShareToken(token))
     throw formClosed()
   }
   if (link.type !== 'form' || !link.publishedBy) throw formClosed()
@@ -155,7 +178,7 @@ async function openFormByToken(req: FastifyRequest, token: string): Promise<Open
     .limit(1)
   if (!member) throw formClosed()
   const collection = await findVisiblePage(link.pageId, link.publishedBy)
-  if (!collection || collection.kind !== 'collection' || collection.scope !== 'shared') throw formClosed()
+  if (!collection || collection.kind !== 'collection' || !openToAll(collection)) throw formClosed()
   // public links turned off in the workspace close every form too
   const [wsRow] = await db.select({ off: workspaces.publicSharingDisabled }).from(workspaces).where(eq(workspaces.id, ws.workspaceId)).limit(1)
   if (!wsRow || wsRow.off) throw formClosed()
@@ -329,10 +352,12 @@ export async function registerFormRoutes(app: FastifyInstance): Promise<void> {
     const user = getUser(req)
     const { view, page, role } = await requireFormView(idParam(req.params), user.id)
     if (!isManagerRole(role)) throw forbidden('Only owners and admins can publish a form')
-    if (page.scope === 'private') throw badRequest("A private collection's form can't be public")
+    if (isPrivate(page)) throw badRequest("A private collection's form can't be public")
+    // its link would answer 404 to everybody (openFormByToken)
+    if (!openToAll(page)) throw badRequest("The form of a collection only some roles see can't be public")
     // the publisher's rights decide what the form may do (submissions are made as them)
     await assertPageEditable(page.id, user.id)
-    const token = await db.transaction(async (tx) => {
+    const token = await writeTx(async (tx) => {
       const policy = await lockSharePolicy(tx, page.workspaceId)
       const [cur] = await tx
         .select()
@@ -370,7 +395,7 @@ export async function registerFormRoutes(app: FastifyInstance): Promise<void> {
     const { view, page, role } = await requireFormView(idParam(req.params), user.id)
     // turning a link off is always safe: managers, and anyone who can edit the collection
     if (!isManagerRole(role)) await assertPageEditable(page.id, user.id)
-    await db.transaction(async (tx) => {
+    await writeTx(async (tx) => {
       const gone = await tx.delete(collectionFormLinks).where(eq(collectionFormLinks.viewId, view.id)).returning({ v: collectionFormLinks.viewId })
       if (gone.length) {
         await recordAudit(tx, {
@@ -395,11 +420,23 @@ export async function registerFormRoutes(app: FastifyInstance): Promise<void> {
     return publicFormDTO(form)
   })
 
+  // a browser asks before it sends JSON to another site; the answer is the same for every token
+  app.options('/public/forms/:token', { onRequest: anySite }, async (_req, reply) =>
+    reply
+      .header('Access-Control-Allow-Methods', 'POST')
+      .header('Access-Control-Allow-Headers', 'content-type')
+      .header('Access-Control-Max-Age', '7200')
+      .code(204)
+      .send(),
+  )
+
   app.post(
     '/public/forms/:token',
     {
+      onRequest: anySite,
       config: { rateLimit: { max: FORM_SUBMIT_PER_MINUTE, timeWindow: '1 minute', keyGenerator: addressKey('form-submit') } },
       bodyLimit: FORM_LIMITS.bodyBytes,
+      errorHandler: answerTooLarge,
     },
     async (req, reply) => {
       const { token } = tokenParam.parse(req.params)
@@ -411,9 +448,16 @@ export async function registerFormRoutes(app: FastifyInstance): Promise<void> {
       assertBeforeDeadline(form)
       // honeypot: answered like a success, nothing is written (a bot learns nothing)
       if ((parsed.data[FORM_HONEYPOT_FIELD] ?? '').trim() !== '') return { ok: true }
-      const conv = formSubmissionProps(form.settings, form.fields, parsed.data.values, { public: true })
+      const named = parsed.data.byName ? formValuesByName(form.settings, form.fields, parsed.data.byName, { public: true }) : null
+      if (named && Object.keys(named.problems).length) {
+        throw new AppError(400, 'FORM_INVALID', 'Some names are no question of this form, or fit more than one', undefined, { fields: named.problems })
+      }
+      const conv = formSubmissionProps(form.settings, form.fields, named?.values ?? parsed.data.values ?? {}, { public: true })
       if (Object.keys(conv.problems).length) {
-        throw new AppError(400, 'FORM_INVALID', 'Some answers are missing or not valid', undefined, { fields: conv.problems })
+        // told in the words the answer came in
+        const nameOf = new Map(formFields(form.settings, form.fields, { public: true }).map((q) => [q.fieldId, formQuestionName(q)]))
+        const problems = named ? Object.fromEntries(Object.entries(conv.problems).map(([id, p]) => [nameOf.get(id) ?? id, p])) : conv.problems
+        throw new AppError(400, 'FORM_INVALID', 'Some answers are missing or not valid', undefined, { fields: problems })
       }
       if (!takeFormSlot(form.viewId)) {
         throw new AppError(429, 'RATE_LIMITED', 'This form has received too many answers; try again later', undefined, undefined)

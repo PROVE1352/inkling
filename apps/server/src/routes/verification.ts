@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { PageVerificationStatusDTO, VerifiedListDTO, WorkspaceRole } from '@inkling/shared'
 import { VERIFY_MAX_DAYS, verifiedListQuerySchema, verifyPageSchema } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { pageVerifications, pages } from '../db/schema'
 import { assertPageEditable } from '../editLock'
 import { AppError, badRequest, forbidden, notFound } from '../errors'
@@ -12,6 +12,7 @@ import { findVisiblePage } from '../pageDto'
 import { computeReviewScores } from '../review'
 import { listVerified, pageChangeHighWater, verificationsFor } from '../verification'
 import { isManagerRole, recordAudit } from '../workspaceAdmin'
+import { isPrivate } from '../sight'
 
 /**
  * Page verification routes (docs/adr/1840-*).
@@ -92,7 +93,7 @@ export async function registerVerificationRoutes(app: FastifyInstance): Promise<
     }
     const note = body.note?.trim() ? body.note.trim() : null
     const baseSeq = await pageChangeHighWater(page.id)
-    await db.transaction(async (tx) => {
+    await writeTx(async (tx) => {
       const values = { workspaceId: page.workspaceId, verifiedBy: user.id, verifiedAt: new Date(now), expiresAt, baseSeq, note }
       await tx
         .insert(pageVerifications)
@@ -104,7 +105,7 @@ export async function registerVerificationRoutes(app: FastifyInstance): Promise<
         workspaceId: page.workspaceId,
         actor: user,
         action: 'page.verified',
-        target: { type: 'page', id: page.id, label: page.scope === 'private' ? null : page.title },
+        target: { type: 'page', id: page.id, label: isPrivate(page) ? null : page.title },
         after: { expiresAt: expiresAt.toISOString() },
       })
     })
@@ -117,7 +118,7 @@ export async function registerVerificationRoutes(app: FastifyInstance): Promise<
     const { user, page, role, ownerId } = await loadTarget(req)
     const refusal = await verifyRefusal(page, ownerId, user.id, role)
     if (refusal) throw refusal
-    await db.transaction(async (tx) => {
+    await writeTx(async (tx) => {
       const removed = await tx
         .delete(pageVerifications)
         .where(eq(pageVerifications.pageId, page.id))
@@ -127,7 +128,7 @@ export async function registerVerificationRoutes(app: FastifyInstance): Promise<
           workspaceId: page.workspaceId,
           actor: user,
           action: 'page.unverified',
-          target: { type: 'page', id: page.id, label: page.scope === 'private' ? null : page.title },
+          target: { type: 'page', id: page.id, label: isPrivate(page) ? null : page.title },
         })
       }
     })

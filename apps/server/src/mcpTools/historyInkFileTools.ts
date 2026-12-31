@@ -18,12 +18,13 @@ import type { DiffOp } from '../context/diff'
 import { INK_MAX_TILES, renderInk } from '../ink/render'
 import type { StoredStroke } from '../ink/render'
 import { findVisiblePage } from '../pageDto'
-import { loadAgentContext, pageFacts, runAsConnection, withApplies } from './agentContext'
+import { contextAfterWrite, loadAgentContext, pageFacts, runAsConnection, withApplies } from './agentContext'
 import { AfterWrite, call, text, ToolError, wrap, wrapWrite, idArg } from './core'
 import type { ToolCtx } from './core'
 import { inferWorkspace, WORKSPACE_REQUIRED_IF_MANY } from './idArgs'
 import { attr, cleanText, wrapUntrusted } from './trust'
 import { suggestionMadeText } from './collabTools'
+import { ROW_HISTORY_NEXT, rowHistoryLines, undoRowsText } from './rowHistoryTools'
 import { recordFlaggedFile } from '../agentTaint'
 import { getBearerUser } from '../oauth'
 import { scanInjection, suspiciousNote } from '../context/injectionScan'
@@ -191,6 +192,19 @@ export function versionLines(snapshots: SnapshotDTO[], all: boolean): string[] {
 
 const DIFF_DEFAULT_CHARS = 12_000
 
+/** A database, or a row of one: list_versions and restore_version mean its cells too (docs/adr/2823-*). */
+async function isRowOrDatabase(page: { kind: string; parentId: string | null }, userId: string): Promise<boolean> {
+  if (page.kind === 'collection') return true
+  return page.parentId ? (await findVisiblePage(page.parentId, userId))?.kind === 'collection' : false
+}
+
+async function undoRows(ctx: ToolCtx, pageId: string, version: string): Promise<CallToolResult> {
+  const done = await undoRowsText(ctx, pageId, version)
+  const after = new AfterWrite()
+  const ac = await contextAfterWrite(ctx, [pageId], after)
+  return text(withApplies(ac, done + after.tail()))
+}
+
 export function registerVersionTools(server: McpServer, ctx: ToolCtx): void {
   server.registerTool(
     'list_versions',
@@ -199,23 +213,32 @@ export function registerVersionTools(server: McpServer, ctx: ToolCtx): void {
       description:
         "A page's version history, newest first: when, label, who and the agent client. Each agent write is one \"AI step\" " +
         '(tool, §sections, ±lines), so any step can be brought back. Newest 20, long step runs folded; all=true lists all (up to 50). ' +
-        'Use the ids with diff_versions and restore_version.',
+        'Use the ids with diff_versions and restore_version. For a database or row: what each call changed, old → new.',
       inputSchema: {
         pageId: idArg('page'),
         all: z.boolean().optional().describe('Every saved version, no folding'),
       },
     },
     wrap(async ({ pageId, all }) => {
+      const at = await findVisiblePage(pageId, ctx.user.id)
+      const { lines: rowLines, late } = at && (await isRowOrDatabase(at, ctx.user.id)) ? await rowHistoryLines(ctx, pageId, !!all) : { lines: null, late: [] }
+      if (at?.kind === 'collection') {
+        const ac = await loadAgentContext(ctx, [pageId], { read: true })
+        const head = [`# ${titleOf(at.title)} › changes of rows`, `(database ${pageId})`, `can: ${pageFacts(ac, pageId).can}`]
+        if (!rowLines) return text(withApplies(ac, [...head, ...(late.length ? late : ['No changes of rows are kept yet.'])].join('\n')))
+        return text(withApplies(ac, [...head, ...late, wrapUntrusted(rowLines.join('\n'), { source: 'row changes', id: pageId }), ROW_HISTORY_NEXT].join('\n')))
+      }
       const { snapshots } = (await call(ctx, 'GET', `/api/pages/${pageId}/snapshots`)).json() as { snapshots: SnapshotDTO[] }
       const meta = await visibleMeta(ctx, pageId)
-      const ac = await loadAgentContext(ctx, [pageId])
+      const ac = await loadAgentContext(ctx, [pageId], rowLines ? { read: true } : undefined)
+      const cells = rowLines ? [`Changes of its properties:`, ...late, wrapUntrusted(rowLines.join('\n'), { source: 'row changes', id: pageId }), ROW_HISTORY_NEXT] : late
       const head = [
         `# ${titleOf(meta.title)} › versions`,
         `(page ${pageId}; current: updated ${minute(meta.updatedAt.toISOString())}; ${snapshots.length} saved version${snapshots.length === 1 ? '' : 's'})`,
         `can: ${pageFacts(ac, pageId).can}`,
       ]
       if (snapshots.length === 0) {
-        return text(withApplies(ac, [...head, 'No saved versions yet (versions are saved automatically while people edit, and before agent replaces and restores).'].join('\n')))
+        return text(withApplies(ac, [...head, 'No saved versions yet (versions are saved automatically while people edit, and before agent replaces and restores).', ...cells].join('\n')))
       }
       return text(
         withApplies(
@@ -224,6 +247,7 @@ export function registerVersionTools(server: McpServer, ctx: ToolCtx): void {
             ...head,
             wrapUntrusted(versionLines(snapshots, !!all).join('\n'), { source: 'versions', id: pageId }),
             "Next: diff_versions(pageId, from=<id>) compares a version with the current page; restore_version(pageId, version=<id>) brings one back (undoable).",
+            ...cells,
           ].join('\n'),
         ),
       )
@@ -298,15 +322,19 @@ export function registerVersionTools(server: McpServer, ctx: ToolCtx): void {
       description:
         'Bring a saved version of a document page back (from list_versions). Undoable: the page as it was right before stays a ' +
         'version, and the restore is a new AI step on top of the history (later steps are kept). Needs edit access; ' +
-        'locked pages refuse. Changes show live to anyone viewing the page.',
+        'locked pages refuse. Changes show live to anyone viewing the page. On a database or row: undoes one call of yours ' +
+        '(old values back, rows it made to the trash); what was changed since stays.',
       inputSchema: {
-        pageId: idArg('page').describe('Page id (kind=doc)'),
-        version: idArg('full'),
+        pageId: idArg('page').describe('Document, row or database'),
+        version: z.union([z.literal('last'), idArg('full')]).describe('From list_versions; rows: "last" = your newest call, again = the one before'),
       },
     },
     wrapWrite(ctx, async ({ pageId, version }) => {
+      const at = await findVisiblePage(pageId, ctx.user.id)
+      if (version === 'last' || at?.kind === 'collection') return undoRows(ctx, pageId, version)
       const before = (await call(ctx, 'GET', `/api/pages/${pageId}/snapshots`)).json() as { snapshots: SnapshotDTO[] }
       const target = before.snapshots.find((s) => s.id === version)
+      if (!target && at && (await isRowOrDatabase(at, ctx.user.id))) return undoRows(ctx, pageId, version)
       if (!target) throw new ToolError('version not found; use list_versions for valid ids')
       const done = (await call(ctx, 'POST', `/api/pages/${pageId}/snapshots/${version}/restore`)).json() as { before?: string | null }
       const after = new AfterWrite()

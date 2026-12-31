@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { resetPasswordSchema } from '@inkling/shared'
 import { ApiError, useAuthMode, useForgotPassword, useResetPassword, type DisconnectedLogin } from '../api'
-import { Spinner } from '../components/Spinner'
+import { AUTH_LINE, AUTH_LINK, AUTH_PANEL, AuthLinks, AuthMessage, AuthScreen } from '../components/auth/AuthScreen'
+import { Button, buttonClass } from '../components/ui/Button'
+import { Field, Input, Segmented } from '../components/ui/Field'
+import { Notice } from '../components/ui/Notice'
 import { useFeatureOff } from '../components/quota/features'
 import { useT } from '../i18n'
 import { delegatedDisplayName } from './Login'
-
-const inputCls =
-  'rounded-md border border-line bg-app px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 // /reset — password reset.
 //   "I have a code": email + reset code (issued by an admin / sent by email, or a single-use signup key) + new password.
@@ -87,197 +87,162 @@ export function ResetPassword() {
     )
   }
 
-  const tabBtn = (which: 'code' | 'request', label: string) => (
-    <button
-      type="button"
-      onClick={() => {
-        setTab(which)
-        setError(null)
-      }}
-      aria-pressed={tab === which}
-      className={`flex-1 rounded-md px-3 py-1.5 text-xs transition-colors duration-150 ${
-        tab === which ? 'bg-accent/10 font-medium text-accent' : 'text-sub hover:bg-hover hover:text-ink'
-      }`}
-    >
-      {label}
-    </button>
-  )
-
   // DISABLED_FEATURES=password-reset (docs/adr/2507-*): the routes answer 404; a bookmark or an old
   // link to /reset says so instead of a form that cannot work.
   if (resetOff) {
     return (
-      <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
-        <div className="w-full max-w-sm rounded-lg border border-line bg-app p-6 text-center" data-testid="reset-off">
-          <img src="/icon.svg" alt="Inkling" className="mx-auto mb-3 h-12 w-12" />
-          <h1 className="mb-2 text-base font-semibold text-ink">{t('reset.title')}</h1>
-          <p className="text-sm text-sub">{t('limits.featureOff')}</p>
-          <Link to="/login" className="mt-4 inline-block text-xs text-accent hover:underline">
-            {t('auth.toLogin')}
-          </Link>
-        </div>
-      </div>
+      <AuthScreen testId="reset-off">
+        <AuthMessage
+          title={t('reset.title')}
+          action={
+            <Link to="/login" className={buttonClass()}>
+              {t('auth.toLogin')}
+            </Link>
+          }
+        >
+          {t('limits.featureOff')}
+        </AuthMessage>
+      </AuthScreen>
     )
   }
 
   if (disconnected) {
     return (
-      <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
-        <div className="w-full max-w-sm rounded-lg border border-line bg-app p-6" data-testid="reset-disconnected">
-          <h1 className="text-base font-semibold text-ink">{t('reset.doneTitle')}</h1>
-          <p className="mt-3 text-sm leading-relaxed text-ink">{t('reset.disconnected')}</p>
-          <ul className="mt-2 flex flex-col gap-1 text-sm text-ink">
+      <AuthScreen testId="reset-disconnected">
+        <AuthMessage
+          title={t('reset.doneTitle')}
+          action={
+            <Link to={toLogin} replace className={buttonClass('primary')}>
+              {t('auth.toLogin')}
+            </Link>
+          }
+        >
+          <p className="text-ink">{t('reset.disconnected')}</p>
+          <ul className="my-2 flex flex-col gap-1 rounded-md bg-hover px-3 py-2 text-ink">
             {disconnected.map((d) => (
-              <li key={`${d.name}:${d.email}`} className="break-words">{d.email ? `${d.name} · ${d.email}` : d.name}</li>
+              <li key={`${d.name}:${d.email}`}>{d.email ? `${d.name} · ${d.email}` : d.name}</li>
             ))}
           </ul>
-          <p className="mt-3 text-xs leading-relaxed text-sub">{t('reset.disconnectedHint')}</p>
-          <Link
-            to={toLogin}
-            replace
-            className="mt-4 flex items-center justify-center rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90"
-          >
-            {t('auth.toLogin')}
-          </Link>
-        </div>
-      </div>
+          <p>{t('reset.disconnectedHint')}</p>
+        </AuthMessage>
+      </AuthScreen>
+    )
+  }
+
+  if (requested) {
+    return (
+      <AuthScreen>
+        <AuthMessage
+          title={t('reset.requestedTitle')}
+          action={
+            <>
+              <Button
+                onClick={() => {
+                  setRequested(false)
+                  setTab('code')
+                }}
+              >
+                {t('reset.enterCode')}
+              </Button>
+              <Link to="/login" className={buttonClass('quiet')}>
+                {t('auth.toLogin')}
+              </Link>
+            </>
+          }
+        >
+          <p>{t('reset.requested')}</p>
+          <p className="mt-1">{mode.data?.mailEnabled ? t('reset.requestedMail') : t('reset.requestedNoMail')}</p>
+        </AuthMessage>
+      </AuthScreen>
     )
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <img src="/icon.svg" alt="Inkling" className="h-12 w-12" />
-          <h1 className="text-xl font-bold text-ink">{t('reset.title')}</h1>
-        </div>
-
-        <div className="mb-3 flex gap-1 rounded-lg border border-line p-1">
-          {tabBtn('code', t('reset.tabCode'))}
-          {tabBtn('request', t('reset.tabRequest'))}
-        </div>
-
+    <AuthScreen
+      title={t('reset.title')}
+      below={
+        <AuthLinks>
+          <p className={AUTH_LINE}>
+            <Link to="/login" className={AUTH_LINK}>
+              {t('auth.toLogin')}
+            </Link>
+          </p>
+        </AuthLinks>
+      }
+    >
+      <div className={AUTH_PANEL}>
+        <Segmented
+          label={t('reset.title')}
+          value={tab}
+          onChange={(v) => {
+            setTab(v)
+            setError(null)
+          }}
+          options={[
+            { value: 'request', label: t('reset.tabRequest') },
+            { value: 'code', label: t('reset.tabCode') },
+          ]}
+          className="*:flex-1"
+        />
         {tab === 'code' ? (
-          <form
-            onSubmit={submitReset}
-            className="flex flex-col gap-3 rounded-lg border border-line bg-app p-6"
-          >
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-sub">{t('common.email')}</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="username"
-                className={inputCls}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-sub">{t('reset.code')}</span>
-              <input
+          <form onSubmit={submitReset} className="flex flex-col gap-4">
+            <Field label={t('common.email')}>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+            </Field>
+            <Field label={t('reset.code')} hint={t('reset.codeHint')}>
+              <Input
                 type="text"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 autoComplete="one-time-code"
                 spellCheck={false}
                 placeholder="XXXX-XXXX-XXXX-XXXX"
-                className={`${inputCls} font-mono`}
+                className="font-mono"
               />
-              <span className="text-xs text-sub">
-                {t('reset.codeHint')}
-              </span>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-sub">{t('reset.newPassword')}</span>
-              <input
-                type="password"
-                value={pw}
-                onChange={(e) => setPw(e.target.value)}
-                autoComplete="new-password"
-                className={inputCls}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-sub">{t('reset.confirmPassword')}</span>
-              <input
-                type="password"
-                value={pw2}
-                onChange={(e) => setPw2(e.target.value)}
-                autoComplete="new-password"
-                className={inputCls}
-              />
-            </label>
-            {error && <p className="text-xs text-red-600">{error}</p>}
-            <button
-              type="submit"
-              disabled={reset.isPending}
-              className="mt-1 flex items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-60"
-            >
-              {reset.isPending && <Spinner size={16} className="border-white/40 border-t-white" />}
-              {t('reset.submit')}
-            </button>
-            <p className="text-xs text-sub">{t('reset.signsOutEverywhere')}</p>
+            </Field>
+            <Field label={t('reset.newPassword')}>
+              <Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
+            </Field>
+            <Field label={t('reset.confirmPassword')}>
+              <Input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" />
+            </Field>
+            {error && <Notice tone="danger">{error}</Notice>}
+            <div className="flex flex-col gap-2">
+              <Button type="submit" variant="primary" busy={reset.isPending}>
+                {t('reset.submit')}
+              </Button>
+              <p className="text-center text-xs text-sub">{t('reset.signsOutEverywhere')}</p>
+            </div>
           </form>
-        ) : requested ? (
-          <div className="rounded-lg border border-line bg-app p-6 text-sm text-ink">
-            <p>{t('reset.requested')}</p>
-            <p className="mt-2 text-xs text-sub">
-              {mode.data?.mailEnabled
-                ? t('reset.requestedMail')
-                : t('reset.requestedNoMail')}
-            </p>
-          </div>
         ) : (
-          <form
-            onSubmit={submitRequest}
-            className="flex flex-col gap-3 rounded-lg border border-line bg-app p-6"
-          >
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-sub">
-                {delegated ? t('auth.emailOrId', { name: delegatedName }) : t('common.email')}
-              </span>
-              <input
-                type="text"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="username"
-                className={inputCls}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-sub">{t('reset.note')}</span>
+          <form onSubmit={submitRequest} className="flex flex-col gap-4">
+            {/* before asking: who answers and how, which differs between a server with mail and one without */}
+            {mode.data && <p className="text-sm leading-relaxed text-sub">{t(mode.data.mailEnabled ? 'reset.askMail' : 'reset.askAdmin')}</p>}
+            <Field label={delegated ? t('auth.emailOrId', { name: delegatedName }) : t('common.email')}>
+              <Input type="text" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+            </Field>
+            <Field label={t('reset.note')} hint={<span className="block text-right tabular-nums">{note.length}/300</span>}>
               <textarea
                 value={note}
                 onChange={(e) => setNote(e.target.value.slice(0, 300))}
                 rows={3}
                 placeholder={t('reset.notePlaceholder')}
-                className={`${inputCls} resize-none`}
+                className="nd-field w-full resize-none py-2!"
               />
-              <span className="text-right text-xs text-sub">{note.length}/300</span>
-            </label>
-            {error && <p className="text-xs text-red-600">{error}</p>}
-            <button
-              type="submit"
-              disabled={forgot.isPending}
-              className="mt-1 flex items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-60"
-            >
-              {forgot.isPending && <Spinner size={16} className="border-white/40 border-t-white" />}
+            </Field>
+            {error && <Notice tone="danger">{error}</Notice>}
+            <Button type="submit" variant="primary" busy={forgot.isPending}>
               {t('reset.sendRequest')}
-            </button>
-            {delegated && (
-              <p className="text-xs text-sub">
-                {t('reset.delegatedHint', { name: delegatedName })}
-              </p>
+            </Button>
+            {(mode.data?.signupKeyRequired || delegated) && (
+              <div className="flex flex-col gap-1 text-xs leading-relaxed text-sub">
+                {mode.data?.signupKeyRequired && <p>{t('reset.ownKeyHint')}</p>}
+                {delegated && <p>{t('reset.delegatedHint', { name: delegatedName })}</p>}
+              </div>
             )}
           </form>
         )}
-
-        <p className="mt-4 text-center text-xs text-sub">
-          <Link to="/login" className="text-accent hover:underline">
-            {t('auth.toLogin')}
-          </Link>
-        </p>
       </div>
-    </div>
+    </AuthScreen>
   )
 }

@@ -34,6 +34,7 @@ import {
   MessageIcon,
   PanelLeftIcon,
   PanelRightIcon,
+  NotePlusIcon,
   PenIcon,
   PlugIcon,
   PropertiesIcon,
@@ -51,6 +52,7 @@ import {
 } from './Icons'
 import { VerifiedIcon } from './PageVerify'
 import { PresentIcon } from './Presentation'
+import { RecallIcon } from './Recall'
 import { useDisabledFeatures } from './quota/features'
 
 // The registry's commands as list items, for the command palette (⌘P) and the end of the search (⌘K).
@@ -82,8 +84,10 @@ const COMMAND_ICONS: Record<string, ReactNode> = {
   'app.importFiles': icon16(UploadIcon),
   'app.importFolder': icon16(UploadIcon),
   'app.importNotion': icon16(UploadIcon),
+  'app.quickNote': icon16(NotePlusIcon),
   'app.calendar': icon16(CalendarIcon),
   'app.activity': icon16(HistoryIcon),
+  'app.teamAgents': icon16(AgentIcon),
   'app.later': icon16(ClockIcon),
   'app.threads': icon16(MessageIcon),
   'app.trash': icon16(TrashIcon),
@@ -103,6 +107,7 @@ const COMMAND_ICONS: Record<string, ReactNode> = {
   'page.agentDefault': icon16(AgentIcon),
   'page.split': icon16(SplitIcon),
   'page.present': icon16(PresentIcon),
+  'page.recall': icon16(RecallIcon),
   'page.agentView': icon16(TextSearchIcon),
   'page.history': icon16(HistoryIcon),
   'page.verify': icon16(VerifiedIcon),

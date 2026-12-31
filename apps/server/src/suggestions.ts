@@ -3,34 +3,37 @@ import { assertAiFormatMarkdown } from './aiFormat'
 import { aiRulesFor } from './aiRules'
 import { isAiRequest } from './aiScope'
 import { sql } from 'drizzle-orm'
-import { MAX_OPEN_SUGGESTIONS_PER_PAGE } from '@inkling/shared'
-import type { SuggestionDTO, SuggestionMode, SuggestionPreviewDTO, SuggestionStatus, SuggestionStatusFilter } from '@inkling/shared'
+import { MAX_OPEN_SUGGESTIONS_PER_PAGE, OLD_SUGGESTION_DAYS, OLD_SUGGESTIONS_LISTED } from '@inkling/shared'
+import type { OldSuggestionDTO, SuggestionDTO, SuggestionMode, SuggestionPreviewDTO, SuggestionStatus, SuggestionStatusFilter, WorkspaceAccessRole } from '@inkling/shared'
 import { gateWrite } from './aclVersion'
 import type { CheckedAccess } from './aclVersion'
 import { currentAgent } from './agentAccess'
 import { demotionIn, taintReviewReason } from './agentTaint'
 import type { AuthUser } from './auth'
 import { findSection, joinPath } from './context/chunker'
-import { diffOps } from './context/diff'
+import { displayOps } from './context/diff'
 import { resolveMovedSection } from './context/sectionMoves'
 import { currentBlocks, readOutline, readSection } from './context/sectionSource'
 import type { OutlineSection } from './context/sectionSource'
 import { patchSectionAs } from './context/sectionWrite'
-import { db } from './db/index'
-import { assertPageEditable, suggestionRight } from './editLock'
+import { db, writeTx } from './db/index'
+import { pages } from './db/schema'
+import { actorFor, assertPageEditable, CAP_EDIT, capsFor, suggestionRight } from './editLock'
 import { AppError, badRequest, forbidden, notFound } from './errors'
 import { requireMembershipAcl } from './helpers'
 import type { Locale } from './i18n'
-import { assertNotClaimed, connectionKey } from './leases'
+import { assertNotClaimed, connectionKey, MAX_CLAIMS_PER_CONNECTION } from './leases'
+import { currentWorker, runIn } from './rowHistory/call'
 import { applyByRule, effectivePolicy, reviewReasonFor } from './autoAccept'
 import type { EffectivePolicy } from './autoAccept'
 import { blocksToMarkdown, blocksToStateBuffer, markdownToBlocks, stripFrontmatter } from './md/convert'
 import { buildTitleResolver } from './md/importer'
 import { notify, notifyOutboxRow } from './notify/engine'
 import { enqueue, outboxCommitted } from './outbox'
+import { quoted } from './mcpTools/trust'
 import { writePageContentAs } from './pageContentWrite'
 import { dropSuggestionBases, mergedBlocks, parsePartial, recordPartial, storeSuggestionBase, SUGGESTION_BASE_STORE, suggestionMerge } from './suggestionMerge'
-import { findVisiblePage } from './pageDto'
+import { findVisiblePage, visibleTo } from './pageDto'
 import type { PageRow } from './pageDto'
 import { assertWorkspaceGrowth, jsonBytes } from './quota/room'
 import { suggestionsChanged } from './suggestionNotice'
@@ -72,6 +75,9 @@ interface Row {
   authorName: string
   via: string | null
   connection: string
+  agent: string | null
+  run: boolean
+  runId: string | null
   decidedBy: string | null
   deciderName: string | null
   decidedAt: string | null
@@ -88,12 +94,12 @@ interface Row {
 const SELECT = sql`
   SELECT s.id, s.workspace_id AS "workspaceId", s.page_id AS "pageId", s.anchor, s.block_id AS "blockId",
          s.heading_path AS "headingPath", s.base_version AS "baseVersion", s.markdown, s.mode, s.origin, s.status,
-         s.author_id AS "authorId", a.name AS "authorName", s.via, s.connection, s.decided_by AS "decidedBy",
+         s.author_id AS "authorId", a.name AS "authorName", s.via, s.connection, s.agent, s.run_id IS NOT NULL AS run, s.run_id AS "runId", s.decided_by AS "decidedBy",
          d.name AS "deciderName", s.decided_at AS "decidedAt", s.rule, s.review_reason AS "reviewReason", s.auto_at AS "autoAt",
          s.created_at AS "createdAt", CASE WHEN s.status = 'accepted_partial' THEN ps.value END AS "partialValue",
          CASE WHEN s.status = 'superseded' THEN (
            SELECT n.id FROM section_suggestions n
-            WHERE n.page_id = s.page_id AND n.anchor = s.anchor AND n.author_id = s.author_id AND n.connection = s.connection
+            WHERE n.page_id = s.page_id AND n.anchor = s.anchor AND n.author_id = s.author_id AND n.connection = s.connection AND n.agent IS NOT DISTINCT FROM s.agent
               AND n.created_at > s.created_at
             ORDER BY n.created_at, n.id LIMIT 1) END AS "supersededBy"
     FROM section_suggestions s
@@ -118,6 +124,7 @@ function toDto(r: Row): SuggestionDTO {
     baseVersion: r.baseVersion,
     author: { id: r.authorId, name: r.authorName },
     via: r.via,
+    ...(r.agent ? { agent: r.agent, run: r.run } : {}),
     createdAt: iso(r.createdAt)!,
     decidedBy: r.decidedBy ? { id: r.decidedBy, name: r.deciderName ?? '' } : null,
     decidedAt: iso(r.decidedAt),
@@ -265,6 +272,7 @@ export async function createSuggestions(
     seen.add(p.anchor)
   }
   const conn = connectionKey(user)
+  const { agent = null, run } = currentWorker()
   const [meta] = (await db.execute(sql`SELECT owner_id AS "ownerId", created_by AS "createdBy" FROM pages WHERE id = ${page.id}`)) as unknown as {
     ownerId: string | null
     createdBy: string | null
@@ -294,7 +302,7 @@ export async function createSuggestions(
   }
   const grace = policy?.rules.graceMinutes ?? 0
 
-  const ids = await db.transaction(async (tx) => {
+  const ids = await writeTx(async (tx) => {
     // Write gate (docs/adr/1150-*, 1151-*): a lock change or agent block either commits first and
     // is seen here, or waits for these rows.
     const fresh = await gateWrite(tx, page.workspaceId, user.id)
@@ -306,25 +314,34 @@ export async function createSuggestions(
     const [open] = (await tx.execute(sql`
       SELECT count(*)::int AS n FROM section_suggestions
        WHERE page_id = ${page.id} AND status = 'open'
-         AND NOT (anchor IN (SELECT jsonb_array_elements_text(${JSON.stringify(anchors)}::jsonb)) AND author_id = ${user.id} AND connection = ${conn})
+         AND NOT (anchor IN (SELECT jsonb_array_elements_text(${JSON.stringify(anchors)}::jsonb)) AND author_id = ${user.id} AND connection = ${conn} AND agent IS NOT DISTINCT FROM ${agent}::text)
     `)) as unknown as { n: number }[]
     if ((open?.n ?? 0) + prepared.length > MAX_OPEN_SUGGESTIONS_PER_PAGE) {
       throw new AppError(429, 'TOO_MANY_SUGGESTIONS', `This page would have more than ${MAX_OPEN_SUGGESTIONS_PER_PAGE} open suggestions; wait until people decide on them`)
+    }
+    if (agent) {
+      // names are free: a section takes as many suggestions of one connection as it may hold claims, not one for every name
+      const [same] = (await tx.execute(sql`
+        SELECT coalesce(max(n), 0)::int AS n FROM (
+          SELECT count(*) AS n FROM section_suggestions
+           WHERE page_id = ${page.id} AND status = 'open' AND author_id = ${user.id} AND connection = ${conn} AND agent IS DISTINCT FROM ${agent}::text
+             AND anchor IN (SELECT jsonb_array_elements_text(${JSON.stringify(anchors)}::jsonb)) GROUP BY anchor) x`)) as unknown as { n: number }[]
+      if (same.n >= MAX_CLAIMS_PER_CONNECTION) throw new AppError(429, 'TOO_MANY_SUGGESTIONS', `This connection has ${same.n} open suggestions for one section; withdraw some, or wait until people decide on them`)
     }
     const out: string[] = []
     for (const [k, p] of prepared.entries()) {
       const f = fates[k]
       const gone = (await tx.execute(sql`
         UPDATE section_suggestions SET status = 'superseded', decided_at = now()
-         WHERE page_id = ${page.id} AND anchor = ${p.anchor} AND author_id = ${user.id} AND connection = ${conn} AND status = 'open'
+         WHERE page_id = ${page.id} AND anchor = ${p.anchor} AND author_id = ${user.id} AND connection = ${conn} AND agent IS NOT DISTINCT FROM ${agent}::text AND status = 'open'
         RETURNING id
       `)) as unknown as { id: string }[]
       await dropSuggestionBases(tx, gone.map((g) => g.id))
       const [row] = (await tx.execute(sql`
         INSERT INTO section_suggestions (workspace_id, page_id, anchor, block_id, heading_path, base_version, markdown, mode, origin,
-                                         author_id, via, connection, review_reason, auto_at, rule)
+                                         author_id, via, connection, agent, run_id, review_reason, auto_at, rule)
         VALUES (${page.workspaceId}, ${page.id}, ${p.anchor}, ${p.blockId}, ${p.headingPath}, ${p.base}, ${p.markdown}, ${p.mode}, ${origin},
-                ${user.id}, ${user.via ?? null}, ${conn}, ${f.kind === 'review' ? f.reason : null},
+                ${user.id}, ${user.via ?? null}, ${conn}, ${agent}, ${runIn(run, page.workspaceId)}::uuid, ${f.kind === 'review' ? f.reason : null},
                 ${f.kind === 'later' ? sql`now() + make_interval(mins => ${grace})` : null}, ${f.kind === 'later' ? policy!.label : null})
         RETURNING id
       `)) as unknown as { id: string }[]
@@ -414,7 +431,7 @@ export async function seedExampleSuggestions(args: { userId: string; page: PageR
     if (seen.has(p.anchor)) throw badRequest(`§${p.anchor || '(whole page)'} is suggested twice`)
     seen.add(p.anchor)
   }
-  const ids = await db.transaction(async (tx) => {
+  const ids = await writeTx(async (tx) => {
     const out: string[] = []
     // clock_timestamp(): the rows list in the items' order (a page's list sorts by created_at).
     for (const p of prepared) {
@@ -570,7 +587,7 @@ export async function previewOf(r: Row, viewerId: string): Promise<SuggestionPre
       }
     }
   }
-  const ops = diffOps(before, after)
+  const ops = displayOps(before, after)
   return { found, currentAnchor, currentVersion, changed, before, after, ops, large: ops === null }
 }
 
@@ -638,6 +655,49 @@ export async function mySuggestions(user: AuthUser, status: SuggestionStatusFilt
   return out
 }
 
+/** SQL: open suggestion `s` has waited longer than OLD_SUGGESTION_DAYS (docs/adr/3140-*). */
+export const oldSuggestionSql = sql`s.created_at < now() - make_interval(days => ${OLD_SUGGESTION_DAYS})`
+
+/** Whether the text a suggestion was made for is still as the agent read it: what the preview says, without making the diff. */
+async function textOf(r: Row): Promise<OldSuggestionDTO['text']> {
+  if (r.anchor === '') return r.baseVersion === (await pageStamp(r.pageId)) ? 'same' : 'changed'
+  const s = await currentSectionOf(r)
+  return !s ? 'gone' : r.baseVersion === s.version ? 'same' : 'changed'
+}
+
+/**
+ * Suggestions of a workspace nobody has decided on for OLD_SUGGESTION_DAYS, the oldest first (docs/adr/3140-*): only on
+ * pages `userId` sees now, each with whether this person may decide on it. The caller has checked the membership. Rejecting
+ * goes through rejectSuggestion one by one, which asks again.
+ */
+export async function oldSuggestions(workspaceId: string, userId: string, role: WorkspaceAccessRole): Promise<OldSuggestionDTO[]> {
+  const rows = (await db.execute(sql`
+    SELECT q.*, ${pages.title} AS title
+      FROM (${SELECT} WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${oldSuggestionSql}) q
+      JOIN pages ON ${pages.id} = q."pageId" AND ${pages.deletedAt} IS NULL AND ${visibleTo(userId)}
+     ORDER BY q."createdAt", q.id
+     LIMIT ${OLD_SUGGESTIONS_LISTED}
+  `)) as unknown as (Row & { title: string })[]
+  if (!rows.length) return []
+  const caps = await capsFor(db, [...new Set(rows.map((r) => r.pageId))], actorFor(userId, role))
+  const out: OldSuggestionDTO[] = []
+  for (const r of rows) {
+    out.push({
+      id: r.id,
+      pageId: r.pageId,
+      pageTitle: r.title,
+      anchor: r.anchor,
+      mode: r.mode,
+      author: r.authorName,
+      via: r.via,
+      createdAt: iso(r.createdAt)!,
+      canDecide: ((caps.get(r.pageId) ?? 0) & CAP_EDIT) !== 0,
+      text: await textOf(r),
+    })
+  }
+  return out
+}
+
 /** Visible page + membership (2FA, agent blocks, range included); guests are not shown suggestions. */
 async function canSee(pageId: string, userId: string): Promise<boolean> {
   const page = await findVisiblePage(pageId, userId)
@@ -671,7 +731,7 @@ function notOpen(row: Row): AppError {
     return new AppError(409, 'SUGGESTION_SUPERSEDED', `This suggestion was replaced by ${next} for ${row.anchor ? `§${row.anchor}` : 'the whole page'}; nothing changed`)
   }
   if (row.status === 'withdrawn') return new AppError(409, 'SUGGESTION_WITHDRAWN', 'This suggestion was already withdrawn; nothing changed')
-  const by = row.rule && row.status === 'accepted' ? `a rule (${row.rule})` : (row.deciderName ?? 'someone')
+  const by = row.rule && row.status === 'accepted' ? `a rule (${row.rule})` : row.deciderName ? quoted(row.deciderName) : 'someone'
   return new AppError(409, 'SUGGESTION_DECIDED', `This suggestion was already ${row.status.replace('_', ' ')} by ${by}`)
 }
 
@@ -704,7 +764,7 @@ function resultEvent(row: Row, decider: AuthUser, status: 'accepted' | 'rejected
 
 export async function rejectSuggestion(id: string, user: AuthUser): Promise<SuggestionDTO> {
   const { row } = await guardDecision(id, user)
-  const done = await db.transaction(async (tx) => {
+  const done = await writeTx(async (tx) => {
     const r = (await tx.execute(sql`
       UPDATE section_suggestions SET status = 'rejected', decided_by = ${user.id}, decided_at = now()
        WHERE id = ${id} AND status = 'open' RETURNING id

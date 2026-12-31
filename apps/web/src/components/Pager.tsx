@@ -25,7 +25,7 @@ export function Pager({
   }
 
   const btn =
-    'min-w-7 rounded-md px-2 py-1 text-xs transition-colors duration-150 disabled:opacity-40'
+    'min-h-8 min-w-8 rounded-md px-2 text-xs tabular-nums transition-colors duration-150 disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:min-w-11'
 
   return (
     <nav className="mt-3 flex flex-wrap items-center justify-center gap-1" aria-label={t('pager.label')}>
@@ -52,7 +52,7 @@ export function Pager({
             aria-current={it === page ? 'page' : undefined}
             className={`${btn} ${
               it === page
-                ? 'bg-accent/10 font-semibold text-accent'
+                ? 'bg-active font-medium text-ink'
                 : 'text-sub hover:bg-hover hover:text-ink'
             }`}
           >

@@ -1,11 +1,14 @@
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router'
 import type { PageMetaDTO } from '@inkling/shared'
-import { useCreatePage, usePages } from '../api'
+import { useCreatePage, usePageLock, usePages } from '../api'
 import { PageIconGlyph } from './PageIconGlyph'
+import { outbox } from '../lib/offline/runtime'
 import { relativeTime } from '../lib/time'
-import { FolderPlusIcon, PlusIcon } from './Icons'
+import { FolderIcon, FolderPlusIcon, PlusIcon } from './Icons'
 import { Spinner } from './Spinner'
+import { EmptyState } from './ui/EmptyState'
+import { Group, ListRow } from './ui/Group'
 import { useT } from '../i18n'
 
 // Child list shown when a folder page is opened via a deep link (/w/:ws/p/:id).
@@ -14,6 +17,8 @@ export function FolderView({ wsId, page }: { wsId: string; page: PageMetaDTO }) 
   const t = useT()
   const pages = usePages(wsId)
   const createPage = useCreatePage(wsId)
+  // locked, or only for reading: nothing can be made in here
+  const canEdit = usePageLock(page.id).data?.canEdit !== false
 
   const children = useMemo(
     () =>
@@ -22,6 +27,12 @@ export function FolderView({ wsId, page }: { wsId: string; page: PageMetaDTO }) 
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [pages.data, page.id],
   )
+  /** How many each folder in here holds: said in place of a time, which a folder does not have to speak of. */
+  const inside = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const p of pages.data ?? []) if (p.parentId) m.set(p.parentId, (m.get(p.parentId) ?? 0) + 1)
+    return m
+  }, [pages.data])
 
   const create = (kind: 'doc' | 'folder') => {
     createPage.mutate(
@@ -35,62 +46,43 @@ export function FolderView({ wsId, page }: { wsId: string; page: PageMetaDTO }) 
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
-      <h1 className="mb-1 flex items-center gap-2 text-3xl font-bold text-ink">
-        <span className="text-[28px] leading-none"><PageIconGlyph page={page} size={26} /></span>
+    <div className="mx-auto flex max-w-2xl flex-col gap-5 px-3 pb-16 pt-4 sm:px-6 sm:pt-8">
+      <h1 className="flex items-center gap-2.5 px-2 text-2xl font-bold text-ink [overflow-wrap:anywhere]">
+        <span className="shrink-0 text-[24px] leading-none">
+          <PageIconGlyph page={page} size={24} />
+        </span>
         {page.title || t('common.untitled')}
       </h1>
-      <p className="mb-6 text-sm text-sub">{t('folder.summary', { count: children.length })}</p>
 
-      <div className="mb-5 flex gap-2">
-        <button
-          type="button"
-          onClick={() => create('doc')}
-          disabled={createPage.isPending}
-          className="flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60"
-        >
-          <PlusIcon size={15} /> {t('folder.newPage')}
-        </button>
-        <button
-          type="button"
-          onClick={() => create('folder')}
-          disabled={createPage.isPending}
-          className="flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60"
-        >
-          <FolderPlusIcon size={15} /> {t('folder.newFolder')}
-        </button>
-      </div>
+      {canEdit && (
+        <div className="grid grid-cols-2 gap-1.5">
+          <button type="button" onClick={() => create('doc')} disabled={createPage.isPending} className="nd-tile">
+            <PlusIcon size={16} className="shrink-0 text-sub" /> <span className="truncate">{t('folder.newPage')}</span>
+          </button>
+          <button type="button" onClick={() => create('folder')} disabled={createPage.isPending} className="nd-tile">
+            <FolderPlusIcon size={16} className="shrink-0 text-sub" /> <span className="truncate">{t('folder.newFolder')}</span>
+          </button>
+        </div>
+      )}
 
       {pages.isLoading ? (
         <div className="flex justify-center py-10">
           <Spinner size={20} />
         </div>
       ) : children.length === 0 ? (
-        <p className="rounded-md border border-dashed border-line px-4 py-8 text-center text-sm text-sub">
-          {t('folder.empty')}
-        </p>
+        <EmptyState icon={<FolderIcon size={20} />} title={t('folder.empty')} />
       ) : (
-        <ul className="flex flex-col rounded-lg border border-line p-1.5">
+        <Group title={t('common.pages')} count={children.length}>
           {children.map((child) => (
-            <li key={child.id}>
-              <button
-                type="button"
-                onClick={() => navigate(`/w/${wsId}/p/${child.id}`)}
-                className="nd-menu-row flex w-full items-center gap-2.5 py-2.5 text-left hover:bg-hover"
-              >
-                <span className="shrink-0 text-[17px] leading-none">
-                  <PageIconGlyph page={child} size={16} />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm text-ink">
-                  {child.title || t('common.untitled')}
-                </span>
-                <span className="shrink-0 text-xs text-sub">
-                  {relativeTime(child.updatedAt)}
-                </span>
-              </button>
-            </li>
+            <ListRow
+              key={child.id}
+              to={`/w/${wsId}/p/${child.id}`}
+              icon={<PageIconGlyph page={child} size={16} />}
+              title={child.title || t('common.untitled')}
+              end={outbox.unmade(child.id) ? t('offline.onlyHere') : child.kind === 'folder' ? t('folder.inside', { count: inside.get(child.id) ?? 0 }) : relativeTime(child.updatedAt)}
+            />
           ))}
-        </ul>
+        </Group>
       )}
     </div>
   )

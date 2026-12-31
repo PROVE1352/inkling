@@ -1,0 +1,35 @@
+/* List screens and the calendar (docs/UI.md): what only they have. */
+
+/* Tools at the end of a row of a list screen: with the pointer or the focus on the row they come in, and until then
+   the row's own words have the room. */
+@layer components {
+  @media (hover: hover) and (pointer: fine) {
+    .nd-late-tool {
+      width: 0;
+      margin-left: -0.625rem; /* the row's gap: what stands before them ends where the row does */
+      overflow: hidden;
+      opacity: 0;
+    }
+    .nd-row:is(:hover, :focus-within) > .nd-late-tool {
+      width: 1.875rem;
+      margin-left: 0;
+      overflow: visible;
+      opacity: 1;
+    }
+  }
+
+  /* A day of the calendar: faces with room between them instead of a grid of lines. */
+  .nd-day {
+    border-radius: var(--radius-md);
+    background-color: color-mix(in srgb, var(--color-ink) 3%, transparent);
+    transition: background-color 150ms var(--ease-out);
+  }
+  .nd-day[data-out] {
+    background-color: transparent;
+  }
+  @media (hover: hover) {
+    .nd-day:hover {
+      background-color: var(--color-hover);
+    }
+  }
+}

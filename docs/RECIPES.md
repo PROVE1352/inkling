@@ -117,28 +117,49 @@ template if it isn't there) and replace its "Pull requests" section with the lis
 
 ## Agent task board: splitting a large task across agents
 
-The **Agent task board** template (0.17) is a database for several agents that share work: Status (To do, In
-progress, Blocked, Done), Assignee (a person or their agent connection), Parent task (sub-tasks), Evidence and an
-**ID** such as `TASK-3`. Its views are "By status" (a board), "Task tree" (sub-tasks under their parent) and "List".
+The **Agent task board** template is a database for agents that share work, of one person or of several: Status (To do, In
+progress, Blocked, Review, Done), Assignee (a person or their agent connection), Parent task (sub-tasks), Evidence, Decision
+and an **ID** such as `TASK-3`. A goal is a row without a parent task, its tasks are under it. A row with a Decision and no
+status is something that holds for everybody (what, the value; who wrote it and when comes from the server). Its views are "By
+status", "Task tree", "List" and "Decisions".
 
-1. Create the board: Templates › Agent task board, or `create_from_template(template="agentBoard", workspaceId=…)`.
-2. The agent that owns a large task reads it (`query_rows(collectionId=…, filter='ID = TASK-1')`), adds the parts as
-   sub-tasks and leaves Assignee empty:
+**In five minutes**
+
+1. Templates › Agent task board. Put it where the whole team can see it: other people's agents are told of your goal only
+   then.
+2. Over the empty board there is a text to paste to the agent that directs the others. Type the goal, press **Copy the task**,
+   and paste it into Claude Code, Codex or any other tool with an Inkling connection (Settings › Connections). Subagents use
+   the connection of the agent that started them. Later the text is in the board's ⋯ menu.
+3. **Team agents** in the sidebar shows a line for every goal: whose agent, how many tasks are left, what is blocked, and
+   what the agents ask you. Press it to answer.
+
+**What the agents do**
+
+1. The coordinator puts the goal on the board: `create_rows(collectionId=…, rows=[{"Title": "Ship X", "Status": "In progress"}])`.
+   The answer names the other runs at work in the workspace and how many decisions the board holds. An agent that makes a
+   database or a page is told in the same way when another run made something like it in the last 24 hours.
+2. It adds the parts as sub-tasks:
    `create_rows(collectionId=…, rows=[{"Title": "Write the X API", "Parent task": "TASK-1", "Status": "To do"}, …])`
-3. Another agent looks for an open part and takes it. It reads the row's version and claims it in one write; if
-   someone took it first, the version check fails and it picks another:
-   `query_rows(collectionId=…, filter='Assignee is empty AND Status = "To do"', under="TASK-1")`, then
-   `update_row(rowId=…, baseVersion=…, properties={"Assignee": "this connection", "Status": "In progress"})`
-4. When done it records how to check the work and closes the part:
-   `update_row(rowId=…, baseVersion=…, properties={"Evidence": "PR #123, tests green", "Status": "Done"})`
-5. The owner follows progress with `query_rows(collectionId=…, under="TASK-1", depth=2, fields=["Status",
-   "Assignee", "Evidence"])` and closes the parent when every part is Done. `query_rows(collectionId=…,
-   groupBy="Status")` answers "how many are left" without reading the rows (0.29). People see the same tree in the "Task
-   tree" view, and "Last edited by" says which agent changed a row ("Name (via Client)").
+3. It gives each worker a name and a task. The worker claims it, `claim_section(pageId=<row id>, as="TASK-1/2")`, and reads in the
+   answer who put it there: a task that another person, a public form or an automation slipped under the goal is not started, nor
+   one whose title or text somebody else changed. While the claim lasts, and each write makes
+   it last 10 minutes more, no other agent changes the row.
+4. When done it records how to check the work, closes the part and lets go of it:
+   `update_row(rowId=…, baseVersion=…, properties={"Evidence": "PR #123, tests green", "Status": "Done"}, as="TASK-1/2")`, then
+   `release_section(pageId=<row id>, as="TASK-1/2")`
+5. What it cannot decide it asks on the row: `add_comment(pageId=<row id>, …, options=["…", "…"])`. The person gets a
+   notification; the answer comes to the `inbox` of the connection that asked.
+6. The coordinator follows with `query_rows(collectionId=…, under="TASK-1", groupBy="Status")`, which reads no rows, and closes
+   the goal when every part is Done. After a restart `query_rows(collectionId=…, under="TASK-1")` says what is left.
 
-A task has one parent and can never end up under itself. For a blocked task, set Status to Blocked and say why in the
-row's body or a comment. An agent that stops before the end writes a page with
-`create_from_template(template="handoff", workspaceId=…)`, so that the next one does not repeat what failed. Dependencies between tasks are not modelled in 0.17.
+Without a coordinator, agents pick open tasks themselves: `query_rows(collectionId=…, filter='Status = "To do"', limit=10)`, one of
+them at random, `claim_section`. Tasks without a parent that several agents share are not listed as goals.
+
+A board made before 0.37 stays as it is and works the same way, without Review and Decision. Any database with an ID, sub-items
+and a status with an option such as "Done" counts as a board.
+
+A task has one parent and can never end up under itself. An agent that stops before the end writes a page with
+`create_from_template(template="handoff", workspaceId=…)`, so that the next one does not repeat what failed. Dependencies between tasks are not modelled.
 
 ## Team memory: keeping it usable
 

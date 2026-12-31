@@ -7,6 +7,7 @@
 process.env.PUBLIC_URL ||= 'https://notes.example.com/'
 process.env.APP_URL ||= 'https://notes.example.com'
 process.env.DATA_DIR ||= `${process.env.TMPDIR || '/tmp'}/inkling-role-${process.pid}`
+delete process.env.TRUST_PROXY // the default believes this machine: each tab comes from an address of its own (one may open 30 sockets in 10 s)
 
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -15,7 +16,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mkdirSync } from 'node:fs'
-import { after, before, describe, it } from 'node:test'
+import { after, afterEach, before, describe, it } from 'node:test'
 
 const HAS_DB = !!process.env.DATABASE_URL
 mkdirSync(path.join(process.env.DATA_DIR!, 'uploads'), { recursive: true })
@@ -51,11 +52,14 @@ describe('[db] open pages of someone whose role changes', { skip: !HAS_DB }, asy
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()))
     port = (server.address() as AddressInfo).port
   })
-  after(async () => {
-    for (const c of open) {
+  let tabs = 0
+  afterEach(() => {
+    for (const c of open.splice(0)) {
       c.provider.destroy()
       c.socket.destroy()
     }
+  })
+  after(async () => {
     await new Promise<void>((r) => server.close(() => r()))
     await collab.destroyCollab()
     await app.close()
@@ -72,11 +76,12 @@ describe('[db] open pages of someone whose role changes', { skip: !HAS_DB }, asy
 
   function openTab(cookie: string, pageId: string) {
     const doc = new Y.Doc()
+    const address = `203.0.113.${1 + (tabs++ % 250)}`
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const tab = { doc, denied: [] as string[], synced: false, provider: null as any, socket: null as any }
     class CookieSocket extends WebSocket {
       constructor(url: string, protocols?: string | string[]) {
-        super(url, protocols, { headers: { cookie } })
+        super(url, protocols, { headers: { cookie, 'x-forwarded-for': address } })
       }
     }
     tab.socket = new HocuspocusProviderWebsocket({ url: `ws://127.0.0.1:${port}/collab`, WebSocketPolyfill: CookieSocket, delay: 50, minDelay: 50, maxDelay: 200 })
@@ -154,6 +159,96 @@ describe('[db] open pages of someone whose role changes', { skip: !HAS_DB }, asy
   }
   const para = (text: string) => [{ type: 'paragraph', content: [{ type: 'text', text, styles: {} }] }] as never
 
+
+  // docs/adr/3148-*: locking used to close every open tab for good, also of those who may still write
+  it('a page locked and unlocked while open: who may write goes on, who may not is read-only until it is open again', async () => {
+    const [o, a, b] = [await h.makeUser('lock-owner'), await h.makeUser('lock-listed'), await h.makeUser('lock-other')]
+    const ws = await h.makeWorkspace(o, [a, b])
+    const top = await h.makeDocPage(ws.id, o.id, 'Top', para('top'))
+    const page = await h.makeDocPage(ws.id, o.id, 'Below', para('below'))
+    await ok(o, 'PATCH', `/pages/${page.id}`, { parentId: top.id })
+    const [to, ta, tb] = [await tabOn(o, page.id, 'read-write'), await tabOn(a, page.id, 'read-write'), await tabOn(b, page.id, 'read-write')]
+
+    await ok(o, 'PUT', `/pages/${top.id}/lock`, { locked: true, people: 'editors', editorIds: [o.id, a.id] })
+    // the route has answered: nothing more of theirs is applied
+    typeText(tb.doc, ' toolate')
+    await refused(tb, page.id, 'refused')
+    assert.equal(live(page.id).includes('toolate'), false)
+    await writes(to, page.id, 'owner1')
+    await writes(ta, page.id, 'listed1')
+    await until(() => xml(tb.doc).includes('listed1') && xml(tb.doc).includes('owner1'), 'the read-only tab follows the page')
+    assert.deepEqual([to, ta, tb].map((t) => [t.closes(), t.denied.length]), [[0, 0], [0, 0], [0, 0]], 'nobody was disconnected')
+
+    // off the list, then unlocked
+    await ok(o, 'PUT', `/pages/${top.id}/lock`, { locked: true, editorIds: [o.id] })
+    await refused(ta, page.id, 'unlisted')
+    await ok(o, 'PUT', `/pages/${top.id}/lock`, { locked: false })
+    await until(() => ['toolate', 'refused', 'unlisted'].every((w) => live(page.id).includes(w)), 'what they typed meanwhile')
+    await writes(tb, page.id, 'other2')
+    await writes(ta, page.id, 'listed2')
+    await writes(to, page.id, 'owner2')
+    await until(() => xml(to.doc).includes('other2') && xml(tb.doc).includes('owner2'), 'they see each other')
+    assert.deepEqual([to, ta, tb].map((t) => t.denied), [[], [], []])
+    assert.equal(to.closes(), 0)
+  })
+
+  // docs/adr/3150-*: under its id in capitals a page was a second document that a lock and a removal did not reach
+  it('a page has one name: its id in capitals opens nothing, and a request with it reaches the open page', async () => {
+    const [o, m] = [await h.makeUser('case-owner'), await h.makeUser('case-member')]
+    const ws = await h.makeWorkspace(o, [m])
+    const page = await h.makeDocPage(ws.id, o.id, 'Case', para('case'))
+    const to = await tabOn(o, page.id, 'read-write')
+    for (const name of [page.id.toUpperCase(), page.id.replace(/[a-f]/, (c) => c.toUpperCase()), ` ${page.id}`]) {
+      assert.notEqual(name, page.id)
+      const tab = openTab(m.cookie, name)
+      await until(() => tab.denied.length > 0, `"${name}" is refused`)
+      assert.equal(collab.hocuspocus.documents.has(name), false)
+      assert.equal(tab.synced, false)
+    }
+    typeText(to.doc, ' typed')
+    await until(() => live(page.id).includes('typed'), 'the edit')
+    await ok(o, 'POST', `/pages/${page.id.toUpperCase()}/content`, { mode: 'append', markdown: 'appended' })
+    await until(() => xml(to.doc).includes('appended'), 'the open tab gets what a request wrote')
+    assert.ok(live(page.id).includes('typed') && live(page.id).includes('appended'), 'one document')
+  })
+
+  it('a person whose own level on a page changes stays connected, and is cut off when nothing is left', async () => {
+    const [o, g] = [await h.makeUser('level-owner'), await h.makeUser('level-guest')]
+    const ws = await h.makeWorkspace(o)
+    const page = await h.makeDocPage(ws.id, o.id, 'Shared', para('shared'))
+    await db.insert(schema.pageGrants).values({ pageId: page.id, userId: g.id, level: 'edit', createdBy: o.id })
+    const access = (await import('fastify')).default()
+    await access.register(import('@fastify/cookie'))
+    await access.register(async (api) => (await import('./routes/pageAccess')).registerPageAccessRoutes(api), { prefix: '/api' })
+    const call = async (method: 'PUT' | 'DELETE', url: string, payload?: object) => {
+      const res = await access.inject({ method, url: `/api/pages/${page.id}/access${url}`, headers: { cookie: o.cookie }, ...(payload ? { payload } : {}) })
+      assert.equal(res.statusCode, 200, res.body)
+    }
+    const tab = await tabOn(g, page.id, 'read-write')
+    await call('PUT', '', { userId: g.id, level: 'view' })
+    await refused(tab, page.id, 'viewer')
+    assert.equal(tab.closes(), 0)
+    await call('PUT', '', { userId: g.id, level: 'edit' })
+    await until(() => live(page.id).includes('viewer'), 'what was typed meanwhile')
+    await writes(tab, page.id, 'editor')
+    await call('DELETE', `/${g.id}`)
+    await until(() => tab.denied.length > 0, 'the page is closed to them')
+    typeText(tab.doc, ' gone')
+    await settle()
+    assert.equal(live(page.id).includes('gone'), false)
+    await access.close()
+  })
+
+  it('a page made instructions for agents: the admin who has it open goes on writing', async () => {
+    const [o, b] = [await h.makeUser('inst-owner'), await h.makeUser('inst-other')]
+    const ws = await h.makeWorkspace(o, [b])
+    const page = await h.makeDocPage(ws.id, o.id, 'Rules', para('rules'))
+    const [to, tb] = [await tabOn(o, page.id, 'read-write'), await tabOn(b, page.id, 'read-write')]
+    await ok(o, 'PUT', `/pages/${page.id}/agent-instructions`, { mode: 'always' })
+    await refused(tb, page.id, 'refused')
+    await writes(to, page.id, 'owner')
+    assert.deepEqual([to, tb].map((t) => [t.closes(), t.denied.length]), [[0, 0], [0, 0]])
+  })
 
   it('admin made a member: the open locked page takes no more edits; what was typed before stays', async () => {
     const [o, a, b] = [await h.makeUser('role-owner'), await h.makeUser('role-admin'), await h.makeUser('role-other')]

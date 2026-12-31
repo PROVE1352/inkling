@@ -5,12 +5,9 @@ import type { WorkspaceDTO } from '@inkling/shared'
 import { ApiError, api, qk, useWorkspaceRestoreDays } from '../../api'
 import { useT } from '../../i18n'
 import { Modal } from '../Modal'
-import { Spinner } from '../Spinner'
-
-const btn =
-  'flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition duration-150 disabled:opacity-60'
-const btnDanger = `${btn} bg-red-600 text-white hover:opacity-90 active:scale-[.98]`
-const btnPlain = `${btn} border border-line text-ink hover:bg-hover`
+import { Button } from '../ui/Button'
+import { Field, Input } from '../ui/Field'
+import { Notice } from '../ui/Notice'
 
 /**
  * Leaving a workspace you are the only member of (docs/adr/2513-*): it is deleted at once with its
@@ -58,28 +55,18 @@ export function LeaveAloneModal({
     <Modal open onClose={onClose} title={t('wsDanger.aloneTitle')}>
       <form onSubmit={leave} className="flex flex-col gap-4" data-testid="leave-alone">
         <p className="text-sm font-medium text-red-600">{t('accountLifecycle.leaveAloneBody')}</p>
-        <label className="flex flex-col gap-1">
-          <span className="text-xs text-sub">{t('accountLifecycle.typeName', { name: workspace.name })}</span>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoComplete="off"
-            className="w-full rounded-md border border-line bg-app px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          />
-        </label>
-        {error && <p className="text-xs text-red-600">{error}</p>}
-        <button type="button" className="self-start text-xs text-accent underline-offset-2 hover:underline" onClick={onDelete}>
+        <Field label={t('accountLifecycle.typeName', { name: workspace.name })}>
+          <Input type="text" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+        </Field>
+        {error && <Notice tone="danger">{error}</Notice>}
+        <Button variant="quiet" className="-ml-3 self-start text-left" onClick={onDelete}>
           {t('accountLifecycle.deleteRestorable', { days: restoreDays })}
-        </button>
+        </Button>
         <div className="flex justify-end gap-2">
-          <button type="button" className={btnPlain} onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button type="submit" className={btnDanger} disabled={busy || name.trim() !== workspace.name}>
-            {busy && <Spinner size={14} className="border-white/40 border-t-white" />}
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" variant="dangerFill" busy={busy} disabled={name.trim() !== workspace.name}>
             {t('accountLifecycle.leaveAndDelete')}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -115,41 +102,31 @@ export function PurgeDeletedButton({ ws }: { ws: { id: string; name: string } })
 
   return (
     <>
-      <button
-        type="button"
+      <Button
+        size="sm"
+        variant="danger"
         onClick={() => {
           setName('')
           setError(null)
           setOpen(true)
         }}
-        className="shrink-0 rounded-md border border-red-500/40 px-2.5 py-1.5 text-xs text-red-600 transition-colors duration-150 hover:bg-red-500/10"
         data-testid="purge-deleted"
       >
         {t('accountLifecycle.purgeNow')}
-      </button>
+      </Button>
       {open && (
         <Modal open onClose={() => setOpen(false)} title={t('accountLifecycle.purgeTitle', { name: ws.name })}>
           <form onSubmit={purge} className="flex flex-col gap-4">
             <p className="text-sm font-medium text-red-600">{t('accountLifecycle.purgeBody')}</p>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-sub">{t('accountLifecycle.typeName', { name: ws.name })}</span>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoComplete="off"
-                className="w-full rounded-md border border-line bg-app px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              />
-            </label>
-            {error && <p className="text-xs text-red-600">{error}</p>}
+            <Field label={t('accountLifecycle.typeName', { name: ws.name })}>
+              <Input type="text" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+            </Field>
+            {error && <Notice tone="danger">{error}</Notice>}
             <div className="flex justify-end gap-2">
-              <button type="button" className={btnPlain} onClick={() => setOpen(false)}>
-                {t('common.cancel')}
-              </button>
-              <button type="submit" className={btnDanger} disabled={busy || name.trim() !== ws.name}>
-                {busy && <Spinner size={14} className="border-white/40 border-t-white" />}
+              <Button onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
+              <Button type="submit" variant="dangerFill" busy={busy} disabled={name.trim() !== ws.name}>
                 {t('accountLifecycle.purgeConfirm')}
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>

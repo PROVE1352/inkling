@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { db } from './db/index'
 import { pageInRangeSql, currentRange } from './tokenRange'
+import { seesPageSql } from './sight'
 
 /**
  * Which people a connection may name (docs/adr/2766-*). Emails go to signed-in people in the web app only;
@@ -8,15 +9,15 @@ import { pageInRangeSql, currentRange } from './tokenRange'
  * the ids its person cells need: itself, and whoever made, owns, last edited, commented on, is
  * assigned in, voted with their name on or is mentioned in a page of that tree.
  *
- * null = everyone in the workspace (no page-tree limit).
+ * null = everyone in the workspace (no page-tree limit). `exec`: the transaction of a caller that is in one.
  */
-export async function peopleInReach(workspaceId: string, userId: string): Promise<Set<string> | null> {
+export async function peopleInReach(workspaceId: string, userId: string, exec: Pick<typeof db, 'execute'> = db): Promise<Set<string> | null> {
   if (currentRange(userId)?.kind !== 'subtree') return null
-  const rows = (await db.execute(sql`
+  const rows = (await exec.execute(sql`
     WITH inside AS MATERIALIZED (
       SELECT p.id, p.parent_id, p.created_by, p.owner_id, p.edited_by, p.props::text AS props FROM pages p
        WHERE p.workspace_id = ${workspaceId} AND p.deleted_at IS NULL
-         AND (p.scope = 'shared' OR p.created_by = ${userId})
+         AND ${seesPageSql(sql`p`, userId)}
          AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, userId)}
     )
     SELECT m.user_id AS id FROM workspace_members m JOIN users u ON u.id = m.user_id

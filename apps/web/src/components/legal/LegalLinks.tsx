@@ -29,7 +29,7 @@ export function LegalLinks() {
   return (
     <nav
       aria-label={t(docs.length > 0 ? 'legal.linksLabel' : 'legal.contactTitle')}
-      className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs"
+      className="flex flex-wrap items-center justify-center gap-x-3 text-xs [&>a]:inline-flex [&>a]:items-center pointer-coarse:[&>a]:min-h-11 pointer-coarse:[&>a]:min-w-11 pointer-coarse:[&>a]:justify-center"
       data-testid="legal-links"
     >
       {docs.map((d) => (
@@ -117,7 +117,7 @@ export function LegalLanguageSelect() {
       aria-label={t('lang.label')}
       value={getLocaleChoice() ?? ''}
       onChange={(e) => setLocaleChoice((e.target.value || null) as Locale | null)}
-      className="rounded-md border border-line bg-transparent px-2 py-1 text-xs text-sub"
+      className="nd-field max-w-full bg-transparent! text-sub! [field-sizing:content]"
     >
       <option value="">{t('lang.auto')}</option>
       {LOCALES.map((l) => (

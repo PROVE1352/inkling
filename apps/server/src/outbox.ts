@@ -3,7 +3,9 @@ import postgres from 'postgres'
 import { sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { db } from './db/index'
+import { notAwaited } from './db/txGuard'
 import { env } from './env'
+import { errorMessage, errorText } from './errors'
 
 /**
  * Transactional outbox: scheduling and plumbing (docs/adr/1080-*, 1081-*).
@@ -25,11 +27,12 @@ import { env } from './env'
  * scripts) kicks and `drainOutbox` still process rows in-process.
  */
 
-export type OutboxTopic = 'change' | 'notify' | 'webhook' | 'slack' | 'push' | 'automation'
+export type OutboxTopic = 'change' | 'notify' | 'webhook' | 'slack' | 'push' | 'automation' | 'history'
 // 'slack': Slack channel posts and link unfurls of a workspace's Slack app (slack/notify.ts, docs/adr/1802-*)
 // 'push': one web push delivery (notification × browser subscription, push/deliver.ts, docs/adr/2222-*)
 // 'automation': runs of database automations, queued by the 'change' consumer (automations/runner.ts, docs/adr/2240-*)
-export const OUTBOX_TOPICS: OutboxTopic[] = ['change', 'notify', 'webhook', 'slack', 'push', 'automation']
+// 'history': lines of the row history that could not be stored with their 'change' row (rowHistory/store.ts, docs/adr/2820-*)
+export const OUTBOX_TOPICS: OutboxTopic[] = ['change', 'notify', 'webhook', 'slack', 'push', 'automation', 'history']
 export const OUTBOX_CHANNEL = 'inkling_outbox'
 /** Backstop poll: the upper bound of the consumer lag when a notification is lost. */
 export const OUTBOX_POLL_MS = 1_000
@@ -170,7 +173,7 @@ function announce(topic: OutboxTopic): void {
   outboxAnnouncements++
   const p: Promise<unknown> = db
     .execute(sql`SELECT pg_notify(${OUTBOX_CHANNEL}, ${`${topic}:${OUTBOX_ORIGIN}`})`)
-    .catch((err) => log(`[outbox] announce ${topic} failed: ${String(err)}`))
+    .catch((err) => log(`[outbox] announce ${topic} failed: ${errorText(err)}`))
     .finally(() => {
       announceFlight.delete(p)
       const again = announcing.get(topic) === 'again'
@@ -218,7 +221,7 @@ export async function failRow(
   policy: RetryPolicy,
   delayMs?: number,
 ): Promise<'retry' | 'dead'> {
-  const msg = String(error instanceof Error ? error.message : error).slice(0, 300)
+  const msg = errorMessage(error).slice(0, 300)
   if (attempts >= policy.maxAttempts) {
     await exec.execute(sql`
       UPDATE outbox SET state = 'dead', attempts = ${attempts}, last_error = ${msg}, locked_until = NULL, finished_at = now()
@@ -304,7 +307,7 @@ function runOnce(topic: OutboxTopic): Promise<number> {
     .catch(() => 0)
     .then(() => handler())
     .catch((err) => {
-      log(`[outbox] ${topic} pass failed: ${String(err)}`)
+      log(`[outbox] ${topic} pass failed: ${errorText(err)}`)
       return 0
     })
   running.set(topic, next)
@@ -346,10 +349,13 @@ export function wakeAt(topic: OutboxTopic, ms: number): void {
   const cur = timers.get(topic)
   if (cur && cur.at <= at) return
   if (cur) clearTimeout(cur.t)
-  const t = setTimeout(() => {
-    timers.delete(topic)
-    kickOutbox(topic)
-  }, Math.max(0, ms))
+  // asked for inside a pass's transaction (failRow), and runs after it: not part of it
+  const t = notAwaited(() =>
+    setTimeout(() => {
+      timers.delete(topic)
+      kickOutbox(topic)
+    }, Math.max(0, ms)),
+  )
   t.unref?.()
   timers.set(topic, { t, at })
 }
@@ -373,7 +379,7 @@ export async function pendingOutbox(exec: Exec = db): Promise<Record<OutboxTopic
   const rows = (await exec.execute(sql`
     SELECT topic, count(*)::int AS n FROM outbox WHERE state = 'pending' GROUP BY topic
   `)) as unknown as { topic: OutboxTopic; n: number }[]
-  const out: Record<OutboxTopic, number> = { change: 0, notify: 0, webhook: 0, slack: 0, push: 0, automation: 0 }
+  const out: Record<OutboxTopic, number> = { change: 0, notify: 0, webhook: 0, slack: 0, push: 0, automation: 0, history: 0 }
   for (const r of rows) out[r.topic] = Number(r.n)
   return out
 }
@@ -421,7 +427,7 @@ export async function startOutboxWorker(logger?: (msg: string) => void): Promise
       for (const t of OUTBOX_TOPICS) kickOutbox(t)
       if (Date.now() - lastPurge > PURGE_EVERY_MS) {
         lastPurge = Date.now()
-        purgeOutbox().catch((err) => log(`[outbox] purge failed: ${String(err)}`))
+        purgeOutbox().catch((err) => log(`[outbox] purge failed: ${errorText(err)}`))
       }
     }, OUTBOX_POLL_MS)
     pollTimer.unref?.()
@@ -451,7 +457,7 @@ export async function startOutboxWorker(logger?: (msg: string) => void): Promise
         },
       )
     } catch (err) {
-      log(`[outbox] LISTEN failed, polling only: ${String(err)}`)
+      log(`[outbox] LISTEN failed, polling only: ${errorText(err)}`)
     }
   }
   for (const t of OUTBOX_TOPICS) kickOutbox(t)

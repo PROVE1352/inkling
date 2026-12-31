@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { CollectionField, CreateRowsResultDTO } from '@inkling/shared'
+import type { BasisSourceDTO, CollectionField, CreateRowsResultDTO } from '@inkling/shared'
 import { CREATE_ROWS_MAX } from '@inkling/shared'
 import { formatCell, mapWrite, needsMembers, ValueError } from '../collectionQuery/values'
 import type { MappedWrite } from '../collectionQuery/values'
@@ -18,8 +18,11 @@ import {
   today,
 } from './collectionTools'
 import { AfterWrite, call, idArg, text, ToolError, wrapWrite } from './core'
+import { fromArg, parseFrom, staleLine } from './basisText'
+import type { SourceRef } from '../basis'
 import type { CallToolResult, McpServer, ToolCtx } from './core'
 import { printedIds } from './contextTools'
+import { otherRunsText } from './overlap'
 import { cleanText, wrapUntrusted } from './trust'
 
 /**
@@ -90,20 +93,36 @@ export function registerCreateRows(server: McpServer, ctx: ToolCtx): void {
         rows: z.array(z.record(z.string().max(100), z.unknown())).min(1).describe('{ "Title" or property name: value }'),
         template: z.string().max(100).optional(),
         inputs: z.record(z.string().max(200), z.string().max(2000)).optional().describe("Answers to the template's {{input:…}} prompts"),
+        from: fromArg().describe('As in update_row, for every row; "$from" in a row: for that row'),
         key: z.string().trim().min(1).max(100).optional().describe('Retry-safe: the same key and rows again add nothing and return the first result, as long as those rows exist'),
       },
     },
-    wrapWrite(ctx, async ({ collectionId, rows, template, inputs, key }) => {
+    wrapWrite(ctx, async ({ collectionId, rows: given, template, inputs, key, from: fromAll }) => {
+      let rows = given
       if (rows.length > CREATE_ROWS_MAX) {
         return refused(`at most ${CREATE_ROWS_MAX} rows per call; got ${rows.length}. Nothing was written: send them in several calls, each with its own key.`, { max: CREATE_ROWS_MAX })
       }
       const def = (await call(ctx, 'GET', `/api/pages/${collectionId}/collection/query`, { query: { describe: '1' } })).json() as QueryRowsDTO
       const fields: CollectionField[] = def.definitions ?? []
+      // what single rows were written from (docs/adr/3160-*); a property of that name stays a property
+      const own: (SourceRef[] | undefined)[] = []
+      const known = new Map<string, string>()
+      if (!fields.some((f) => f.name === '$from') && rows.some((r) => '$from' in r)) {
+        for (const [i, r] of rows.entries()) {
+          try {
+            own.push(await parseFrom(ctx, r.$from === undefined ? undefined : Array.isArray(r.$from) ? r.$from : [r.$from], known))
+          } catch (err) {
+            throw err instanceof ToolError ? new ToolError(`row ${i + 1}: ${err.message}`) : err
+          }
+        }
+        rows = rows.map(({ $from: _, ...r }) => r)
+      }
+      const from = await parseFrom(ctx, fromAll, known)
       const members = rows.some((r) => needsMembers(fields, r)) ? await loadMembers(ctx, def.workspaceId) : undefined
       const problems: { row: number; message: string }[] = []
       const mapped: MappedWrite[] = rows.map((r, i) => {
         try {
-          const m = mapWrite(fields, r, { userId: ctx.user.id, today: today(), members, connection: connectionKey(ctx.user) || null })
+          const m = mapWrite(fields, r, { userId: ctx.user.id, today: today(), members, connection: connectionKey(ctx.user) || null, newRow: true })
           m.props = Object.fromEntries(Object.entries(m.props).filter(([, v]) => v !== null))
           assertSanitized(fields, m.props)
           return m
@@ -130,7 +149,8 @@ export function registerCreateRows(server: McpServer, ctx: ToolCtx): void {
       const templateId = pickRowTemplate(templates, template)
       const res = await call(ctx, 'POST', `/api/pages/${collectionId}/collection/rows/many`, {
           json: {
-            rows: mapped.map((m, i) => ({ ...(m.title ? { title: m.title } : {}), props: { ...m.props, ...links[i] } })),
+            rows: mapped.map((m, i) => ({ ...(m.title ? { title: m.title } : {}), props: { ...m.props, ...links[i] }, ...(own[i]?.length ? { from: own[i] } : {}) })),
+            ...(from?.length ? { from } : {}),
             ...(templateId !== undefined ? { template: templateId } : {}),
             ...(inputs ? { inputs } : {}),
             ...(key ? { key } : {}),
@@ -160,7 +180,7 @@ export function registerCreateRows(server: McpServer, ctx: ToolCtx): void {
         ), { status: 'repeated', rows: metaRows, gone })
       }
       const filled = await done.read('what the template filled in (query_rows)', () => filledIn(ctx, def.workspaceId, fields, made, mapped, links), [])
-      const { shared, own } = splitShared(filled)
+      const { shared, own: ownFilled } = splitShared(filled)
       const person = await done.read(
         'statuses of the people assigned',
         () => {
@@ -169,9 +189,10 @@ export function registerCreateRows(server: McpServer, ctx: ToolCtx): void {
         },
         [],
       )
+      const others = await otherRunsText(ctx, done, { workspaceId: def.workspaceId, collectionId, fields, rows: made.rows })
       const ac = await contextAfterWrite(ctx, [collectionId], done)
       const used = templates.templates.find((t) => t.id === made.templateId)
-      const lines = made.rows.map((r, i) => `${rows.length > 1 ? `${i + 1} ` : ''}${ids.get(r.id)} v=${r.version}${own[i]?.length ? ` ${own[i].join('; ')}` : ''}`)
+      const lines = made.rows.map((r, i) => `${rows.length > 1 ? `${i + 1} ` : ''}${ids.get(r.id)} v=${r.version}${ownFilled[i]?.length ? ` ${ownFilled[i].join('; ')}` : ''}`)
       const data = [...(shared.length ? [`filled in, every row: ${shared.join('; ')}`] : []), ...lines].join('\n')
       const missing = done.note()
       return withMeta(text(
@@ -182,6 +203,8 @@ export function registerCreateRows(server: McpServer, ctx: ToolCtx): void {
             // template values and the ID prefix are member-written
             filled.some((f) => f.length) ? wrapUntrusted(data, { source: 'rows', id: collectionId.slice(0, 8) }) : data,
             ...person,
+            ...staleLine(made as { basisChanged?: BasisSourceDTO[] }),
+            ...others,
             ...(missing ? [missing] : []),
           ].join('\n'),
         ),

@@ -134,17 +134,19 @@ The app holds up to 16 connections (a pool of 14 since 0.28.3, 10 before, and tw
 
 ### Reading the status summary
 
-Admins see a server status summary at the top of **Admin**, and a one-line banner at the bottom of the
-app when something needs attention (docs/adr/1230-*, 1233-*). The same data is
+Admins see a server status summary at the top of **Admin**, and one line at the bottom of the app when
+something cannot wait (docs/adr/1230-*, 2941-*). The same data is
 `GET /api/admin/status` (admin, browser session only; `?refresh=1` skips the 5-minute cache).
 
 - **Colours.** Green = ok, amber = warning, red = problem, grey = switched off or not set up here.
-  Grey rows never raise the banner. Outside `NODE_ENV=production` the settings checks (secret key,
+  Outside `NODE_ENV=production` the settings checks (secret key,
   `PUBLIC_URL`, cookies, sign-ups, database password, missing sidecar) are grey: they are meant for
   the production server.
-- **The banner** shows the first problem and how many more there are. A problem (item + level) is
-  shown at most once a day per admin and browser; a new problem, or a warning that becomes a
-  problem, shows at once. Opening Admin counts as seeing them. Closing it hides it for the session.
+- **The line at the bottom** is only for what failed or is about to: red rows, a scheduled backup that did
+  not happen, a disk or the instance limit running full. Settings never made, an ordinary new version and
+  other amber rows are shown in Admin alone. It names the first problem and how many more there are, and
+  stays until it is closed or solved. Closed, the same problem (row, level and reason) does not come back
+  on that browser; a worse level, another reason, or the same problem after it was solved does.
 - **Freshness.** Disk space, database size, uploads, large pages, stored secrets and migrations are
   measured at most every 5 minutes ("Checked … ago", **Check again** to measure now). Backup state,
   restarts, errors and settings are read on every request.
@@ -157,7 +159,7 @@ app when something needs attention (docs/adr/1230-*, 1233-*). The same data is
 | Backups · Off-site copy / Encryption | Grey when no `BACKUP_RCLONE_REMOTE` (still worth fixing: 3-2-1 rule). Encryption is amber only when unencrypted sets are copied off-site. The passphrase itself is never shown. | BACKUP.md "Off-site copies with rclone", "Encryption". |
 | Storage · Data disk | Free space on the `DATA_DIR` volume. Amber below 2 × (database + uploads) or 10 %, red below 512 MB or 3 %. | Free space or grow the disk before the database runs out (section "Incidents"). |
 | Storage · Backup disk | Amber below 2 × the last set + `BACKUP_MIN_FREE_MB`, red when the next run would not fit. "Same disk as the data" means one disk holds both. | Lower `BACKUP_KEEP_*`, move the backup volume, add an off-site copy. |
-| Storage · Database / Uploads / Large pages | Facts. Large pages (≥ 1 MiB of state or ≥ 50k tokens, docs/adr/1103-*) are listed per workspace in its settings. | Split long logs into subpages. |
+| Storage · Database / Uploads / Large pages | Facts. Large pages (≥ 1 MiB of state or ≥ 50k tokens, docs/adr/1103-*) are listed per workspace in its settings. "Left over on the disk only" next to the uploads: files that no row of the database names, older than an hour (docs/adr/3190-*); they are never deleted by themselves. | Split long logs into subpages. Many files left over: check that the server uses the right database, and that a restore was complete. |
 | App · Restarts in 24 h | From `DATA_DIR/status/boots.json`. Amber at any restart without a clean shutdown (OOM kill, crash, `docker kill`), or at 3 clean restarts in production; red at 3 unclean ones (crash loop). Deploys count as clean restarts. | `docker compose logs --tail 200 app`; exit 137 = memory (section 2). |
 | App · Errors logged in 24 h | Log records at level error/fatal. Amber at 10 in 24 h, red at 50 in one hour. Only the count is kept. | `docker compose logs app \| grep '"level":50'`. |
 | App · Database schema | Applied migrations vs. the ones this server ships. Red when they differ (e.g. a database restored from a newer release). | Upgrade to the release that wrote the database (section "Upgrades"). |
@@ -461,17 +463,19 @@ Push diffs the live database against `schema.ts` and drops anything not declared
 | `linkPreview.ts` | URL → preview card | 1,000 LRU | 6 h (10 min for failures) |
 | `routes/query.ts` | query-block results per user | 200 LRU | 60 s; key includes workspace version + index epoch |
 | `routes/public.ts` | public page HTML / allowed file ids | 200 entries + 32 MB / 500 + 8 MB | 10 min; key includes `pages.updated_at`; checked after the token/scope gate |
-| `docIndexer.ts` | pending index passes / change signatures | 200 pending / 2,000 signatures | 8–30 s debounce / 10 min TTL; flushed at shutdown |
+| `docIndexer.ts` | pending index passes / change signatures / authors a failed pass owes | 200 pending (bodies that wait: 64 MB together, one of each page stays) / 2,000 signatures / 2,000 pages | 8–30 s debounce / 10 min TTL; flushed at shutdown |
 | `snapshotStore.ts` | last auto-snapshot time per page | 5,000 LRU | only used to skip the 10-min throttle check |
 | `webhooks.ts` | delivery queue, per-workspace counters | 5,000 jobs (200 per workspace) | lost on restart (by design) |
 | `guard.ts` | login failure counters / IP bans | 20,000 per map / bans until expiry | swept every 5 min; reset on restart |
 | `collab.ts` | per-IP socket counts and upgrade timestamps | swept above 1,024 IPs | 10 s window |
 | `hocuspocus.documents` | open Yjs documents | open documents | unloaded when the last client leaves |
 | `context/contextCache.ts` | find_context results per person (ADR 1550), single queries and merged bundles (ADR 1721) | 1,000 LRU + 32 MB (shared) | 5 min; key includes access version, page marker and section index epoch of every searched workspace; a bundle key also the query list, a digest of the extra ranked lists and, with semantic search on, each workspace's vector epoch (ADR 1723) |
+| `md/stateMarkdown.ts` | Markdown of whole pages and versions (ADR 3121) | 500 LRU + 16 MB | 10 min; key is a digest of the page's bytes, or page id + version id; asked after the permission check |
+| `basisMarks.ts` | hashes of what each connection was given of a page or row (ADR 3161) | 20,000 pages + 32 MB | 1 day; lost on restart (by design): then the moment of a write counts |
 | `context/semantic.ts` | semantic search only (off by default): chunk vectors per workspace, query vectors (ADR 1741) | `EMBEDDING_CACHE_MB` (128 MB) for all workspaces; a workspace that does not fit is scored in SQL / 256 query vectors | loaded on the first query, updated after indexer writes / 10 min |
 | `context/embeddings.ts`, `semanticIndexer.ts` | endpoint health and backoff, refused chunks (ADR 1742) | one state / 10,000 refused chunk hashes | backoff 5 s → 10 min; refused chunks until restart |
 | `connectionUsage.ts` | usage numbers per connection and per (workspace, connection) (ADR 1552) | 5,000 + 20,000 LRU | lost on restart (by design) |
-| `context/changeWait.ts` | changes_since calls waiting (ADR 1551) | 256 per process, 4 per connection | 25 s each; released at shutdown |
+| `context/changeWait.ts` | changes_since calls waiting (ADR 1551, 3062) | 256 per process, 64 per account, 16 per connection | 25 s each; released at shutdown |
 | `slack/config.ts` | Slack settings per workspace for the notification consumer (ADR 1802) | 10,000 workspaces | 60 s; dropped when the settings are saved or removed |
 | `routes/forms.ts` | public form answers per form in the last hour (ADR 1822) | 5,000 forms, oldest forgotten first | sliding hour; lost on restart |
 
@@ -595,7 +599,9 @@ only route where a visitor without an account writes data.
 - **Limits:** 10 answers per minute per IP (the `@fastify/rate-limit` route config), 60 form reads per minute per IP,
   and 300 answers per form per hour counted **in memory per process** (several processes multiply it). A body is at
   most 32 KiB, a text answer 5,000 characters. A filled honeypot field is answered like a success and writes nothing.
-- **Guessed tokens** count as failures for the IP ban (`guard.ts`, reason `form-token`), like page link tokens.
+- **Guessed tokens** count as failures for the IP ban (`guard.ts`, reason `form-token`), like page link tokens. The same token
+  from the same IP counts once a window, so a site that still has an address that was turned off bans nobody (docs/adr/3165-*).
+- **Other sites:** pages of any site may send answers (CORS on this one route, without credentials).
 - **Closing:** turning public links off in the workspace settings closes every public form at once. A form also
   closes when its collection is trashed or made private, or when the member who turned the link on can no longer add
   rows (removed from the workspace, or the collection locked against them): each answer is made as that member.
@@ -636,6 +642,7 @@ only route where a visitor without an account writes data.
 - `SINGLE_INSTANCE=0` (also `false`, `off`, `no`) turns the guard off, with a warning at boot. Use it only for a
   deliberate extra process against a live database (a one-off maintenance script), never for a second web server,
   and behind a transaction-mode pooler (PgBouncer `pool_mode=transaction`), where a session lock means nothing.
+  Without the guard open tabs are not told of changes and ask every 15 to 60 s (docs/adr/3125-*, 3127-*).
   Tests are unaffected: they never boot `index.ts`.
 - A 0.15.0 process takes no lock, so the guard cannot see one during a mixed-version overlap. A compose deploy never
   overlaps (stop, then start).
@@ -1480,6 +1487,8 @@ No migration and no new setting for the app (docs/adr/2540-* .. 2551-*; CHANGELO
     `awareness document`, `awareness socket`, `awareness malformed`: the cap that was passed; a message past the
     new-id or the changed-state rate is dropped without a log line)
   - `[inkling] collab socket closed: an update to the inbox`
+  - `[inkling] collab socket closed: it names too many documents` (since 0.36: over 2,000 on one socket). A socket is also read at 1,000 messages
+    a second at most (5,000 at once; it waits, nothing is lost) and may have 500 documents open (docs/adr/3117-*).
 - With a storage limit, two new error lines of the reconnect when a workspace goes over its limit:
   `[inkling] storage close: collecting live connections failed` and
   `[inkling] reconnectWorkspaceForStorage failed`.
@@ -1552,3 +1561,27 @@ Requests a minute, counted in memory by the app and answered with 429 `RATE_LIMI
 - Someone who uses up an address on purpose can delay sign-ins from it, and people there who have not used the app
   for 15 minutes, until the minute is over. Those at work are not affected, unless they send more than 100 requests in that
   minute to addresses that need no sign-in, such as `/api/auth/mode`; a reload sends about three.
+
+## 20. Roles and limited pages (0.36)
+
+### Upgrading to 0.36
+- Migration `0077_page_limits`: four empty tables, functions and triggers on `pages`. No page is rewritten and nothing is limited until someone does it.
+
+### Going back to 0.35
+- The database can stay as it is. 0.35 does not know limited pages and **shows them to nobody**, owners and admins included (docs/adr/3013-*). They are complete, and are back with 0.36.
+- To open them for everyone in 0.35, on purpose, remove the limits first, with either version stopped:
+
+```sql
+BEGIN;
+DELETE FROM page_limits;                       -- add "WHERE workspace_id = '…'" for one workspace
+UPDATE pages SET scope = 'shared' WHERE scope = 'limited';
+UPDATE page_changes SET scope = 'shared' WHERE scope = 'limited';
+COMMIT;
+```
+
+  The second statement keeps pages limited that still have a limit. Public links that a limit turned off do not come back.
+
+### What a limit does not cover
+- Whoever can read the database, the uploads folder, the backups or the logs of the server can read limited pages.
+- Files people exported, downloaded or synced to a folder before the limit stay with them. The browser deletes its offline copy the next time it reaches the server.
+- Backups hold the pages and their limits together. A page restored from a backup of before the limit is open again.

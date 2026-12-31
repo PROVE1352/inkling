@@ -24,6 +24,13 @@ describe('sanitizeHtml (0852)', () => {
     assert.doesNotMatch(out, /url\(/)
   })
 
+  it('keeps the picture of a table cell and takes its address away when it is no http(s) or shared one (2953)', () => {
+    const cell = (url: string) => `<table><tbody><tr><td><p><span class="nd-inline-image" data-inline-content-type="inlineImage" data-url="${url}" data-name="a"><img class="nd-inline-image-img" src="${url}" alt="a"></span></p></td></tr></tbody></table>`
+    const ok = '/api/public/tok/f/00000000-0000-4000-8000-000000000000'
+    assert.equal(clean(cell(ok)), cell(ok))
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', '/api/auth/logout']) assert.doesNotMatch(clean(cell(bad)), /src=|data-url=/)
+  })
+
   it('keeps BlockNote markup intact', () => {
     const html =
       '<div class="bn-block-group" data-node-type="blockGroup"><div class="bn-block-outer" data-id="x">' +

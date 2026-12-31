@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { quickTaskSchema, updateTaskSchema } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { pageTasks, pages } from '../db/schema'
 import { badRequest, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
@@ -19,6 +19,7 @@ import { forgetDocIndex } from '../docIndexer'
 import { reindexPageTasks } from '../md/taskIndex'
 import { findVisiblePage, visibleTo } from '../pageDto'
 import { assertTopLevelInRange } from '../tokenRange'
+import { openToAllCond } from '../sight'
 
 /**
  * Title of the workspace document that collects quick-added tasks (one per workspace, top level
@@ -32,7 +33,7 @@ const TODO_DOC_TITLE: Record<Locale, string> = { en: 'Tasks', ko: '할 일' }
  */
 const TODO_DOC_TITLES = [...new Set(Object.values(TODO_DOC_TITLE))]
 
-const blockIdParam = z.object({ id: z.uuid(), blockId: z.string().min(1).max(100) })
+const blockIdParam = z.object({ id: z.uuid().toLowerCase(), blockId: z.string().min(1).max(100) })
 
 /** Escape markdown special characters: a quick-add title must go in literally. */
 function escapeMd(s: string): string {
@@ -45,7 +46,7 @@ function escapeMd(s: string): string {
  * requests do not create two.
  */
 async function findOrCreateTodoDoc(workspaceId: string, userId: string, locale: Locale): Promise<string> {
-  return db.transaction(async (tx) => {
+  return writeTx(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'todo-doc:' + workspaceId}))`)
     const found = (
       await tx
@@ -57,7 +58,7 @@ async function findOrCreateTodoDoc(workspaceId: string, userId: string, locale: 
             isNull(pages.parentId),
             isNull(pages.deletedAt),
             eq(pages.kind, 'doc'),
-            eq(pages.scope, 'shared'),
+            openToAllCond(pages.scope),
             inArray(pages.title, TODO_DOC_TITLES),
             visibleTo(userId),
           ),

@@ -26,6 +26,7 @@ import { findVisiblePage } from './pageDto'
 import { SESSION_ONLY_MESSAGE } from './tokenPolicy'
 import { bumpVoteEpoch } from './versions'
 import { texts, uuids, votesFields } from './voteRead'
+import { seesPageSql } from './sight'
 
 type Exec = Pick<typeof db, 'execute'>
 
@@ -123,7 +124,7 @@ export async function votesHeardBy(collectionId: string): Promise<string[]> {
       SELECT p.id, p.parent_id, p.workspace_id, p.scope, p.created_by, up.depth + 1 FROM pages p JOIN up ON p.id = up.parent_id WHERE up.depth < 100
     )
     SELECT w.id FROM unnest(${uuids(who)}) AS w(id) JOIN up AS c ON c.depth = 0
-     WHERE (c.scope = 'shared' OR c.created_by = w.id)
+     WHERE ${seesPageSql(sql`c`, sql`w.id`)}
        AND (EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = c.workspace_id AND m.user_id = w.id)
          OR EXISTS (SELECT 1 FROM page_grants g JOIN up ON up.id = g.page_id WHERE g.user_id = w.id))
   `)) as unknown as { id: string }[]

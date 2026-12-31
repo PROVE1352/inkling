@@ -1,3 +1,5 @@
+// run-tests: db-exclusive
+// Cuts most connections of its database, those of the tests beside it too: alone.
 // Sixteen of the same request at once: more than the pool has connections (14, docs/adr/2930-*). A request
 // that holds a transaction and asks the pool for a second connection stops the whole server then, for as
 // long as lock_timeout or idle_in_transaction_session_timeout lets the others hold theirs (10 or 60 s).

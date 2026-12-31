@@ -3,14 +3,18 @@ import './zodConfig'
 import { z } from 'zod'
 import type { WorkspaceCapabilities, WorkspaceTwoFactorStatus } from './workspaceAdmin'
 import type { WorkspaceAccessRole } from './pageAccess'
+import type { RowClaimDTO } from './suggestions'
 import { chartSettingsSchema } from './charts'
 import { formSettingsSchema } from './forms'
 import { mentionConnectionsSchema } from './teamAgents'
+import { QUESTION_OPTIONS_MAX, questionOptionsSchema } from './questions'
+import type { QuestionDTO } from './questions'
 import { filterOpSchema, uniqueIdConfigSchema, viewFilterSchema, votesConfigSchema } from './collectionFields'
 import type { WorkspaceListingDTO } from './workspaceListing'
 import type { PageAiMark } from './aiAccess'
 import type { RootSortDTO } from './sidebar'
 import type { AuthModeLegalDTO, AuthModeLimitsDTO } from './limits'
+import { CLIENT_KEY_RE } from './clientPageId'
 
 // ---------------------------------------------------------------------------
 // Request schemas (shared by server validation and web form validation)
@@ -340,7 +344,7 @@ export type DeleteWorkspaceInput = z.infer<typeof deleteWorkspaceSchema>
 
 /** POST /workspaces/:id/transfer — the member who becomes owner (docs/adr/0911-*). */
 export const transferOwnershipSchema = z.object({
-  userId: z.uuid(),
+  userId: z.uuid().toLowerCase(),
 })
 export type TransferOwnershipInput = z.infer<typeof transferOwnershipSchema>
 
@@ -361,7 +365,7 @@ export type JoinWorkspaceInput = z.infer<typeof joinWorkspaceSchema>
 
 /** Add an existing user to a workspace directly */
 export const addMemberSchema = z.object({
-  userId: z.uuid(),
+  userId: z.uuid().toLowerCase(),
 })
 export type AddMemberInput = z.infer<typeof addMemberSchema>
 
@@ -379,7 +383,7 @@ export const updatePageSchema = z.object({
   icon: z.string().max(16).nullable().optional(),
   coverUrl: z.string().max(500).nullable().optional(),
   aliases: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
-  parentId: z.uuid().nullable().optional(),
+  parentId: z.uuid().toLowerCase().nullable().optional(),
   sortOrder: z.number().finite().optional(),
   /** Move to another section: applies to the page and all descendants. 400 if it conflicts with the new parent's scope */
   scope: pageScopeSchema.optional(),
@@ -418,11 +422,11 @@ export const duplicatePageSchema = z.object({
   /** false: the page alone (a database: its properties, views and row templates, no rows) */
   subpages: z.boolean().optional(),
   /** Where the copy goes: a page of the same workspace, null for the top level. Omitted: next to the original. */
-  parentId: z.uuid().nullable().optional(),
+  parentId: z.uuid().toLowerCase().nullable().optional(),
   /** Section of a copy at the top level (parentId null). Omitted: the original's. */
   scope: pageScopeSchema.optional(),
   /** Checked when given: a page is copied inside its own workspace. */
-  workspaceId: z.uuid().optional(),
+  workspaceId: z.uuid().toLowerCase().optional(),
 })
 
 // ---------------------------------------------------------------------------
@@ -438,6 +442,8 @@ export interface UserDTO {
   origin?: UserOrigin
   /** /auth/me only: whether the email is verified (delegated accounts are exempt → true) */
   emailVerified?: boolean
+  /** /auth/me only: signed in with a password an admin issued and not changed since. Absent otherwise. */
+  passwordTemporary?: true
   /** /auth/me only, for admins: number of pending password reset requests */
   pendingResetRequests?: number
   /** /auth/me only: sign-in methods linked to the account (OpenID Connect, docs/adr/1161-*) */
@@ -543,6 +549,10 @@ export interface PageMetaDTO {
   deletedAt: string | null
   /** Present (true) only when this page carries its own edit lock; descendants inherit it (docs/adr/0970-*). */
   editLocked?: true
+  /** Present (true) only when some roles alone may see the page, by a limit of its own or above it (docs/adr/3012-*). */
+  limited?: true
+  /** Present only in the workspace's page list, on a page with a limit of its own: the names of its roles. */
+  limitedTo?: string[]
   /** Present (true) only when the page is pinned above its siblings, for the whole workspace (docs/adr/2590-*). */
   pinned?: true
   /** Present ('title') only when the page's children are sorted by title (docs/adr/2591-*). */
@@ -682,6 +692,8 @@ export const fieldTypeSchema = z.enum([
   'uniqueId',
   /** who chose the row (docs/adr/2900-*): served as a count, written only by the vote route */
   'votes',
+  /** files and photos uploaded to this server (docs/adr/2952-*, ./filesField) */
+  'files',
 ])
 export type FieldType = z.infer<typeof fieldTypeSchema>
 
@@ -696,7 +708,7 @@ export type SelectOption = z.infer<typeof selectOptionSchema>
 /** relation field config — values are stored in row props as string[] of row (page) ids. */
 export const relationConfigSchema = z.object({
   /** collection page whose rows can be linked (may be the same collection) */
-  targetPageId: z.uuid(),
+  targetPageId: z.uuid().toLowerCase(),
   /** two-way: the paired field on the target collection mirrors links (server keeps them in sync) */
   twoWay: z.boolean().optional(),
   /** id of the paired relation field on the target collection (set by the server) */
@@ -802,8 +814,10 @@ export const viewConfigSchema = z.object({
   titleWidth: z.number().int().min(COLUMN_WIDTH.titleMin).max(COLUMN_WIDTH.max).optional(),
   /** calendar view: which date field places items */
   dateFieldId: z.string().optional(),
-  /** gallery: card cover source ('none' | 'cover' = row page cover | 'firstImage' = first uploaded image) */
-  cardCover: z.enum(['none', 'cover', 'firstImage']).optional(),
+  /** gallery: card cover source ('none' | 'cover' = row page cover | 'firstImage' = first uploaded image | 'field' = first photo of `coverFieldId`) */
+  cardCover: z.enum(['none', 'cover', 'firstImage', 'field']).optional(),
+  /** gallery, `cardCover: 'field'`: the files property (docs/adr/2952-*) */
+  coverFieldId: z.string().max(40).optional(),
   /** gallery: properties shown on cards (ordered) */
   cardFieldIds: z.array(z.string()).max(200).optional(),
   /** gallery: card size */
@@ -890,11 +904,14 @@ export const updateViewSchema = z
 export const CREATE_VIEWS_MAX = 20
 
 export const createPageSchema = z.object({
-  workspaceId: z.uuid(),
-  parentId: z.uuid().nullish(),
+  workspaceId: z.uuid().toLowerCase(),
+  parentId: z.uuid().toLowerCase().nullish(),
   kind: pageKindSchema.optional(),
   title: z.string().max(300).optional(),
-  /** Only meaningful without parentId: the section to create the root page in. Children always inherit the parent's scope */
+  /**
+   * Only meaningful without parentId: the section to create the root page in. Children always inherit the parent's scope;
+   * with a clientKey, 'private' under a shared parent is refused instead (docs/adr/3041-*).
+   */
   scope: pageScopeSchema.optional(),
   /** Create with a date property (id 'date', localized name 'Date'): the global calendar's "New page on this date" */
   date: z
@@ -908,6 +925,11 @@ export const createPageSchema = z.object({
   fields: updateFieldsSchema.shape.fields.optional(),
   /** kind 'collection' only: the views to start with, in this order. Omitted: one table view. */
   views: z.array(createViewSchema).min(1).max(CREATE_VIEWS_MAX).optional(),
+  /**
+   * Browser sessions only (docs/adr/3040-*): the page gets the id both sides derive from this key and the
+   * account, and the same key again answers with the page already made instead of a second one.
+   */
+  clientKey: z.string().regex(CLIENT_KEY_RE).optional(),
 })
 export type CreatePageInput = z.infer<typeof createPageSchema>
 
@@ -932,21 +954,32 @@ export interface CollectionDTO {
 
 export interface RowDTO extends PageMetaDTO {
   props: Record<string, unknown>
+  /** Questions of agents about this row that wait for an answer; absent when there are none. Additive (docs/adr/3074-*). */
+  openQuestions?: number
+  /** The agent at work on this row, or stopped at it within a day; absent when there is none. Additive (docs/adr/3100-*). */
+  claim?: RowClaimDTO
 }
 
 // ---------------------------------------------------------------------------
 // M13 — inline comments · @mentions · notifications
 // ---------------------------------------------------------------------------
 
+/** `blockId` of a comment on the page as a whole: an agent's on a page without text, as most rows of a database are (docs/adr/3070-*). */
+export const WHOLE_PAGE_BLOCK = 'page'
+
 export const createCommentSchema = z.object({
   blockId: z.string().min(1).max(100),
   body: z.string().trim().min(1).max(4000),
   /** The thread root id for a reply; omit for a new thread */
-  threadId: z.uuid().optional(),
+  threadId: z.uuid().toLowerCase().optional(),
   /** User ids @mentioned in the comment body (for notifications) */
-  mentionUserIds: z.array(z.uuid()).max(20).optional(),
+  mentionUserIds: z.array(z.uuid().toLowerCase()).max(20).optional(),
   /** Members' agent connections the comment is handed to (docs/adr/1863-*): only their inbox gets it. */
   mentionConnections: mentionConnectionsSchema.optional(),
+  /** Agent connections only, new threads only: asks the connection's person, with answers to pick from (docs/adr/3070-*). */
+  options: questionOptionsSchema.optional(),
+  /** Browser only, replies only: the option (0-3) picked as the answer; the server writes its text (docs/adr/3072-*). */
+  choice: z.number().int().min(0).max(QUESTION_OPTIONS_MAX - 1).optional(),
 })
 export type CreateCommentInput = z.infer<typeof createCommentSchema>
 
@@ -965,6 +998,15 @@ export interface CommentDTO {
   createdAt: string
   /** OAuth client name when posted through MCP — shown as "<author> (via X)". Additive (docs/adr/0936-*). */
   viaClient?: string | null
+  /** First comment of a thread that is an agent's question. Additive (docs/adr/3070-*). */
+  question?: QuestionDTO
+}
+
+/** POST /pages/:id/comments */
+export interface CreateCommentResult {
+  comment: CommentDTO
+  /** A connection named its own person but could not ask (the comment is posted): why. Additive (docs/adr/3071-*). */
+  notAsked?: string
 }
 
 export type NotificationType =
@@ -1002,6 +1044,10 @@ export type NotificationType =
   | 'workspace_owner'
   /** One of your agent connections created a workspace for you (create_workspace, docs/adr/2596-*). */
   | 'agent_workspace'
+  /** One of your own agent connections asks you something (docs/adr/3070-*). */
+  | 'agent_question'
+  /** The answer to such a question: for the connection that asked; yours when that connection is gone (docs/adr/3073-*). */
+  | 'question_answer'
 export interface NotificationDTO {
   id: string
   type: NotificationType
@@ -1257,6 +1303,8 @@ export interface InkDTO {
 
 /** Stroke outline geometry shared by the web ink layer and the server's PNG renderer (docs/adr/1511-*). */
 export * from './inkStroke'
+/** Page ids a device derives before the server has the page (docs/adr/3040-*). */
+export * from './clientPageId'
 
 // Collection extensions (relations/rollups, batch rows, spreadsheet, sheets sync, iCal)
 export * from './collectionExt'
@@ -1288,6 +1336,8 @@ export * from './blocks'
 // Columns: the columnList / column nodes and width helpers (docs/adr/2420-*)
 export * from './columns'
 export * from './docSchema'
+export * from './inlineImage'
+export * from './tableText'
 
 // Per-user sidebar menu order / visibility (docs/adr/1020-*)
 export * from './sidebar'
@@ -1303,11 +1353,14 @@ export * from './pageAccess'
 // Suggested section edits and section claims (docs/adr/1530-*, 1535-*)
 export * from './suggestions'
 export * from './revert'
+export * from './rowHistory'
+export * from './basis'
 // Chart blocks and chart views: stored format, aggregate shapes, view filters (docs/adr/1600-*)
 export * from './charts'
 export * from './formula'
 // 0.17 field types, view filter tree, sub-items (docs/adr/2140-*, 2142-*, 2144-*)
 export * from './collectionFields'
+export * from './filesField'
 export * from './zoneDay'
 export * from './forms'
 // Page verification with an expiry (docs/adr/1840-*)
@@ -1318,6 +1371,7 @@ export * from './memberStatus'
 export * from './slack'
 // Team agents: board, hand-offs and assignments to a person's connection (docs/adr/1860-*)
 export * from './teamAgents'
+export * from './agentBoard'
 // Suggest-only connections after flagged content (docs/adr/2040-*)
 export * from './taint'
 // What AI connections may do on a page (docs/adr/2760-*)
@@ -1336,3 +1390,9 @@ export * from './workspaceListing'
 export * from './onboarding'
 // Restricted mode (0.22): feature names, error codes, limit DTOs (docs/adr/2500-*)
 export * from './limits'
+// Roles and the pages only some of them see (docs/adr/3012-*)
+export * from './roles'
+// questions of agents (docs/adr/3070-*)
+export * from './questions'
+
+export * from './collectionDelta'

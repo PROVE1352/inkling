@@ -31,8 +31,12 @@ import { useTheme } from '../../lib/theme'
 import { setActiveCanvas } from '../../lib/activeCanvas'
 import { CANVAS_DROP_ID } from '../dnd/AppDnd'
 import type { CollabState } from '../CollabEditor'
+import { useReopen } from '../useReopen'
+import type { BlockedReason } from '../../lib/useCollabDoc'
 import { useCanvasDoc } from './useCanvasDoc'
 import { LOCAL_ORIGIN } from './canvasUndo'
+import { keepParts } from './keepParts'
+import { useBeforeHide } from './useBeforeHide'
 import { useCanvasUndo } from './useCanvasUndo'
 import { useLiveMoves } from './useLiveMoves'
 import type { Box } from './liveMoves'
@@ -135,24 +139,35 @@ type CanvasViewProps = {
   pageId: string
   wsId: string
   me: UserDTO
+  /** page title, kept with the device copy */
+  title?: string
   onCollabChange?: (state: CollabState) => void
   /** Page edit lock denies editing (docs/adr/0970-*): view, pan and zoom only. */
   readOnly?: boolean
 }
 
-// Outer: wraps in ReactFlowProvider so CanvasInner can use useReactFlow.
+// Outer: wraps in ReactFlowProvider so CanvasInner can use useReactFlow, and opens the canvas anew when the sync gate
+// gave its document up (docs/adr/2201-*).
 export function CanvasView(props: CanvasViewProps) {
+  const { epoch, notice, onReopen } = useReopen()
   return (
-    <ReactFlowProvider>
-      <CanvasInner {...props} />
-    </ReactFlowProvider>
+    <div className="flex h-full flex-col">
+      {notice && <div className="shrink-0 px-4 pt-3 sm:px-6">{notice}</div>}
+      <div className="min-h-0 flex-1">
+        <ReactFlowProvider key={epoch}>
+          <CanvasInner {...props} onReopen={onReopen} />
+        </ReactFlowProvider>
+      </div>
+    </div>
   )
 }
 
-function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: CanvasViewProps) {
+function CanvasInner({ pageId, wsId, me, title, onCollabChange, readOnly: locked = false, onReopen }: CanvasViewProps & { onReopen: (why: BlockedReason | null) => void }) {
   const { resolved } = useTheme()
   const reactFlow = useReactFlow()
-  const { doc, provider, cnodes, cedges, status, synced, users } = useCanvasDoc(pageId, me)
+  const { doc, provider, cnodes, cedges, status, synced, users, hadCopy } = useCanvasDoc({ pageId, wsId, title }, me, onReopen)
+  // until the device copy is in the document (a moment) a change would not be kept
+  const readOnly = locked || !provider
 
   const [nodes, setNodes] = useState<Node[]>([])
   const [edges, setEdges] = useState<Edge[]>([])
@@ -161,8 +176,14 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
   const [still, setStill] = useState(false)
 
   const wrapperRef = useRef<HTMLDivElement>(null)
-  /** Starts a new undo step: what follows in this tick is taken back together. */
-  const step = useCanvasUndo(doc, cnodes, cedges, wrapperRef, !readOnly)
+  /** `step` starts a new undo step: what follows in this tick is taken back together. */
+  const { step, join } = useCanvasUndo(doc, cnodes, cedges, wrapperRef, !readOnly)
+  // what I moved, wrote or coloured while somebody else changed the same card is put back into theirs (docs/adr/3170-*)
+  const mayWriteRef = useRef(!readOnly)
+  useLayoutEffect(() => {
+    mayWriteRef.current = !readOnly
+  }, [readOnly])
+  useEffect(() => keepParts(doc, () => mayWriteRef.current), [doc])
   const firstFitRef = useRef(false)
 
   // Drop zone for sidebar pages dragged onto the canvas (AppDnd's canvas-drop target).
@@ -233,7 +254,7 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
 
   // ---- Local → Y commits (LOCAL_ORIGIN; local RF state is synced immediately too) ----
   const commitNodePatch = useCallback(
-    (id: string, patch: { text: string }) => {
+    (id: string, patch: { text: string }, goesOn: boolean) => {
       // Read-only: the server drops this connection's writes, so never diverge the local doc.
       if (readOnly) return
       let updated: CanvasNode | undefined
@@ -241,6 +262,7 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
         const cur = cnodes.get(id) as CanvasNode | undefined
         // (writing what is there already would add an empty undo step)
         if (!cur || cur.text === patch.text) return
+        if (goesOn) join()
         updated = { ...cur, ...patch }
         cnodes.set(id, updated)
       }, LOCAL_ORIGIN)
@@ -251,7 +273,7 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
         )
       }
     },
-    [doc, cnodes, readOnly],
+    [doc, cnodes, readOnly, join],
   )
 
   const addNode = useCallback(
@@ -265,7 +287,7 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
   )
 
   const commitText = useCallback(
-    (id: string, text: string) => commitNodePatch(id, { text }),
+    (id: string, text: string, goesOn = false) => commitNodePatch(id, { text }, goesOn),
     [commitNodePatch],
   )
 
@@ -425,6 +447,7 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
   }, [commitNudged])
   // Leaving the page within that time: layout cleanup runs before useCanvasDoc lets the document go.
   useLayoutEffect(() => () => flushRef.current(), [])
+  useBeforeHide(() => flushRef.current())
 
   const onNodesChange: OnNodesChange = useCallback(
     (changes) => {
@@ -592,7 +615,7 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
       >
         {!synced && (
           <div className="pointer-events-none absolute left-1/2 top-14 z-20 -translate-x-1/2 rounded-full border border-line bg-app px-3 py-1 text-xs text-sub shadow-sm">
-            {t('canvas.connecting')}
+            {t(hadCopy ? 'offline.deviceCopy' : 'canvas.connecting')}
           </div>
         )}
         {fileDropActive && !readOnly && (
@@ -603,7 +626,7 @@ function CanvasInner({ pageId, wsId, me, onCollabChange, readOnly = false }: Can
         {(isDropOver || fileDropActive) && !readOnly && (
           <div className="pointer-events-none absolute inset-0 z-30 rounded-md ring-2 ring-inset ring-accent/40" />
         )}
-        {!readOnly && (
+        {!locked && (
           <Toolbar
             wsId={wsId}
             currentPageId={pageId}

@@ -19,6 +19,17 @@ export function lockRootOf(pages: readonly PageMetaDTO[] | undefined, pageId: st
   return null
 }
 
+/**
+ * Whether the page is read-only for the viewer because of its lock or their level. The server's answer decides. Until it is there, a page
+ * under a lock, and any page of a guest, counts as read-only, except while the live connection says that this person may write: an open page that
+ * somebody locks must not become read-only for a blink, or its editor is taken off and put back and what is typed then is lost.
+ */
+export function readOnlyByLock(a: { lock: Pick<PageLockDTO, 'canEdit'> | undefined; asked: boolean; underLock: boolean; scope: string | undefined }): boolean {
+  if (a.scope !== undefined && a.scope !== 'read-write') return true
+  if (a.lock) return !a.lock.canEdit
+  return a.underLock && a.asked && a.scope !== 'read-write'
+}
+
 /** "Editable by: owner, editors, workspace owners and admins" (or "Everyone can edit"). */
 export function editableByLine(lock: PageLockDTO): string {
   if (lock.people === 'everyone') return t('lock.everyoneEdits')

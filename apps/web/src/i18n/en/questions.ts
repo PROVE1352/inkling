@@ -1,0 +1,22 @@
+// English source strings for questions of agents (docs/adr/3070-* .. 3074-*).
+export default {
+  'questions.title': 'Waiting for your answer',
+  'questions.from': 'Question from your AI ({client})',
+  'questions.fromUnnamed': 'Question from your AI',
+  'questions.fromOther': "Question from {name}'s AI ({client})",
+  'questions.group': 'Answers to pick from',
+  'questions.waiting': 'Waiting for an answer',
+  'questions.optionsText': 'To pick from: {options}',
+  'questions.hint': 'Your pick is posted as a reply. Nothing else changes.',
+  'questions.answered': 'Answered',
+  'questions.answeredWith': 'Answered: {answer}',
+  'questions.write': 'Write an answer',
+  'questions.allow': 'May ask me questions',
+  'questions.allowFailed': 'Could not save. Try again.',
+  'notifications.agentQuestion': 'Question from your AI ({client})',
+  'notifications.agentQuestionUnnamed': 'Question from your AI',
+  'notifications.questionAnswer': "{actor} answered your AI's question",
+  'notifications.questionAnswerKept': 'Your answer is kept here: the app that asked is no longer connected',
+  'errors.QUESTION_CLOSED': 'This question was closed. You can still write a reply.',
+  'errors.QUESTION_ANSWERED': 'This question was answered in the meantime.',
+}

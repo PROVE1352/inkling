@@ -8,7 +8,7 @@
  * parser, and its blocks are checked once more here: known block types only, http(s)/mailto links,
  * https images.
  */
-import { parseHttpUrl } from '@inkling/shared'
+import { INLINE_IMAGE_TYPE, parseHttpUrl } from '@inkling/shared'
 import { getServerEditor } from '../md/editor'
 import type { AnyBlock, Inline, StyledText } from '../md/convert'
 import { mapBlockInlines } from '../md/convert'
@@ -42,6 +42,11 @@ function cleanInlines(inlines: Inline[]): Inline[] {
       const href = safeHref(inl.href)
       if (href && content.length) out.push({ type: 'link', href, content })
       else out.push(...content)
+    } else if (inl.type === INLINE_IMAGE_TYPE) {
+      // a picture in a table cell: the rule of the image blocks below
+      const { url, name } = (inl as unknown as { props: { url: string; name: string } }).props
+      const u = parseHttpUrl(url)
+      if (u && u.protocol === 'https:') out.push({ type: INLINE_IMAGE_TYPE, props: { url: u.href, name: String(name ?? '') } })
     } else if (typeof (inl as { text?: unknown }).text === 'string') {
       out.push(text((inl as { text: string }).text))
     }

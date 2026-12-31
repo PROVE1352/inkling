@@ -42,7 +42,7 @@ export function NavButtons() {
   useShortcutKeys()
   if (!isStandalone()) return null
   const btn =
-    'rounded-md p-1.5 text-sub transition duration-150 hover:bg-hover hover:text-ink active:scale-[.98] disabled:pointer-events-none disabled:opacity-35'
+    'nd-icon-btn disabled:pointer-events-none disabled:opacity-35'
   return (
     <div className="flex shrink-0 items-center" data-nav-buttons>
       <button

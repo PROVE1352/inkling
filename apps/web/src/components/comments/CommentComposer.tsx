@@ -7,6 +7,7 @@ import { isMod } from '../../lib/platform'
 import { loadCommentDraft, saveCommentDraft } from '../../lib/commentDrafts'
 import { ApiError } from '../../api'
 import { useT } from '../../i18n'
+import { buttonClass } from '../ui/Button'
 
 // Comment input — with @mention autocomplete.
 // Detects an `@token` right before the caret and shows member candidates; picking one inserts
@@ -216,7 +217,7 @@ export function CommentComposer({
         }}
         placeholder={placeholder}
         rows={2}
-        className="w-full resize-y rounded border border-line bg-transparent px-2 py-1.5 text-xs text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent read-only:opacity-60"
+        className="nd-field nd-field-solid w-full resize-y py-1.5! read-only:opacity-60"
       />
 
       {options.length > 0 && (
@@ -227,7 +228,7 @@ export function CommentComposer({
               type="button"
               {...optionProps(i)}
             >
-              <span className="truncate text-xs text-ink">{m.name}</span>
+              <span className="truncate text-sm text-ink">{m.name}</span>
               <span className="truncate text-xs text-sub">{statuses.has(m.id) ? `${statusLabel(statuses.get(m.id)!)} · ${m.email}` : m.email}</span>
             </button>
           ))}
@@ -237,7 +238,7 @@ export function CommentComposer({
               type="button"
               {...optionProps(suggestions.length + i)}
             >
-              <span className="truncate text-xs text-ink">{connectionLabel(c)}</span>
+              <span className="truncate text-sm text-ink">{connectionLabel(c)}</span>
               <span className="truncate text-xs text-sub">
                 {statuses.has(c.userId) ? `${statusLabel(statuses.get(c.userId)!)} · ${t('teamAgents.connectionSub')}` : t('teamAgents.connectionSub')}
               </span>
@@ -257,7 +258,7 @@ export function CommentComposer({
           <button
             type="button"
             onClick={cancel}
-            className="nd-tap rounded px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
+            className={buttonClass('quiet', 'sm')}
           >
             {t('common.cancel')}
           </button>
@@ -266,7 +267,7 @@ export function CommentComposer({
           type="button"
           onClick={submit}
           disabled={!value.trim() || busy}
-          className="nd-tap rounded bg-accent px-2.5 py-1 text-xs font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
+          className={buttonClass('primary', 'sm')}
         >
           {submitLabel}
         </button>

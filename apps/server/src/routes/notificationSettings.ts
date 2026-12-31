@@ -20,6 +20,7 @@ import { idParam, requireMembership } from '../helpers'
 import { twoFactorBlockedSql } from '../twoFactorPolicy'
 import { findVisiblePage } from '../pageDto'
 import { liveWorkspace } from '../workspaceLive'
+import { seesPageSql } from '../sight'
 
 /**
  * Notification settings and subscriptions (docs/adr/1001-*, 1004-*). Browser sessions only: an
@@ -62,7 +63,7 @@ async function listSubscriptions(userId: string): Promise<SubscriptionDTO[]> {
      WHERE np.user_id = ${userId} AND ${liveWorkspace(sql`np.workspace_id`)}
        -- a workspace whose 2FA requirement blocks the user is left out (docs/adr/1112-*, 1300-*)
        AND NOT ${twoFactorBlockedSql(sql`np.workspace_id`, userId)}
-       AND (np.root_page_id IS NULL OR (p.deleted_at IS NULL AND (p.scope = 'shared' OR p.created_by = ${userId})))
+       AND (np.root_page_id IS NULL OR (p.deleted_at IS NULL AND ${seesPageSql(sql`p`, userId)}))
      ORDER BY w.name, np.root_page_id NULLS FIRST, p.title
      LIMIT ${MAX_SUBSCRIPTIONS}
   `)) as unknown as (Omit<SubscriptionDTO, 'updatedAt'> & { updatedAt: Date | string })[]

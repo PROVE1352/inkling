@@ -61,7 +61,7 @@ export async function registerAgentTaintRoutes(app: FastifyInstance): Promise<vo
           after: { agentTaintDemote: body.enabled },
         })
       }
-      return { role, settings: await loadPolicy(tx, id) }
+      return { role, settings: await loadPolicy(tx, id, user.id) }
     })
     return { settings: result.settings, role: result.role, can: capabilitiesFor(result.role, result.settings) }
   })

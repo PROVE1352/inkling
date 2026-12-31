@@ -7,6 +7,7 @@ import { aiHiddenIdsSql, hiddenRootsSql, currentAi, isAiRequest, partialTree } f
 import type { db } from './db/index'
 import { AppError, notFound } from './errors'
 import { BoundedLru } from './lru'
+import { assertNothingLimitedBelow, limitsHideHere } from './pageLimits'
 
 /**
  * What AI connections may do on a page (docs/adr/2760-*), as bits of editLock.ts: the bits of the
@@ -193,8 +194,12 @@ export function aiLimited(rule: AiRule): AppError {
   return new AppError(403, 'AI_ACCESS_LIMITED', rule.level === 'edit' ? SAID.read : SAID[rule.level], undefined, { aiLevel: rule.level })
 }
 
-/** Throws AI_PARTIAL_TREE when an AI connection asks about a subtree that has pages hidden from it. */
-export async function assertNothingHiddenBelow(exec: Exec, rootId: string): Promise<void> {
+/**
+ * Throws when the subtree has pages the caller does not see: AI_PARTIAL_TREE for pages hidden from AI connections,
+ * PARTIAL_TREE for pages a limit keeps from the person (docs/adr/3012-*).
+ */
+export async function assertNothingHiddenBelow(exec: Exec, rootId: string, userId: string): Promise<void> {
+  await assertNothingLimitedBelow(exec, rootId, userId)
   if (!isAiRequest()) return
   const s = currentAi()
   if (!s || s.hidden === false) return
@@ -252,10 +257,11 @@ export async function hidesFromAi(exec: Exec, rootId: string): Promise<boolean> 
 }
 
 /**
- * Does this workspace have pages the asking connection does not see (or did not, before they were deleted
+ * Does this workspace have pages the person, or the connection asking, does not see (or did not, before they were deleted
  * for good)? Says only that: vault sync and the export need it so that a local copy is not taken for deleted.
  */
-export async function hidesPagesHere(exec: Exec, workspaceId: string): Promise<boolean> {
+export async function hidesPagesHere(exec: Exec, workspaceId: string, userId: string): Promise<boolean> {
+  if (await limitsHideHere(exec, workspaceId, userId)) return true
   const s = currentAi()
   if (!s || s.hidden === false) return false
   const [r] = (await exec.execute(sql`

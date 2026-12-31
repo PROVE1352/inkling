@@ -10,6 +10,9 @@ import {
 import { Spinner } from '../components/Spinner'
 import { authGate } from '../lib/authGate'
 import { AuthWait } from '../components/AuthWait'
+import { AUTH_PANEL, AuthMessage, AuthScreen } from '../components/auth/AuthScreen'
+import { Button } from '../components/ui/Button'
+import { Notice } from '../components/ui/Notice'
 import { useT } from '../i18n'
 
 // /join/:code — outside RequireAuth. Signed-out visitors go to /login carrying next.
@@ -46,68 +49,36 @@ export function JoinWorkspace() {
     )
   }
 
+  const home = () => navigate('/', { replace: true })
   return (
-    <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <img src="/icon.svg" alt="Inkling" className="h-12 w-12" />
-          <h1 className="text-xl font-bold text-ink">Inkling</h1>
+    <AuthScreen>
+      {preview.isLoading ? (
+        <div className={`${AUTH_PANEL} items-center`}>
+          <Spinner size={24} />
         </div>
-
-        <div className="flex flex-col items-center gap-4 rounded-lg border border-line bg-app p-6 text-center">
-          {preview.isLoading ? (
-            <div className="py-6">
-              <Spinner size={24} />
-            </div>
-          ) : preview.isError || !preview.data ? (
-            <>
-              <p className="text-sm text-ink">{t('join.invalidLink')}</p>
-              <p className="text-xs text-sub">
-                {t('join.invalidLinkHint')}
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate('/', { replace: true })}
-                className="mt-1 rounded-md border border-line px-3 py-2 text-sm text-sub transition duration-150 hover:bg-hover hover:text-ink active:scale-[.98]"
-              >
-                {t('verify.toHome')}
-              </button>
-            </>
-          ) : (
-            <>
-              <WorkspaceAvatar name={preview.data.name} icon={preview.data.icon} size={48} />
-              <div className="flex flex-col gap-1">
-                <p className="text-base font-semibold text-ink">
-                  {preview.data.name}
-                </p>
-                <p className="text-xs text-sub">{t('join.members', { count: preview.data.memberCount })}</p>
-              </div>
-              <p className="text-sm text-sub">{t('join.confirm')}</p>
-              {error && <p className="text-xs text-red-600">{error}</p>}
-              <div className="mt-1 flex w-full gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigate('/', { replace: true })}
-                  className="flex-1 rounded-md border border-line px-3 py-2 text-sm text-sub transition duration-150 hover:bg-hover hover:text-ink active:scale-[.98]"
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  type="button"
-                  onClick={submit}
-                  disabled={join.isPending}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition duration-150 hover:opacity-90 active:scale-[.98] disabled:opacity-60"
-                >
-                  {join.isPending && (
-                    <Spinner size={16} className="border-white/40 border-t-white" />
-                  )}
-                  {t('join.submit')}
-                </button>
-              </div>
-            </>
-          )}
+      ) : preview.isError || !preview.data ? (
+        <AuthMessage title={t('join.invalidLink')} action={<Button onClick={home}>{t('verify.toHome')}</Button>}>
+          {t('join.invalidLinkHint')}
+        </AuthMessage>
+      ) : (
+        <div className={`${AUTH_PANEL} items-center text-center`}>
+          <WorkspaceAvatar name={preview.data.name} icon={preview.data.icon} size={48} />
+          <div className="flex flex-col gap-1">
+            <h2 className="text-base font-semibold text-ink [overflow-wrap:anywhere]">{preview.data.name}</h2>
+            <p className="text-sm text-sub">{t('join.members', { count: preview.data.memberCount })}</p>
+          </div>
+          <p className="text-sm text-ink">{t('join.confirm')}</p>
+          {error && <Notice tone="danger">{error}</Notice>}
+          <div className="flex w-full gap-2">
+            <Button className="flex-1" onClick={home}>
+              {t('common.cancel')}
+            </Button>
+            <Button className="flex-1" variant="primary" busy={join.isPending} onClick={submit}>
+              {t('join.submit')}
+            </Button>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+    </AuthScreen>
   )
 }

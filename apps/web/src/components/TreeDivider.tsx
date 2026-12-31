@@ -14,7 +14,7 @@ export function AiSign({ mark }: { mark: PageAiMark }) {
   const label = t('aiAccess.mark', { level: t(AI_LEVEL_LABEL[mark.level]) })
   const Icon = mark.level === 'none' ? EyeOffIcon : AgentIcon
   return (
-    <span role="img" aria-label={label} title={label} className="ml-1 inline-block align-[-1px] text-sub">
+    <span role="img" aria-label={label} title={label} className="shrink-0 text-sub">
       <Icon size={12} aria-hidden />
     </span>
   )
@@ -37,6 +37,8 @@ export function TreeDivider({
   /** the field for its name, while it is open */
   children?: ReactNode
 }) {
+  // A name says by itself that something new starts; only a line without one is drawn (docs/adr/2950-*).
+  const named = !!children || !!page.dividerLabel
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: dividerDragId(page.id), disabled: fixed })
   return (
     <div
@@ -55,14 +57,21 @@ export function TreeDivider({
               onMenu({ x: e.clientX, y: e.clientY })
             }
       }
-      className={`group/line relative pb-1 pr-1 pt-1.5 ${fixed ? '' : 'cursor-grab'} ${isDragging ? 'opacity-40' : ''}`}
-      style={{ paddingLeft: 8 + depth * 14 }}
+      className={`group/line relative mr-1 flex items-center gap-1 text-xs font-medium leading-4 text-sub ${
+        named ? 'mt-2 min-h-7' : 'min-h-[1.0625rem]'
+      } ${fixed ? '' : 'cursor-grab'} ${isDragging ? 'opacity-40' : ''}`}
+      // the name and the line start where the icons of the rows under them do
+      style={{ paddingLeft: 15 + depth * 14 }}
     >
       {children || (
-        <div className="flex min-h-4 items-center gap-1 px-0.5 pb-0.5 text-xs leading-4 text-sub">
-          <span className="min-w-0 truncate" data-full-title={page.dividerLabel}>
-            {page.dividerLabel}
-          </span>
+        <>
+          {page.dividerLabel ? (
+            <span className="min-w-0 truncate" data-full-title={page.dividerLabel}>
+              {page.dividerLabel}
+            </span>
+          ) : (
+            <span className="h-px min-w-0 flex-1 bg-sub/25 transition-colors duration-150 group-hover/line:bg-sub/60" />
+          )}
           {page.aiSection && <AiSign mark={page.aiSection} />}
           {!fixed && (
             <button
@@ -82,9 +91,8 @@ export function TreeDivider({
               <MoreHorizontalIcon size={14} />
             </button>
           )}
-        </div>
+        </>
       )}
-      <div className="h-px bg-line transition-colors duration-150 group-hover/line:bg-sub/50" />
     </div>
   )
 }
@@ -98,7 +106,7 @@ export function DividerGap({ depth, onAdd, onMiss }: { depth: number; onAdd: () 
     <div className="group/gap absolute inset-x-0 -top-[3px] z-10 h-1.5 pointer-coarse:hidden" onClick={onMiss} data-testid="divider-gap">
       <div
         className="pointer-events-none absolute inset-x-0 top-[2px] flex h-px items-center opacity-0 transition-opacity duration-150 group-hover/gap:opacity-100 group-hover/gap:delay-200"
-        style={{ paddingLeft: 4 + depth * 14 }}
+        style={{ paddingLeft: depth * 14 }}
       >
         <button
           type="button"
@@ -110,7 +118,7 @@ export function DividerGap({ depth, onAdd, onMiss }: { depth: number; onAdd: () 
             e.stopPropagation()
             onAdd()
           }}
-          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line bg-app text-sub hover:border-accent hover:text-accent group-hover/gap:pointer-events-auto"
+          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-pop text-sub shadow-sm hover:text-accent group-hover/gap:pointer-events-auto"
         >
           <PlusIcon size={11} />
         </button>

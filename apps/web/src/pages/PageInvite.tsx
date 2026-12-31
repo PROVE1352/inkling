@@ -6,6 +6,9 @@ import { levelLabel } from '../lib/pageAccess'
 import { Spinner } from '../components/Spinner'
 import { authGate } from '../lib/authGate'
 import { AuthWait } from '../components/AuthWait'
+import { AUTH_PANEL, AuthMessage, AuthScreen } from '../components/auth/AuthScreen'
+import { Button } from '../components/ui/Button'
+import { Notice } from '../components/ui/Notice'
 import { useT } from '../i18n'
 
 // /invite/page/:token — an invitation to one page tree for an address without an account
@@ -42,84 +45,57 @@ export function PageInvite() {
     })
 
   const inv = preview.data
+  const home = () => navigate('/', { replace: true })
   return (
-    <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <img src="/icon.svg" alt="Inkling" className="h-12 w-12" />
-          <h1 className="text-xl font-bold text-ink">Inkling</h1>
+    <AuthScreen>
+      {preview.isLoading ? (
+        <div className={`${AUTH_PANEL} items-center`}>
+          <Spinner size={24} />
         </div>
-
-        <div className="flex flex-col items-center gap-4 rounded-lg border border-line bg-app p-6 text-center">
-          {preview.isLoading ? (
-            <div className="py-6">
-              <Spinner size={24} />
+      ) : preview.isError || !inv ? (
+        <AuthMessage title={t('pageInvite.invalid')} action={<Button onClick={home}>{t('verify.toHome')}</Button>}>
+          {t('pageInvite.invalidHint')}
+        </AuthMessage>
+      ) : (
+        <div className={`${AUTH_PANEL} text-center`}>
+          <div className="flex flex-col gap-1.5">
+            <h2 className="text-base font-semibold text-ink">{t('pageInvite.title')}</h2>
+            <p className="text-sm leading-relaxed text-ink [overflow-wrap:anywhere]">
+              {inv.invitedBy
+                ? t('pageInvite.body', { inviter: inv.invitedBy, page: inv.pageTitle || t('common.untitled'), workspace: inv.workspaceName })
+                : t('pageInvite.bodyNoInviter', { page: inv.pageTitle || t('common.untitled'), workspace: inv.workspaceName })}
+            </p>
+          </div>
+          <div className="flex flex-col gap-1 text-xs leading-relaxed text-sub">
+            <span>{t('pageInvite.level', { level: levelLabel(inv.level) })}</span>
+            <span>{t('pageInvite.guestNote')}</span>
+          </div>
+          {!inv.emailMatches && (
+            <div className="text-left">
+              <Notice tone="warn">{t('pageInvite.emailMismatch')}</Notice>
             </div>
-          ) : preview.isError || !inv ? (
-            <>
-              <p className="text-sm text-ink">{t('pageInvite.invalid')}</p>
-              <p className="text-xs text-sub">{t('pageInvite.invalidHint')}</p>
-              <button
-                type="button"
-                onClick={() => navigate('/', { replace: true })}
-                className="mt-1 rounded-md border border-line px-3 py-2 text-sm text-sub transition duration-150 hover:bg-hover hover:text-ink active:scale-[.98]"
-              >
-                {t('verify.toHome')}
-              </button>
-            </>
+          )}
+          {error && (
+            <div className="text-left">
+              <Notice tone="danger">{error}</Notice>
+            </div>
+          )}
+          {inv.emailMatches ? (
+            <div className="flex gap-2">
+              <Button className="flex-1" onClick={home}>
+                {t('common.cancel')}
+              </Button>
+              <Button className="flex-1" variant="primary" busy={accept.isPending} onClick={submit}>
+                {t('pageInvite.accept')}
+              </Button>
+            </div>
           ) : (
-            <>
-              <p className="text-base font-semibold text-ink">{t('pageInvite.title')}</p>
-              <p className="text-sm text-ink">
-                {inv.invitedBy
-                  ? t('pageInvite.body', { inviter: inv.invitedBy, page: inv.pageTitle || t('common.untitled'), workspace: inv.workspaceName })
-                  : t('pageInvite.bodyNoInviter', { page: inv.pageTitle || t('common.untitled'), workspace: inv.workspaceName })}
-              </p>
-              <div className="flex flex-col gap-1 text-xs text-sub">
-                <span>{t('pageInvite.level', { level: levelLabel(inv.level) })}</span>
-                <span>{t('pageInvite.guestNote')}</span>
-              </div>
-              {!inv.emailMatches && (
-                <p className="rounded-md border border-line bg-hover/40 px-3 py-2 text-xs text-ink">
-                  {t('pageInvite.emailMismatch')}
-                </p>
-              )}
-              {error && <p className="text-xs text-red-600">{error}</p>}
-              <div className="mt-1 flex w-full gap-2">
-                {inv.emailMatches ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => navigate('/', { replace: true })}
-                      className="flex-1 rounded-md border border-line px-3 py-2 text-sm text-sub transition duration-150 hover:bg-hover hover:text-ink active:scale-[.98]"
-                    >
-                      {t('common.cancel')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={submit}
-                      disabled={accept.isPending}
-                      className="flex flex-1 items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition duration-150 hover:opacity-90 active:scale-[.98] disabled:opacity-60"
-                    >
-                      {accept.isPending && <Spinner size={16} className="border-white/40 border-t-white" />}
-                      {t('pageInvite.accept')}
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={switchAccount}
-                    disabled={logout.isPending}
-                    className="flex-1 rounded-md border border-line px-3 py-2 text-sm text-ink transition duration-150 hover:bg-hover active:scale-[.98] disabled:opacity-60"
-                  >
-                    {t('pageInvite.signOut')}
-                  </button>
-                )}
-              </div>
-            </>
+            <Button onClick={switchAccount} busy={logout.isPending}>
+              {t('pageInvite.signOut')}
+            </Button>
           )}
         </div>
-      </div>
-    </div>
+      )}
+    </AuthScreen>
   )
 }

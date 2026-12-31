@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import * as Y from 'yjs'
 import { applyStoredState } from '../yState'
 import { db } from '../db/index'
-import { adoptIndexedStamp, docIndexIdle, indexedStamp, scheduleDocIndex } from '../docIndexer'
+import { adoptIndexedStamp, docIndexIdle, indexedStamp, indexStoredBody } from '../docIndexer'
 import { liveDoc, liveDocStamp } from '../liveConnections'
 import { blocksToMarkdown, stateToBlocks } from '../md/convert'
 import { mentionKeysInDoc } from '../md/notation'
@@ -217,7 +217,7 @@ async function adopt(pageId: string, d: Decoded): Promise<void> {
     sectionSourceStats.adopted++
   } else if (docIndexIdle(pageId)) {
     sectionSourceStats.reindexed++
-    void scheduleDocIndex(pageId, d.state, false, d.stamp)
+    void indexStoredBody(pageId, d.state, false, d.stamp)
   }
 }
 

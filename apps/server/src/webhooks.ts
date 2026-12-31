@@ -47,6 +47,8 @@ import type { BundleChange, UpdateBundle } from './webhookBundle'
 import { enabledHooks, HOOK_CACHE_TTL_MS, hookTarget, invalidateWebhookCache, sectionExists, targetCoverage } from './webhookTargets'
 import type { CachedHook } from './webhookTargets'
 import { liveWorkspace } from './workspaceLive'
+import { openToAll, openToAllCond } from './sight'
+import { errorText } from './errors'
 
 export { invalidateWebhookCache }
 
@@ -359,7 +361,7 @@ async function resolveEvent(event: WebhookEventInput, hook: HookRow): Promise<Re
       .where(eq(pages.id, ev.pageId))
       .limit(1)
   )[0]
-  if (!page || page.deletedAt || page.scope !== 'shared') return null
+  if (!page || page.deletedAt || !openToAll(page)) return null
   if (page.workspaceId !== hookWorkspaceId || page.workspaceId !== ev.workspaceId) return null
 
   const ids = [ev.actorId, ...(ev.mentionedUserIds ?? [])].filter((x): x is string => !!x)
@@ -457,7 +459,7 @@ async function resolveDigest(ev: WebhookEventInput, hookWorkspaceId: string): Pr
         inArray(pages.id, ids),
         eq(pages.workspaceId, hookWorkspaceId),
         sql`${pages.deletedAt} is null`,
-        eq(pages.scope, 'shared'),
+        openToAllCond(pages.scope),
       ),
     )
   if (rows.length === 0) return null
@@ -894,7 +896,7 @@ function notePrune(hookId: string): void {
        WHERE hook_id = ${hookId}::uuid
          AND id < (SELECT id FROM webhook_deliveries WHERE hook_id = ${hookId}::uuid ORDER BY id DESC OFFSET ${WEBHOOK_DELIVERY_KEEP - 1} LIMIT 1)
     `)
-    .catch((err) => log(`[webhooks] prune failed: ${String(err)}`))
+    .catch((err) => log(`[webhooks] prune failed: ${errorText(err)}`))
 }
 
 /** Fault injection for the crash tests: runs after the HTTP call, before the row is finished. */
@@ -933,10 +935,10 @@ async function runJob(r: ClaimedRow): Promise<void> {
     await settle(r, 'dead', result.error, rec('failed'))
     await recordFailure(hook, result.error)
   } catch (err) {
-    log(`[webhooks] job failed: ${String(err)}`)
+    log(`[webhooks] job failed: ${errorText(err)}`)
     try {
-      if (used < WEBHOOK_RETRY.maxAttempts) await retryLater(r, backoff(used), String(err))
-      else await settle(r, 'dead', String(err))
+      if (used < WEBHOOK_RETRY.maxAttempts) await retryLater(r, backoff(used), errorText(err))
+      else await settle(r, 'dead', errorText(err))
     } catch {
       // the lease expires and another pass retries it
     }
@@ -1144,7 +1146,7 @@ const emitting = new Set<Promise<unknown>>()
  * Never throws and never blocks the caller's request.
  */
 export function emitWebhookEvent(ev: WebhookEventInput): void {
-  const p = enqueueWebhookEvent(db, ev).catch((err) => log(`[webhooks] emit failed: ${String(err)}`))
+  const p = enqueueWebhookEvent(db, ev).catch((err) => log(`[webhooks] emit failed: ${errorText(err)}`))
   emitting.add(p)
   void p.finally(() => emitting.delete(p))
 }

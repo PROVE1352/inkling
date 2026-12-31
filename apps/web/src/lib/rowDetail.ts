@@ -1,10 +1,10 @@
-import type { CollectionField, CollectionViewDTO, RowRefDTO, ViewConfig } from '@inkling/shared'
+import type { CollectionField, CollectionViewDTO, RowDTO, RowRefDTO, ViewConfig } from '@inkling/shared'
 import { patchRowProps, revertRowProps, type FieldUndo } from './optimistic'
 
 /** One database row with what its properties need to be shown and edited (GET /pages/:id/row?raw=1). */
 export type RowDetail = {
   fields: CollectionField[]
-  row: { id: string; props: Record<string, unknown> }
+  row: { id: string; props: Record<string, unknown> } & Pick<RowDTO, 'claim' | 'openQuestions'>
   refs?: Record<string, RowRefDTO>
   /** order and hidden properties of the first view with columns; null = no such view */
   view: Pick<ViewConfig, 'columnOrder' | 'hiddenFields'> | null
@@ -14,7 +14,7 @@ export type RowDetail = {
 
 type Bundle = {
   collection: { fields: CollectionField[]; views: Pick<CollectionViewDTO, 'type' | 'config'>[] }
-  rows: { id: string; props: Record<string, unknown> }[]
+  rows: ({ id: string; props: Record<string, unknown> } & Pick<RowDTO, 'claim' | 'openQuestions'>)[]
   refs?: Record<string, RowRefDTO>
   people?: Record<string, string>
 }
@@ -25,7 +25,7 @@ export function rowDetailFrom(bundle: Bundle | undefined, rowId: string): RowDet
   if (!bundle || !row) return undefined
   return {
     fields: bundle.collection.fields,
-    row: { id: row.id, props: row.props },
+    row: { id: row.id, props: row.props, ...(row.claim ? { claim: row.claim } : {}), ...(row.openQuestions ? { openQuestions: row.openQuestions } : {}) },
     refs: bundle.refs,
     view: bundle.collection.views.find((v) => v.type !== 'form' && v.type !== 'chart')?.config ?? null,
     people: bundle.people,

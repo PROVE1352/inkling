@@ -17,21 +17,20 @@ import { OPTION_BADGE_CLASS } from '../../lib/optionColors'
 import { PASTE_MAX_ROWS, planStart, readStartText, START_TYPES, type StartColumn, type StartProblem, type StartTable, type StartType } from '../../lib/startTable'
 import { START_USES, startUseTable, startUseViews } from '../../lib/startUses'
 import { toast } from '../../lib/toast'
-import { useDismiss } from '../../lib/useDismiss'
+import { useDialogFocus } from '../../lib/dialogFocus'
 import { useOnboarding } from '../../onboarding/api'
 import { FieldValue } from '../collection/cells/FieldValue'
 import { VoteCell } from '../collection/cells/VoteCell'
 import { ImportModal } from '../collection/ImportModal'
 import { FIELD_TYPE_LABEL, S, VIEW_TYPE_LABEL } from '../collection/strings'
 import { XIcon } from '../Icons'
+import { buttonClass } from '../ui/Button'
 import { Spinner } from '../Spinner'
 
 const PREVIEW_ROWS = 20
 
-const plainButton =
-  'inline-flex h-11 items-center justify-center rounded-lg border border-line px-4 text-sm text-ink hover:bg-hover disabled:opacity-60'
-const smallButton =
-  'inline-flex h-9 items-center rounded-lg border border-line px-3 text-[13px] text-sub hover:bg-hover hover:text-ink disabled:opacity-60 pointer-coarse:h-11'
+const plainButton = buttonClass()
+const smallButton = buttonClass('quiet', 'sm')
 
 /** "Ava, Noah" as the votes of a use's example row: the first of them is me. */
 const exampleNames = (raw: string) => raw.split(',').map((s) => s.trim()).filter(Boolean)
@@ -79,16 +78,12 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
 
   const boxRef = useRef<HTMLDivElement>(null)
   const ids = useId()
-  // where the keyboard was: it goes back there when the screen closes without a new page
-  const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
-
   const close = () => {
     if (busy) return
     closeNewDatabase()
-    if (request.onCancel) request.onCancel()
-    else if (opener?.isConnected) opener.focus({ preventScroll: true })
+    request.onCancel?.()
   }
-  useDismiss(boxRef, !leaving, close, false)
+  const keys = useDialogFocus({ box: boxRef, open: !leaving, onClose: close })
   useEffect(() => {
     boxRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
   }, [])
@@ -222,20 +217,10 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
           : t(table.kind === 'items' ? 'newDb.noteItems' : 'newDb.noteSheet', { count: table.rows.length })
   const rows = table.rows.length ? table.rows.slice(0, PREVIEW_ROWS) : [[], []]
 
-  // Tab stays in the screen
-  const trapTab = (e: React.KeyboardEvent) => {
-    if (e.key !== 'Tab' || importing) return
-    const box = boxRef.current
-    const all = [...(box?.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex="0"]') ?? [])].filter((x) => !x.hasAttribute('disabled') && x.offsetParent !== null)
-    const edge = e.shiftKey ? all[0] : all[all.length - 1]
-    if (!all.length || (document.activeElement !== edge && box?.contains(document.activeElement) && document.activeElement !== box)) return
-    e.preventDefault()
-    ;(e.shiftKey ? all[all.length - 1] : all[0]).focus()
-  }
-
   return createPortal(
     <>
       <div
+        {...keys}
         className={`nd-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/40 sm:p-4 ${leaving ? 'nd-out' : ''}`}
         onMouseDown={(e) => {
           // a press beside the screen closes it, unless something was typed or pasted
@@ -249,20 +234,19 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
           aria-labelledby={`${ids}-title`}
           tabIndex={-1}
           data-testid="new-database"
-          onKeyDown={trapTab}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             if (e.dataTransfer.files.length) e.preventDefault()
             openFile(e.dataTransfer.files)
           }}
-          className={`nd-dialog flex h-full w-full max-w-[920px] flex-col gap-7 overflow-y-auto bg-app px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))] text-ink shadow-2xl outline-none sm:h-auto sm:max-h-full sm:rounded-xl sm:border sm:border-line sm:p-8 ${leaving ? 'nd-out' : ''}`}
+          className={`nd-dialog flex h-full w-full max-w-[920px] flex-col gap-5 overflow-y-auto bg-app px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))] text-ink shadow-2xl outline-none sm:h-auto sm:max-h-full sm:rounded-[var(--radius-xl)] sm:p-7 ${leaving ? 'nd-out' : ''}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 id={`${ids}-title`} className="min-w-0 text-[26px] font-bold leading-tight tracking-tight sm:text-[32px]">
+            <h1 id={`${ids}-title`} className="min-w-0 text-2xl font-bold leading-tight">
               {t('newDb.title')}
             </h1>
-            <div className="flex items-center gap-2 max-sm:w-full">
-              <button type="button" onClick={makeBlank} disabled={!!busy} className={`${plainButton} max-sm:flex-1`}>
+            <div className="flex items-center gap-2 max-sm:ml-auto">
+              <button type="button" onClick={makeBlank} disabled={!!busy} className={plainButton}>
                 {t('newDb.blank')}
               </button>
               <button
@@ -270,14 +254,14 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
                 onClick={close}
                 disabled={!!busy}
                 aria-label={t('common.close')}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
+                className="nd-icon-btn nd-tap"
               >
                 <XIcon size={18} />
               </button>
             </div>
           </div>
 
-          <div role="group" aria-label={t('newDb.uses')} className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(130px,1fr))]">
+          <div role="group" aria-label={t('newDb.uses')} className="grid grid-cols-2 gap-1.5 sm:grid-cols-[repeat(auto-fit,minmax(130px,1fr))]">
             {START_USES.map((u) => {
               const on = !pasted && u.id === use.id
               return (
@@ -287,19 +271,17 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
                   aria-pressed={on}
                   disabled={!!busy}
                   onClick={() => pickUse(u.id)}
-                  className={`flex min-h-[72px] flex-col gap-1 rounded-lg border px-3.5 py-3 text-left ${
-                    on ? 'border-accent bg-accent-soft' : 'border-line bg-side hover:bg-hover'
-                  }`}
+                  className="nd-db-tile flex-col items-start! justify-center gap-0.5! py-2.5!"
                 >
-                  <span className="text-[15px] font-semibold">{u.text[locale].name}</span>
-                  <span className="text-xs leading-snug text-sub">{u.text[locale].hint}</span>
+                  <span>{u.text[locale].name}</span>
+                  <span className="text-xs font-normal leading-snug text-sub">{u.text[locale].hint}</span>
                 </button>
               )
             })}
           </div>
 
           <div className="flex flex-col gap-2.5">
-            <label htmlFor={`${ids}-paste`} className="text-[15px] font-semibold">
+            <label htmlFor={`${ids}-paste`} className="text-sm font-semibold">
               {t('newDb.paste')}
             </label>
             <textarea
@@ -314,9 +296,9 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
               }}
               placeholder={t('newDb.pastePlaceholder')}
               spellCheck={false}
-              className="min-h-24 w-full shrink-0 resize-y rounded-lg border border-line bg-side px-3.5 py-3 text-base leading-relaxed text-ink outline-none placeholder:text-sub focus-visible:border-accent sm:text-sm"
+              className="nd-field min-h-20 w-full shrink-0 resize-y py-2!"
             />
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-x-1 gap-y-2">
               <button type="button" disabled={!!busy} onClick={() => changeText(t('newDb.sampleSheet'))} className={smallButton}>
                 {t('newDb.trySheet')}
               </button>
@@ -331,7 +313,7 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
 
           <div className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="text-[15px] font-semibold">{t('newDb.preview')}</h2>
+              <h2 className="text-sm font-semibold">{t('newDb.preview')}</h2>
               <span aria-live="polite" className="text-[13px] text-sub">
                 {note}
               </span>
@@ -351,12 +333,12 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
                 </label>
               )}
             </div>
-            <div className="max-h-[420px] shrink-0 overflow-auto rounded-[10px] border border-line" tabIndex={0} role="region" aria-label={t('newDb.preview')}>
+            <div className="max-h-[420px] shrink-0 overflow-auto rounded-[var(--radius-md)]" tabIndex={0} role="region" aria-label={t('newDb.preview')}>
               <table className="w-full border-separate border-spacing-0 text-sm" style={{ minWidth: Math.max(table.columns.length * 150, 320) }}>
                 <thead>
                   <tr>
                     {table.columns.map((c, i) => (
-                      <th key={i} scope="col" className="border-b border-r border-line bg-side px-3 py-2 text-left font-semibold last:border-r-0">
+                      <th key={i} scope="col" className="nd-grid-head rounded-none! px-3 py-1 text-left first:rounded-l-[var(--radius-md)]! last:rounded-r-[var(--radius-md)]!">
                         <div className="flex min-h-[30px] items-center justify-between gap-2">
                           <span className="whitespace-nowrap">{c.name}</span>
                           {i > 0 && (
@@ -368,7 +350,7 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
                                 setTypes((v) => ({ ...v, [i]: e.target.value as StartType }))
                                 setError(null)
                               }}
-                              className="rounded-md border border-line bg-accent-soft px-2 py-1.5 text-xs font-normal text-ink pointer-coarse:py-3"
+                              className="nd-field nd-db-field text-[13px]! font-normal"
                             >
                               {START_TYPES.map((type) => (
                                 <option key={type} value={type}>
@@ -392,7 +374,7 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
                         // a value the type cannot hold is shown as it is, in red (a use's examples never are)
                         const bad = !!field && !!raw && value === undefined && table.kind !== 'use' && !table.tooMany
                         return (
-                          <td key={i} className="h-[46px] max-w-[320px] truncate border-b border-r border-line px-3 last:border-r-0 group-last:border-b-0">
+                          <td key={i} className="h-10 max-w-[320px] truncate border-b border-(--nd-grid-line) px-3 group-last:border-b-0">
                             {bad ? <span className="text-red-600">{raw}</span> : <Cell field={field} value={value} raw={raw} example={table.kind === 'use'} />}
                           </td>
                         )
@@ -416,7 +398,7 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
                 type="button"
                 onClick={makeTable}
                 disabled={!!busy || !!problem}
-                className="inline-flex h-[46px] items-center gap-2 rounded-lg bg-accent px-[22px] text-[15px] font-bold text-white hover:opacity-90 disabled:opacity-60"
+                className={buttonClass('primary')}
               >
                 {busy && <Spinner size={16} />}
                 {busy ?? t('newDb.make')}
@@ -429,14 +411,14 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
                   setAiOpen((v) => !v)
                   setCopied(null)
                 }}
-                className={`${plainButton} !h-[46px]`}
+                className={plainButton}
               >
                 {t('newDb.ai')}
               </button>
             </div>
             {aiOpen && (
-              <div className="flex flex-col gap-2.5 rounded-[10px] border border-line bg-side p-4 sm:p-[18px]">
-                <label htmlFor={`${ids}-ask`} className="text-[15px] font-semibold">
+              <div className="flex flex-col gap-2.5 rounded-[var(--radius-lg)] bg-hover p-4">
+                <label htmlFor={`${ids}-ask`} className="text-sm font-semibold">
                   {t('newDb.askLabel')}
                 </label>
                 <input
@@ -447,7 +429,7 @@ export default function StartScreen({ request, leaving }: { request: NewDatabase
                     setCopied(null)
                   }}
                   placeholder={t('newDb.askPlaceholder')}
-                  className="h-11 w-full rounded-lg border border-line bg-app px-3.5 text-base text-ink outline-none placeholder:text-sub focus-visible:border-accent sm:text-sm"
+                  className="nd-field w-full"
                 />
                 <p className="select-all rounded-lg bg-app px-3.5 py-3 text-sm leading-relaxed text-sub">{prompt}</p>
                 <div className="flex flex-wrap items-center gap-3">

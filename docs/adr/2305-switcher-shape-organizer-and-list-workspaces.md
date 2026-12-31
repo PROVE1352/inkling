@@ -18,9 +18,11 @@ grouping without a new tool.
   last one used or all are archived. There is no keyboard shortcut per workspace to align.
 - **Organizer** (`WorkspaceOrganizer`), in a dialog from the switcher and in Settings › Sidebar: groups
   (add, rename, ↑/↓, archive all / unarchive all, delete), workspaces per group with the sidebar
-  settings' sortable rows (drag handle and ↑/↓, ADR 1020) inside a group, a select to move to another
-  group, an archive button; the archived list with "Unarchive". Dragging across groups is not offered:
-  the sortable pattern of the sidebar settings is one list per context.
+  settings' sortable rows (drag handle and ↑/↓, ADR 1020) inside a group, a menu with the other
+  groups, archive; the archived list with "Unarchive". A workspace is dragged across groups since 0.41.2:
+  the headings stand in the same sortable list as the rows (`dropInList`), so a row that passes a heading
+  is in that group. Since 0.42 groups stand inside groups, a heading has the group's own handle and menu, and
+  the separate list of groups is gone (ADR 3171).
 - **list_workspaces** prints `"group": "<name>"` and `"archived": true` only where set; the list order
   is unchanged (search and list_workspaces print in it, ADR 1543). GET /workspaces adds `listing`.
 - **Group names as workspaceId** (search one group) are not accepted. Weighed against ADR 2187: the

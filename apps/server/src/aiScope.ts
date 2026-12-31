@@ -103,6 +103,12 @@ export function aiCacheKey(userId?: string): string {
 }
 
 /**
+ * Whether this is an AI connection at all. For what is kept for one viewer and compared by its content: `aiCacheKey` turns when the first
+ * page somewhere is hidden from AI, which would tell the connection so (docs/adr/3156-*).
+ */
+export const aiViewerKey = (userId: string): string => (currentAi(userId) ? 'ai' : '')
+
+/**
  * 403 AI_PARTIAL_TREE: the change would carry pages this connection cannot see (or may not change).
  * Never says how many or which.
  */

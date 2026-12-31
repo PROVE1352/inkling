@@ -259,7 +259,7 @@ describe('[db] MCP token saving: known versions, patch_sections, compact lists',
       ],
     })
     assert.equal(r.isError, true)
-    assert.match(r.text, /edit 2 §backups: claimed by Claimer until /)
+    assert.match(r.text, /edit 2 §backups: claimed by "Claimer" until /)
     assert.equal((await mcp.tool('read_page', { pageId })).text, before)
     await claimer.close()
     const lock = await app.inject({

@@ -7,8 +7,13 @@ import {
 } from '@hocuspocus/provider'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { CollabUser } from '../components/OnlineUsers'
+import { countAcksExactly } from './ackCount'
+import { createReconnect, withSocket } from './reconnect'
 import { guardAwareness, safeCursorColor } from './awarenessGuard'
 import { emitPageNotice } from './pageNotices'
+import { INBOX, watchConnection } from './liveNotices'
+import { t } from '../i18n'
+import { toast } from './toast'
 import { setCollabPendingCheck } from './update'
 import { createUnsavedTracker, showUnsaved, UNSAVED_SHOW_AFTER_MS } from './unsavedEdits'
 
@@ -74,14 +79,14 @@ if (typeof window !== 'undefined') {
 }
 
 /** The device copy of a document as the tracker needs it (lib/offline/pageCopy.ts). */
-export type DurableCopy = { durable: () => boolean; pending: () => boolean; subscribe: (fn: () => void) => () => void }
+export type DurableCopy = { leaveSafe: () => boolean; pending: () => boolean; subscribe: (fn: () => void) => () => void }
 
 /** Wires one provider into the tracker; returns the cleanup. */
 function trackUnsaved(provider: HocuspocusProvider, document: Y.Doc, copy?: DurableCopy): () => void {
   unsavedEdits.track(provider)
   // edits stored on the device before this provider existed (loaded from the offline copy) are unsent too
   if (copy?.pending()) unsavedEdits.localEdit(provider)
-  const syncDurable = () => unsavedEdits.durable(provider, !!copy?.durable())
+  const syncDurable = () => unsavedEdits.durable(provider, !!copy?.leaveSafe())
   syncDurable()
   const offCopy = copy?.subscribe(syncDurable)
   const onUpdate = (_u: Uint8Array, origin: unknown) => {
@@ -155,6 +160,8 @@ export function useUnsavedAtRisk(): boolean {
 const SYNC_WATCHDOG_MS = 10_000
 
 type Shared = {
+  /** tries again now (lib/reconnect.ts) */
+  retry: () => void
   ws: HocuspocusProviderWebsocket
   userKey: string
   /** document names currently attached */
@@ -167,6 +174,15 @@ type Shared = {
 }
 
 let shared: Shared | null = null
+
+/** The shared socket tries again now instead of at the end of its pause between attempts (lib/reconnect.ts). */
+export const reconnectNow = () => shared?.retry()
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', reconnectNow)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') reconnectNow()
+  })
+}
 
 function closeShared(s: Shared) {
   if (shared === s) shared = null
@@ -186,8 +202,10 @@ function acquireShared(userKey: string): Shared {
     if (old.refs === 0) closeShared(old)
   }
   if (!shared) {
+    const ws = new HocuspocusProviderWebsocket({ url: collabUrl(), connect: true })
     shared = {
-      ws: new HocuspocusProviderWebsocket({ url: collabUrl(), connect: true }),
+      ws,
+      retry: createReconnect(ws),
       userKey,
       names: new Set(),
       closedAt: new Map(),
@@ -197,6 +215,9 @@ function acquireShared(userKey: string): Shared {
   }
   return shared
 }
+
+/** One value over 2 MB (docs/adr/3115-*): nothing the app can do about it, so the person is told what to do. */
+const tellTooLarge = () => void toast({ message: t('page.valueTooLarge'), wrap: true, duration: 20_000 })
 
 export type CollabHandle = {
   provider: HocuspocusProvider
@@ -221,6 +242,19 @@ export type OpenCollabOptions = {
    * (it can outlive the editor that opened it): the offline copy clears its unsent marks until then.
    */
   onDestroy?: () => void
+  /**
+   * Asked once the edits are acknowledged after `release()`: a promise keeps the connection until it resolves (the
+   * server's word that they are stored, docs/adr/3110-*). The person is not shown on the page meanwhile.
+   */
+  beforeDestroy?: () => Promise<void> | null
+}
+
+/** Runs `destroy` now, or after what `beforeDestroy` waits for. */
+function letGo(provider: HocuspocusProvider, wait: OpenCollabOptions['beforeDestroy'], destroy: () => void): void {
+  const last = wait?.()
+  if (!last) return destroy()
+  provider.awareness?.setLocalState(null)
+  void last.then(destroy, destroy)
 }
 
 /**
@@ -231,18 +265,27 @@ export function openCollab(opts: OpenCollabOptions): CollabHandle {
   // The opener's handler first, then everyone listening to this document by name (lib/pageNotices.ts).
   // Notices are forwarded only for an opener that handles stateless messages (the page editor).
   const own = opts.onStateless
+  // whether this server announces changes on this connection (docs/adr/3127-*)
+  const watch = own && watchConnection(opts.name.startsWith('inbox:') ? INBOX : opts.name)
+  const watchLine = (p: HocuspocusProvider) => {
+    if (watch) for (const e of ['open', 'close', 'authenticationFailed', 'destroy']) p.on(e, watch.down)
+  }
   const onStateless: NonNullable<HocuspocusProviderConfiguration['onStateless']> = own
     ? (data) => {
         try {
           own(data)
         } finally {
           emitPageNotice(opts.name, data.payload)
+          watch!.payload(data.payload)
         }
       }
     : // A no-op, not undefined: the provider spreads its options over its defaults, so undefined would
       // replace the default handler and every stateless message would throw in its emitter (canvas and
       // page embeds logged "reading 'apply'" on each one).
       () => {}
+  let current: HocuspocusProvider | undefined
+  // null once it was let go: that socket is not to be opened again
+  const token = opts.token ? withSocket(opts.token, () => (current && live.has(current) ? current.configuration.websocketProvider : null)) : 'cookie'
   const s = acquireShared(opts.userKey)
   const closed = s.closedAt.get(opts.name)
   const recentlyClosed = closed !== undefined && Date.now() - closed < REOPEN_GRACE_MS
@@ -255,9 +298,12 @@ export function openCollab(opts: OpenCollabOptions): CollabHandle {
       url: collabUrl(),
       name: opts.name,
       document: opts.document,
-      token: opts.token ?? 'cookie',
+      token,
       onStateless,
     })
+    countAcksExactly(provider, tellTooLarge)
+    watchLine(provider)
+    current = provider
     // before the editor's cursor plugin listens (sec26 E-1); the listener goes with the provider's awareness
     guardAwareness(provider.awareness)
     let released = false
@@ -269,13 +315,15 @@ export function openCollab(opts: OpenCollabOptions): CollabHandle {
       release: () => {
         if (released) return
         released = true
-        releaseWhenSaved(provider, () => {
-          untrack()
-          live.delete(provider)
-          provider.destroy()
-          provider.configuration.websocketProvider?.destroy?.()
-          opts.onDestroy?.()
-        })
+        releaseWhenSaved(provider, () =>
+          letGo(provider, opts.beforeDestroy, () => {
+            untrack()
+            live.delete(provider)
+            provider.destroy()
+            provider.configuration.websocketProvider?.destroy?.()
+            opts.onDestroy?.()
+          }),
+        )
       },
     }
   }
@@ -288,7 +336,7 @@ export function openCollab(opts: OpenCollabOptions): CollabHandle {
     websocketProvider: s.ws,
     name: opts.name,
     document: opts.document,
-    token: opts.token ?? 'cookie',
+    token,
     // Keep the socket when this provider detaches (destroy / permission denied) — other
     // documents still use it. The last release closes it below.
     preserveConnection: true,
@@ -297,6 +345,9 @@ export function openCollab(opts: OpenCollabOptions): CollabHandle {
       s.denied.add(opts.name)
     },
   })
+  countAcksExactly(provider, tellTooLarge)
+  watchLine(provider)
+  current = provider
   guardAwareness(provider.awareness) // as above (sec26 E-1)
   let released = false
   let destroyed = false
@@ -323,19 +374,21 @@ export function openCollab(opts: OpenCollabOptions): CollabHandle {
       // Unacknowledged local edits keep the provider (and its socket reference) until the server
       // has them: leaving the page in the app must not drop them (docs/adr/1926-*). The watchdog
       // keeps running meanwhile, so a stuck sync is still retried.
-      releaseWhenSaved(provider, () => {
-        destroyed = true
-        window.clearInterval(watchdog)
-        untrack()
-        live.delete(provider)
-        // destroy(): sends a Close for this document only, detaches it and removes listeners.
-        provider.destroy()
-        s.names.delete(opts.name)
-        s.closedAt.set(opts.name, Date.now())
-        s.refs--
-        if (s.refs <= 0) closeShared(s)
-        opts.onDestroy?.()
-      })
+      releaseWhenSaved(provider, () =>
+        letGo(provider, opts.beforeDestroy, () => {
+          destroyed = true
+          window.clearInterval(watchdog)
+          untrack()
+          live.delete(provider)
+          // destroy(): sends a Close for this document only, detaches it and removes listeners.
+          provider.destroy()
+          s.names.delete(opts.name)
+          s.closedAt.set(opts.name, Date.now())
+          s.refs--
+          if (s.refs <= 0) closeShared(s)
+          opts.onDestroy?.()
+        }),
+      )
     },
   }
 }

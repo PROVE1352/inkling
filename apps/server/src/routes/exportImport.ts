@@ -28,9 +28,11 @@ import { looksLikeNotionExport } from '../md/notionParse'
 import { requestLocale } from '../i18n'
 import JSZip from 'jszip'
 import { env } from '../env'
-import { findVisiblePage, toPageDTO } from '../pageDto'
+import { findVisiblePage, storedBytes, toPageDTO } from '../pageDto'
+import { chargeExport, chargePage } from '../requestLimit'
 import { markCreatedVia } from '../notify/provenance'
 import type { PageScope } from '@inkling/shared'
+import { sectionOf } from '../sight'
 import { assertTopLevelInRange } from '../tokenRange'
 import { agentDefaultParent } from '../agentDefaultParent'
 import { clientGoneSignal, heavyJobs } from '../heavyJobs'
@@ -49,7 +51,7 @@ const exportQuerySchema = z.object({ format: z.enum(['md', 'zip', 'canvas']).opt
 const zipNotationSchema = z.object({ notation: z.enum(['plain', 'file']).optional() })
 const importQuerySchema = z.object({
   /** A page id, or 'root' for the top level on purpose (a token's import skips the agents' default place, docs/adr/2592-*). */
-  parentId: z.union([z.uuid(), z.literal('root')]).optional(),
+  parentId: z.union([z.uuid().toLowerCase(), z.literal('root')]).optional(),
   /** zip only: 'notion' = Notion "Markdown & CSV" export, 'markdown' = plain folder zip, default = detect */
   source: z.enum(['auto', 'markdown', 'notion']).optional(),
 })
@@ -58,7 +60,7 @@ const createDocumentSchema = z.object({
   title: z.string().trim().min(1).max(300),
   markdown: z.string().max(1_000_000).optional(),
   /** null = the top level on purpose (a token's page skips the agents' default place, docs/adr/2592-*). */
-  parentId: z.uuid().nullable().optional(),
+  parentId: z.uuid().toLowerCase().nullable().optional(),
   /** Top level only (default shared); a page under a parent takes the parent's section. */
   scope: z.enum(['shared', 'private']).optional(),
 })
@@ -180,8 +182,6 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
     '/pages/:id/export',
     {
       preHandler: requireUser,
-      // Hardening H5: throttle subtree zip export amplification — 20/min per authenticated member IP.
-      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
     },
     async (req, reply) => {
     const user = getUser(req)
@@ -191,12 +191,16 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
     const page = await findVisiblePage(id, user.id)
     if (!page) throw notFound()
     await requireMembership(page.workspaceId, user.id)
+    // What a tool reads of one document counts by its size. Everything else keeps the 20 a minute: a subtree as a
+    // zip (hardening H5), a database's rows and a document's charts can be any amount of work (docs/adr/3060-*).
+    if (page.kind === 'doc' && format === 'md' && notation === 'agent') chargePage(req, reply, user, 'read', await storedBytes(id))
+    else chargeExport(req, reply, user)
     // An API token handed flagged content becomes suggest-only for a while (docs/adr/2040-*); a zip
     // export counts for its root page only.
     await recordTokenRead(user.tokenId, [page.id])
 
     if (format === 'zip') {
-      await assertNothingHiddenBelow(db, id) // docs/adr/2761-*
+      await assertNothingHiddenBelow(db, id, user.id) // docs/adr/2761-*
       relaxSocketTimeout(req)
       // A heavy-job slot from before rendering until the zip stream ends or is destroyed (docs/adr/1240-*).
       const release = await heavyJobs.acquire(user.id, 'export-zip', clientGoneSignal(reply.raw))
@@ -274,7 +278,7 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
 
     relaxSocketTimeout(req)
     // `inklingctl pull` replaces a folder with this zip: it keeps files that are missing for this reason (docs/adr/2761-*)
-    if (await hidesPagesHere(db, id)) reply.header('X-Inkling-Partial', '1')
+    if (await hidesPagesHere(db, id, user.id)) reply.header('X-Inkling-Partial', '1')
     const { filename, stream } = await exportZip({
       workspaceId: id,
       rootPageId: null,
@@ -316,7 +320,7 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
           throw badRequest('Parent page is invalid')
         }
         parentId = parentRef
-        scope = parent.scope
+        scope = sectionOf(parent)
       }
       // a subtree-limited connection imports only under its subtree (docs/adr/1202-*)
       if (!parentId) assertTopLevelInRange(id, user.id)
@@ -396,6 +400,7 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
                 role,
                 // attachments sent through a connection are uploads (docs/adr/2162-*)
                 agent: req.authVia === 'bearer' ? agentImportRules(id, user.id) : undefined,
+                via: user.via,
               },
               stats,
             ),
@@ -447,8 +452,7 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
         Buffer.byteLength(body.markdown ?? '') > HEAVY_DOCUMENT_BYTES
           ? await heavyJobs.run(user.id, 'import', create, clientGoneSignal(reply.raw))
           : await create()
-      // The page is committed: a failure to label its change-log row must not read as "not created".
-      await markCreatedVia([page.id], user).catch((err) => req.log.error({ err: logSafeError(err) }, 'documents: provenance not recorded'))
+      await markCreatedVia([page.id], user)
       return { page: toPageDTO(page), ...(defaultParent ? { defaultParent } : {}) }
     },
   )
@@ -481,7 +485,7 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
         throw badRequest('Parent page is invalid')
       }
       parentId = parentRef
-      scope = parent.scope
+      scope = sectionOf(parent)
     }
     // a subtree-limited connection imports only under its subtree (docs/adr/1202-*)
     if (!parentId) assertTopLevelInRange(id, user.id)
@@ -577,6 +581,7 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
                 role,
                 detected: source === 'notion' ? 'explicit' : 'auto',
                 tableViewName: locale === 'ko' ? '표' : 'Table',
+                via: user.via,
               })
               await markCreatedVia(pages.map((p) => p.id), user)
               return { pages: pages.map(toPageDTO), report, ...(defaultParent ? { defaultParent } : {}) }
@@ -594,6 +599,7 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
                   scope,
                   role,
                   agent: viaConnection ? agentImportRules(id, user.id) : undefined,
+                  via: user.via,
                 },
                 stats,
               )
@@ -605,6 +611,7 @@ export async function registerExportImportRoutes(app: FastifyInstance): Promise<
                 userId: user.id,
                 scope,
                 role,
+                via: user.via,
               })
 
           await markCreatedVia(created.map((p) => p.id), user)

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { AccessRange, AccessRangeView, PageMetaDTO } from '@inkling/shared'
 import { usePages, useWorkspaces } from '../api'
 import { fmtList, useT } from '../i18n'
+import { Choice } from './ui/Field'
 
 /**
  * Picks what a connection may see (docs/adr/1200-*): everything, some workspaces, or one page and
@@ -43,28 +44,18 @@ export function RangePicker({
   }, [kind, wsIds, pageId])
 
   const option = (k: AccessRange['kind'], label: string, hint: string) => (
-    <label
-      className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${
-        kind === k ? 'border-accent' : 'border-line'
-      }`}
-    >
-      <input type="radio" name={name} className="mt-0.5" checked={kind === k} onChange={() => setKind(k)} />
-      <span className="flex flex-col">
-        <span className="font-medium text-ink">{label}</span>
-        <span className="text-sub">{hint}</span>
-      </span>
-    </label>
+    <Choice name={name} checked={kind === k} onChange={() => setKind(k)} title={label} hint={hint} />
   )
 
   return (
-    <fieldset className="flex flex-col gap-1.5" data-testid="range-picker">
-      <legend className="mb-1 text-xs font-medium text-ink">{t('range.label')}</legend>
+    <fieldset className="flex min-w-0 flex-col gap-0.5" data-testid="range-picker">
+      <legend className="mb-1.5 text-xs font-medium text-sub">{t('range.label')}</legend>
       {option('all', t('range.all'), t('range.allHint'))}
       {option('workspaces', t('range.workspaces'), t('range.workspacesHint'))}
       {kind === 'workspaces' && (
-        <div className="ml-6 flex flex-col gap-1">
+        <div className="ml-6 flex min-w-0 flex-col gap-1">
           {list.map((w) => (
-            <label key={w.id} className="flex items-center gap-2 text-xs text-ink">
+            <label key={w.id} className="flex min-h-8 items-center gap-2 text-sm text-ink pointer-coarse:min-h-11">
               <input
                 type="checkbox"
                 checked={wsIds.includes(w.id)}
@@ -72,14 +63,14 @@ export function RangePicker({
                   setWsIds((cur) => (e.target.checked ? [...cur, w.id] : cur.filter((x) => x !== w.id)))
                 }
               />
-              <span className="truncate">{w.name}</span>
+              <span className="min-w-0 truncate">{w.name}</span>
             </label>
           ))}
         </div>
       )}
       {option('subtree', t('range.subtree'), t('range.subtreeHint'))}
       {kind === 'subtree' && (
-        <div className="ml-6 flex flex-col gap-1.5">
+        <div className="ml-6 flex min-w-0 flex-col gap-1.5">
           <label className="flex items-center gap-2 text-xs text-sub">
             {t('range.pickWorkspace')}
             <select
@@ -88,7 +79,7 @@ export function RangePicker({
                 setTreeWs(e.target.value)
                 setPageId(null)
               }}
-              className="min-w-0 flex-1 rounded border border-line bg-app px-1.5 py-1 text-xs text-ink"
+              className="nd-field flex-1"
             >
               {list.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -103,7 +94,7 @@ export function RangePicker({
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('range.filterPages')}
             aria-label={t('range.filterPages')}
-            className="rounded border border-line bg-app px-2 py-1 text-xs text-ink"
+            className="nd-field"
           />
           {treeWs && <PageList wsId={treeWs} filter={filter} selected={pageId} onPick={setPageId} />}
         </div>
@@ -131,7 +122,7 @@ function PageList({
   const shown = (q ? rows.filter((r) => r.page.title.toLowerCase().includes(q)) : rows).slice(0, 200)
   if (!shown.length) return <p className="text-xs text-sub">{t('range.noPages')}</p>
   return (
-    <ul className="max-h-48 overflow-y-auto rounded-lg border border-line p-1.5" role="listbox" aria-label={t('range.choosePage')}>
+    <ul className="nd-scroll max-h-56 rounded-md" role="listbox" aria-label={t('range.choosePage')}>
       {shown.map(({ page, depth }) => (
         <li key={page.id}>
           <button
@@ -139,8 +130,8 @@ function PageList({
             role="option"
             aria-selected={selected === page.id}
             onClick={() => onPick(page.id)}
-            className={`nd-menu-row block w-full truncate py-1 text-left text-xs ${
-              selected === page.id ? 'bg-accent/10 text-accent' : 'text-ink hover:bg-hover'
+            className={`nd-menu-row block w-full truncate py-1.5 text-left text-sm pointer-coarse:min-h-11 ${
+              selected === page.id ? 'bg-active font-medium text-ink' : 'text-ink hover:bg-hover'
             }`}
             style={{ paddingLeft: `${0.5 + (q ? 0 : depth) * 0.75}rem` }}
           >

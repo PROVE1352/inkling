@@ -3,6 +3,7 @@ import { mkdir, readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { ZodError } from 'zod'
 import { attachCollab, destroyCollab } from './collab'
+import { startLiveChanges, stopLiveChanges } from './liveChanges'
 import { rowIndexingIdle } from './rowTemplates'
 import { closeDb, db, runMigrations } from './db/index'
 import { sql } from 'drizzle-orm'
@@ -68,6 +69,7 @@ import { registerRequestLimit } from './requestLimit'
 import { registerPageContentRoutes } from './routes/pageContent'
 import { registerEditLockRoutes } from './routes/editLock'
 import { registerPageAccessRoutes } from './routes/pageAccess'
+import { registerRoleRoutes } from './routes/roles'
 import { registerContextRoutes } from './routes/context'
 import { registerChangeRoutes } from './routes/changes'
 import { registerCatchUpRoutes } from './routes/catchUp'
@@ -198,6 +200,7 @@ async function shutdown(reason: string, exitCode = 0): Promise<void> {
   holdDeliveries()
   const signalled = Date.now()
   const automations = endAutomationRuns()
+  stopLiveChanges()
   await step('collab flush', () => destroyCollab(), COLLAB_FLUSH_TIMEOUT_MS)
   // queued notification events of the last edits (mail timers are dropped; housekeeping resends)
   clearMailTimers()
@@ -560,6 +563,8 @@ async function main(): Promise<void> {
       await registerEditLockRoutes(api)
       // People with access to a page tree and guests (docs/adr/1250-*)
       await registerPageAccessRoutes(api)
+      // Roles and the pages only some of them see (docs/adr/3012-*)
+      await registerRoleRoutes(api)
       // Agent retrieval: find_context, outline/section, batch read, section patch (docs/adr/0926-0930)
       await registerContextRoutes(api)
       await (await import('./routes/agentSearch')).registerAgentSearchRoutes(api) // agent search: GET /api/search (docs/adr/2183-*)
@@ -653,6 +658,9 @@ async function main(): Promise<void> {
 
   // 9) Hocuspocus collaboration upgrade connections
   attachCollab(app.server)
+  // Open screens are told of changes (docs/adr/3125-*) while this is the only server on the database; otherwise they ask
+  // as often as before, and hear only what is written through the server they are connected to.
+  if (lockSettings.enabled) startLiveChanges()
 
   // 9.5) Background body-text backfill (pages with page_docs but no page_texts)
   //      + global tag index backfill (extract #tags from page_docs without tag rows)

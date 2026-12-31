@@ -1,0 +1,26 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index c6dc574..2c2f51b 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -3668,7 +3668,7 @@ handlers.focus = function (view) {
+     view.domObserver.start();
+     view.focused = true;
+     setTimeout(function () {
+-      if (view.docView && view.hasFocus() && !view.domObserver.currentSelection.eq(view.domSelectionRange())) selectionToDOM(view);
++      if (view.docView && view.hasFocus() && view.input.lastKeyCodeTime < view.input.lastFocus && !view.domObserver.currentSelection.eq(view.domSelectionRange())) selectionToDOM(view);
+     }, 20);
+   }
+ };
+diff --git a/dist/index.js b/dist/index.js
+index 18d421a..4f3c268 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -3910,7 +3910,7 @@ handlers.focus = view => {
+         view.domObserver.start();
+         view.focused = true;
+         setTimeout(() => {
+-            if (view.docView && view.hasFocus() && !view.domObserver.currentSelection.eq(view.domSelectionRange()))
++            if (view.docView && view.hasFocus() && view.input.lastKeyCodeTime < view.input.lastFocus && !view.domObserver.currentSelection.eq(view.domSelectionRange()))
+                 selectionToDOM(view);
+         }, 20);
+     }

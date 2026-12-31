@@ -117,6 +117,7 @@ function fileCollection(node: TNode, refOf: (id: string) => string | undefined) 
     for (const f of node.fields ?? []) {
       const v = out[f.id]
       if (f.type === 'person' && v !== 'me') delete out[f.id]
+      if (f.type === 'files') delete out[f.id] // the file is read anywhere, the files are not in it
       if (f.type === 'relation' && f.id in out) {
         if (outside.has(f.id) || !Array.isArray(v)) delete out[f.id]
         else out[f.id] = v.flatMap((x) => (typeof x === 'string' && refOf(x)) || [])
@@ -486,7 +487,7 @@ export async function importTemplateFile(args: {
       const props: Record<string, unknown> = {}
       for (const [k, v] of Object.entries(n.props)) {
         const f = fields.get(k)
-        if (!f || f.type === 'person' || f.type === 'rollup' || f.type === 'formula') continue
+        if (!f || f.type === 'person' || f.type === 'rollup' || f.type === 'formula' || f.type === 'files') continue
         if (f.type === 'relation') {
           if (Array.isArray(v)) props[k] = v.map((x) => (typeof x === 'string' ? ids.get(x) : undefined)).filter(Boolean)
           continue

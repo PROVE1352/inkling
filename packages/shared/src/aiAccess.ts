@@ -139,9 +139,10 @@ export interface PageAiAccessDTO {
   effective: AiRule
   /**
    * The page the limit that decided last is stored on; null = nothing limits it (the default). '' title: not shown to
-   * this caller. `section`: it is the section the page stands in, and the title is its divider's label.
+   * this caller, and then there is no `id` either (docs/adr/3012-*). `section`: it is the section the page stands in, and the title is its
+   * divider's label.
    */
-  from: { id: string; title: string; section?: true } | null
+  from: { id?: string; title: string; section?: true } | null
   own: AiAccessRowDTO | null
   /** The level of the section this page's divider starts; null without one. */
   section: AiAccessRowDTO | null

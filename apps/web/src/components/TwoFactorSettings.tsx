@@ -11,7 +11,10 @@ import {
 } from '../api'
 import { useT } from '../i18n'
 import { delegatedDisplayName } from '../pages/Login'
-import { Group, Row, ROW_BUTTON } from './SettingsRows'
+import { Group, Row } from './SettingsRows'
+import { Button } from './ui/Button'
+import { Input } from './ui/Field'
+import { Notice } from './ui/Notice'
 
 // Settings → Two-step verification (TOTP, docs/adr/1061-*). Setup shows the key and the otpauth://
 // link as text (no QR library in the bundle); the app's code confirms it, then ten recovery codes
@@ -24,19 +27,12 @@ type Mode =
   | { kind: 'codes'; codes: string[] }
   | { kind: 'manage'; action: 'disable' | 'regenerate' }
 
-const input =
-  'w-full rounded-md border border-line bg-app px-2 py-1.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50'
-const btn = ROW_BUTTON
-const primary =
-  'rounded-md bg-accent px-3 py-1 text-xs font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-50'
-
 function CopyButton({ text }: { text: string }) {
   const t = useT()
   const [done, setDone] = useState(false)
   return (
-    <button
-      type="button"
-      className={btn}
+    <Button
+      size="sm"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text)
@@ -48,7 +44,7 @@ function CopyButton({ text }: { text: string }) {
       }}
     >
       {done ? t('twofa.copied') : t('twofa.copy')}
-    </button>
+    </Button>
   )
 }
 
@@ -98,39 +94,36 @@ export function TwoFactorSettings() {
     <Group title={t('twofa.title')}>
       <Row title={t('twofa.title')} desc={desc}>
         {local && s && m.kind === 'idle' && !s.enabled && s.available && (
-          <button
-            type="button"
-            className={btn}
+          <Button
+            size="sm"
             onClick={() => {
               setMsg(null)
               reset({ kind: 'password' })
             }}
           >
             {t('twofa.turnOn')}
-          </button>
+          </Button>
         )}
         {local && s?.enabled && m.kind === 'idle' && (
           <>
-            <button
-              type="button"
-              className={btn}
+            <Button
+              size="sm"
               onClick={() => {
                 setMsg(null)
                 reset({ kind: 'manage', action: 'regenerate' })
               }}
             >
               {t('twofa.newRecoveryCodes')}
-            </button>
-            <button
-              type="button"
-              className={btn}
+            </Button>
+            <Button
+              size="sm"
               onClick={() => {
                 setMsg(null)
                 reset({ kind: 'manage', action: 'disable' })
               }}
             >
               {t('twofa.turnOff')}
-            </button>
+            </Button>
           </>
         )}
       </Row>
@@ -147,9 +140,9 @@ export function TwoFactorSettings() {
             })
           }}
         >
-          <div className="text-xs text-sub">{t('twofa.passwordPrompt')}</div>
+          <div className="text-sm text-ink">{t('twofa.passwordPrompt')}</div>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-            <input
+            <Input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -157,15 +150,14 @@ export function TwoFactorSettings() {
               aria-label={t('settings.currentPassword')}
               autoComplete="current-password"
               autoFocus
-              className={input}
             />
             <div className="flex shrink-0 gap-2">
-              <button type="submit" className={primary} disabled={busy || !password}>
+              <Button type="submit" variant="primary" busy={busy} disabled={!password}>
                 {t('twofa.continue')}
-              </button>
-              <button type="button" className={btn} onClick={() => reset()}>
+              </Button>
+              <Button variant="quiet" onClick={() => reset()}>
                 {t('twofa.cancel')}
-              </button>
+              </Button>
             </div>
           </div>
         </form>
@@ -189,12 +181,12 @@ export function TwoFactorSettings() {
             })
           }}
         >
-          <p className="text-xs leading-relaxed text-sub">{t('twofa.step1')}</p>
+          <p className="text-sm leading-relaxed text-ink">{t('twofa.step1')}</p>
           <div>
             <div className="mb-1 text-xs font-medium text-sub">{t('twofa.secretLabel')}</div>
             <div className="flex items-center gap-2">
               <code
-                className="min-w-0 flex-1 select-all break-all rounded bg-side px-2 py-1.5 font-mono text-sm tracking-wider text-ink"
+                className="nd-code min-w-0 flex-1 select-all break-all text-sm! tracking-wider"
                 data-testid="totp-secret"
               >
                 {m.secret.replace(/(.{4})/g, '$1 ').trim()}
@@ -205,15 +197,15 @@ export function TwoFactorSettings() {
           <div>
             <div className="mb-1 text-xs font-medium text-sub">{t('twofa.uriLabel')}</div>
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 select-all break-all rounded bg-side px-2 py-1.5 font-mono text-xs text-ink">
+              <code className="nd-code min-w-0 flex-1 select-all break-all">
                 {m.uri}
               </code>
               <CopyButton text={m.uri} />
             </div>
           </div>
-          <p className="text-xs leading-relaxed text-sub">{t('twofa.step2')}</p>
+          <p className="text-sm leading-relaxed text-ink">{t('twofa.step2')}</p>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <input
+            <Input
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="123456"
@@ -221,15 +213,15 @@ export function TwoFactorSettings() {
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={6}
-              className={`${input} font-mono tracking-[0.3em] sm:max-w-[10rem]`}
+              className="font-mono tracking-[0.3em] sm:max-w-[10rem]"
             />
             <div className="flex shrink-0 gap-2">
-              <button type="submit" className={primary} disabled={busy || code.trim().length !== 6}>
+              <Button type="submit" variant="primary" busy={busy} disabled={code.trim().length !== 6}>
                 {t('twofa.enable')}
-              </button>
-              <button type="button" className={btn} onClick={() => reset()}>
+              </Button>
+              <Button variant="quiet" onClick={() => reset()}>
                 {t('twofa.cancel')}
-              </button>
+              </Button>
             </div>
           </div>
         </form>
@@ -237,10 +229,10 @@ export function TwoFactorSettings() {
 
       {m.kind === 'codes' && (
         <div className="px-4 py-3">
-          <div className="text-sm text-ink">{t('twofa.recoveryTitle')}</div>
-          <p className="mt-0.5 text-xs leading-relaxed text-sub">{t('twofa.recoveryDesc')}</p>
+          <div className="text-sm font-medium text-ink">{t('twofa.recoveryTitle')}</div>
+          <p className="mt-1 text-sm leading-relaxed text-ink">{t('twofa.recoveryDesc')}</p>
           <ul
-            className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 rounded-md bg-side px-3 py-2 font-mono text-sm text-ink"
+            className="nd-code mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm!"
             data-testid="recovery-codes"
           >
             {m.codes.map((c) => (
@@ -251,9 +243,9 @@ export function TwoFactorSettings() {
           </ul>
           <div className="mt-3 flex gap-2">
             <CopyButton text={m.codes.join('\n')} />
-            <button type="button" className={primary} onClick={() => reset()}>
+            <Button variant="primary" onClick={() => reset()}>
               {t('twofa.recoveryDone')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -281,9 +273,9 @@ export function TwoFactorSettings() {
             }
           }}
         >
-          <div className="text-xs text-sub">{t('twofa.manageDesc')}</div>
+          <div className="text-sm text-ink">{t('twofa.manageDesc')}</div>
           <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <input
+            <Input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -291,30 +283,31 @@ export function TwoFactorSettings() {
               aria-label={t('settings.currentPassword')}
               autoComplete="current-password"
               autoFocus
-              className={input}
             />
-            <input
+            <Input
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder={t('twofa.codeOrRecovery')}
               aria-label={t('twofa.codeOrRecovery')}
               autoComplete="one-time-code"
-              className={`${input} font-mono`}
+              className="font-mono"
             />
             <div className="flex gap-2">
-              <button type="submit" className={primary} disabled={busy || !password || !code.trim()}>
+              <Button type="submit" variant="primary" busy={busy} disabled={!password || !code.trim()}>
                 {m.action === 'disable' ? t('twofa.turnOff') : t('twofa.newRecoveryCodes')}
-              </button>
-              <button type="button" className={btn} onClick={() => reset()}>
+              </Button>
+              <Button variant="quiet" onClick={() => reset()}>
                 {t('twofa.cancel')}
-              </button>
+              </Button>
             </div>
           </div>
         </form>
       )}
 
       {msg && (
-        <div className={`px-4 py-2 text-xs ${msg.error ? 'text-red-600' : 'text-emerald-600'}`}>{msg.text}</div>
+        <div className="px-2 pb-1 pt-1.5">
+          <Notice tone={msg.error ? 'danger' : 'info'}>{msg.text}</Notice>
+        </div>
       )}
     </Group>
   )

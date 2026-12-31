@@ -13,10 +13,11 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { SIDEBAR_MENU_IDS } from '@inkling/shared'
 import { useSaveSidebarPrefs, useSidebarPrefs } from '../sidebarApi'
 import { useSidebarDefaultHidden } from '../onboarding/api'
-import { moveEntry, resolveSidebarMenu, setEntryHidden, toSidebarPrefs, type SidebarEntry } from '../lib/sidebarMenu'
+import { moveEntry, resolveSidebarMenu, setEntryHidden, splitFixed, toSidebarPrefs, type SidebarEntry } from '../lib/sidebarMenu'
 import { useT } from '../i18n'
-import { ChevronDownIcon, GripIcon } from './Icons'
-import { Group, ROW_BUTTON, Toggle } from './SettingsRows'
+import { ChevronDownIcon, GripIcon, RestoreIcon } from './Icons'
+import { Group, Toggle } from './SettingsRows'
+import { Button } from './ui/Button'
 import { SIDEBAR_MENU_META, isSidebarMenuId } from './sidebarMenus'
 
 // Settings → Sidebar (docs/adr/1020-*): show/hide each top-of-sidebar menu and reorder them by
@@ -28,14 +29,19 @@ export function SidebarSettings() {
   const prefs = useSidebarPrefs()
   const save = useSaveSidebarPrefs()
   const defaultHidden = useSidebarDefaultHidden() // the sidebar's own default (docs/adr/2390-*)
-  const entries = resolveSidebarMenu(prefs, SIDEBAR_MENU_IDS, defaultHidden).filter((e) => isSidebarMenuId(e.id))
-  const isDefault = prefs.order.length === 0 && prefs.hidden.length === 0
-  const allHidden = entries.every((e) => e.hidden)
+  const all = resolveSidebarMenu(prefs, SIDEBAR_MENU_IDS, defaultHidden).filter((e) => isSidebarMenuId(e.id))
+  // Search is a tile over the menus: it can be hidden, its place cannot change
+  const { fixed: search, rest: entries } = splitFixed(all, 'search')
+  const toStore = (next: SidebarEntry[], top = search) =>
+    toSidebarPrefs(top ? [top, ...next] : next, SIDEBAR_MENU_IDS, prefs, defaultHidden)
+  const now = toStore(entries)
+  const isDefault = now.order.length === 0 && now.hidden.length === 0
+  const allHidden = all.every((e) => e.hidden)
   const [live, setLive] = useState('')
   const sectionRef = useRef<HTMLDivElement>(null)
   const pendingFocus = useRef<string | null>(null)
 
-  const commit = (next: SidebarEntry[]) => save.mutate(toSidebarPrefs(next, SIDEBAR_MENU_IDS, prefs, defaultHidden))
+  const commit = (next: SidebarEntry[]) => save.mutate(toStore(next))
   const name = (id: string) => (isSidebarMenuId(id) ? t(SIDEBAR_MENU_META[id].label) : id)
 
   const move = (from: number, to: number, focusId?: string) => {
@@ -73,9 +79,20 @@ export function SidebarSettings() {
 
   return (
     <div ref={sectionRef}>
-      <Group title={t('sidebarSettings.title')}>
-        <div className="px-4 py-3">
-          <div className="text-xs leading-relaxed text-sub">{t('sidebarSettings.desc')}</div>
+      <Group title={t('sidebarSettings.title')} note={t('sidebarSettings.desc')}>
+        <div className="px-2 py-0.5">
+          {search && (
+            <div className="nd-row gap-2! py-0.5!" data-menu-id="search">
+              {/* its icon stands under the icons of the rows that can be dragged */}
+              <span className="ml-6 flex shrink-0 text-sub">{SIDEBAR_MENU_META.search.icon(16)}</span>
+              <span className={`min-w-0 flex-1 truncate ${search.hidden ? 'text-sub' : 'text-ink'}`}>{name('search')}</span>
+              <Toggle
+                label={t('sidebarSettings.show', { name: name('search') })}
+                checked={!search.hidden}
+                onChange={(show) => save.mutate(toStore(entries, { id: 'search', hidden: !show }))}
+              />
+            </div>
+          )}
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
@@ -86,7 +103,7 @@ export function SidebarSettings() {
               <ul
                 aria-label={t('sidebarSettings.listLabel')}
                 data-testid="sidebar-settings-list"
-                className="mt-3 divide-y divide-line rounded-md border border-line"
+                className="flex flex-col"
               >
                 {entries.map((e, i) => (
                   <SortableRow
@@ -103,21 +120,22 @@ export function SidebarSettings() {
               </ul>
             </SortableContext>
           </DndContext>
-          {allHidden && <p className="mt-2 text-xs text-sub">{t('sidebarSettings.allHidden')}</p>}
-          <div className="mt-3 flex justify-end">
-            <button
-              type="button"
-              onClick={() => {
-                save.mutate({ order: [], hidden: [] })
-                setLive(t('sidebarSettings.reset'))
-              }}
-              disabled={isDefault}
-              data-testid="sidebar-settings-reset"
-              className={ROW_BUTTON}
-            >
-              {t('sidebarSettings.reset')}
-            </button>
-          </div>
+          {allHidden && <p className="px-2 py-1 text-xs text-sub">{t('sidebarSettings.allHidden')}</p>}
+          {!isDefault && (
+            <div className="flex justify-end px-2 pb-1.5 pt-2">
+              <Button
+                size="sm"
+                icon={<RestoreIcon size={13} />}
+                onClick={() => {
+                  save.mutate({ order: [], hidden: [] })
+                  setLive(t('sidebarSettings.reset'))
+                }}
+                data-testid="sidebar-settings-reset"
+              >
+                {t('sidebarSettings.reset')}
+              </Button>
+            </div>
+          )}
           <span className="sr-only" aria-live="polite">
             {live}
           </span>
@@ -149,8 +167,7 @@ function SortableRow({
     id: entry.id,
   })
   const meta = isSidebarMenuId(entry.id) ? SIDEBAR_MENU_META[entry.id] : null
-  const arrow =
-    'flex h-7 w-7 items-center justify-center rounded-md text-sub transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 disabled:hover:bg-transparent pointer-coarse:h-9 pointer-coarse:w-9'
+  const arrow = 'nd-icon-btn disabled:opacity-30 pointer-coarse:size-11'
   // ↑/↓ only while the row is hovered or holds keyboard focus (Tab still reaches them: opacity keeps them in
   // the tab order). Touch screens have no hover, so they stay visible there.
   const reveal =
@@ -164,7 +181,7 @@ function SortableRow({
         transform: transform ? `translate3d(${Math.round(transform.x)}px, ${Math.round(transform.y)}px, 0)` : undefined,
         transition,
       }}
-      className={`group/row relative flex items-center gap-2 bg-app px-2 py-1.5 ${isDragging ? 'z-10 shadow-lg ring-1 ring-line' : ''}`}
+      className={`nd-row nd-row-press group/row relative gap-2! py-0.5! ${isDragging ? 'z-10 bg-panel shadow-lg' : ''}`}
     >
       <button
         type="button"
@@ -173,12 +190,12 @@ function SortableRow({
         {...listeners}
         aria-label={t('sidebarSettings.dragHandle', { name: label })}
         title={t('sidebarSettings.dragHandle', { name: label })}
-        className="flex h-7 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-sub hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:cursor-grabbing pointer-coarse:h-9"
+        className="nd-tap -mx-1 flex h-7 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-sub hover:text-ink active:cursor-grabbing"
       >
         <GripIcon size={16} />
       </button>
-      <span className={`flex shrink-0 ${entry.hidden ? 'text-sub/60' : 'text-sub'}`}>{meta?.icon(16)}</span>
-      <span className={`min-w-0 flex-1 truncate text-sm ${entry.hidden ? 'text-sub line-through decoration-sub/50' : 'text-ink'}`}>
+      <span className="flex shrink-0 text-sub">{meta?.icon(16)}</span>
+      <span className={`min-w-0 flex-1 truncate ${entry.hidden ? 'text-sub' : 'text-ink'}`}>
         {label}
       </span>
       <span className={`flex shrink-0 ${reveal}`}>

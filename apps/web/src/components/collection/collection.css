@@ -1,0 +1,513 @@
+/* The screens of a database (docs/UI.md, docs/adr/2960-*). Loaded with the views, not with the app.
+   The values and the parts come from index.css ("Screens"); here is what only a grid, a board or a calendar has. */
+
+/* ---------- the bar over the rows ---------- */
+.nd-db-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+}
+.nd-db-tabs {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.125rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.nd-db-tab,
+.nd-db-switch,
+.nd-db-tool {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.875rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  color: var(--color-sub);
+  outline-offset: -2px;
+  transition: background-color 150ms var(--ease-out);
+}
+.nd-db-tab[aria-current] {
+  background-color: var(--color-hover);
+  font-weight: 500;
+  color: var(--color-ink);
+}
+.nd-db-switch {
+  max-width: 100%;
+  min-height: 2.25rem;
+  background-color: var(--color-hover);
+  border-radius: var(--radius-md);
+  font-weight: 500;
+  color: var(--color-ink);
+}
+.nd-db-tool {
+  position: relative;
+  justify-content: center;
+  padding-inline: 0.5rem;
+}
+.nd-db-tool[aria-expanded='true'] {
+  background-color: var(--color-active);
+  color: var(--color-ink);
+}
+.nd-db-count {
+  min-width: 1.125rem;
+  border-radius: 99px;
+  background-color: var(--color-active);
+  padding-inline: 0.3125rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.125rem;
+  text-align: center;
+  color: var(--color-ink);
+}
+/* "New row": the one accent of the bar, with its name, on a phone too: a bare "+" there could be a new view */
+.nd-db-new > button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 1.875rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-accent-fill);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  color: #fff;
+}
+.nd-db-new > button:disabled {
+  opacity: 0.6;
+}
+.nd-db-new > .nd-db-new-main {
+  padding-inline: 0.625rem 0.75rem;
+}
+.nd-db-new > .nd-db-new-more {
+  margin-left: 1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  padding-inline: 0.25rem;
+}
+.nd-db-new > .nd-db-new-main:not(:last-of-type) {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+@container (min-width: 42rem) {
+  .nd-db-new {
+    margin-inline: 0.25rem;
+  }
+}
+
+/* ---------- the small windows ---------- */
+.nd-db-panel {
+  padding: 0.375rem 0.75rem 0.75rem;
+}
+.nd-db-section {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.375rem;
+}
+.nd-db-section > .nd-btn {
+  align-self: flex-start;
+}
+.nd-db-section > .nd-seg {
+  align-self: flex-start;
+}
+.nd-db-panel > * + * {
+  margin-top: 0.5rem;
+}
+.nd-db-field,
+.nd-db-toggle {
+  min-height: 1.875rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+}
+.nd-db-toggle {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  background-color: var(--color-hover);
+  color: var(--color-sub);
+}
+.nd-db-toggle:is([aria-pressed='true'], [aria-checked='true']) {
+  background-color: var(--color-accent-fill);
+  font-weight: 500;
+  color: #fff;
+}
+/* a chart's settings: on the page as they are, on a face of their own between paragraphs */
+.bn-editor .nd-chart-form {
+  border-radius: var(--radius-lg);
+  background-color: var(--nd-lane);
+  padding: 0.875rem;
+}
+.bn-editor .nd-chart-form :is(.nd-field, .nd-db-toggle:not([aria-checked='true'])) {
+  background-color: var(--nd-card);
+}
+/* something inside something: one step darker, no frame */
+.nd-db-inset {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border-radius: var(--radius-md);
+  background-color: color-mix(in srgb, var(--color-hover) 60%, transparent);
+}
+.nd-db-inset > .nd-btn {
+  align-self: flex-start;
+}
+
+/* ---------- the table ---------- */
+.nd-grid-head {
+  align-items: stretch;
+  border-radius: var(--radius-md);
+  background-color: var(--nd-grid-head);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  color: var(--color-sub);
+}
+:root {
+  --nd-grid-head: #f4f4f2;
+  --nd-grid-line: color-mix(in srgb, var(--color-line) 55%, transparent);
+  --nd-grid-row: 2.25rem;
+  --nd-card: #ffffff;
+  --nd-bar: #e4e5fb;
+  --nd-lane: #f4f4f2;
+}
+.dark {
+  --nd-grid-head: #232323;
+  --nd-card: #2c2c2c;
+  --nd-bar: #35365c;
+  --nd-lane: #202020;
+}
+.nd-grid-row {
+  display: grid;
+  min-height: var(--nd-grid-row);
+  border-bottom: 1px solid var(--nd-grid-line);
+}
+.nd-grid-cell {
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  outline: none;
+  scroll-margin: 2.75rem 0 3rem;
+}
+.nd-grid-cell:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+.nd-grid-cell[aria-selected='true'] {
+  background-color: color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+/* On the screen every row is one line: tags and long text run out under a soft edge and show whole in the cell's
+   list, its field and its tooltip. On paper they wrap. */
+@media screen {
+  html:not(.nd-printing) .nd-grid-row {
+    height: var(--nd-grid-row);
+  }
+  html:not(.nd-printing) .nd-grid-cell > :is(div, button) {
+    height: 100%;
+    min-height: 0;
+  }
+  html:not(.nd-printing) .nd-grid-cell [data-cell-edit]:not([aria-pressed]) {
+    height: 100%;
+    min-height: 0;
+    align-items: center;
+    padding-block: 0;
+  }
+  html:not(.nd-printing) .nd-grid-cell [data-cell-input] {
+    height: 100%;
+    min-height: 0;
+  }
+  html:not(.nd-printing) .nd-grid-cell .flex-wrap {
+    flex: 1;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    mask-image: linear-gradient(to right, #000 calc(100% - 0.875rem), transparent);
+  }
+  html:not(.nd-printing) .nd-grid-cell .flex-wrap > * {
+    flex-shrink: 0;
+  }
+  html:not(.nd-printing) .nd-grid-cell .nd-vote {
+    min-height: 0;
+  }
+}
+/* figures stand under each other */
+.nd-grid-num,
+.nd-grid-num :is(button, input, div) {
+  justify-content: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.nd-grid-tools {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+.nd-grid-new {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--nd-grid-row);
+  padding-inline: 0.5rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: left;
+  color: var(--color-sub);
+}
+.nd-grid-new:disabled {
+  opacity: 0.6;
+}
+
+/* ---------- cards: a face on the lane, no frame ---------- */
+.nd-card {
+  border-radius: var(--radius-md);
+  background-color: var(--nd-card);
+  box-shadow: var(--nd-card-edge);
+  color: var(--color-ink);
+  outline-offset: -2px;
+  transition: background-color 150ms var(--ease-out);
+}
+:root {
+  --nd-card-edge: 0 0 0 1px rgb(55 53 47 / 0.05), 0 1px 2px rgb(15 15 15 / 0.06);
+}
+.dark {
+  --nd-card-edge: none;
+}
+.nd-lane {
+  border-radius: var(--radius-lg);
+  background-color: var(--nd-lane);
+}
+
+/* ---------- the page's own heading: an icon stands on the first line of a long title ---------- */
+.nd-coll-page > div:has(> div > [data-page-title]) {
+  align-items: flex-start;
+}
+
+@media (hover: hover) {
+  :is(.nd-db-tab:not([aria-current]), .nd-db-tool):hover {
+    background-color: var(--color-hover);
+    color: var(--color-ink);
+  }
+  .nd-db-new > button:hover:not(:disabled) {
+    filter: brightness(0.94);
+  }
+  .nd-grid-row:hover {
+    background-color: var(--nd-row-hover);
+  }
+  .nd-grid-new:hover:not(:disabled) {
+    background-color: var(--color-hover);
+    color: var(--color-ink);
+  }
+  .nd-card:hover {
+    background-color: color-mix(in srgb, var(--color-ink) 4%, var(--nd-card));
+  }
+}
+@media (pointer: coarse) {
+  :root {
+    --nd-grid-row: 2.75rem;
+  }
+  .nd-db-switch,
+  .nd-db-tool,
+  .nd-db-tab,
+  .nd-db-new > button {
+    min-width: 2.5rem;
+    min-height: 2.25rem;
+  }
+  /* 36px drawn, 44px to press */
+  :is(.nd-db-switch, .nd-db-tool, .nd-db-tab, .nd-db-new > button)::after {
+    content: '';
+    position: absolute;
+    inset: -0.25rem -0.125rem;
+  }
+  .nd-db-switch,
+  .nd-db-tab {
+    position: relative;
+  }
+  .nd-db-field,
+  .nd-db-toggle {
+    min-height: 2.75rem;
+  }
+}
+
+/* The tools at the end of a title: over the text, on the ground of a hovered row, so nothing is reserved at rest */
+.nd-grid-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding-inline: 0.25rem;
+  border-radius: 0.375rem;
+  color: var(--color-sub);
+}
+@media (hover: hover) {
+  .nd-grid-tools {
+    position: absolute;
+    inset-block: 0;
+    right: 0.25rem;
+    gap: 0.125rem;
+    padding-left: 1.25rem;
+    background: linear-gradient(to right, transparent, var(--nd-row-hover) 1rem);
+    opacity: 0;
+  }
+  .group\/title:hover > .nd-grid-tools {
+    opacity: 1;
+  }
+  .nd-grid-tool:hover {
+    background-color: var(--color-active);
+    color: var(--color-ink);
+  }
+}
+:root {
+  --nd-row-hover: color-mix(in srgb, #37352f 3.5%, var(--color-app));
+}
+.dark {
+  --nd-row-hover: color-mix(in srgb, #fff 3.5%, var(--color-app));
+}
+@media (pointer: coarse) {
+  .nd-grid-tools {
+    margin-right: -0.5rem;
+  }
+  .nd-grid-tool {
+    min-width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+/* Lines under a card's title: each one line high; what does not fit drops off whole, from the end */
+.nd-card-labels,
+.nd-card-details {
+  display: flex;
+  height: 1.5rem;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  overflow: hidden;
+}
+.nd-card-labels {
+  /* the second line of labels starts under the edge */
+  gap: 0.5rem 0.25rem;
+  padding-top: 0.125rem;
+}
+.nd-card-labels .flex-wrap {
+  display: contents;
+}
+.nd-card-details {
+  column-gap: 0.625rem;
+}
+.nd-card-detail {
+  display: inline-flex;
+  height: 1.5rem;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 0.25rem;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+  color: var(--color-sub);
+}
+.nd-card-detail :is(span, a):not(.rounded-full, .bg-accent) {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.nd-card-detail :is(.text-ink):not(.rounded-full) {
+  color: var(--color-sub);
+}
+.nd-card-detail .rounded-full {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* One property in "Properties": the name reads as text and becomes a field where the pointer or the keyboard is */
+.nd-db-prop {
+  border-radius: var(--radius-md);
+  background-color: var(--color-hover);
+  padding: 0.25rem;
+}
+.nd-db-prop-name {
+  min-width: 0;
+  flex: 1;
+  min-height: 1.875rem;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  padding-inline: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-ink);
+  outline: none;
+}
+.nd-db-prop-name:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+@media (hover: hover) {
+  .nd-db-prop-name:hover {
+    background-color: var(--color-hover);
+  }
+}
+@media (pointer: coarse) {
+  .nd-db-prop {
+    padding-block: 0;
+  }
+  .nd-db-prop-name,
+  .nd-db-prop-type {
+    min-height: 2.75rem;
+  }
+}
+
+/* A database without rows */
+.nd-db-empty {
+  /* inside a table wider than the pane it keeps to the pane */
+  position: sticky;
+  left: 0;
+  display: flex;
+  width: min(40rem, calc(100cqw - 2rem));
+  max-width: 100%;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 0.5rem 1.25rem;
+}
+.nd-db-tile {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-hover);
+  font-size: var(--nd-row-text);
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-align: left;
+  color: var(--color-ink);
+  transition: background-color 150ms var(--ease-out);
+}
+.nd-db-tile:disabled {
+  opacity: 0.6;
+}
+.nd-db-tile[aria-pressed='true'] {
+  background-color: var(--color-active);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+@media (hover: hover) {
+  .nd-db-tile:hover:not(:disabled) {
+    background-color: var(--color-active);
+  }
+}

@@ -13,6 +13,8 @@ import { addressOf, forget, recall, remember, type Owner } from './rateLimitKey'
  *   files     GET /files/:id (`config.personLimit`): a person in the browser has a counter for these alone, so
  *             a page of pictures or a PDF read in parts does not use up what the app needs. Connections,
  *             and any request before its credential is checked, count as in general.
+ *   page work (chargePage, chargeExport): whole pages read and sections written count by the page's size as
+ *             well, checked in the handler once the page is known (docs/adr/3060-*)
  *   with a keyGenerator (`addressKey`): counted by @fastify/rate-limit, per address, whoever asks
  *
  * How the first two count:
@@ -45,6 +47,22 @@ export const CONNECTION_PER_MINUTE = 300
 export const ACCOUNT_CONNECTIONS_PER_MINUTE = 1200
 /** REST requests the tool calls of one account make inside the server. */
 export const TOOL_WORK_PER_MINUTE = 2400
+/**
+ * Reading a document whole, or changing it, takes longer the larger it is: it counts one for every 64 KB of its
+ * stored state, 16 at most (docs/adr/3060-*). For one owner a minute:
+ *   read            320: a page whose state has 1 MB or more 20 times, small ones as often as the other limits let it
+ *   section         480: 30 times for one section, and
+ *   sections        480: 30 times for several at once, small pages 120 times together (SECTION_WRITES)
+ * For large pages these are the numbers one connection had before sizes counted, so nobody can cause more work than then.
+ * All connections of an account together have four times as much, as with requests.
+ */
+export const PAGE_UNIT_BYTES = 64 * 1024
+export const PAGE_UNITS_MAX = 16
+export const PAGE_WORK_PER_MINUTE = { read: 320, section: 480, sections: 480 } as const
+/** `config.rateLimit` of the routes that write sections, one counter for both; large pages by their size too. */
+export const SECTION_WRITES = { max: 120, timeWindow: '1 minute', groupId: 'sections' }
+/** Downloads (zip, a database as one table, a file with its charts as tables) of one owner. */
+export const EXPORTS_PER_MINUTE = 20
 /** One address: requests without a credential and with a refused one. */
 export const ADDRESS_PER_MINUTE = 300
 /**
@@ -57,7 +75,7 @@ export const KNOWN_UNCHECKED = 100
 
 declare module 'fastify' {
   interface FastifyContextConfig {
-    /** Set by registerRequestLimit from a `rateLimit` without a keyGenerator: requests a minute on this route. */
+    /** Set by registerRequestLimit from a `rateLimit` without a keyGenerator: requests a minute on this route (or its group). */
     ownLimit?: { max: number; route: string }
     /** A counter of its own for people in the browser; everyone else counts in general. */
     personLimit?: { max: number; name: string }
@@ -251,15 +269,34 @@ export function countForPerson(userId: string, what: string, max: number): void 
   b.n++
 }
 
-/** A route's own limit without a keyGenerator is counted here, not by the plugin. */
+/** Reading or changing a whole document whose stored state has `bytes` bytes: 429 when its owner did too much of it. */
+export function chargePage(req: FastifyRequest, reply: FastifyReply, user: AuthUser, what: keyof typeof PAGE_WORK_PER_MINUTE, bytes: number): void {
+  const owner = ownerOf(user)
+  const max = PAGE_WORK_PER_MINUTE[what]
+  const limits: Limit[] = [{ key: `${owner.key} pages ${what}`, max }]
+  if (owner.kind !== 'user') limits.push({ key: `connections:${owner.userId} pages ${what}`, max: max * (ACCOUNT_CONNECTIONS_PER_MINUTE / CONNECTION_PER_MINUTE) })
+  chargeWork(req, reply, limits, Math.min(PAGE_UNITS_MAX, Math.max(1, Math.ceil(bytes / PAGE_UNIT_BYTES))))
+}
+
+/** An export whose cost does not follow from the page's own size. */
+export function chargeExport(req: FastifyRequest, reply: FastifyReply, user: AuthUser): void {
+  chargeWork(req, reply, [{ key: `${ownerOf(user).key} export`, max: EXPORTS_PER_MINUTE }])
+}
+
+/** Like charge, but the answer's headers go on telling about requests. */
+function chargeWork(req: FastifyRequest, reply: FastifyReply, limits: Limit[], cost = 1): void {
+  for (const b of checkRoom(req, reply, limits, cost)) b.n += cost
+}
+
+/** A route's own limit without a keyGenerator is counted here, not by the plugin. Routes with the same `groupId` share a counter. */
 function takeOwnLimit(route: RouteOptions): void {
-  const config = route.config as { rateLimit?: { max?: unknown; timeWindow?: unknown; keyGenerator?: unknown } } | undefined
+  const config = route.config as { rateLimit?: { max?: unknown; timeWindow?: unknown; keyGenerator?: unknown; groupId?: string } } | undefined
   const r = config?.rateLimit
   if (!r || r.keyGenerator) return
   if (typeof r.max !== 'number' || r.timeWindow !== '1 minute') throw new Error(`${route.url}: a rateLimit is { max: <number>, timeWindow: '1 minute' }`)
   // GET and the HEAD route Fastify adds for it are one route
   const method = [route.method].flat().map((m) => (m === 'HEAD' ? 'GET' : m)).join(',')
-  route.config = { ...route.config, rateLimit: undefined, ownLimit: { max: r.max, route: `${method} ${route.url}` } } as RouteOptions['config']
+  route.config = { ...route.config, rateLimit: undefined, ownLimit: { max: r.max, route: r.groupId ?? `${method} ${route.url}` } } as RouteOptions['config']
 }
 
 /** Both limits, and the plugin for the routes with a key of their own. After @fastify/cookie, before the routes. */

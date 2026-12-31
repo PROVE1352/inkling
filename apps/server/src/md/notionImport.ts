@@ -11,16 +11,17 @@ import { placed } from '../aiSections'
 //      attachments uploaded, indexes rebuilt. A failure here deletes everything created so far
 //      (pages cascade, uploaded files are removed), so an import either lands whole or not at all.
 import { assertWorkspaceRoom, fileStorageOverhead } from '../quota/room'
+import { dropFiles } from '../quota/files'
+import { storeFile } from '../storedFiles'
 import { randomUUID } from 'node:crypto'
-import { rm, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { eq, inArray } from 'drizzle-orm'
 import JSZip from 'jszip'
 import { groupByKeys, parseCsv, parseBoolean, parseNumber } from '@inkling/shared'
 import type { CollectionField, PageScope, SelectOption, WorkspaceRole } from '@inkling/shared'
 import { db } from '../db/index'
-import { collections, collectionViews, files, pageDocs, pages } from '../db/schema'
-import { env } from '../env'
+import { collections, collectionViews, pageDocs, pages } from '../db/schema'
 import { badRequest } from '../errors'
 import { pageColumns } from '../pageDto'
 import type { PageRow } from '../pageDto'
@@ -72,6 +73,7 @@ import type { NotionColumnType } from './notionParse'
 import { reindexPageTags } from './tagIndex'
 import { reindexPageTasks } from './taskIndex'
 import { reindexPageText } from './textIndex'
+import { sectionOf } from '../sight'
 
 /** Longest list kept in the report per category (the counts stay exact). */
 const REPORT_LIST_CAP = 200
@@ -122,6 +124,8 @@ export interface NotionImportArgs {
   /** Name of the default table view of each imported database (locale of the importer). */
   tableViewName?: string
   limits?: ImportLimits
+  /** The client the pages are made through (pages.created_via, docs/adr/1005-*). */
+  via?: string | null
 }
 
 interface SrcEntry {
@@ -792,7 +796,7 @@ export async function importNotionZip(args: NotionImportArgs): Promise<{ pages: 
     let scope = args.scope
     if (parentId) {
       const chain = await assertPlacement(tx, { workspaceId, parentId, role, userId, height: plan.maxDepth })
-      scope = chain[0].scope
+      scope = sectionOf(chain[0])
     }
     const topBase = await nextSortOrderBase(tx, workspaceId, parentId)
     const counters = new Map<string, number>()
@@ -810,6 +814,7 @@ export async function importNotionZip(args: NotionImportArgs): Promise<{ pages: 
         title: n.title.slice(0, 500),
         sortOrder: sort,
         createdBy: userId,
+        createdVia: args.via?.slice(0, 100) ?? null,
         props: n.props ?? {},
       }
     })
@@ -842,7 +847,6 @@ export async function importNotionZip(args: NotionImportArgs): Promise<{ pages: 
   const createdById = new Map(created.map((r) => [r.id, r]))
   const topIds = plan.ordered.filter((n) => !n.parentKey).map((n) => n.id)
   const uploaded = new Map<string, string>() // archive path → file id
-  const uploadedPaths: string[] = []
   try {
     // ---- C) documents, one at a time
     const batchMap = new Map<string, string>()
@@ -864,12 +868,7 @@ export async function importNotionZip(args: NotionImportArgs): Promise<{ pages: 
         report.r.merged.attachments++
         return `/files/${same}`
       }
-      const id = randomUUID()
-      const dest = path.join(env.dataDir, 'uploads', id)
-      await writeFile(dest, data, { flag: 'wx' })
-      uploadedPaths.push(dest)
-      await db.insert(files).values({
-        id,
+      const id = await storeFile((tmp) => writeFile(tmp, data), {
         workspaceId,
         pageId: ownerPageId,
         name: path.posix.basename(p),
@@ -945,9 +944,7 @@ export async function importNotionZip(args: NotionImportArgs): Promise<{ pages: 
     }
   } catch (err) {
     // Compensate: nothing of a failed import stays behind (pages cascade to docs, rows, indexes).
-    const ids = [...new Set(uploaded.values())]
-    if (ids.length) await db.delete(files).where(inArray(files.id, ids)).catch(() => {})
-    for (const p of uploadedPaths) await rm(p, { force: true }).catch(() => {})
+    await dropFiles([...new Set(uploaded.values())])
     if (topIds.length) await db.delete(pages).where(inArray(pages.id, topIds)).catch(() => {})
     throw err
   }

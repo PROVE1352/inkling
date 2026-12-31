@@ -24,6 +24,8 @@ export default {
   'fileDrop.unsupportedType': 'This file type is not supported.',
   'fileDrop.tooLarge': 'File is too large (max {max}).',
   'fileDrop.uploadFailed': "Couldn't upload '{name}'.",
+  'cellImage.uploading': 'Uploading {name}…',
+  'cellImage.noPlace': "The cell for '{name}' is gone, so the image wasn't added.",
 
   'daily.folderName': 'Daily',
 

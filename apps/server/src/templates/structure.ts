@@ -37,6 +37,8 @@ import { definedConfig, definedKeys, onlyKeys } from '../collectionQuery/servedP
 import { insertRowTemplates, snapshotRowTemplates } from '../rowTemplates'
 import type { TRowTemplate } from '../rowTemplates'
 import { openVotes } from '../votes'
+import { sectionOf } from '../sight'
+import { keepOwnFiles } from '../filesField'
 
 /**
  * Template tree model (docs/adr/0920-*, 0921-*).
@@ -540,6 +542,7 @@ function previewBlocks(blocks: AnyBlock[]): { blocks: TemplatePreviewBlockDTO[];
       }
       let type: TemplatePreviewBlockDTO['type'] = 'other'
       let text = inlineText(b.content)
+      let cells: string[][] | undefined
       const level = Number(b.props?.level ?? 1)
       switch (b.type) {
         case 'heading':
@@ -566,19 +569,13 @@ function previewBlocks(blocks: AnyBlock[]): { blocks: TemplatePreviewBlockDTO[];
         case 'table': {
           type = 'table'
           const rows = (b.content as { rows?: { cells: unknown[] }[] } | undefined)?.rows ?? []
-          text = rows
-            .slice(0, 4)
-            .map((r) =>
-              r.cells
-                .map((c) => inlineText(Array.isArray(c) ? c : (c as { content?: unknown })?.content))
-                .join(' | '),
-            )
-            .join('\n')
+          cells = rows.slice(0, 4).map((r) => r.cells.slice(0, 8).map((c) => inlineText(Array.isArray(c) ? c : (c as { content?: unknown })?.content).slice(0, 120)))
+          text = cells.map((r) => r.join(' | ')).join('\n')
           break
         }
       }
       if (type === 'p' && !text.trim() && depth === 0) continue
-      out.push({ type, text: text.slice(0, 300), depth, ...(b.type === 'checkListItem' ? { checked: b.props?.checked === true } : {}) })
+      out.push({ type, text: text.slice(0, 300), depth, ...(cells ? { rows: cells } : {}), ...(b.type === 'checkListItem' ? { checked: b.props?.checked === true } : {}) })
       if (Array.isArray(b.children) && b.children.length) visit(b.children, depth + 1)
     }
   }
@@ -629,6 +626,8 @@ export interface InstantiateArgs {
   rootProperty?: PageProperty
   /** the template was saved from pages AI connections do not see: neither do they see what is made from it */
   aiHidden?: boolean
+  /** The client the pages are made through (pages.created_via, docs/adr/1005-*). */
+  via?: string | null
 }
 
 export interface InstantiateResult {
@@ -746,11 +745,15 @@ export async function instantiateTree(a: InstantiateArgs): Promise<InstantiateRe
     prepared.push(p)
   }
 
+  // a template may come from another workspace; its files do not (docs/adr/2952-*)
+  const fieldsOf = new Map(prepared.map((p) => [p.id, p.fields ?? []]))
+  await keepOwnFiles(db, a.workspaceId, prepared.map((p) => ({ props: p.props, fields: fieldsOf.get(p.parentId ?? '') ?? [] })))
+
   const created = await withTreeLock(a.workspaceId, async (tx) => {
     let scope: PageScope = a.scope
     if (a.parentId) {
       const chain = await assertPlacement(tx, { workspaceId: a.workspaceId, parentId: a.parentId, role: a.role, userId: a.userId, height })
-      scope = chain[0].scope
+      scope = sectionOf(chain[0])
     }
     const parentCond = a.parentId ? eq(pages.parentId, a.parentId) : isNull(pages.parentId)
     const [{ maxSort }] = await tx
@@ -781,6 +784,7 @@ export async function instantiateTree(a: InstantiateArgs): Promise<InstantiateRe
               properties: p.properties,
               sortOrder: p.parentId === null ? rootSort : p.sortOrder,
               createdBy: a.userId,
+              createdVia: a.via?.slice(0, 100) ?? null,
             })),
           )
           .returning(pageColumns)),

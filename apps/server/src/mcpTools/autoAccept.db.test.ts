@@ -25,7 +25,7 @@ describe('[db] agent edit policy and auto-accept rules', { skip: !HAS_DB }, asyn
   const app = await h.buildTestApp()
 
   type U = Awaited<ReturnType<typeof h.makeUser>>
-  const req = (u: U, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) =>
+  const req = (u: U, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: unknown) =>
     app.inject({ method, url: `/api${url}`, headers: { cookie: u.cookie }, ...(payload !== undefined ? { payload: payload as object } : {}) })
   const para = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text, styles: {} }] })
   const heading = (text: string) => ({ type: 'heading', props: { level: 2 }, content: [{ type: 'text', text, styles: {} }] })
@@ -139,7 +139,7 @@ describe('[db] agent edit policy and auto-accept rules', { skip: !HAS_DB }, asyn
   it('grace period: accepted later unless rejected; a changed section goes to a person; two sweepers accept once', async () => {
     await setPolicy('auto', { graceMinutes: 10 })
     const P = await newPage('Grace')
-    const r = await B.tool('patch_section', { pageId: P, section: 'log', mode: 'append', markdown: 'later' })
+    const r = await B.tool('patch_section', { pageId: P, section: 'log', mode: 'append', markdown: 'later', as: 'w7' })
     assert.match(r.text, /^Not written yet: suggestion [0-9a-f-]{36} for §log will be auto-accepted at \d{4}-\d\d-\d\dT\d\d:\d\dZ unless a person rejects it/)
     assert.equal(await approvalRequests(P), 1, 'people are told so they can stop it')
     const [g] = await rowsOf(P)
@@ -151,6 +151,9 @@ describe('[db] agent edit policy and auto-accept rules', { skip: !HAS_DB }, asyn
     assert.equal(n1 + n2, 1, 'one sweeper wins')
     const text = await sectionText(P, 'log')
     assert.equal(text.split('later').length - 1, 1, text)
+    await drainChangeLog()
+    const [logged] = (await db.execute(sql`SELECT agent FROM page_changes WHERE page_id = ${P} AND via_client LIKE '%auto-accepted%'`)) as unknown as { agent: string | null }[]
+    assert.equal(logged?.agent, 'w7', 'recorded under the name of the worker that suggested it')
     const [done] = await rowsOf(P)
     assert.equal(done.status, 'accepted')
     assert.equal(done.rule, 'workspace')
@@ -176,6 +179,21 @@ describe('[db] agent edit policy and auto-accept rules', { skip: !HAS_DB }, asyn
     assert.equal(held.autoAt, null)
     assert.match(held.reviewReason ?? '', /changed during the grace period/)
     assert.doesNotMatch(await sectionText(P, 'plan'), /maybe/)
+  })
+
+  it('grace period: the page went out of the author\'s sight meanwhile, so nothing is written and a person decides', async () => {
+    await setPolicy('auto', { graceMinutes: 10 })
+    const P = await newPage('Out of sight')
+    const r = await B.tool('patch_section', { pageId: P, section: 'log', mode: 'append', markdown: 'from outside' })
+    const id = /suggestion ([0-9a-f-]{36})/.exec(r.text)![1]
+    assert.equal((await req(alice, 'PATCH', `/pages/${P}`, { scope: 'private' })).statusCode, 200)
+    assert.equal((await req(bob, 'GET', `/pages/${P}/outline`)).statusCode, 404, 'bob does not see it any more')
+    await db.execute(sql`UPDATE section_suggestions SET auto_at = now() - interval '1 second' WHERE id = ${id}`)
+    assert.equal(await runAutoAccepts(), 0)
+    assert.doesNotMatch(await sectionText(P, 'log'), /from outside/)
+    const [held] = await db.select().from(schema.sectionSuggestions).where(eq(schema.sectionSuggestions.id, id))
+    assert.equal(held.status, 'open')
+    assert.match(held.reviewReason ?? '', /can no longer (see|reach) this page/)
   })
 
   it('review default; lock nodes override it ("auto" with its own rules, "direct"); rules on a node need lock rights', async () => {

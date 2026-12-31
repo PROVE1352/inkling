@@ -1,5 +1,4 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
 import type { CollectionField, CollectionViewDTO, MemberDTO, RowDTO } from '@inkling/shared'
 import { isPersonLikeType } from '@inkling/shared'
 import { applyView, formatValue, orderedFields } from '../../lib/collection'
@@ -11,8 +10,10 @@ import { useT } from '../../i18n'
 import { FileTextIcon, PlusIcon } from '../Icons'
 import { FieldValue } from './cells/FieldValue'
 import { VoteCell } from './cells/VoteCell'
+import { useOpenRow, useWindowThreshold } from './embedContext'
 import { useCollectionReadOnly } from './readOnlyContext'
 import { TreeToggle, useCollapsedRows } from './subItems'
+import { RowMarks } from './RowMarks'
 
 /** One line per row; above this many rows the list is windowed. */
 const ROW_H = 36
@@ -87,7 +88,7 @@ export function ListView({
   collectionId?: string
 }) {
   const t = useT()
-  const navigate = useNavigate()
+  const openRow = useOpenRow(wsId)
   const readOnly = useCollectionReadOnly()
   const config = view.config
   const shown = useMemo(() => orderedFields(fields, config).slice(0, MAX_PROPS), [fields, config])
@@ -120,12 +121,13 @@ export function ListView({
   // a vote is pressed in the line itself: tall enough for a finger
   const lineH = useMediaQuery('(pointer: coarse)') && votes.length ? ROW_H_VOTE_TOUCH : ROW_H
   const rowH = twoLines ? ROW_H_TWO_LINES : lineH
-  const windowed = display.length > WINDOW_THRESHOLD
-  const win = useWindowedRows({ count: display.length, rowHeight: rowH, listRef, threshold: WINDOW_THRESHOLD })
+  const threshold = useWindowThreshold(WINDOW_THRESHOLD)
+  const windowed = display.length > threshold
+  const win = useWindowedRows({ count: display.length, rowHeight: rowH, listRef, threshold })
   const visible = display.slice(win.start, win.end)
 
   return (
-    <div className="pt-2">
+    <div className="pt-1">
       <div
         ref={listRef}
         role="list"
@@ -156,7 +158,7 @@ export function ListView({
             <div
               key={row.id}
               role="listitem"
-              className="nd-menu-row group/li flex min-w-0 items-center gap-1 hover:bg-hover/40"
+              className="nd-menu-row group/li flex min-w-0 items-center gap-1 hover:bg-hover"
               // windowed rows all have the same height; a short list gives a row without values one line
               style={{ height: windowed || props.length > 0 ? rowH : lineH }}
             >
@@ -170,7 +172,7 @@ export function ListView({
               )}
               <button
                 type="button"
-                onClick={() => navigate(`/w/${wsId}/p/${row.id}`)}
+                onClick={() => openRow(row.id)}
                 className={`flex min-w-0 flex-1 overflow-hidden py-1 text-left ${
                   twoLines ? 'flex-col justify-center' : 'items-center gap-3'
                 }`}
@@ -178,9 +180,10 @@ export function ListView({
                 {/* one line: the columns take up to 60% of the row (listColumns); the title has the rest */}
                 <span className={`flex items-center gap-1.5 min-w-0 ${twoLines ? '' : 'flex-1'}`}>
                   <span className="shrink-0 text-sub">{row.icon ?? <FileTextIcon size={14} />}</span>
-                  <span className="truncate text-sm font-medium text-ink">
+                  <span className="truncate text-[length:var(--nd-row-text)] font-medium text-ink">
                     {row.title || <span className="text-sub">{t('common.untitled')}</span>}
                   </span>
+                  <RowMarks row={row} />
                 </span>
                 {twoLines
                   ? props.length > 0 && <span className={`${PROPS_LINE} pl-5`}>{props.map((f) => value(f))}</span>
@@ -211,7 +214,8 @@ export function ListView({
           onClick={onCreateRow}
           disabled={creatingRow}
           data-print-hide
-          className="mt-1 flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60 pointer-coarse:min-h-11"
+          data-new-row
+          className="nd-grid-new"
         >
           <PlusIcon size={15} /> {t('table.newRow')}
         </button>

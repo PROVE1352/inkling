@@ -1,0 +1,154 @@
+/* "Cover and recall" (docs/adr/3050-*..3053-*). The mode stands in the page's own pane, over the bar and the text. */
+
+/* What is under it is out of sight for everyone: the eye, a screen reader, find in page, the Tab key. The live
+   editor stays mounted and keeps its size and scroll position; only its look is switched off, from outside. */
+[data-recall-open] {
+  position: relative;
+  isolation: isolate;
+}
+@media screen {
+  [data-recall-open] > :not(.nd-recall),
+  [data-recall-open] > :not(.nd-recall) * {
+    visibility: hidden !important;
+    /* not editable for the browser either: its own Undo (the Edit menu, a gesture) asks nobody */
+    -webkit-user-modify: read-only !important;
+  }
+}
+/* the pen's tools stand on the window, not in the pane: undo and erase there would change the ink under this */
+html[data-recalling] > body > [role='toolbar'],
+html[data-recalling] > body > [role='toolbar'] * {
+  visibility: hidden !important;
+}
+/* paper gets the page itself */
+@media print {
+  .nd-recall {
+    display: none !important;
+  }
+}
+.nd-recall {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-app);
+}
+
+.nd-recall-bar {
+  display: flex;
+  flex: none;
+  /* large text on a phone: the two buttons that do it for all go to a second line */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.25rem;
+  min-height: 3rem;
+  /* the bell stands at the right end */
+  padding-inline: 0.5rem 3.5rem;
+  border-bottom: 1px solid var(--color-line);
+}
+.nd-recall-pair {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+}
+.nd-recall-count {
+  flex: 1 0 auto;
+  padding-inline: 0.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.nd-recall-btn {
+  flex: none;
+  min-height: 2.25rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  color: var(--color-ink);
+}
+.nd-recall-btn:hover {
+  background: var(--color-hover);
+}
+@media (pointer: coarse) {
+  .nd-recall-btn {
+    min-height: 2.75rem;
+  }
+}
+
+.nd-recall-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+/* the copy is for reading: nothing in it takes a press but cells and toggles */
+.nd-recall-scroll :is(button, input, select, textarea, iframe, [role='button']):not(.nd-recall-cell, .bn-toggle-button) {
+  pointer-events: none;
+}
+
+/* a chart or a view that has nothing to show yet: its name, not an empty place */
+.nd-recall-name {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-sub);
+}
+
+/* A cell: a soft fill and a line under it, on every line it runs over. The words keep their place while covered,
+   so showing them moves nothing. */
+.nd-recall-cell {
+  padding: 0.1em calc(0.2em + var(--nd-recall-pad, 0em)) 0.1em 0.2em;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--color-ink) 5%, var(--color-app));
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.nd-recall-short {
+  white-space: nowrap;
+}
+.nd-recall-cell[data-covered] {
+  background: color-mix(in srgb, var(--color-ink) 15%, var(--color-app));
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--color-ink) 58%, var(--color-app));
+  -webkit-user-select: none;
+  user-select: none;
+}
+.nd-recall-cell[data-covered] > .nd-recall-answer,
+.nd-recall-cell[data-covered] > .nd-recall-answer * {
+  visibility: hidden !important;
+}
+@media (hover: hover) {
+  .nd-recall-cell[data-covered]:hover {
+    background: color-mix(in srgb, var(--color-ink) 22%, var(--color-app));
+  }
+}
+.nd-recall-cell:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* the page was edited meanwhile: said over the text, which stays where it is */
+.nd-recall-note {
+  position: absolute;
+  inset-inline: 0.75rem;
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: fit-content;
+  max-width: calc(100% - 1.5rem);
+  margin-inline: auto;
+  padding: 0.25rem 0.25rem 0.25rem 0.875rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-app);
+  box-shadow: var(--shadow-xl);
+  font-size: 0.875rem;
+}
+.nd-recall-note > .nd-recall-btn {
+  font-weight: 600;
+}

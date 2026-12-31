@@ -85,6 +85,8 @@ export function rowsOf(hashes: string[], rows: InputRow[]): InputRow[] | null {
 
 export interface AddOptions {
   template: string
+  /** pages every row was written from */
+  from?: string[]
   /** forget what earlier runs of this file added */
   again: boolean
   /** what to do with a batch that got no answer and is not in the file as it was */
@@ -131,7 +133,7 @@ export async function addRows(mcp: Mcp, collectionId: string, file: string, rows
       let unanswered = sentBefore
       for (let i = 0; ; i++) {
         try {
-          const r = await writeRows(mcp, collectionId, batch, o.template, key)
+          const r = await writeRows(mcp, collectionId, batch, o.template, key, o.from)
           log({ d: hashes })
           for (const h of hashes) st.done.set(h, (st.done.get(h) ?? 0) + 1)
           return r.notes

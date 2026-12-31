@@ -17,8 +17,8 @@ export const clipModeSchema = z.enum(['link', 'article'])
 export type ClipMode = z.infer<typeof clipModeSchema>
 
 export const clipRequestSchema = z.object({
-  workspaceId: z.uuid(),
-  parentId: z.uuid().nullish(),
+  workspaceId: z.uuid().toLowerCase(),
+  parentId: z.uuid().toLowerCase().nullish(),
   url: z.string().trim().max(CLIP_MAX_URL).optional(),
   title: z.string().max(CLIP_MAX_TITLE).optional(),
   text: z.string().max(CLIP_MAX_TEXT).optional(),

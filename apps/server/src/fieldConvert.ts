@@ -22,7 +22,7 @@ import { randomBytes } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
-import { fieldsCheckSchema, isReadOnlyFieldType, isTextLikeType, ROW_TEMPLATE_DATE_RE, selectOptionSchema, toCheck, toDate, toNumber, wasPropKey, xTicksIn } from '@inkling/shared'
+import { fieldsCheckSchema, fileItems, isReadOnlyFieldType, isTextLikeType, ROW_TEMPLATE_DATE_RE, selectOptionSchema, toCheck, toDate, toNumber, wasPropKey, xTicksIn } from '@inkling/shared'
 import type { CollectionField, FieldChangesDTO, FieldType, FieldTypeChangeDTO, SelectOption } from '@inkling/shared'
 import { getUser, requireUser } from './auth'
 import { autoPropsSql } from './collectionQuery/autoValues'
@@ -30,10 +30,13 @@ import { idList, isWorkspaceMember } from './collectionRelations'
 import { db } from './db/index'
 import { collectionRowTemplates, collections, pages, users } from './db/schema'
 import { assertPageEditable } from './editLock'
+import { AppError } from './errors'
 import { idParam, requireMembershipAcl } from './helpers'
 import { requestLocale } from './i18n'
 import { visibleTo } from './pageDto'
 import { requireCollectionPage } from './routes/collections'
+import { isPrivate } from './sight'
+import { limitedApartFrom, limitsHideAnything } from './pageLimits'
 
 type Exec = Pick<typeof db, 'select' | 'update' | 'execute'>
 
@@ -124,6 +127,11 @@ function readCell(field: Pick<CollectionField, 'type' | 'options'>, v: unknown, 
     const parts = links.map((id) => names.titles.get(id)!)
     return of(parts.join(', '), { parts, keep: true, personal: links.some((id) => names.personal.has(id)) })
   }
+  // files keep their addresses only as a kept value: text shows the names (docs/adr/2952-*)
+  if (t === 'files') {
+    const items = fileItems(v)
+    return items.length ? of(items.map((f) => f.name).join(', '), { v: items, keep: true }) : { t, v: undefined, text: '' }
+  }
   // ids of options, people or rows under a type that shows text: left by a type change before this release
   if (Array.isArray(v)) return of(v.map(plain).filter((s) => s && !OPTION_ID_RE.test(s) && !UUID_RE.test(s)).join(', '))
   if (t === 'date' && typeof v === 'string' && ROW_TEMPLATE_DATE_RE.test(v) && !toDate(v)) return of('', { keep: true }) // "today+7"
@@ -142,6 +150,7 @@ function writeCell(field: CollectionField, src: Source, ctx: { names: Names; xTi
   if (src.t === field.type && !isSelect(src.t) && (src.t !== 'person' || src.v === 'me')) return src.v // a kept value goes back as it was
   if (src.personal) return undefined
   if (src.t === 'votes' && field.type !== 'number' && !isTextLikeType(field.type)) return undefined
+  if (src.t === 'files' && field.type !== 'text') return undefined // "photo.png" is no option, address or person
   if (isTextLikeType(field.type)) return src.text.length <= TEXT_MAX ? src.text : undefined
   switch (field.type) {
     case 'number': {
@@ -185,7 +194,7 @@ function optionsFor(field: CollectionField, srcs: { src: Source; seen: boolean }
   const known = new Set(out.map((o) => o.name))
   const uses = new Map<string, number>()
   for (const { src, seen } of srcs) {
-    if (!seen || !src.text.trim() || src.personal || src.t === 'votes') continue
+    if (!seen || !src.text.trim() || src.personal || src.t === 'votes' || src.t === 'files') continue
     if (field.type === 'select' && src.parts && src.parts.length > 1) continue
     if (field.type === 'multiSelect' && !src.parts && known.has(src.text.trim())) continue
     const names = src.parts ?? (field.type === 'multiSelect' ? splitNames(src.text.trim()) : [src.text.trim()])
@@ -277,7 +286,7 @@ export const placeOf = (page: { id: string; workspaceId: string; scope: string }
   workspaceId: page.workspaceId,
   userId,
   korean,
-  own: page.scope !== 'shared',
+  own: isPrivate(page),
 })
 
 type Raw = { id: string; seen: boolean; cells: unknown[]; was: unknown[]; votes: unknown[] | null }
@@ -310,6 +319,25 @@ async function assertAiMayConvert(exec: Exec, collectionId: string, rows: string
   if (lost?.yes) throw partialTree()
 }
 
+/**
+ * 403 when a limit keeps one of the rows from the person, or a page that a relation among their values goes to
+ * (docs/adr/3012-*): they would rewrite what they cannot see, and could not tell why it went wrong.
+ */
+async function assertSeesCells(exec: Exec, userId: string, rows: string[], relations: string[] = []): Promise<void> {
+  if (!rows.length || !(await limitsHideAnything(exec, userId))) return
+  const ids = `{${rows.join(',')}}`
+  const [r] = (await exec.execute(sql`
+    WITH hid AS MATERIALIZED (SELECT h.id FROM inkling_limits_hide(${userId}::uuid) h(id))
+    SELECT EXISTS (SELECT 1 FROM hid WHERE id = ANY(${ids}::uuid[]))
+        OR EXISTS (SELECT 1 FROM pages r, jsonb_array_elements_text(${JSON.stringify(relations)}::jsonb) AS k(id),
+                          jsonb_array_elements_text(CASE jsonb_typeof(r.props -> k.id) WHEN 'array' THEN r.props -> k.id ELSE '[]'::jsonb END) AS l(id)
+                    WHERE r.id = ANY(${ids}::uuid[]) AND l.id IN (SELECT id::text FROM hid)) AS yes
+  `)) as unknown as { yes: boolean }[]
+  if (r?.yes) {
+    throw new AppError(403, 'PARTIAL_ROWS', 'Part of this database is only for other people, so you cannot change this property for all of its rows. An owner or admin of the workspace can')
+  }
+}
+
 /** Options that `after` takes away from a select property that stays one. */
 function droppedOptions(before: CollectionField[], after: CollectionField[]): { field: CollectionField; gone: SelectOption[] }[] {
   return after.flatMap((f) => {
@@ -325,9 +353,9 @@ function droppedOptions(before: CollectionField[], after: CollectionField[]): { 
  * Cells that hold an option or a property that goes away show nothing afterwards: for a connection the same rule as for
  * another type.
  */
-async function assertAiMayDrop(exec: Exec, collectionId: string, before: CollectionField[], after: CollectionField[]): Promise<void> {
-  const s = currentAi()
-  if (!s) return
+async function assertMayDrop(exec: Exec, collectionId: string, userId: string, before: CollectionField[], after: CollectionField[]): Promise<void> {
+  const ai = !!currentAi()
+  if (!ai && !(await limitsHideAnything(exec, userId))) return
   const gone = droppedOptions(before, after).flatMap((d) => d.gone.map((o) => ({ f: d.field.id, v: o.id })))
   const left = new Set(after.map((f) => f.id))
   const fields = before.filter((f) => !left.has(f.id)).map((f) => f.id)
@@ -340,9 +368,10 @@ async function assertAiMayDrop(exec: Exec, collectionId: string, before: Collect
   const [had] = (await exec.execute(sql`
     SELECT EXISTS (SELECT 1 FROM collection_row_templates t WHERE t.collection_id = ${collectionId} AND t.ai_hidden AND ${holds(sql`t.props`)}) AS yes
   `)) as unknown as { yes: boolean }[]
-  if (had?.yes) throw partialTree()
+  if (ai && had?.yes) throw partialTree()
   const rows = (await exec.execute(sql`SELECT p.id FROM pages p WHERE p.parent_id = ${collectionId} AND ${holds(sql`p.props`)}`)) as unknown as { id: string }[]
-  for (const r of (await readAiRules(exec, rows.map((x) => x.id))).values()) if (r.level !== 'edit') throw partialTree()
+  await assertSeesCells(exec, userId, rows.map((r) => r.id))
+  if (ai) for (const r of (await readAiRules(exec, rows.map((x) => x.id))).values()) if (r.level !== 'edit') throw partialTree()
 }
 
 async function planChanges(exec: Exec, at: Place, before: CollectionField[], after: CollectionField[], lock: boolean): Promise<{ plans: Planned[]; rows: string[]; templates: string[] }> {
@@ -379,6 +408,7 @@ async function planChanges(exec: Exec, at: Place, before: CollectionField[], aft
      ORDER BY ${collectionRowTemplates.id} ${lock ? sql`FOR UPDATE` : sql``}
   `)) as unknown as Raw[]
   if (isAiRequest()) await assertAiMayConvert(exec, at.collectionId, rows.map((r) => r.id), pairs, ids)
+  await assertSeesCells(exec, at.userId, rows.map((r) => r.id), pairs.filter((x) => x.old.type === 'relation').map((x) => x.old.id))
   const all = [...rows, ...templates]
   const cellsOf = (i: number): Cell[] => all.map((r) => ({ id: r.id, seen: r.seen, value: r.cells[i] ?? undefined, was: asWas(r.was[i]), votes: Number(r.votes?.[i] ?? 0) }))
 
@@ -401,12 +431,13 @@ async function planChanges(exec: Exec, at: Place, before: CollectionField[], aft
   const links = [...linked]
   for (let i = 0; i < links.length; i += 5_000) {
     const found = await exec
-      .select({ id: pages.id, title: pages.title, scope: pages.scope })
+      .select({ id: pages.id, title: pages.title, scope: pages.scope, apart: limitedApartFrom(sql`${pages.id}`, at.collectionId) })
       .from(pages)
       .where(and(inArray(pages.id, links.slice(i, i + 5_000)), eq(pages.workspaceId, at.workspaceId), isNull(pages.deletedAt), visibleTo(at.userId)))
     for (const f of found) {
       names.titles.set(f.id, f.title.trim() || (at.korean ? '제목 없음' : 'Untitled'))
-      if (f.scope !== 'shared' && !at.own) names.personal.add(f.id)
+      // a title only some of the readers may know does not become text
+      if ((isPrivate(f) || f.apart) && !at.own) names.personal.add(f.id)
     }
   }
   return {
@@ -422,7 +453,7 @@ async function planChanges(exec: Exec, at: Place, before: CollectionField[], aft
  * edit time per row, as for any other change of the property list: the collection's version changes once.
  */
 export async function convertCells(tx: Exec, at: Place, before: CollectionField[], after: CollectionField[]): Promise<{ fields: CollectionField[]; changes: FieldTypeChangeDTO[] }> {
-  await assertAiMayDrop(tx, at.collectionId, before, after)
+  await assertMayDrop(tx, at.collectionId, at.userId, before, after)
   const { plans, rows, templates } = await planChanges(tx, at, before, after, true)
   if (!plans.length) return { fields: after, changes: [] }
   const gone = JSON.stringify(plans.flatMap((p) => [p.field.id, wasPropKey(p.field.id)]))
@@ -461,7 +492,7 @@ export async function rowsHoldingOptions(collectionId: string, userId: string, f
 
 /** What storing `after` would do to the cells. Writes nothing. */
 export async function checkFieldChanges(at: Place, before: CollectionField[], after: CollectionField[]): Promise<FieldChangesDTO> {
-  await assertAiMayDrop(db, at.collectionId, before, after)
+  await assertMayDrop(db, at.collectionId, at.userId, before, after)
   const { plans } = await planChanges(db, at, before, after, false)
   const removedOptions: FieldChangesDTO['removedOptions'] = []
   for (const { field, gone } of droppedOptions(before, after)) {

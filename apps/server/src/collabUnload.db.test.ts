@@ -137,6 +137,30 @@ describe('[db] one document in memory per page', { skip: !HAS_DB }, async () => 
     }
   })
 
+  // A write of the server stores the document it holds. When that one has left memory, whoever opens the page gets
+  // another one from before the write, and their next store takes it back.
+  it('what the server writes over a connection of its own, taken while the page is unloaded, stays', async () => {
+    const written: string[] = []
+    for (const how of ['unload', 'disconnect']) {
+      for (let k = 0; k < 40; k++) {
+        const first = await hocuspocus.openDirectConnection(page, {})
+        if (how === 'unload') leave(first.document!)
+        else void first.disconnect()
+        for (let i = 0; i < k; i++) await Promise.resolve()
+        const own = await hocuspocus.openDirectConnection(page, {})
+        await sleep(2)
+        const person = await come()
+        await own.transact((d) => void d.getMap('test').set(`server ${how} ${k}`, true))
+        write(person, `person ${how} ${k}`)
+        await own.disconnect()
+        leave(person)
+        written.push(`server ${how} ${k}`, `person ${how} ${k}`)
+        await until('unloaded again', () => !live())
+      }
+    }
+    assert.deepEqual(await stored(), written.sort())
+  })
+
   it('what is typed while the page is stored for its unload is there when it is opened again', async () => {
     const d = await come()
     d.getMap('test').set('first', true) // as a late change: no store is due, so the unload stores it

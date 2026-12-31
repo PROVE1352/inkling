@@ -50,8 +50,8 @@ Notion stores relations as property values on both pages and keeps the pair in s
 of record ids per cell. Postgres-backed tools like NocoDB use junction tables.
 
 ## Consequences
-- Duplicating a collection copies its field definitions verbatim, so the copy's relations still point
-  at the original target collection (and two-way pairs point at the original's fields).
+- Duplicating a collection copied its field definitions verbatim, so the copy's relations still pointed
+  at the original target collection (and two-way pairs at the original's fields). Since ADR 3116 they lead into the copy.
 - Markdown export resolves relation cells to titles with the same visibility gate; public (anonymous)
   shares render relation cells empty because a linked row may be outside the shared subtree.
 

@@ -13,6 +13,7 @@ describe('lock timeout as an answer', () => {
     const busy = lockTimeoutError(wrapped)!
     assert.deepEqual([busy.status, busy.code, busy.retryAfter], [503, 'WORKSPACE_BUSY', 5])
     assert.ok(lockTimeoutError({ code: '55P03' }))
+    assert.equal(lockTimeoutError({ cause: { code: '40P01' } })?.status, 503, 'a deadlock that writeTx gave up on')
     for (const other of [null, undefined, 'x', new Error('x'), { code: '23505' }, { cause: { code: '57014' } }]) assert.equal(lockTimeoutError(other), null)
   })
 })

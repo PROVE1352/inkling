@@ -2,8 +2,9 @@ import { useRef, useState } from 'react'
 import type { CollectionField, CollectionViewDTO, ViewConfig } from '@inkling/shared'
 import { useT } from '../../i18n'
 import { galleryCardFields } from '../../lib/galleryFields'
-import { SettingsIcon } from '../Icons'
+import { CheckIcon, EditIcon, PropertiesIcon } from '../Icons'
 import { Popover } from '../Popover'
+import { MENU_ROW } from './panel'
 import { S } from './strings'
 
 function CheckList({
@@ -18,19 +19,15 @@ function CheckList({
   onToggle: (id: string) => void
 }) {
   return (
-    <section className="pb-2">
-      <div className="mb-1 px-2 pt-1 text-xs font-semibold uppercase tracking-wide text-sub">{title}</div>
-      <div className="flex flex-col gap-0.5">
-        {fields.map((f) => (
-          <label
-            key={f.id}
-            className="nd-menu-row flex cursor-pointer items-center gap-2 py-1 text-xs text-ink hover:bg-hover"
-          >
-            <input type="checkbox" checked={isOn(f.id)} onChange={() => onToggle(f.id)} />
-            <span className="min-w-0 truncate">{f.name}</span>
-          </label>
-        ))}
-      </div>
+    <section>
+      <div className="nd-label px-2!">{title}</div>
+      {fields.map((f) => (
+        <label key={f.id} className={`${MENU_ROW} cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-accent ${isOn(f.id) ? '' : 'text-sub!'}`}>
+          <input type="checkbox" checked={isOn(f.id)} onChange={() => onToggle(f.id)} className="sr-only" />
+          <span className="min-w-0 flex-1 truncate">{f.name}</span>
+          {isOn(f.id) && <CheckIcon size={15} className="shrink-0 text-accent" />}
+        </label>
+      ))}
     </section>
   )
 }
@@ -64,9 +61,12 @@ export function PropertiesMenu({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="nd-tap rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink pointer-coarse:min-w-11"
+        aria-label={t('collection.properties')}
+        title={t('collection.properties')}
+        className="nd-db-tool"
       >
-        {t('collection.properties')}
+        <PropertiesIcon size={16} />
+        <span className="hidden @2xl:inline">{t('collection.properties')}</span>
       </button>
       {open && (
         <Popover anchorRef={ref} align="end" onClose={() => setOpen(false)} className="w-60">
@@ -86,16 +86,16 @@ export function PropertiesMenu({
               onToggle={(id) => onUpdateConfig({ ...config, hiddenFields: toggled([...hidden], id) })}
             />
           )}
-          {fields.length > 0 && <div className="mb-1 border-t border-line" />}
+          {fields.length > 0 && <div role="separator" className="nd-menu-sep" />}
           <button
             type="button"
             onClick={() => {
               setOpen(false)
               onManage()
             }}
-            className="nd-menu-row flex w-full items-center gap-2 py-2 text-left text-sm text-ink hover:bg-hover"
+            className={MENU_ROW}
           >
-            <SettingsIcon size={14} className="shrink-0 text-sub" /> {t('fields.manage')}
+            <EditIcon size={16} className="shrink-0 text-sub" /> {t('fields.manage')}
           </button>
         </Popover>
       )}

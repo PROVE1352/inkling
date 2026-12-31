@@ -24,6 +24,7 @@ export function opsForType(type: FieldType): FilterOp[] {
     case 'checkbox':
       return ['eq']
     case 'relation':
+    case 'files':
       return ['empty', 'notEmpty']
     case 'rollup':
     case 'formula':

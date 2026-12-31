@@ -201,6 +201,16 @@ export const AUDIT_ACTIONS = [
   'page.ai_access_requested',
   /** A person answered such a request: after.accepted, with the level asked for. */
   'page.ai_access_decided',
+  /** Roles (docs/adr/3012-*): made, renamed (before.name, after.name), deleted (before.members, before.pages), given to or taken from a member (after.person / before.person). */
+  'role.created',
+  'role.renamed',
+  'role.deleted',
+  'role.given',
+  'role.taken',
+  /** Only some roles see the page: after.roles (names), or after.by = 'move' when it came under a limit. */
+  'page.limited',
+  /** A page's own limit (before.roles) was taken away. */
+  'page.limit_removed',
 ] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
 
@@ -220,7 +230,7 @@ export interface AuditEventDTO {
 export const auditQuerySchema = z.object({
   /** Exact action, or a group prefix such as 'member' / 'share'. */
   action: z.string().trim().max(40).regex(/^[a-z_.]+$/).optional(),
-  actorId: z.uuid().optional(),
+  actorId: z.uuid().toLowerCase().optional(),
   /** Return events with id < cursor (the previous page's nextCursor). */
   cursor: z.string().regex(/^\d{1,19}$/).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
@@ -271,7 +281,7 @@ export interface AgentBlockDTO {
 }
 
 export const blockAgentSchema = z.object({
-  userId: z.uuid(),
+  userId: z.uuid().toLowerCase(),
   /** Omit or null to block every agent connection of that member in this workspace. */
   clientId: z.string().min(1).max(200).nullable().optional(),
 })
@@ -280,7 +290,7 @@ export const blockAgentSchema = z.object({
 
 export const bulkUnpublishSchema = z.object({
   /** Omit to remove every public link in the workspace. */
-  pageIds: z.array(z.uuid()).min(1).max(500).optional(),
+  pageIds: z.array(z.uuid().toLowerCase()).min(1).max(500).optional(),
 })
 
 // --- Document owner, review and review priority (docs/adr/0951-*, 0953-*) ---
@@ -322,7 +332,7 @@ export interface PageReviewDTO {
 }
 
 export const setPageOwnerSchema = z.object({
-  ownerId: z.uuid().nullable(),
+  ownerId: z.uuid().toLowerCase().nullable(),
 })
 
 /** PUT /pages/:id/living — null = automatic classification. */

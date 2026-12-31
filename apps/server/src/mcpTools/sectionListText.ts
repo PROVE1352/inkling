@@ -30,7 +30,9 @@ export interface SectionListAnswer {
 /** Several sections of one page: one header, then `§anchor v=… › path` and the text of each. */
 export async function renderSectionList(ctx: ToolCtx, r: SectionListAnswer, maxChars: number | undefined): Promise<CallToolResult> {
   const id = r.page.id
-  const ac = await loadAgentContext(ctx, [id], { read: true, anchors: r.sections.map((s) => ({ pageId: id, anchor: s.section.anchor })) })
+  const at = (list: typeof r.sections) => list.map((s) => ({ pageId: id, anchor: s.section.anchor, version: s.section.version }))
+  const gave = [{ sections: at(r.sections.filter((s) => !s.truncated)) }, { sections: at(r.sections.filter((s) => s.truncated)), part: true }]
+  const ac = await loadAgentContext(ctx, [id], { read: true, anchors: at(r.sections), gave })
   countReads([id])
   const f = pageFacts(ac, id)
   const large = largeLine(ac, id)
@@ -58,7 +60,7 @@ export async function renderSectionList(ctx: ToolCtx, r: SectionListAnswer, maxC
       md + (s.truncated ? `\n[truncated: ${maxChars} of ${s.totalChars} chars]` : ''),
     )
   }
-  const claims = r.sections.flatMap((s) => (s.claim ? [`§${s.section.anchor} ${claimLine({ ...s.claim, by: cleanText(s.claim.by) })}`] : []))
+  const claims = r.sections.flatMap((s) => (s.claim ? [`§${s.section.anchor} ${claimLine(s.claim)}`] : []))
   return text(
     withApplies(
       ac,

@@ -630,6 +630,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       .select({
         origin: users.origin,
         emailVerifiedAt: users.emailVerifiedAt,
+        passwordTemporary: users.passwordTemporary,
         locale: users.locale,
         sidebarPrefs: users.sidebarPrefs,
         expiresAt: users.expiresAt,
@@ -655,6 +656,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       // Linked OpenID Connect sign-ins, for Settings › Account (docs/adr/1161-*)
       logins: await linkedLogins(user.id),
     }
+    if (extra?.passwordTemporary) out.passwordTemporary = true
     // Restricted mode (docs/adr/2500-*): when the account will be deleted (ACCOUNT_LIFETIME_DAYS).
     // Only accounts created while the setting was on have a date; the field is absent otherwise.
     // A trial account (docs/adr/2555-*) has its own field instead, so the account-lifetime notice
@@ -822,6 +824,11 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         throw new AppError(400, 'INVALID_PASSWORD', 'Current password is incorrect')
       }
       recordSuccess(req, me.email)
+      // Said only to someone who knows the current one. A temporary password "changed" to itself stayed known to the
+      // admin, and the request to choose another went away.
+      if (body.newPassword === body.currentPassword) {
+        throw new AppError(400, 'SAME_PASSWORD', 'The new password is the same as the current one')
+      }
       await setPassword(me.id, body.newPassword, {
         keepSessionToken: req.cookies?.[SESSION_COOKIE],
         expectPasswordHash: u.passwordHash,

@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { AiAccessRequestDTO, AiSetPreviewDTO, PageAiAccessDTO, SetAiAccessInput, SetAiAccessResult } from '@inkling/shared'
 import { api, qk } from './api'
+import { toAnswer } from './lib/aiRequests'
 
 // What AI connections may do on a page or a sidebar section (docs/adr/2760-*, 2763-*).
 
@@ -58,6 +59,17 @@ export function useAiRequests(wsId: string, enabled: boolean) {
     refetchOnWindowFocus: true,
   })
 }
+
+/**
+ * The requests this person can answer, from what the sidebar has already fetched (it is mounted while it is out of
+ * sight, and asks nothing for a guest): never a call of its own. `pageId`: only those about that page.
+ */
+export function useAiRequestsToAnswer(wsId: string, pageId?: string): AiAccessRequestDTO[] {
+  return toAnswer(useAiRequests(wsId, false).data, pageId)
+}
+
+/** The same once, for a menu that is built when it opens. */
+export const aiRequestsToAnswer = (qc: QueryClient, wsId: string, pageId?: string) => toAnswer(qc.getQueryData<AiAccessRequestDTO[]>(requestsKey(wsId)), pageId)
 
 export function useDecideAiRequest(wsId: string) {
   return useMutation({

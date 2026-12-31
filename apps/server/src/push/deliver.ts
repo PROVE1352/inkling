@@ -15,6 +15,8 @@ import { activeVapid, PushUnavailableError } from './keys'
 import { notificationPayload, testPayload } from './payload'
 import type { PushItem } from './payload'
 import { encryptPayload, vapidAuthorization, vapidJwt } from './webPushCrypto'
+import { seesPageSql } from '../sight'
+import { errorMessage } from '../errors'
 
 /**
  * Web push delivery (docs/adr/2222-*).
@@ -156,7 +158,7 @@ export async function enqueuePushInTx(tx: Tx, written: readonly WrittenRow[]): P
     if (!pushCandidates(written).length) return false
     return await tx.transaction(async (sp) => (await queuePushFor(sp, written)) > 0)
   } catch (err) {
-    log(`[push] queueing deliveries failed: ${String(err instanceof Error ? err.message : err).slice(0, 200)}`)
+    log(`[push] queueing deliveries failed: ${errorMessage(err).slice(0, 200)}`)
     return false
   }
 }
@@ -179,7 +181,7 @@ export async function pushForInserted(ids: readonly string[]): Promise<void> {
     `)) as unknown as WrittenRow[]
     if ((await queuePushFor(db, rows)) > 0) outboxCommitted(['push'])
   } catch (err) {
-    log(`[push] queueing deliveries failed: ${String(err instanceof Error ? err.message : err).slice(0, 200)}`)
+    log(`[push] queueing deliveries failed: ${errorMessage(err).slice(0, 200)}`)
   }
 }
 
@@ -335,7 +337,7 @@ async function loadItem(notificationId: string, userId: string): Promise<PushIte
            (SELECT c.thread_id FROM comments c WHERE c.id = n.comment_id) AS "threadId",
            (n.read = '0' AND n.delivery = 'now' AND (n.connection IS NULL OR n.person_too)
              AND (n.page_id IS NULL OR (p.id IS NOT NULL AND p.deleted_at IS NULL
-               AND (p.scope = 'shared' OR p.created_by = ${userId})
+               AND ${seesPageSql(sql`p`, userId)}
                AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ${userId})
                AND ${liveWorkspace(sql`p.workspace_id`)}
                AND NOT ${twoFactorBlockedSql(sql`p.workspace_id`, userId)}))
@@ -458,7 +460,7 @@ async function runJob(r: Claimed): Promise<void> {
     const retryable = status === 429 || status >= 500
     return await fail(r, sub.id, `HTTP ${status}`, retryable, retryAfter)
   } catch (err) {
-    log(`[push] delivery ${r.id} failed: ${String(err instanceof Error ? err.message : err).slice(0, 200)}`)
+    log(`[push] delivery ${r.id} failed: ${errorMessage(err).slice(0, 200)}`)
     try {
       if (subId) await fail(r, subId, 'internal error', true)
       else if (r.attempts < PUSH_RETRY.maxAttempts) await retryLater(r, backoffMs(r.attempts, PUSH_RETRY), 'internal error')

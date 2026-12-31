@@ -7,11 +7,14 @@ import { CheckIcon, ExternalLinkIcon } from '../../Icons'
 import { FieldValue, FormulaValue, OptionBadge } from './FieldValue'
 import { useCollectionReadOnly } from '../readOnlyContext'
 import { useCellTabIndex } from '../gridContext'
+import { MENU_ROW, PANEL_FIELD } from '../panel'
 import { CellPopup } from './CellPopup'
 import { EmptyMark } from './EmptyMark'
 import { RelationCell, RollupValue } from './RelationCell'
 import { VoteCell } from './VoteCell'
+import { FilesCell } from './FilesCell'
 import { useParams } from 'react-router'
+import { useCellDraft } from './useCellDraft'
 import { agentPropKey, cellAgent, connectionLabel, useAgentConnections } from '../../../teamAgentsApi'
 
 // as tall as its row: a click under a short value in a row made tall by another cell opens this one too
@@ -48,40 +51,20 @@ export type FieldCellProps = {
 
 function TextCell({ field, value, onCommit }: FieldCellProps) {
   const tabIndex = useCellTabIndex()
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
+  const { draft, start, change, commit, cancel } = useCellDraft(value == null ? '' : String(value), (text) => {
+    if (field.type !== 'number') onCommit(text === '' ? null : text)
+    else if (text === '') onCommit(null)
+    else if (!Number.isNaN(Number(text))) onCommit(Number(text))
+  })
 
-  const start = () => {
-    setDraft(value == null ? '' : String(value))
-    setEditing(true)
-  }
-
-  const commit = () => {
-    setEditing(false)
-    const t = draft.trim()
-    if (field.type === 'number') {
-      if (t === '') {
-        if (value != null) onCommit(null)
-        return
-      }
-      const n = Number(t)
-      if (Number.isNaN(n)) return
-      if (n !== value) onCommit(n)
-      return
-    }
-    const cur = value == null ? '' : String(value)
-    if (t === cur) return
-    onCommit(t === '' ? null : t)
-  }
-
-  if (editing) {
+  if (draft !== null) {
     return (
       <input
         autoFocus
         type={field.type === 'number' ? 'number' : field.type === 'email' ? 'email' : field.type === 'phone' ? 'tel' : 'text'}
         data-cell-input
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => change(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
           // Enter that ends a Korean/Japanese syllable is not "save"
@@ -91,7 +74,7 @@ function TextCell({ field, value, onCommit }: FieldCellProps) {
             commit()
           } else if (e.key === 'Escape') {
             e.preventDefault()
-            setEditing(false)
+            cancel()
           }
         }}
         className={EDIT_INPUT}
@@ -189,8 +172,8 @@ function CheckboxCell({ value, onCommit }: FieldCellProps) {
         tabIndex={tabIndex}
         aria-pressed={!!value}
         onClick={() => onCommit(!value)}
-        className={`inline-flex h-4 w-4 items-center justify-center rounded-[4px] border ${
-          value ? 'border-accent bg-accent text-white' : 'border-line hover:border-sub'
+        className={`nd-tap inline-flex h-4 w-4 items-center justify-center rounded-[4px] border ${
+          value ? 'border-accent bg-accent text-white' : 'border-sub/60 hover:border-sub'
         }`}
       >
         {value ? <CheckIcon size={12} /> : null}
@@ -239,7 +222,7 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
             <button
               type="button"
               onClick={() => pick(null)}
-              className="nd-menu-row mb-1 w-full py-1 text-left text-xs text-sub hover:bg-hover"
+              className={`${MENU_ROW} text-sub!`}
             >
               {t('cell.clear')}
             </button>
@@ -250,10 +233,10 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
                 key={o.id}
                 type="button"
                 onClick={() => pick(o.id)}
-                className="nd-menu-row flex w-full items-center justify-between gap-2 py-1 text-left hover:bg-hover"
+                className={`${MENU_ROW} justify-between`}
               >
                 <OptionBadge field={field} optionId={o.id} />
-                {value === o.id && <CheckIcon size={13} />}
+                {value === o.id && <CheckIcon size={15} className="shrink-0 text-accent" />}
               </button>
             ))}
             {options.length === 0 && (
@@ -261,7 +244,7 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
             )}
           </div>
           {onAddOption && (
-            <div className="mt-1 flex gap-1 border-t border-line pt-1">
+            <div className="flex gap-1.5 px-1 pb-0.5 pt-1.5">
               <input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
@@ -272,12 +255,12 @@ function SelectCell({ field, value, onCommit, onAddOption }: FieldCellProps) {
                   }
                 }}
                 placeholder={t('fields.addOption')}
-                className="min-w-0 flex-1 rounded border border-line bg-app px-1.5 py-1 text-xs text-ink outline-none focus-visible:border-accent"
+                className={`${PANEL_FIELD} flex-1`}
               />
               <button
                 type="button"
                 onClick={add}
-                className="rounded bg-accent px-2 py-1 text-xs text-white hover:opacity-90"
+                className="nd-btn nd-btn-sm"
               >
                 {t('common.add')}
               </button>
@@ -337,10 +320,10 @@ function MultiSelectCell({ field, value, onCommit, onAddOption }: FieldCellProps
                 key={o.id}
                 type="button"
                 onClick={() => toggle(o.id)}
-                className="nd-menu-row flex w-full items-center justify-between gap-2 py-1 text-left hover:bg-hover"
+                className={`${MENU_ROW} justify-between`}
               >
                 <OptionBadge field={field} optionId={o.id} />
-                {selected.includes(o.id) && <CheckIcon size={13} />}
+                {selected.includes(o.id) && <CheckIcon size={15} className="shrink-0 text-accent" />}
               </button>
             ))}
             {options.length === 0 && (
@@ -348,7 +331,7 @@ function MultiSelectCell({ field, value, onCommit, onAddOption }: FieldCellProps
             )}
           </div>
           {onAddOption && (
-            <div className="mt-1 flex gap-1 border-t border-line pt-1">
+            <div className="flex gap-1.5 px-1 pb-0.5 pt-1.5">
               <input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
@@ -359,12 +342,12 @@ function MultiSelectCell({ field, value, onCommit, onAddOption }: FieldCellProps
                   }
                 }}
                 placeholder={t('fields.addOption')}
-                className="min-w-0 flex-1 rounded border border-line bg-app px-1.5 py-1 text-xs text-ink outline-none focus-visible:border-accent"
+                className={`${PANEL_FIELD} flex-1`}
               />
               <button
                 type="button"
                 onClick={add}
-                className="rounded bg-accent px-2 py-1 text-xs text-white hover:opacity-90"
+                className="nd-btn nd-btn-sm"
               >
                 {t('common.add')}
               </button>
@@ -411,7 +394,12 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
         ) : (
           <EmptyMark />
         )}
-        {agent && <span className="truncate text-xs text-sub" data-testid="cell-agent">→ {agent.client}</span>}
+        {/* leading-5: as high as the person's chip, so both stand on one line */}
+        {agent && (
+          <span className="truncate text-xs leading-5 text-sub" data-testid="cell-agent" title={t('cell.agent', { client: agent.client })}>
+            · {agent.client}
+          </span>
+        )}
       </button>
       {open && (
         <CellPopup anchorRef={ref} onClose={() => setOpen(false)} className="w-56">
@@ -419,7 +407,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
             <button
               type="button"
               onClick={() => pick(null)}
-              className="nd-menu-row mb-1 w-full py-1 text-left text-xs text-sub hover:bg-hover"
+              className={`${MENU_ROW} text-sub!`}
             >
               {t('cell.clear')}
             </button>
@@ -430,7 +418,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
                 key={m.id}
                 type="button"
                 onClick={() => pick(m.id)}
-                className="nd-menu-row flex w-full items-center justify-between gap-2 py-1 text-left text-sm hover:bg-hover"
+                className={`${MENU_ROW} justify-between`}
               >
                 <span className="inline-flex items-center gap-1.5">
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent-soft text-xs font-medium text-accent">
@@ -438,7 +426,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
                   </span>
                   <span className="truncate text-ink">{m.name}</span>
                 </span>
-                {value === m.id && !agent && <CheckIcon size={13} />}
+                {value === m.id && !agent && <CheckIcon size={15} className="shrink-0 text-accent" />}
               </button>
             )).flatMap((el, i) => {
               const m = list[i]
@@ -451,7 +439,7 @@ function PersonCell({ field, value, members, onCommit, rowProps, onCommitPatch }
                     type="button"
                     title={t('teamAgents.assignAgent')}
                     onClick={() => pickAgent(m.id, c.ref)}
-                    className="nd-menu-row flex w-full items-center justify-between gap-2 py-1 pl-8 pr-2 text-left text-xs text-sub hover:bg-hover hover:text-ink"
+                    className={`${MENU_ROW} justify-between pl-9! text-[13px]! text-sub!`}
                   >
                     <span className="truncate">{connectionLabel(c)}</span>
                     {agent?.key === c.key && <CheckIcon size={12} />}
@@ -508,6 +496,10 @@ export function FieldCell(props: FieldCellProps) {
     return (
       <VoteCell field={props.field} rowId={props.rowId} rowTitle={props.rowTitle} props={props.rowProps} members={props.members} place={props.onRowPage ? 'page' : 'cell'} />
     )
+  }
+  // also where nothing may be changed: a press still shows the photo large (docs/adr/2952-*)
+  if (type === 'files') {
+    return <FilesCell fieldId={props.field.id} value={props.value} onCommit={props.onCommit} rowId={props.rowId} readOnly={props.readOnly || ctxReadOnly} onRowPage={props.onRowPage} />
   }
   // automatic values (created/edited time and by, ID) are never written: display only, no editor
   if (props.readOnly || ctxReadOnly || (isReadOnlyFieldType(type) && type !== 'formula' && type !== 'rollup')) {

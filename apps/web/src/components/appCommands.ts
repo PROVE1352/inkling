@@ -107,6 +107,7 @@ export function useAppCommands({
   // Every sidebar menu has a command too, so a menu hidden from the sidebar stays reachable (docs/adr/1020-*).
   useCommand('app.calendar', go(`/w/${wsId}/calendar`), member)
   useCommand('app.activity', go(`/w/${wsId}/activity`), member)
+  useCommand('app.teamAgents', go(`/w/${wsId}/team-agents`), member)
   useCommand('app.later', go(`/w/${wsId}/later`), member)
   useCommand('app.threads', go(`/w/${wsId}/threads`), member)
   useCommand('app.trash', openTrash, member)

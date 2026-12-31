@@ -26,7 +26,7 @@ export function VoteSummary({
   const list = fields.filter((f) => f.type === 'votes')
   if (!list.length) return null
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1" data-print-hide>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1" data-print-hide>
       {list.map((f) => (
         <OneVote key={f.id} field={f} rows={rows} members={members} onChange={onChange} />
       ))}
@@ -55,11 +55,11 @@ function OneVote({ field, rows, members, onChange }: { field: CollectionField; r
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="-ml-2 inline-flex min-h-8 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] text-sub hover:bg-hover hover:text-ink pointer-coarse:min-h-11"
+        className="inline-flex min-h-8 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] text-sub hover:bg-hover hover:text-ink pointer-coarse:min-h-11"
       >
         <span className="truncate font-medium text-ink">{field.name}</span>
         <span className="whitespace-nowrap tabular-nums">{max === null ? t('votes.mineUsed', { n: tally.mine }) : t('votes.mineOf', { n: tally.mine, max })}</span>
-        {closed && <span className="shrink-0 rounded border border-line px-1.5 py-0.5 text-xs text-ink">{t('votes.closed')}</span>}
+        {closed && <span className="shrink-0 rounded bg-hover px-1.5 py-0.5 text-xs text-ink">{t('votes.closed')}</span>}
         <ChevronDownIcon size={13} className="shrink-0" />
       </button>
       {open && (
@@ -77,7 +77,7 @@ function OneVote({ field, rows, members, onChange }: { field: CollectionField; r
               </ul>
             )}
             {!hidden && waiting.length > 0 && (
-              <p className="border-t border-line pt-2 leading-relaxed break-keep text-sub [overflow-wrap:anywhere]">
+              <p className="leading-relaxed break-keep text-sub [overflow-wrap:anywhere]">
                 {t('votes.waiting', { count: waiting.length, names: waiting.slice(0, 12).map((p) => p.name).join(', ') + (waiting.length > 12 ? ' …' : '') })}
               </p>
             )}
@@ -88,7 +88,7 @@ function OneVote({ field, rows, members, onChange }: { field: CollectionField; r
                   setOpen(false)
                   onChange(field, { ...field.votes, closed: !closed })
                 }}
-                className="min-h-8 rounded-md border border-line px-2.5 py-1 text-[13px] text-ink hover:bg-hover pointer-coarse:min-h-11"
+                className="nd-btn nd-btn-sm nd-tap"
               >
                 {closed ? t('votes.reopen') : t('votes.close')}
               </button>

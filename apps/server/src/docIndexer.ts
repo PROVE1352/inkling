@@ -10,7 +10,7 @@ import { reindexPageLinks } from './md/linkIndex'
 import { blocksToTagText, extractTags, reindexPageTags } from './md/tagIndex'
 import { extractTasks, reindexPageTasks } from './md/taskIndex'
 import { blocksToPlainText, reindexPageText } from './md/textIndex'
-import { actorOfBlock, addStep, currentEditActor, editsBy, hasPendingEdits, indexingAs } from './context/attribution'
+import { actorOfBlock, addStep, currentEditActor, editsBy, editsStored, forgetSteps, hasPendingEdits, indexingAs, joined, plainJoin, withoutStored } from './context/attribution'
 import type { Edits, Step } from './context/attribution'
 import { liveDoc } from './liveConnections'
 import { lifecycle } from './lifecycle'
@@ -98,7 +98,7 @@ function rememberStamp(pageId: string, stamp: string | null): void {
 
 async function runIndex(pageId: string, pass: Pass): Promise<void> {
   if (await runIndexPass(pageId, pass)) forgetRetry(pageId)
-  else if (!pass.isRetry) retryLater(pageId, pass.edits)
+  else if (!pass.isRetry) retryLater(pageId)
 }
 
 /** A pass that failed is run once more after this time (docs/adr/2933-*); tests shorten it. */
@@ -111,34 +111,58 @@ function forgetRetry(pageId: string): void {
 }
 
 /** Once: after that the next edit or the next boot indexes the page. */
-function retryLater(pageId: string, edits: Edits): void {
-  if (!retries.has(pageId)) armRetry(pageId, edits)
+function retryLater(pageId: string): void {
+  if (!retries.has(pageId)) armRetry(pageId)
 }
 
-function armRetry(pageId: string, edits: Edits, isSecond = false): void {
+function armRetry(pageId: string, isSecond = false): void {
   const timer = setTimeout(() => {
     retries.delete(pageId)
-    void indexAgain(pageId, edits).catch((err) => {
+    void indexAgain(pageId).catch((err) => {
       console.error('[inkling] index retry failed', pageId, err)
       // the state could not even be read: the database is away still, or again
-      if (!isSecond && !retries.has(pageId)) armRetry(pageId, edits, true)
+      if (!isSecond && !retries.has(pageId)) armRetry(pageId, true)
     })
   }, docIndexRetry.ms * (1 + Math.random() / 2))
   timer.unref?.()
   retries.set(pageId, timer)
 }
 
-/** The stored state again, as the edit of who made it, unless a pass for something newer is due anyway. */
-async function indexAgain(pageId: string, edits: Edits): Promise<void> {
+/** The stored state again, unless a pass for something newer is due anyway. Whose it is stands in `owed`. */
+async function indexAgain(pageId: string): Promise<void> {
   const [row] = (await db.execute(sql`SELECT state, updated_at::text AS stamp FROM page_docs WHERE page_id = ${pageId}`)) as unknown as { state: Buffer; stamp: string }[]
   if (!row || lifecycle.shuttingDown || !docIndexIdle(pageId) || hasPendingEdits(liveDoc(pageId))) return
   indexedStamps.delete(pageId)
-  await runSerial(pageId, [{ state: row.state, edits }], row.stamp, true)
+  await runSerial(pageId, [{ state: row.state, edits: editsStored() }], row.stamp, true)
+}
+
+/**
+ * Whose changes a pass was to log or to notify of and did not (docs/adr/2937-*). The next pass finds them in its
+ * body, so they are its changes too: as its own author's alone, an agent's write would take the typing before it along.
+ */
+const owed = new Map<string, { chunks?: Edits; mentions?: Edits }>()
+
+function owe(pageId: string, edits: Edits): { chunks: Edits; mentions: Edits } {
+  const o = owed.get(pageId)
+  if (o) edits = withoutStored(edits)
+  const all = { chunks: o?.chunks ? joined(o.chunks, edits) : edits, mentions: o?.mentions ? joined(o.mentions, edits) : edits }
+  owed.delete(pageId)
+  owed.set(pageId, all)
+  if (owed.size > MAX_SIGNATURES) owed.delete(owed.keys().next().value!)
+  return all
+}
+
+function settle(pageId: string, step: 'chunks' | 'mentions'): void {
+  const o = owed.get(pageId)
+  if (!o) return
+  delete o[step]
+  if (!o.chunks && !o.mentions) owed.delete(pageId)
 }
 
 /** False: a step could not be written. */
 async function runIndexPass(pageId: string, { state, stamp, edits }: Pass): Promise<boolean> {
   docIndexStats.runs++
+  const { chunks: chunkEdits, mentions: mentionEdits } = owe(pageId, edits)
   // One decode per pass (docs/adr/1102-*): the mention walk reads the Yjs tree first, then BlockNote
   // reads the same throwaway doc (its read deletes nodes the server schema lacks, mention chips among
   // them). The live document is never read here: copying it costs as much as decoding the state.
@@ -194,17 +218,19 @@ async function runIndexPass(pageId: string, { state, stamp, edits }: Pass): Prom
     // Section index for agent retrieval + change feed (docs/adr/0926-*, 0932-*); diffed per row inside.
     docIndexStats.chunks++
     const sections = new Map(splitSections(blocks).map((s) => [s.anchor, blocks.slice(s.start, s.end).flatMap((b) => b.id ?? [])]))
-    if (!(await indexingAs(pageId, edits, sections, () => reindexPageChunks(pageId, blocks, { chunks })))) failed('chunks')
+    if (!(await indexingAs(pageId, chunkEdits, sections, () => reindexPageChunks(pageId, blocks, { chunks })))) failed('chunks')
   }
+  if (next.chunks !== FAILED) settle(pageId, 'chunks')
   if (!fresh || fresh.mentions !== next.mentions) {
     // @mentions in the body → notifications for people newly mentioned (docs/adr/1002-*).
     docIndexStats.mentions++
     const actorAt = (top: number) => actorOfBlock(pageId, blocks[top]?.id)
-    await indexingAs(pageId, edits, new Map(), () => syncDocMentions(pageId, blocks, mention.mentions, actorAt)).catch((err) => {
+    await indexingAs(pageId, mentionEdits, new Map(), () => syncDocMentions(pageId, blocks, mention.mentions, actorAt)).catch((err) => {
       console.error('[inkling] mention sync failed', pageId, err)
       failed('mentions')
     })
   }
+  if (next.mentions !== FAILED) settle(pageId, 'mentions')
   // Keep the signature's age from the last full rewrite so the TTL really forces one.
   if (fresh) next.at = fresh.at
   signatures.delete(pageId)
@@ -259,6 +285,8 @@ const joinPasses = (older: Pass, newer: Pass): Pass => ({
 })
 /** The passes of a page that wait for the one that runs. */
 const waiting = new Map<string, Pass[]>()
+/** The one that runs. */
+const current = new Map<string, Pass>()
 
 /**
  * Runs index passes for the page after those in flight. Of one author's writes at most one waits: a newer state
@@ -274,12 +302,14 @@ function runSerial(pageId: string, steps: Step[], stamp: string | null, isRetry 
       const final = i === steps.length - 1
       addStep(line, { ...step, stamp: final ? stamp : null, ahead: false, final, isRetry, seq: ++passSeq, waiters: final ? [done] : [] }, joinPasses)
     }
+    forgetSteps(steps)
     if (!running.has(pageId)) running.set(pageId, Promise.resolve().then(() => runLine(pageId, line)))
   })
 }
 
 async function runLine(pageId: string, line: Pass[]): Promise<void> {
   for (let pass = line.shift(); pass; pass = line.shift()) {
+    current.set(pageId, pass)
     try {
       await runIndex(pageId, pass)
       if (pass.ahead) indexedStamps.delete(pageId)
@@ -289,6 +319,8 @@ async function runLine(pageId: string, line: Pass[]): Promise<void> {
     }
     for (const done of pass.waiters) done()
   }
+  forgetSteps(line)
+  current.delete(pageId)
   waiting.delete(pageId)
   running.delete(pageId)
 }
@@ -310,7 +342,8 @@ export function scheduleDocIndex(
   // Until a pass for this state completes, the section index may trail the document.
   indexedStamps.delete(pageId)
   const steps = p?.steps ?? []
-  for (const step of [...edits.before, { state, edits: edits.now }]) addStep(steps, step, (_older, newer) => newer)
+  for (const step of [...edits.before, { state, edits: edits.now }]) addStep(steps, step, plainJoin)
+  forgetSteps(edits.before)
   if (immediate) {
     if (p) {
       clearTimeout(p.timer)
@@ -343,8 +376,14 @@ export function scheduleDocIndex(
   return Promise.resolve()
 }
 
+/** Indexes the stored body again, because its last pass is missing or was lost: not the change of who asks for it (docs/adr/2937-*). */
+export function indexStoredBody(pageId: string, state: Uint8Array, immediate: boolean, stamp: string | null): Promise<void> {
+  return scheduleDocIndex(pageId, state, immediate, stamp, { before: [], now: editsStored() })
+}
+
 /**
- * Runs the page's pending (debounced) pass now, if there is one, and waits for the page's passes.
+ * Runs the page's pending (debounced) pass now, if there is one, and waits for the page's passes that are due now:
+ * they have all that was stored so far. Not for those that come meanwhile, which on a busy page never end (docs/adr/2937-*).
  * The store hook calls it when it skips an unchanged state that would have indexed immediately.
  */
 export function flushDocIndex(pageId: string): Promise<void> {
@@ -354,7 +393,8 @@ export function flushDocIndex(pageId: string): Promise<void> {
     pending.delete(pageId)
     return runSerial(pageId, p.steps, p.stamp)
   }
-  return running.get(pageId) ?? Promise.resolve()
+  const last = waiting.get(pageId)?.at(-1) ?? current.get(pageId)
+  return last ? new Promise<void>((done) => last.waiters.push(done)) : Promise.resolve()
 }
 
 /** Drops cached signatures (e.g. after an out-of-band reindex) so the next run rewrites all. */

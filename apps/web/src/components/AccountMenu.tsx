@@ -53,7 +53,7 @@ export function AccountMenu({ wsId, guest, onOpenHelp, compact = false }: { wsId
   }
 
   const row =
-    'nd-menu-row flex min-h-11 w-full items-center gap-2.5 text-left text-sm text-ink hover:bg-hover focus-visible:bg-hover focus-visible:outline-none sm:min-h-9'
+    'nd-menu-row flex min-h-8 w-full items-center gap-2 text-left text-sm text-ink hover:bg-hover focus-visible:bg-hover focus-visible:outline-none'
   const item = (icon: ReactNode, label: ReactNode, onSelect: () => void, extra?: { end?: ReactNode; keepOpen?: boolean; shortcut?: string }) => (
     <button
       type="button"
@@ -90,18 +90,20 @@ export function AccountMenu({ wsId, guest, onOpenHelp, compact = false }: { wsId
         data-testid="sidebar-account"
         className={
           compact
-            ? `relative flex items-center justify-center rounded-md p-1.5 transition-colors duration-150 hover:bg-hover hover:text-ink pointer-coarse:p-2 ${open ? 'bg-hover text-ink' : 'text-sub'}`
-            : `flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors duration-150 hover:bg-hover hover:text-ink ${open ? 'bg-hover text-ink' : 'text-sub'}`
+            ? `relative flex items-center justify-center rounded-md p-1.5 transition-colors duration-150 hover:bg-hover hover:text-ink pointer-coarse:size-11 ${open ? 'bg-hover text-ink' : 'text-sub'}`
+            : 'nd-side-row'
         }
       >
-        <UserIcon size={16} className="shrink-0" />
+        <span className={compact ? undefined : 'nd-side-icon'}>
+          <UserIcon size={16} />
+        </span>
         {compact ? (
           resets > 0 && <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-red-600" title={t('sidebar.pendingResets')} />
         ) : (
           <>
             <span className="min-w-0 flex-1 truncate">{name}</span>
             {resetCount}
-            <MoreHorizontalIcon size={15} className="shrink-0" />
+            <MoreHorizontalIcon size={15} className="shrink-0 text-sub" />
           </>
         )}
       </button>

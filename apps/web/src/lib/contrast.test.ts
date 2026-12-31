@@ -9,6 +9,9 @@ const theme = css.slice(css.indexOf('@theme {'), css.indexOf('/* Motion duration
 const darkAt = css.indexOf('.dark {\n  --color-app')
 const dark = css.slice(darkAt, css.indexOf('}', darkAt))
 
+// the ground and the surfaces of list and form screens (docs/UI.md) stand with their parts at the end of the file
+const parts = css.slice(css.indexOf('/* Screens (components/ui'))
+
 type Rgb = [number, number, number]
 const read = (block: string, name: string): string | undefined => new RegExp(`--color-${name}: ([^;]+);`).exec(block)?.[1]
 const hex = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb
@@ -95,3 +98,30 @@ it('white letters on every workspace avatar (oklch 0.54 0.12, any hue)', () => {
   }
   for (let h = 0; h < 360; h++) assert.ok(ratio(WHITE, toRgb(0.54, 0.12, h)) >= 4.5, `hue ${h}: ${ratio(WHITE, toRgb(0.54, 0.12, h)).toFixed(2)}`)
 })
+
+for (const mode of ['light', 'dark'] as const) {
+  describe(`screens built from components/ui, ${mode}`, () => {
+    const block = mode === 'dark' ? parts.slice(parts.indexOf('.dark {')) : parts
+    const ground = hex(read(block, 'ground'))
+    const panel = hex(read(block, 'panel'))
+    it('a surface is a step lighter than the ground', () => {
+      assert.ok(lum(panel) > lum(ground))
+      const r = ratio(panel, ground)
+      assert.ok(r >= 1.08, r.toFixed(3))
+    })
+    it('text on the ground, on a surface, and on what is hovered or filled there', () => {
+      for (const bg of [ground, panel, on(mode, 'hover', ground), on(mode, 'hover', panel)])
+        for (const name of ['ink', 'sub']) {
+          const r = ratio(on(mode, name, bg), bg)
+          assert.ok(r >= 4.5, `${name} ${r.toFixed(2)}`)
+        }
+    })
+    it('the danger button and what is late', () => {
+      const red: Rgb = mode === 'dark' ? [255, 100, 103] : hex(read(theme, 'red-600'))
+      const tint = (bg: Rgb) => bg.map((x, i) => red[i] * 0.09 + x * 0.91) as Rgb
+      for (const bg of [ground, panel, on(mode, 'pop', WHITE)]) assert.ok(ratio(red, bg) >= 4.5, ratio(red, bg).toFixed(2))
+      const word = mode === 'dark' ? red : (red.map((x) => x * 0.86) as Rgb)
+      for (const bg of [tint(ground), tint(panel)]) assert.ok(ratio(word, bg) >= 4.5, ratio(word, bg).toFixed(2))
+    })
+  })
+}

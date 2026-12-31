@@ -4,9 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import 'pretendard/dist/web/variable/pretendardvariable.css'
 import './index.css'
 import { App } from './App'
-import { ApiError } from './api'
+import { ApiError, refetchKept } from './api'
 import { initPwa } from './lib/pwa'
-import { initOffline } from './lib/offline/runtime'
+import { askWhenBack, initOffline } from './lib/offline/runtime'
 import { addUpdateSafetyCheck, noteServerBuild, setUpdateMode } from './lib/update'
 import { UpdateBanner } from './components/UpdateBanner'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
@@ -32,6 +32,7 @@ const queryClient = new QueryClient({
 initPwa()
 // Offline copies on this device (docs/adr/2200-*): the device setting and network events.
 initOffline()
+askWhenBack(() => refetchKept(queryClient))
 
 // Version check (docs/adr/0990-0993): the server's build id and UPDATE_MODE. Every later /api
 // response is checked too (api.ts → noteServerBuild). Force mode never reloads while a mutation

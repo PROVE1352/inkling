@@ -1,13 +1,16 @@
 import { FeatureOn } from '../components/quota/FeatureOn'
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { useLayout } from '../components/AppLayout'
+import { useState, type ReactNode } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
 import { ShortcutSettings } from '../components/ShortcutSettings'
-import { BackButton, NavButtons } from '../components/NavButtons'
-import { ThemeToggle } from '../components/ThemeToggle'
+import { SettingsFrame } from '../components/SettingsFrame'
+import { useWide } from '../lib/settingsWindow'
+import { WorkspaceAvatar } from '../components/WorkspaceAvatar'
+import { Button, buttonClass } from '../components/ui/Button'
+import { Input, Segmented } from '../components/ui/Field'
+import { Notice } from '../components/ui/Notice'
+import { Slider } from '../components/ui/Slider'
 import {
   BellIcon,
-  ChevronRightIcon,
   ContrastIcon,
   DownloadIcon,
   EditIcon,
@@ -16,14 +19,14 @@ import {
   InfoIcon,
   KeyboardIcon,
   LockIcon,
-  MenuIcon,
   PanelLeftIcon,
   PlugIcon,
   RestoreIcon,
   UserIcon,
 } from '../components/Icons'
 import { isMac } from '../lib/platform'
-import { SETTINGS_SECTIONS, type SettingsSectionId } from '../lib/settingsPlaces'
+import { PERSONAL_ROWS } from '../lib/settingsIndex'
+import { SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsSectionId } from '../lib/settingsPlaces'
 import { PLATFORM, shortcutLabel } from '../lib/shortcuts'
 import { formatKey } from '../lib/shortcuts/keys'
 import {
@@ -56,13 +59,13 @@ import { getLocale, useT, type TKey } from '../i18n'
 import { delegatedDisplayName } from './Login'
 import { Group, Row, ROW_BUTTON, Select, SettingsFlat, Toggle } from '../components/SettingsRows'
 import { OfflineSettings } from '../lib/offline/OfflineSettings'
-import { StatusRow } from '../components/MemberStatus'
+import { StatusControl } from '../components/MemberStatus'
 import { DeleteAccount } from '../components/account/DeleteAccount'
 import { LinkedLogins } from '../components/account/LinkedLogins'
 import { OnboardingSettings } from '../onboarding/OnboardingSettings'
 
-// Settings (/w/:wsId/settings): Obsidian-style, a list of sections on the left and the chosen section on
-// the right (on a phone the list is its own screen and a section opens over it). The section lives in the
+// Settings (/w/:wsId/settings): a window over the page with a list of sections on the left and the chosen section on
+// the right (docs/adr/2947-*; on a phone the list is its own screen and a section opens over it). The section lives in the
 // URL hash (#account, #sidebar…) so links such as the sidebar's "Customize sidebar…" open it directly.
 // Rows saved in this browser only (lib/prefs) carry a "This device" tag; everything else is on the account.
 // Changes apply immediately.
@@ -85,24 +88,8 @@ const SECTION_ICONS: Record<SettingsSectionId, (size: number) => ReactNode> = {
   about: (s) => <InfoIcon size={s} />,
 }
 
-/** Same breakpoint as Tailwind's `sm`: at and above it the list and the section sit side by side. */
-const WIDE_QUERY = '(min-width: 640px)'
-function useWide(): boolean {
-  return useSyncExternalStore(
-    (cb) => {
-      const mq = window.matchMedia(WIDE_QUERY)
-      mq.addEventListener('change', cb)
-      return () => mq.removeEventListener('change', cb)
-    },
-    () => window.matchMedia(WIDE_QUERY).matches,
-    () => true,
-  )
-}
-
 const btn = ROW_BUTTON
-const iconBtn =
-  'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-sub transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:invisible'
-const slider = 'min-w-0 flex-1 accent-[var(--color-accent)] disabled:opacity-40 sm:w-40 sm:flex-none'
+const iconBtn = 'nd-icon-btn nd-tap disabled:invisible'
 
 /** Account: email verification status and changing your own password. */
 function AccountGroup() {
@@ -116,6 +103,7 @@ function AccountGroup() {
   const [pw2, setPw2] = useState('')
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null)
   const [verifyMsg, setVerifyMsg] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
 
   const user = me.data
   if (!user) return null
@@ -126,9 +114,6 @@ function AccountGroup() {
     user.origin === 'oidc'
       ? (mode.data?.oidc?.name ?? user.logins?.[0]?.name ?? 'SSO')
       : delegatedDisplayName(mode.data?.delegatedName)
-  const input =
-    'w-full rounded-md border border-line bg-app px-2 py-1.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50'
-
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     setMsg(null)
@@ -141,6 +126,7 @@ function AccountGroup() {
           setCur('')
           setPw('')
           setPw2('')
+          setOpen(false)
           setMsg({ text: t('settings.passwordChanged') })
         },
         onError: (err) =>
@@ -149,91 +135,136 @@ function AccountGroup() {
     )
   }
 
+  const signInNote = delegated
+    ? t('settings.delegatedAccount', { name: delegatedName })
+    : mode.data?.loginId === 'username'
+      ? t('accountLifecycle.signInIdDesc')
+      : mode.data?.mailEnabled && user.emailVerified
+        ? t('settings.emailVerified')
+        : null
+  // Who I am first, then how I sign in. What is rarely done opens from a button; deleting stands at the very end of
+  // the section (SectionBody).
   return (
-    <Group title={t('settings.account')}>
-      <Row
-        title={user.email}
-        desc={
-          delegated
-            ? t('settings.delegatedAccount', { name: delegatedName })
-            : mode.data?.loginId === 'username'
-              ? t('accountLifecycle.signInIdDesc')
-              : !mode.data?.mailEnabled
-              ? t('settings.mailDisabled')
-              : user.emailVerified
-                ? t('settings.emailVerified')
-                : verifyMsg ?? t('settings.emailNotVerified')
-        }
-      >
-        {!delegated && mode.data?.mailEnabled && !user.emailVerified && (
-          <button
-            type="button"
-            disabled={resend.isPending}
-            onClick={() =>
-              resend.mutate(undefined, {
-                onSuccess: (r) =>
-                  setVerifyMsg(r.alreadyVerified ? t('emailVerify.already') : t('settings.verifySent')),
-                onError: (err) =>
-                  setVerifyMsg(err instanceof ApiError ? err.message : t('auth.mailFailed')),
-              })
-            }
-            className={btn}
-          >
-            {t('login.resendVerify')}
-          </button>
-        )}
-      </Row>
-      {/* status message for the people in my workspaces (docs/adr/1845-*) */}
-      <StatusRow />
-      {delegated ? (
-        // The password belongs to the external service: nothing to fill in here, just where to go.
-        <Row title={t('settings.changePassword')} desc={t('settings.delegatedPassword', { name: delegatedName })} />
-      ) : (
-        <form onSubmit={submit} className="px-4 py-3">
-          <div className="text-sm text-ink">{t('settings.changePassword')}</div>
-          <div className="mt-0.5 text-xs leading-relaxed text-sub">{t('settings.changePasswordHint')}</div>
-          <fieldset disabled={change.isPending} className="mt-3 grid gap-2 sm:grid-cols-3">
-            <input
-              type="password"
-              value={cur}
-              onChange={(e) => setCur(e.target.value)}
-              placeholder={t('settings.currentPassword')}
-              aria-label={t('settings.currentPassword')}
-              autoComplete="current-password"
-              className={input}
-            />
-            <input
-              type="password"
-              value={pw}
-              onChange={(e) => setPw(e.target.value)}
-              placeholder={t('settings.newPassword')}
-              aria-label={t('reset.newPassword')}
-              autoComplete="new-password"
-              className={input}
-            />
-            <input
-              type="password"
-              value={pw2}
-              onChange={(e) => setPw2(e.target.value)}
-              placeholder={t('reset.confirmPassword')}
-              aria-label={t('reset.confirmPassword')}
-              autoComplete="new-password"
-              className={input}
-            />
-          </fieldset>
-          <div className="mt-2 flex items-center justify-end gap-3">
-            {msg && (
-              <span className={`mr-auto text-xs ${msg.error ? 'text-red-600' : 'text-emerald-600'}`}>{msg.text}</span>
-            )}
-            <button type="submit" disabled={change.isPending || !cur || !pw} className={btn}>
-              {t('reset.submit')}
-            </button>
+    <>
+      <Group title={t('settings.account')}>
+        {/* who I am, and what of it can be changed here: the status for the people in my workspaces (docs/adr/1845-*) */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3" data-row={t('status.title')} data-testid="my-account">
+          <WorkspaceAvatar name={user.name} size={56} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-lg font-semibold leading-6 text-ink">{user.name}</div>
+            <div className="truncate text-[0.8125rem] leading-5 text-sub">{user.email}</div>
+            {signInNote && <div className="text-[0.8125rem] leading-5 text-sub">{signInNote}</div>}
           </div>
-        </form>
-      )}
-      <LinkedLogins />
-      <DeleteAccount />
-    </Group>
+          <StatusControl />
+        </div>
+        {!delegated && mode.data?.mailEnabled && mode.data.loginId !== 'username' && !user.emailVerified && (
+          <Row title={t('settings.emailNotVerified')} desc={verifyMsg ?? undefined}>
+            <Button
+              size="sm"
+              busy={resend.isPending}
+              onClick={() =>
+                resend.mutate(undefined, {
+                  onSuccess: (r) =>
+                    setVerifyMsg(r.alreadyVerified ? t('emailVerify.already') : t('settings.verifySent')),
+                  onError: (err) =>
+                    setVerifyMsg(err instanceof ApiError ? err.message : t('auth.mailFailed')),
+                })
+              }
+            >
+              {t('login.resendVerify')}
+            </Button>
+          </Row>
+        )}
+      </Group>
+      <Group title={t('settings.signIn')}>
+        {delegated ? (
+          // The password belongs to the external service: nothing to fill in here, just where to go.
+          <Row title={t('settings.passwordRow')} desc={t('settings.delegatedPassword', { name: delegatedName })} />
+        ) : (
+          <>
+            {/* only while the password is the one an admin issued */}
+            {user.passwordTemporary && !open && (
+              <div className="px-2 pb-1 pt-1.5">
+                <Notice tone="warn">{t('settings.passwordTemporary')}</Notice>
+              </div>
+            )}
+            <Row
+              title={t('settings.passwordRow')}
+              help={mode.data && !mode.data.mailEnabled ? t('settings.passwordNoMail') : undefined}
+              desc={!open && msg && !msg.error ? <span role="status" className="text-emerald-600">{msg.text}</span> : t('settings.passwordRowHint')}
+            >
+              {!open && (
+                <Button
+                  size="sm"
+                  data-testid="password-open"
+                  onClick={() => {
+                    setMsg(null)
+                    setOpen(true)
+                  }}
+                >
+                  {t('settings.change')}
+                </Button>
+              )}
+            </Row>
+            {open && (
+              <form onSubmit={submit} className="px-4 pb-3 pt-1">
+                <fieldset disabled={change.isPending} className="grid gap-2 sm:grid-cols-3">
+                  <Input
+                    type="password"
+                    autoFocus
+                    value={cur}
+                    onChange={(e) => setCur(e.target.value)}
+                    placeholder={t('settings.currentPassword')}
+                    aria-label={t('settings.currentPassword')}
+                    autoComplete="current-password"
+                  />
+                  <Input
+                    type="password"
+                    value={pw}
+                    onChange={(e) => setPw(e.target.value)}
+                    placeholder={t('settings.newPassword')}
+                    aria-label={t('reset.newPassword')}
+                    autoComplete="new-password"
+                  />
+                  <Input
+                    type="password"
+                    value={pw2}
+                    onChange={(e) => setPw2(e.target.value)}
+                    placeholder={t('reset.confirmPassword')}
+                    aria-label={t('reset.confirmPassword')}
+                    autoComplete="new-password"
+                  />
+                </fieldset>
+                {msg?.error && (
+                  <p role="alert" className="mt-2 text-xs text-red-600">
+                    {msg.text}
+                  </p>
+                )}
+                <div className="mt-3 flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="quiet"
+                    onClick={() => {
+                      setOpen(false)
+                      setMsg(null)
+                      setCur('')
+                      setPw('')
+                      setPw2('')
+                    }}
+                  >
+                    {t('common.cancel')}
+                  </Button>
+                  <Button size="sm" variant="primary" type="submit" busy={change.isPending} disabled={!cur || !pw}>
+                    {t('reset.submit')}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </>
+        )}
+        <LinkedLogins />
+      </Group>
+    </>
   )
 }
 
@@ -267,8 +298,7 @@ function RangeControl({
 }) {
   return (
     <>
-      <input
-        type="range"
+      <Slider
         min={min}
         max={max}
         step={step}
@@ -276,8 +306,8 @@ function RangeControl({
         disabled={disabled}
         aria-label={label}
         aria-valuetext={display}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className={slider}
+        onChange={onChange}
+        className="flex-1 sm:w-40 sm:flex-none"
       />
       <span className="w-14 text-right text-sm tabular-nums text-ink" {...valueAttr}>
         {display}
@@ -288,7 +318,7 @@ function RangeControl({
         disabled={!canReset}
         aria-label={resetLabel}
         title={resetLabel}
-        className={iconBtn}
+        className={`${iconBtn} sm:order-first`}
       >
         <RestoreIcon size={14} />
       </button>
@@ -303,8 +333,8 @@ function EditorSection() {
   const prefs = usePrefs()
   const full = prefs.lineWidth === LINE_WIDTH_FULL
   return (
-    <Group title={t('settings.editor')}>
-      <Row id="lineWidth" title={t('settings.lineWidth')} desc={t('settings.lineWidthDesc')} deviceOnly stack>
+    <Group title={t('settings.editor')} desc={t('settings.deviceOnlyAll')}>
+      <Row id="lineWidth" title={t('settings.lineWidth')} help={t('settings.lineWidthDesc')} stack>
         <RangeControl
           label={t('settings.lineWidth')}
           value={full ? LINE_WIDTH_MAX : prefs.lineWidth}
@@ -320,20 +350,20 @@ function EditorSection() {
           valueAttr={{ 'data-line-width-value': '' }}
         />
       </Row>
-      <Row id="lineWidthFull" title={t('settings.lineWidthFullRow')} desc={t('settings.lineWidthFullDesc')} deviceOnly>
+      <Row id="lineWidthFull" title={t('settings.lineWidthFullRow')}>
         <Toggle
           label={t('settings.lineWidthFullRow')}
           checked={full}
           onChange={(v) => setPref('lineWidth', v ? LINE_WIDTH_FULL : LINE_WIDTH_DEFAULT)}
         />
       </Row>
-      <Row id="spellcheck" title={t('settings.spellcheck')} desc={t('settings.spellcheckDesc')} deviceOnly>
+      <Row id="spellcheck" title={t('settings.spellcheck')}>
         <Toggle label={t('settings.spellcheck')} checked={prefs.spellcheck} onChange={(v) => setPref('spellcheck', v)} />
       </Row>
-      <Row id="wordCount" title={t('settings.wordCount')} desc={t('settings.wordCountDesc')} deviceOnly>
+      <Row id="wordCount" title={t('settings.wordCount')} help={t('settings.wordCountDesc')}>
         <Toggle label={t('settings.wordCount')} checked={prefs.wordCount} onChange={(v) => setPref('wordCount', v)} />
       </Row>
-      <Row id="miniToc" title={t('settings.miniToc')} desc={t('settings.miniTocDesc')} deviceOnly>
+      <Row id="miniToc" title={t('settings.miniToc')} help={t('settings.miniTocDesc')}>
         <Toggle label={t('settings.miniToc')} checked={prefs.miniToc} onChange={(v) => setPref('miniToc', v)} />
       </Row>
     </Group>
@@ -344,8 +374,8 @@ function FilesSection() {
   const t = useT()
   const prefs = usePrefs()
   return (
-    <Group title={t('settings.filesLinks')}>
-      <Row id="launchPage" title={t('settings.launchPage')} desc={t('settings.launchPageDesc')} deviceOnly stack>
+    <Group title={t('settings.filesLinks')} desc={t('settings.deviceOnlyAll')}>
+      <Row id="launchPage" title={t('settings.launchPage')} help={t('settings.launchPageDesc')} stack>
         <Select<LaunchPage>
           label={t('settings.launchPage')}
           value={prefs.launchPage}
@@ -359,8 +389,8 @@ function FilesSection() {
       <Row
         id="newPageLocation"
         title={t('settings.newPageLocation')}
-        desc={t('settings.newPageLocationDesc', { key: shortcutLabel('app.newPage') ?? '' })}
-        deviceOnly
+        help={t('settings.newPageLocationDesc', { key: shortcutLabel('app.newPage') ?? '' })}
+       
         stack
       >
         <Select<NewPageLocation>
@@ -374,10 +404,10 @@ function FilesSection() {
           ]}
         />
       </Row>
-      <Row id="linkPreview" title={t('settings.linkPreview')} desc={t('settings.linkPreviewDesc')} deviceOnly>
+      <Row id="linkPreview" title={t('settings.linkPreview')} help={t('settings.linkPreviewDesc')}>
         <Toggle label={t('settings.linkPreview')} checked={prefs.linkPreview} onChange={(v) => setPref('linkPreview', v)} />
       </Row>
-      <Row id="confirmDelete" title={t('settings.confirmDelete')} desc={t('settings.confirmDeleteDesc')} deviceOnly>
+      <Row id="confirmDelete" title={t('settings.confirmDelete')} help={t('settings.confirmDeleteDesc')}>
         <Toggle
           label={t('settings.confirmDelete')}
           checked={prefs.confirmDelete}
@@ -393,40 +423,40 @@ function AppearanceSection() {
   const prefs = usePrefs()
   const { theme } = useTheme()
   return (
-    <Group title={t('settings.appearance')}>
-      <Row id="language" title={t('lang.label')} desc={t('lang.description')} stack>
-        <LanguageSelect />
-      </Row>
-      <Row id="theme" title={t('settings.theme')} desc={t('settings.themeDesc')} deviceOnly stack>
-        <Select<Theme>
-          label={t('settings.theme')}
-          value={theme}
-          onChange={(v) => setTheme(v)}
-          options={(['light', 'dark', 'system'] as Theme[]).map((th) => ({ value: th, label: t(THEME_LABEL_KEY[th]) }))}
-        />
-      </Row>
-      <Row id="zoom" title={t('settings.zoom')} desc={t('settings.zoomDesc')} deviceOnly stack>
-        <RangeControl
-          label={t('settings.zoom')}
-          value={prefs.zoom}
-          min={ZOOM_MIN}
-          max={ZOOM_MAX}
-          step={5}
-          display={`${prefs.zoom}%`}
-          onChange={(v) => setPref('zoom', v)}
-          resetLabel={t('settings.resetTo', { value: `${DEFAULT_PREFS.zoom}%` })}
-          onReset={() => setPref('zoom', DEFAULT_PREFS.zoom)}
-          canReset={prefs.zoom !== DEFAULT_PREFS.zoom}
-          valueAttr={{ 'data-zoom-value': '' }}
-        />
-      </Row>
-    </Group>
+      <Group title={t('settings.appearance')}>
+        <Row id="language" title={t('lang.label')} help={t('lang.description')} stack>
+          <LanguageSelect />
+        </Row>
+        <Row id="theme" title={t('settings.theme')} help={t('settings.themeDesc')} deviceOnly stack>
+          <Segmented<Theme>
+            label={t('settings.theme')}
+            value={theme}
+            onChange={setTheme}
+            options={(['light', 'dark', 'system'] as Theme[]).map((th) => ({ value: th, label: t(THEME_LABEL_KEY[th]) }))}
+            className="max-sm:w-full max-sm:*:flex-1"
+          />
+        </Row>
+        <Row id="zoom" title={t('settings.zoom')} help={t('settings.zoomDesc')} deviceOnly stack>
+          <RangeControl
+            label={t('settings.zoom')}
+            value={prefs.zoom}
+            min={ZOOM_MIN}
+            max={ZOOM_MAX}
+            step={5}
+            display={`${prefs.zoom}%`}
+            onChange={(v) => setPref('zoom', v)}
+            resetLabel={t('settings.resetTo', { value: `${DEFAULT_PREFS.zoom}%` })}
+            onReset={() => setPref('zoom', DEFAULT_PREFS.zoom)}
+            canReset={prefs.zoom !== DEFAULT_PREFS.zoom}
+            valueAttr={{ 'data-zoom-value': '' }}
+          />
+        </Row>
+      </Group>
   )
 }
 
 function ConnectionsSection() {
   const t = useT()
-  const navigate = useNavigate()
   const mcpUrl = `${window.location.origin}/mcp`
   const [copied, setCopied] = useState(false)
   const copyMcp = async () => {
@@ -440,29 +470,24 @@ function ConnectionsSection() {
   }
   return (
     <>
-      <Group title={t('settings.connections')}>
-        <div className="px-4 py-3" data-pref="mcp">
-          <div className="flex items-center gap-4">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm text-ink">{t('settings.mcpServer')}</div>
-              <div className="mt-0.5 text-xs leading-relaxed text-sub">{t('settings.mcpDesc')}</div>
-            </div>
-            <button type="button" onClick={() => navigate('/settings/connections')} className={`${btn} shrink-0`}>
-              {t('settings.manageConnections')}
-            </button>
-          </div>
-          <div className="mt-2 flex items-center gap-2">
-            <code
-              aria-label={t('settings.mcpUrl')}
-              className="min-w-0 flex-1 select-all truncate rounded bg-side px-2 py-1 font-mono text-xs text-ink"
-            >
+      <Group title={t('settings.aiApps')}>
+        <Row id="mcp" title={t('settings.manageConnections')} desc={t('settings.aiAppsDesc')}>
+          <Link to="/settings/connections" className={buttonClass('default', 'sm')}>
+            {t('settings.manage')}
+          </Link>
+        </Row>
+        <Row
+          title={t('settings.mcpUrl')}
+          desc={
+            <code aria-label={t('settings.mcpUrl')} className="block select-all truncate font-mono text-xs">
               {mcpUrl}
             </code>
-            <button type="button" onClick={copyMcp} className={`${btn} shrink-0`}>
-              {copied ? t('common.copied') : t('settings.copyUrl')}
-            </button>
-          </div>
-        </div>
+          }
+        >
+          <Button size="sm" onClick={() => void copyMcp()}>
+            {copied ? t('common.copied') : t('common.copy')}
+          </Button>
+        </Row>
       </Group>
       <FeatureOn name="ical"><IcalSettings /></FeatureOn>
       <FeatureOn name="web-clipper"><WebClipperSettings /></FeatureOn>
@@ -475,7 +500,8 @@ function ShortcutsSection() {
   return (
     <div>
       <ShortcutSettings />
-      <p className="mt-6 border-t border-line pt-3 text-xs leading-relaxed text-sub">
+      <p className="mt-4 px-4 text-xs leading-relaxed text-sub">
+        {t('keys.desc')}{' '}
         {isMac
           ? t('settings.shortcutsMacHint', { key: formatKey('Mod-n', PLATFORM), alt: formatKey('Mod-Alt-n', PLATFORM) })
           : t('settings.shortcutsWinHint', { key: shortcutLabel('app.newPage') ?? '' })}
@@ -498,10 +524,10 @@ function AboutSection() {
       <div className="px-4 py-3">
         <VersionInfo />
       </div>
-      <Row title={t('settings.guide')} desc={t('settings.guideDesc')}>
+      <Row title={t('settings.guide')} help={t('settings.guideDesc')}>
         {link(guide)}
       </Row>
-      <Row title={t('settings.github')} desc={t('settings.githubDesc')}>
+      <Row title={t('settings.github')} help={t('settings.githubDesc')}>
         {link(REPO_URL)}
       </Row>
       <LegalSettingsRows />
@@ -517,6 +543,9 @@ function SectionBody({ id, label }: { id: SettingsSectionId; label: string }) {
         <SettingsFlat omitTitle={label}>
           <AccountGroup />
           <DeletedWorkspacesList />
+          <Group>
+            <DeleteAccount />
+          </Group>
         </SettingsFlat>
       )
     case 'security':
@@ -527,7 +556,7 @@ function SectionBody({ id, label }: { id: SettingsSectionId; label: string }) {
       )
     case 'notifications':
       return (
-        <SettingsFlat omitTitle>
+        <SettingsFlat omitTitle={label}>
           <NotificationSettings />
           <FeatureOn name="web-push"><PushSettings /></FeatureOn>
         </SettingsFlat>
@@ -540,7 +569,7 @@ function SectionBody({ id, label }: { id: SettingsSectionId; label: string }) {
       )
     case 'sidebar':
       return (
-        <SettingsFlat omitTitle>
+        <SettingsFlat omitTitle={label}>
           <SidebarSettings />
           <WorkspaceListSettings />
         </SettingsFlat>
@@ -584,140 +613,27 @@ function SectionBody({ id, label }: { id: SettingsSectionId; label: string }) {
 export function Settings() {
   const t = useT()
   const { wsId } = useParams()
-  const navigate = useNavigate()
-  const location = useLocation()
-  const { onToggleSidebar } = useLayout()
   const wide = useWide()
-  const navRef = useRef<HTMLUListElement>(null)
-  const contentRef = useRef<HTMLDivElement>(null)
-  const headingRef = useRef<HTMLHeadingElement>(null)
-  const lastSection = useRef<SettingsSectionId | null>(null)
-
-  const hash = decodeURIComponent(location.hash.slice(1))
-  const chosen = isSectionId(hash) ? hash : null
+  const me = useMe().data
+  const hash = decodeURIComponent(useLocation().hash.slice(1))
   // A wide screen always shows a section (the first one when the URL names none); a phone shows the list.
-  const active: SettingsSectionId | null = chosen ?? (wide ? 'account' : null)
-  const fromList = (location.state as { fromList?: boolean } | null)?.fromList === true
-
-  // Came from inside the app: go to the previous screen; opened by URL: go to the workspace home (same as Admin).
-  const goBack = () => {
-    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
-    if (idx > 0) navigate(-1)
-    else navigate(wsId ? `/w/${wsId}` : '/')
-  }
-
-  // Phone: from a section back to the list. Undo the list → section step when that is how we got here,
-  // otherwise (opened by a link) replace the entry so the browser's back still leaves Settings.
-  const backToList = () => {
-    if (fromList) navigate(-1)
-    else navigate({ hash: '' }, { replace: true })
-  }
-
-  // A new section starts at the top. On a phone, focus moves to the section heading when one opens and back
-  // to its list item when returning, so a screen reader or keyboard user does not lose their place.
-  useEffect(() => {
-    contentRef.current?.scrollTo({ top: 0 })
-    if (wide) return
-    if (active) {
-      lastSection.current = active
-      headingRef.current?.focus({ preventScroll: true })
-    } else if (lastSection.current) {
-      navRef.current?.querySelector<HTMLElement>(`[data-section="${lastSection.current}"]`)?.focus()
-    }
-  }, [active, wide])
-
-  // ↑/↓ (and Home/End) move between list items; Enter opens one, like any link. Tab leaves the list.
-  const onNavKey = (e: React.KeyboardEvent<HTMLUListElement>) => {
-    const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End']
-    if (!keys.includes(e.key)) return
-    const items = [...(navRef.current?.querySelectorAll<HTMLElement>('[data-section]') ?? [])]
-    const i = items.indexOf(document.activeElement as HTMLElement)
-    const next =
-      e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1)
-    e.preventDefault()
-    items[next]?.focus()
-  }
-
-  const label = active ? t(SETTINGS_SECTIONS.find((x) => x.id === active)!.label) : ''
-  // Phone with a section open: the header's back button returns to the list.
-  const inSection = !wide && active !== null
+  const active: SettingsSectionId | null = isSectionId(hash) ? hash : wide ? 'account' : null
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
-        <button
-          type="button"
-          onClick={onToggleSidebar}
-          aria-label={t('settings.toggleSidebar')}
-          className="rounded-md p-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-        >
-          <MenuIcon size={18} />
-        </button>
-        {/* One back button. On a phone inside a section it returns to the section list, in the installed app too,
-            whose own back arrow steps aside; otherwise it leaves Settings, or the app's arrow does. */}
-        {!inSection && <NavButtons />}
-        <BackButton onClick={inSection ? backToList : goBack} label={inSection ? t('settings.backToList') : undefined} />
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-medium text-ink">
-          {inSection ? label : t('common.settings')}
-        </div>
-        <ThemeToggle />
-      </header>
-
-      <div className="flex min-h-0 flex-1">
-        <nav
-          aria-label={t('settings.sections')}
-          className={`${active ? 'hidden' : 'flex'} min-h-0 w-full shrink-0 flex-col overflow-y-auto sm:flex sm:w-52 sm:border-r sm:border-line sm:bg-side/40`}
-        >
-          <ul ref={navRef} onKeyDown={onNavKey} className="flex flex-col p-2 sm:gap-0.5 sm:py-4">
-            {SETTINGS_SECTIONS.map(({ id, label: name }) => {
-              const current = id === active
-              return (
-                <li key={id}>
-                  <Link
-                    to={{ hash: id }}
-                    replace={wide}
-                    state={wide ? undefined : { fromList: true }}
-                    data-section={id}
-                    // One tab stop for the whole list (the open section, or the first item): ↑/↓ move within it.
-                    tabIndex={id === (active ?? SETTINGS_SECTIONS[0].id) ? 0 : -1}
-                    aria-current={current ? 'page' : undefined}
-                    className={`flex items-center gap-3 rounded-md px-3 py-3 text-[15px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:gap-2.5 sm:px-2.5 sm:py-1.5 sm:text-sm ${
-                      current ? 'bg-hover font-medium text-ink' : 'text-ink hover:bg-hover sm:text-sub sm:hover:text-ink'
-                    }`}
-                  >
-                    <span className="flex shrink-0 text-sub">{SECTION_ICONS[id](16)}</span>
-                    <span className="min-w-0 flex-1 truncate">{t(name)}</span>
-                    <ChevronRightIcon size={16} className="shrink-0 text-sub sm:hidden" />
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
-        </nav>
-
-        <div
-          ref={contentRef}
-          className={`${active ? 'block' : 'hidden'} nd-under-bar min-h-0 min-w-0 flex-1 overflow-y-auto sm:block`}
-        >
-          {active && (
-            <section
-              key={active}
-              aria-labelledby="settings-section-title"
-              className="nd-enter mx-auto w-full max-w-2xl px-4 pb-16 pt-4 sm:px-8 sm:pt-8"
-            >
-              <h2
-                id="settings-section-title"
-                ref={headingRef}
-                tabIndex={-1}
-                className="mb-5 text-xl font-semibold text-ink focus:outline-none"
-              >
-                {label}
-              </h2>
-              <SectionBody id={active} label={label} />
-            </section>
-          )}
-        </div>
-      </div>
-    </div>
+    <SettingsFrame
+      title={t('common.settings')}
+      label={t('settings.sections')}
+      whose={{ icon: <WorkspaceAvatar name={me?.name ?? ''} size={40} />, name: me?.name ?? '', sub: me?.email }}
+      groups={SETTINGS_GROUPS.map((g) => ({
+        label: t(g),
+        parts: SETTINGS_SECTIONS.filter((x) => x.group === g).map(({ id, label }) => ({ id, label: t(label), icon: SECTION_ICONS[id](16), rows: PERSONAL_ROWS[id].map((k) => t(k)) })),
+      }))}
+      active={active}
+      to={(id) => ({ hash: id })}
+      list={{ hash: '' }}
+      home={wsId ? `/w/${wsId}` : '/'}
+    >
+      {active && <SectionBody id={active} label={t(SETTINGS_SECTIONS.find((x) => x.id === active)!.label)} />}
+    </SettingsFrame>
   )
 }

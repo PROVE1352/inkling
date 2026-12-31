@@ -1,10 +1,13 @@
 import { asc, eq, sql } from 'drizzle-orm'
+import { isAiRequest } from '../aiScope'
+import { seesPageSql } from '../sight'
+import { pageInRangeSql } from '../tokenRange'
 import { isAutoFieldType, summarizeAutomation } from '@inkling/shared'
 import type { AutomationAction, AutomationDTO, AutomationInput, AutomationRunDTO, AutomationTrigger, CollectionField, ViewFilter } from '@inkling/shared'
 import { db } from '../db/index'
 import { collectionAutomations, collections, users, workspaceWebhooks } from '../db/schema'
 import { badRequest } from '../errors'
-import { findVisiblePage } from '../pageDto'
+import { findVisiblePage, maskUnseenIds } from '../pageDto'
 
 export type RuleRow = typeof collectionAutomations.$inferSelect
 
@@ -35,7 +38,7 @@ export function toAutomationDTO(r: RuleRow, authorName: string | null, fields: C
   }
 }
 
-export async function listRules(collectionId: string): Promise<AutomationDTO[]> {
+export async function listRules(collectionId: string, viewerId: string): Promise<AutomationDTO[]> {
   const rows = await db
     .select({ r: collectionAutomations, name: users.name })
     .from(collectionAutomations)
@@ -44,7 +47,7 @@ export async function listRules(collectionId: string): Promise<AutomationDTO[]> 
     .orderBy(asc(collectionAutomations.createdAt), asc(collectionAutomations.id))
   if (!rows.length) return []
   const fields = await collectionFields(collectionId)
-  return rows.map((x) => toAutomationDTO(x.r, x.name ?? null, fields))
+  return maskUnseenIds(db, rows.map((x) => toAutomationDTO(x.r, x.name ?? null, fields)), viewerId)
 }
 
 const STORED = new Set(['text', 'number', 'select', 'multiSelect', 'date', 'checkbox', 'url', 'email', 'phone', 'person', 'relation', 'status'])
@@ -56,6 +59,7 @@ function field(fields: CollectionField[], id: string, what: string): CollectionF
 }
 
 function assertWritable(f: CollectionField, what: string): void {
+  if (f.type === 'files') throw badRequest(`${what}: "${f.name}" holds files; an action cannot set it`)
   if (f.type === 'rollup' || f.type === 'formula' || isAutoFieldType(f.type) || !STORED.has(f.type)) {
     throw badRequest(`${what}: "${f.name}" is computed and cannot be set`)
   }
@@ -105,16 +109,25 @@ export async function validateRule(input: AutomationInput, ctx: { collectionId: 
   }
 }
 
-/** Recent runs of a collection's rules (or one rule), newest first. */
-export async function listRuns(collectionId: string, ruleId: string | null, limit: number): Promise<AutomationRunDTO[]> {
+/** Of a run from before `error_shown` was written. */
+const ERROR_UNTOLD = 'this action was refused'
+
+/**
+ * Recent runs of a collection's rules (or one rule), newest first. A run on a row `viewerId` does not see (docs/adr/3012-*, 2761-*) is left
+ * out like the row. What went wrong is told in full only to the person the rule ran as, not to their connections: it may name what only
+ * they see (docs/adr/3018-*).
+ */
+export async function listRuns(collectionId: string, viewerId: string, ruleId: string | null, limit: number): Promise<AutomationRunDTO[]> {
   const rows = (await db.execute(sql`
-    SELECT r.id::text AS id, r.automation_id AS "automationId", r.row_id AS "rowId", p.title AS "rowTitle",
-           r.status, r.failed_action AS "failedAction", r.error, u.name AS "actorName", r.depth, r.created_at AS at
+    SELECT r.id::text AS id, r.automation_id AS "automationId", r.row_id AS "rowId", CASE WHEN p.deleted_at IS NULL THEN p.title END AS "rowTitle",
+           r.status, r.failed_action AS "failedAction",
+           CASE WHEN r.error IS NULL THEN NULL WHEN ${!isAiRequest()} AND r.ran_as = ${viewerId}::uuid THEN r.error ELSE coalesce(r.error_shown, ${ERROR_UNTOLD}) END AS error, u.name AS "actorName", r.depth, r.created_at AS at
       FROM automation_runs r
       JOIN collection_automations a ON a.id = r.automation_id
-      LEFT JOIN pages p ON p.id = r.row_id AND p.deleted_at IS NULL
+      LEFT JOIN pages p ON p.id = r.row_id
       LEFT JOIN users u ON u.id = r.actor_id
      WHERE a.collection_id = ${collectionId} ${ruleId ? sql`AND r.automation_id = ${ruleId}` : sql``}
+       AND (p.id IS NULL OR (${seesPageSql(sql`p`, viewerId)} AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, viewerId)}))
      ORDER BY r.id DESC LIMIT ${limit}
   `)) as unknown as (Omit<AutomationRunDTO, 'at'> & { at: Date | string })[]
   return rows.map((r) => ({ ...r, rowTitle: r.rowTitle ?? null, at: new Date(r.at).toISOString() }))

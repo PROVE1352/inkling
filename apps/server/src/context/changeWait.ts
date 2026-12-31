@@ -17,26 +17,35 @@ import { onOutboxAnnouncement, onOutboxCommitted } from '../outbox'
  * notified after that mark returns at once, so a change committed between the read and the wait is
  * never missed. A wake-up only means "read again": the caller re-reads and may wait again.
  *
- * Limits: CHANGE_WAITERS_MAX waiting calls per process and CHANGE_WAITERS_PER_CONNECTION per
- * connection; a call over a limit, or during shutdown, does not wait (the caller says so).
+ * Limits: CHANGE_WAITERS_MAX waiting calls per process, CHANGE_WAITERS_PER_ACCOUNT per account and
+ * CHANGE_WAITERS_PER_CONNECTION per connection, which all subagents of one session share
+ * (docs/adr/3062-*); a call over a limit, or during shutdown, does not wait (the caller says so).
+ * A wait that was woken for nothing (a change its reader may not see) is woken again no sooner than
+ * CHANGE_REREAD_MS after that read, so waiting calls read at most once a second each, however busy
+ * the workspace is.
  */
 
 /** Longest wait: below Fastify's 30 s socket inactivity timeout (index.ts connectionTimeout). */
 export const CHANGE_WAIT_MAX_SEC = 25
 export const CHANGE_WAITERS_MAX = 256
-export const CHANGE_WAITERS_PER_CONNECTION = 4
+export const CHANGE_WAITERS_PER_ACCOUNT = 64
+export const CHANGE_WAITERS_PER_CONNECTION = 16
+export const CHANGE_REREAD_MS = 1000
 
 export type WaitOutcome = 'changed' | 'timeout' | 'aborted' | 'released'
 
 interface Waiter {
-  conn: string
+  /** Its counters: the connection and the account. */
+  keys: string[]
   /** null = any workspace. */
   workspaces: Set<string> | null
   done: (o: WaitOutcome) => void
+  /** A change was committed: ends the wait now, or at `notBefore`. */
+  wake: () => void
 }
 
 const waiters = new Set<Waiter>()
-const perConnection = new Map<string, number>()
+const perKey = new Map<string, number>()
 
 /** Notification counter: global, per workspace, and the last "everything" (another process). */
 let seq = 0
@@ -115,7 +124,7 @@ export function notifyChangesCommitted(workspaces: Iterable<string> | null, pass
   for (const w of [...waiters]) {
     if (list === null || w.workspaces === null || list.some((id) => w.workspaces!.has(id))) {
       changeWaitStats.wakeups++
-      w.done('changed')
+      w.wake()
     }
   }
 }
@@ -123,36 +132,51 @@ export function notifyChangesCommitted(workspaces: Iterable<string> | null, pass
 /**
  * Wait until a change is committed in `workspaces` after `mark`, the deadline `until` (epoch ms),
  * an abort, or shutdown. Returns null without waiting when a limit is reached or the process is
- * shutting down.
+ * shutting down. `notBefore` (epoch ms): a change ends the wait no sooner than that.
  */
 export function waitForChanges(opts: {
   conn: string
+  account: string
   workspaces: Iterable<string> | null
   mark: number
   until: number
+  notBefore?: number
   signal?: AbortSignal
 }): Promise<WaitOutcome> | null {
   const workspaces = opts.workspaces === null ? null : new Set(opts.workspaces)
-  if (changeMark(workspaces) > opts.mark) return Promise.resolve('changed')
+  const notBefore = opts.notBefore ?? 0
+  const missed = changeMark(workspaces) > opts.mark
+  if (missed && notBefore <= Date.now()) return Promise.resolve('changed')
   if (opts.until <= Date.now()) return Promise.resolve('timeout')
   if (opts.signal?.aborted) return Promise.resolve('aborted')
-  if (released || lifecycle.shuttingDown || waiters.size >= CHANGE_WAITERS_MAX || (perConnection.get(opts.conn) ?? 0) >= CHANGE_WAITERS_PER_CONNECTION) {
+  const [conn, account] = [`conn:${opts.conn}`, `account:${opts.account}`]
+  const full = (perKey.get(conn) ?? 0) >= CHANGE_WAITERS_PER_CONNECTION || (perKey.get(account) ?? 0) >= CHANGE_WAITERS_PER_ACCOUNT
+  if (released || lifecycle.shuttingDown || waiters.size >= CHANGE_WAITERS_MAX || full) {
     changeWaitStats.refused++
     return null
   }
   changeWaitStats.waits++
   return new Promise<WaitOutcome>((resolve) => {
     let timer: NodeJS.Timeout | null = null
+    let later: NodeJS.Timeout | null = null
     const onAbort = () => w.done('aborted')
     const w: Waiter = {
-      conn: opts.conn,
+      keys: [conn, account],
       workspaces,
+      wake: () => {
+        const ms = notBefore - Date.now()
+        if (ms <= 0) w.done('changed')
+        else later ??= setTimeout(() => w.done('changed'), ms)
+      },
       done: (o) => {
         if (!waiters.delete(w)) return
-        const n = (perConnection.get(w.conn) ?? 1) - 1
-        if (n > 0) perConnection.set(w.conn, n)
-        else perConnection.delete(w.conn)
+        for (const k of w.keys) {
+          const n = (perKey.get(k) ?? 1) - 1
+          if (n > 0) perKey.set(k, n)
+          else perKey.delete(k)
+        }
         if (timer) clearTimeout(timer)
+        if (later) clearTimeout(later)
         opts.signal?.removeEventListener('abort', onAbort)
         changeWaitStats[o === 'timeout' ? 'timeouts' : o]++
         countChanged()
@@ -160,9 +184,10 @@ export function waitForChanges(opts: {
       },
     }
     waiters.add(w)
-    perConnection.set(opts.conn, (perConnection.get(opts.conn) ?? 0) + 1)
+    for (const k of w.keys) perKey.set(k, (perKey.get(k) ?? 0) + 1)
     timer = setTimeout(() => w.done('timeout'), Math.max(0, opts.until - Date.now()))
     opts.signal?.addEventListener('abort', onAbort, { once: true })
+    if (missed) w.wake()
     countChanged()
   })
 }

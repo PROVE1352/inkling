@@ -64,6 +64,7 @@ import { CLEARED_SHARE_LINK } from '../shareSettings'
 import { usageSince, workspaceUsageFor } from '../connectionUsage'
 import type { AgentConnectionUsageDTO } from '@inkling/shared'
 import { hideAuditIds } from '../account/auditIds'
+import { isPrivate } from '../sight'
 
 /**
  * Workspace settings screen API (docs/adr/0945-* .. 0952-*): settings, audit log, connected
@@ -109,7 +110,7 @@ async function requireSessionUser(req: FastifyRequest): Promise<void> {
   if (req.authVia !== 'cookie') throw forbidden('Workspace administration is only available in the web app')
 }
 
-const blockParamsSchema = z.object({ id: z.uuid(), blockId: z.uuid() })
+const blockParamsSchema = z.object({ id: z.uuid().toLowerCase(), blockId: z.uuid().toLowerCase() })
 const reviewDueQuerySchema = z.object({ mine: z.enum(['0', '1']).optional() })
 
 function toAuditDTO(r: typeof workspaceAuditEvents.$inferSelect): AuditEventDTO {
@@ -142,7 +143,7 @@ export async function registerWorkspaceAdminRoutes(app: FastifyInstance): Promis
     const user = getUser(req)
     const id = idParam(req.params)
     const role = await requireMembership(id, user.id)
-    const settings: WorkspaceSettingsDTO = await loadPolicy(db, id)
+    const settings: WorkspaceSettingsDTO = await loadPolicy(db, id, user.id)
     return { settings, role, can: capabilitiesFor(role, settings), twoFactor: await twoFactorPolicyDTO(id, user.id, role) }
   })
 
@@ -239,7 +240,7 @@ export async function registerWorkspaceAdminRoutes(app: FastifyInstance): Promis
           after: { agentInkRead: body.enabled },
         })
       }
-      return { role, settings: await loadPolicy(tx, id) }
+      return { role, settings: await loadPolicy(tx, id, user.id) }
     })
     return { settings: result.settings, role: result.role, can: capabilitiesFor(result.role, result.settings) }
   })
@@ -523,7 +524,7 @@ export async function registerWorkspaceAdminRoutes(app: FastifyInstance): Promis
         .returning({ id: pages.id, title: pages.title, scope: pages.scope, createdBy: pages.createdBy })
       for (const r of rows) {
         // a private page's title is never written into a log other members read
-        const label = r.scope === 'private' && r.createdBy !== user.id ? null : r.title
+        const label = isPrivate(r) && r.createdBy !== user.id ? null : r.title
         await recordAudit(tx, { workspaceId: id, actor: user, action: 'share.unpublished', target: { type: 'page', id: r.id, label } })
       }
       return rows.length
@@ -594,7 +595,7 @@ export async function registerWorkspaceAdminRoutes(app: FastifyInstance): Promis
         .where(and(eq(workspaceMembers.workspaceId, page.workspaceId), eq(workspaceMembers.userId, ownerId)))
         .limit(1)
       if (!m) throw badRequest('The owner must be a member of this workspace')
-      if (page.scope === 'private') {
+      if (isPrivate(page)) {
         const [row] = await db.select({ createdBy: pages.createdBy }).from(pages).where(eq(pages.id, page.id)).limit(1)
         if (row?.createdBy !== ownerId) throw badRequest('Only the author can own a private page')
       }

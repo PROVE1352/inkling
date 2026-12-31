@@ -1,5 +1,5 @@
 import { aiCacheKey, aiVisibleOr } from '../aiScope'
-import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -13,14 +13,17 @@ import { db } from '../db/index'
 import { notifications, pages, users, workspaceMembers, workspaces } from '../db/schema'
 import { forbidden } from '../errors'
 import { idParam } from '../helpers'
+import { connectionKey } from '../leases'
 import { visibleTo } from '../pageDto'
+import { limitsHideAnything } from '../pageLimits'
+import { seesOneCond } from '../sight'
 import { liveWorkspace } from '../workspaceLive'
 import { twoFactorBlockedSql } from '../twoFactorPolicy'
 import { registerNotificationSettingsRoutes } from './notificationSettings'
 import { currentRange, rangeWorkspaceSql } from '../tokenRange'
 
 const markReadSchema = z.object({
-  ids: z.array(z.uuid()).max(500).optional(),
+  ids: z.array(z.uuid().toLowerCase()).max(500).optional(),
 })
 
 /**
@@ -164,7 +167,8 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
         END`,
         // My own agent asks for my approval: the event has no actor, because nobody is told of what they did
         // (docs/adr/1534-*). My suggestions say that the connection's name is mine (docs/adr/2703-*).
-        ownAgent: sql<boolean>`(${notifications.type} = 'approval_request' AND ${notifications.actorId} IS NULL AND EXISTS (
+        // A question is always asked by an agent of one's own (docs/adr/3071-*).
+        ownAgent: sql<boolean>`(${notifications.type} = 'agent_question' OR (${notifications.type} = 'question_answer' AND ${notifications.actorId} = ${user.id}::uuid) OR ${notifications.type} = 'approval_request' AND ${notifications.actorId} IS NULL AND EXISTS (
           SELECT 1 FROM section_suggestions os WHERE os.author_id = ${user.id}::uuid AND os.via = ${notifications.viaClient}))`,
         // docs/adr/2580-*: my agents do not see the workspace I was added to until I include it
         agentsPending: sql<boolean>`(${notifications.type} = 'workspace_added' AND EXISTS (
@@ -214,31 +218,33 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
 
     // A range-limited connection marks only notifications it can see (docs/adr/1200-*), and so does an AI
     // connection some pages are hidden from (docs/adr/2761-*).
-    const visibleOnly = currentRange(user.id) || aiCacheKey(user.id)
+    const visibleOnly = currentRange(user.id) || aiCacheKey(user.id) || (await limitsHideAnything(db, user.id))
       ? inArray(
           notifications.id,
           db.select({ id: notifications.id }).from(notifications).leftJoin(pages, eq(pages.id, notifications.pageId)).where(visibleNotifCond(user.id)),
         )
       : undefined
+    // A question waits for the person: no agent takes it off their bell, which would also hold back its push (docs/adr/3071-*).
+    const mayRead = and(visibleOnly, connectionKey(user) ? ne(notifications.type, 'agent_question') : undefined)
     if (ids && ids.length > 0) {
       await db
         .update(notifications)
         .set({ read: '1' })
-        .where(and(eq(notifications.userId, user.id), inArray(notifications.id, ids), visibleOnly))
+        .where(and(eq(notifications.userId, user.id), inArray(notifications.id, ids), mayRead))
       // Opening one comment item reads its thread in the Threads view too (docs/adr/1412-*); "mark all
       // read" does not: the Threads view is the list of what is left to read.
       await db.execute(sql`
         UPDATE thread_follows f SET last_read_at = now(), updated_at = now()
           FROM notifications n JOIN comments c ON c.id = n.comment_id
          WHERE n.user_id = ${user.id} AND n.id = ANY(${`{${ids.join(',')}}`}::uuid[])
-           AND n.type IN ('comment', 'comment_reply', 'comment_mention')
+           AND n.type IN ('comment', 'comment_reply', 'comment_mention', 'agent_question', 'question_answer')
            AND f.user_id = ${user.id} AND f.thread_id = c.thread_id AND ${aiVisibleOr(sql`c.page_id`, user.id)}
       `)
     } else {
       await db
         .update(notifications)
         .set({ read: '1' })
-        .where(and(eq(notifications.userId, user.id), eq(notifications.read, '0'), visibleOnly))
+        .where(and(eq(notifications.userId, user.id), eq(notifications.read, '0'), mayRead))
     }
 
     // the bell of the person's other tabs and devices (`read`: nothing new came, docs/adr/2653-*)
@@ -259,6 +265,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
         and(
           eq(notifications.userId, user.id),
           eq(notifications.pageId, pageId),
+          seesOneCond(notifications.pageId, user.id), // says nothing about a page the person does not see
           eq(notifications.read, '0'),
           inArray(notifications.type, [...PAGE_READ_TYPES]),
           or(isNull(notifications.connection), eq(notifications.personToo, true)),

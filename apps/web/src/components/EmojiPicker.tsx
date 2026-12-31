@@ -122,17 +122,19 @@ export function EmojiPicker<T extends HTMLElement>({
       onClose()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.isComposing) {
+        // before the dialog under it: one press closes one layer
         e.preventDefault()
+        e.stopPropagation()
         onClose()
       }
     }
     const id = window.setTimeout(() => document.addEventListener('mousedown', onDown), 0)
-    document.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey, true)
     return () => {
       window.clearTimeout(id)
       document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onKey, true)
     }
   }, [anchorRef, onClose])
 

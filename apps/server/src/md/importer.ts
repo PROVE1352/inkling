@@ -2,13 +2,13 @@ import { settleCreated } from '../aiAccess'
 import { assertAiAddition } from '../aiFormat'
 import { assertWorkspaceRoom, fileLimitBytes, fileStorageOverhead } from '../quota/room'
 import { dropFiles } from '../quota/files'
+import { storeFile } from '../storedFiles'
 import { and, asc, eq, isNull, max } from 'drizzle-orm'
 import JSZip from 'jszip'
 import { createHash, randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { db } from '../db/index'
-import { env } from '../env'
 import { AppError, badRequest } from '../errors'
 import { files, pageDocs, pages } from '../db/schema'
 import { pageColumns, visibleTo } from '../pageDto'
@@ -33,6 +33,7 @@ import { mimeForExt } from './mime'
 import { formerTitleMap } from '../formerTitles'
 import { dropLeadingTitleHeading } from './titleHeading'
 import { importLimits, mbLabel } from './importLimits'
+import { sectionOf } from '../sight'
 
 // Caps guard against zip bombs / huge imports exhausting memory. All are env-configurable with the
 // historical values as defaults (md/importLimits.ts, docs/adr/0961-*).
@@ -65,6 +66,8 @@ interface ImportArgs {
   role: WorkspaceRole
   /** Set for imports through a connection (MCP import_zip, a bearer API call): docs/adr/2162-*. */
   agent?: AgentImportRules
+  /** The client the pages are made through (pages.created_via, docs/adr/1005-*). */
+  via?: string | null
 }
 
 /**
@@ -356,7 +359,7 @@ export async function importZip(
       readText: async () => (await read()).toString('utf8'),
     }
   })
-  return importEntries({ entries, workspaceId, parentId, userId, scope, role, agent }, stats)
+  return importEntries({ entries, workspaceId, parentId, userId, scope, role, agent, via: args.via }, stats)
 }
 
 /** Decompresses one zip entry while counting real output bytes (see importZip). */
@@ -410,6 +413,24 @@ export async function importEntries(
   args: Omit<ImportArgs, 'filename' | 'buffer'> & { entries: ImportEntry[] },
   stats: ImportStats = { duplicateAttachments: 0 },
 ): Promise<PageRow[]> {
+  const attachments: Attachments = { ids: [], needed: false }
+  try {
+    return await importTree(args, stats, attachments)
+  } catch (err) {
+    // no page was made: the attachments written before would belong to nothing (rows and blobs)
+    if (!attachments.needed) await dropFiles(attachments.ids)
+    throw err
+  }
+}
+
+/** The files an import has stored so far; `needed` once its pages are there. */
+type Attachments = { ids: string[]; needed: boolean }
+
+async function importTree(
+  args: Parameters<typeof importEntries>[0],
+  stats: ImportStats,
+  attachments: Attachments,
+): Promise<PageRow[]> {
   const { workspaceId, parentId, userId, role, agent } = args
   const allEntries = args.entries.filter((e) => !isIgnored(e.name))
   const fileEntries = allEntries.filter((e) => !e.dir)
@@ -437,7 +458,6 @@ export async function importEntries(
   //    (the content hash) decides, so a Map from hash to the representative is the whole
   //    "union-find" here — every set has depth 1 by construction.
   const assetMap = new Map<string, string>()
-  const assetIds: string[] = []
   const byHash = new Map<string, string>()
   if (agent && fileEntries.some((e) => isAssetPath(e.name))) await agent.beforeAttachments()
   for (const e of fileEntries) {
@@ -478,23 +498,17 @@ export async function importEntries(
       ;(stats.skippedAttachments ??= []).push({ name: e.name, reason: refused })
       continue
     }
-    const [row] = await db
-      .insert(files)
-      .values({
-        workspaceId,
-        name: path.basename(e.name),
-        mime,
-        size: data ? data.length : e.size,
-        createdBy: userId,
-        uploadedVia: agent?.via ?? null,
-      })
-      .returning({ id: files.id })
-    const dest = path.join(env.dataDir, 'uploads', row.id)
-    if (e.moveTo && !data) await e.moveTo(dest)
-    else await writeFile(dest, data!)
-    assetMap.set(e.name, `/files/${row.id}`)
-    if (hash) byHash.set(hash, `/files/${row.id}`)
-    assetIds.push(row.id)
+    const id = await storeFile((tmp) => (data ? writeFile(tmp, data) : e.moveTo!(tmp)), {
+      workspaceId,
+      name: path.basename(e.name),
+      mime,
+      size: data ? data.length : e.size,
+      createdBy: userId,
+      uploadedVia: agent?.via ?? null,
+    })
+    assetMap.set(e.name, `/files/${id}`)
+    if (hash) byHash.set(hash, `/files/${id}`)
+    attachments.ids.push(id)
   }
 
   // 2) build tree nodes
@@ -584,7 +598,7 @@ export async function importEntries(
     let scope = args.scope
     if (parentId) {
       const chain = await assertPlacement(tx, { workspaceId, parentId, role, userId, height: maxDepth })
-      scope = chain[0].scope
+      scope = sectionOf(chain[0])
     }
     await assertWorkspaceRoom(tx, workspaceId, { pages: ordered.length, bytes: totalUncompressed }) // all pages or none
     const out: PageRow[] = []
@@ -608,6 +622,7 @@ export async function importEntries(
           title: node.title,
           sortOrder: sort,
           createdBy: userId,
+          createdVia: args.via?.slice(0, 100) ?? null,
         })
         .returning(pageColumns)
       createdIdByPath.set(node.nodePath, row.id)
@@ -615,11 +630,8 @@ export async function importEntries(
     }
     await settleCreated(tx, out.filter((row) => row.parentId === parentId).map((row) => row.id))
     return out
-  }).catch(async (err: unknown) => {
-    // no page was made: the attachments written above would be orphans (rows and blobs)
-    await dropFiles(assetIds)
-    throw err
   })
+  attachments.needed = true
 
   // 4) second pass: finalize doc blocks / canvas state + save + backlink index
   const batchMap = new Map<string, string>()
@@ -685,7 +697,7 @@ export async function importEntries(
   }
 
   const fallbackOwner = created[0]?.id ?? parentId
-  for (const id of assetIds) {
+  for (const id of attachments.ids) {
     const owner = assetOwner.get(`/files/${id}`) ?? fallbackOwner
     if (owner) await db.update(files).set({ pageId: owner }).where(eq(files.id, id))
   }

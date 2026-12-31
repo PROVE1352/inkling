@@ -15,9 +15,12 @@ import {
   useSlackSettings,
   useTestSlack,
 } from '../slackApi'
-import { CheckIcon, CopyIcon, PlugIcon, TrashIcon } from './Icons'
-import { Group, Row, ROW_BUTTON, Toggle } from './SettingsRows'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CopyIcon } from './Icons'
+import { Group, Row, Toggle } from './SettingsRows'
 import { Spinner } from './Spinner'
+import { Button } from './ui/Button'
+import { Input } from './ui/Field'
+import { Notice } from './ui/Notice'
 import { fmtDateTime, fmtRelative, useT, type TKey } from '../i18n'
 import { askConfirm } from '../lib/confirm'
 
@@ -36,13 +39,6 @@ const EVENT_LABEL: Record<SlackEventKind, { label: TKey; desc: TKey }> = {
 
 /** Default selection for a new connection: everything but the daily digest. */
 const DEFAULT_EVENTS: SlackEventKind[] = ['mention', 'assigned', 'suggestion', 'reply']
-
-const btn = ROW_BUTTON
-const input =
-  'w-full rounded-md border border-line bg-app px-2.5 py-1.5 font-mono text-sm text-ink outline-none focus:border-accent disabled:opacity-60 sm:w-72'
-const warnBox =
-  'rounded-md border border-amber-500/50 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300'
-const errBox = 'rounded-md border border-red-500/60 bg-red-500/5 px-3 py-2 text-sm text-red-700 dark:text-red-400'
 
 function useErrMsg() {
   const t = useT()
@@ -68,9 +64,9 @@ function CopyButton({ text }: { text: string }) {
     return () => window.clearTimeout(id)
   }, [copied])
   return (
-    <button
-      type="button"
-      className={`${btn} shrink-0`}
+    <Button
+      size="sm"
+      icon={copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text)
@@ -80,8 +76,8 @@ function CopyButton({ text }: { text: string }) {
         }
       }}
     >
-      {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />} {copied ? t('common.copied') : t('common.copy')}
-    </button>
+      {copied ? t('common.copied') : t('common.copy')}
+    </Button>
   )
 }
 
@@ -93,58 +89,51 @@ function Mono({ children }: { children: ReactNode }) {
 // (a) Setup help
 // ---------------------------------------------------------------------------
 
-function SetupGroup({ setup }: { setup: SlackSetupInfo }) {
+/** Making the app at Slack: the manifest to paste is the one thing most people need; the rest opens. */
+function SetupGroup({ setup, intro = false }: { setup: SlackSetupInfo; intro?: boolean }) {
   const t = useT()
   const manifest = JSON.stringify(setup.manifest, null, 2)
   const noDomain = !setup.publicUrlSet || setup.unfurlDomain === null
+  const [open, setOpen] = useState(false)
   return (
-    <Group title={t('slack.setupTitle')}>
-      <ol className="list-decimal space-y-1 py-3 pl-9 pr-4 text-xs leading-relaxed text-sub">
-        {(['slack.step1', 'slack.step2', 'slack.step3', 'slack.step4', 'slack.step5'] as const).map((k) => (
-          <li key={k}>{t(k)}</li>
-        ))}
-      </ol>
-      <Row title={t('slack.commandUrl')} desc={<Mono>{setup.commandUrl}</Mono>}>
-        <CopyButton text={setup.commandUrl} />
-      </Row>
-      <Row title={t('slack.eventsUrl')} desc={<Mono>{setup.eventsUrl}</Mono>}>
-        <CopyButton text={setup.eventsUrl} />
-      </Row>
-      <Row title={t('slack.unfurlDomain')} desc={setup.unfurlDomain ? <Mono>{setup.unfurlDomain}</Mono> : '—'}>
-        {setup.unfurlDomain && <CopyButton text={setup.unfurlDomain} />}
-      </Row>
+    <Group title={t('slack.setupTitle')} desc={intro ? t('slack.intro') : undefined}>
       {noDomain && (
-        <div className="px-4 py-3">
-          <p className={warnBox}>{t('slack.noPublicUrl')}</p>
+        <div className="px-2 pb-1 pt-1.5">
+          <Notice tone="warn">{t('slack.noPublicUrl')}</Notice>
         </div>
       )}
-      <Row
-        title={t('slack.scopes')}
-        desc={
-          <span className="mt-1 flex flex-wrap gap-1">
-            {setup.scopes.map((s) => (
-              <code key={s} className="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-ink">
-                {s}
-              </code>
-            ))}
-          </span>
-        }
-      />
-      <div className="flex flex-col gap-2 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="text-sm text-ink">{t('slack.manifest')}</div>
-            <div className="mt-0.5 text-xs text-sub">{t('slack.manifestHint')}</div>
-          </div>
-          <CopyButton text={manifest} />
-        </div>
-        <pre
-          className="max-h-72 overflow-auto rounded-md border border-line bg-hover/40 p-2 font-mono text-xs leading-snug text-ink"
-          data-testid="slack-manifest"
-        >
-          {manifest}
-        </pre>
+      <Row title={t('slack.manifest')} desc={t('slack.manifestHint')}>
+        <CopyButton text={manifest} />
+      </Row>
+      <div className="px-2 pb-1">
+        <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)} icon={open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}>
+          {t('slack.steps')}
+        </Button>
       </div>
+      {open && (
+        <>
+          <ol className="list-decimal space-y-1 pb-2 pl-9 pr-4 text-sm leading-relaxed text-ink">
+            {(['slack.step1', 'slack.step2', 'slack.step3', 'slack.step4', 'slack.step5'] as const).map((k) => (
+              <li key={k}>{t(k)}</li>
+            ))}
+          </ol>
+          <Row title={t('slack.commandUrl')} desc={<Mono>{setup.commandUrl}</Mono>}>
+            <CopyButton text={setup.commandUrl} />
+          </Row>
+          <Row title={t('slack.eventsUrl')} desc={<Mono>{setup.eventsUrl}</Mono>}>
+            <CopyButton text={setup.eventsUrl} />
+          </Row>
+          <Row title={t('slack.unfurlDomain')} desc={setup.unfurlDomain ? <Mono>{setup.unfurlDomain}</Mono> : '—'}>
+            {setup.unfurlDomain && <CopyButton text={setup.unfurlDomain} />}
+          </Row>
+          <Row title={t('slack.scopes')} desc={<Mono>{setup.scopes.join(', ')}</Mono>} />
+          <div className="px-4 pb-3 pt-1">
+            <pre className="nd-code max-h-72 overflow-auto leading-snug!" data-testid="slack-manifest" tabIndex={0}>
+              {manifest}
+            </pre>
+          </div>
+        </>
+      )}
     </Group>
   )
 }
@@ -227,7 +216,7 @@ function SlackForm({
           title={t('slack.botToken')}
           desc={keep(!needSecrets && !!integration?.botTokenHint, t('slack.botTokenDesc'))}
         >
-          <input
+          <Input
             id="slack-bot-token"
             type="password"
             aria-label={t('slack.botToken')}
@@ -237,7 +226,7 @@ function SlackForm({
             autoComplete="new-password"
             spellCheck={false}
             disabled={busy}
-            className={input}
+            className="font-mono sm:w-72"
           />
         </Row>
         <Row
@@ -245,7 +234,7 @@ function SlackForm({
           title={t('slack.signingSecret')}
           desc={keep(!needSecrets && !!integration?.signingSecretSet, t('slack.signingSecretDesc'))}
         >
-          <input
+          <Input
             id="slack-signing-secret"
             type="password"
             aria-label={t('slack.signingSecret')}
@@ -255,11 +244,11 @@ function SlackForm({
             autoComplete="new-password"
             spellCheck={false}
             disabled={busy}
-            className={input}
+            className="font-mono sm:w-72"
           />
         </Row>
         <Row stack title={t('slack.channelId')} desc={t('slack.channelIdDesc')}>
-          <input
+          <Input
             id="slack-channel-id"
             type="text"
             aria-label={t('slack.channelId')}
@@ -269,20 +258,20 @@ function SlackForm({
             autoComplete="off"
             spellCheck={false}
             disabled={busy}
-            className={input}
+            className="font-mono sm:w-72"
           />
         </Row>
         <Row title={t('slack.enabled')} desc={t('slack.enabledDesc')}>
           <Toggle checked={enabled} onChange={setEnabled} label={t('slack.enabled')} disabled={busy} />
         </Row>
         {!setup.secretKeySet && (
-          <div className="px-4 py-3">
-            <p className={warnBox}>{t('slack.noKeyWarning')}</p>
+          <div className="px-2 pb-1 pt-1.5">
+            <Notice tone="warn">{t('slack.noKeyWarning')}</Notice>
           </div>
         )}
       </Group>
 
-      <Group title={t('slack.eventsTitle')} desc={t('slack.eventsDesc')}>
+      <Group title={t('slack.eventsTitle')}>
         {SLACK_EVENT_KINDS.map((k) => (
           <Row key={k} title={t(EVENT_LABEL[k].label)} desc={t(EVENT_LABEL[k].desc)}>
             <Toggle
@@ -295,24 +284,18 @@ function SlackForm({
         ))}
       </Group>
 
-      <div className="-mt-4 mb-8 flex flex-wrap items-center gap-3">
-        <button
-          type="submit"
-          disabled={busy || !channelId.trim()}
-          className="flex items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white transition duration-150 active:scale-[.98] disabled:opacity-60"
-        >
-          {busy ? <Spinner size={14} /> : <PlugIcon size={14} />} {firstTime ? t('slack.connect') : t('common.save')}
-        </button>
-        {error && (
-          <p role="alert" className="text-xs text-red-600">
-            {error}
-          </p>
-        )}
-        {note && !error && (
-          <p role="status" className="text-xs text-sub">
-            {note}
-          </p>
-        )}
+      <div className="mb-6 flex flex-col gap-3">
+        {error && <Notice tone="danger">{error}</Notice>}
+        <div className="flex items-center justify-end gap-3">
+          {note && !error && (
+            <p role="status" className="text-sm text-sub">
+              {note}
+            </p>
+          )}
+          <Button type="submit" variant="primary" busy={busy} disabled={!channelId.trim()}>
+            {firstTime ? t('slack.connect') : t('common.save')}
+          </Button>
+        </div>
       </div>
     </form>
   )
@@ -339,18 +322,16 @@ function StatusGroup({ wsId, integration: it }: { wsId: string; integration: Sla
   return (
     <Group title={t('slack.statusTitle')}>
       {it.blockedReason && (
-        <div className="px-4 py-3">
-          <div role="alert" className={errBox}>
-            <p className="font-medium">{t('slack.blocked', { reason: it.blockedReason })}</p>
-            <p className="mt-0.5 text-xs">{t('slack.blockedHint')}</p>
-          </div>
+        <div className="px-2 pb-1 pt-1.5">
+          <Notice tone="danger">
+            <span className="font-medium">{t('slack.blocked', { reason: it.blockedReason })}</span>
+            <span className="block text-xs text-sub">{t('slack.blockedHint')}</span>
+          </Notice>
         </div>
       )}
       {!it.secretsReadable && (
-        <div className="px-4 py-3">
-          <p role="alert" className={errBox}>
-            {t('slack.unreadable')}
-          </p>
+        <div className="px-2 pb-1 pt-1.5">
+          <Notice tone="danger">{t('slack.unreadable')}</Notice>
         </div>
       )}
       <Row title={t('slack.team')} desc={it.teamName ? <Mono>{it.teamId}</Mono> : undefined}>
@@ -381,45 +362,42 @@ function StatusGroup({ wsId, integration: it }: { wsId: string; integration: Sla
           </span>
         </Row>
       )}
-      <div className="flex flex-col gap-2 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            className={btn}
-            onClick={() => {
-              setNote(null)
-              test.mutate(undefined, {
-                onSuccess: (r) =>
-                  setNote(
-                    r.ok
-                      ? { ok: true, text: t('slack.testOk') }
-                      : { ok: false, text: t('slack.testFail', { error: r.error ?? t('common.unknownError') }) },
-                  ),
-                onError: (e) => setNote({ ok: false, text: errMsg(e) }),
-              })
-            }}
-          >
-            {test.isPending ? <Spinner size={12} /> : <PlugIcon size={12} />} {t('slack.test')}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={async () => {
-              if (!(await askConfirm(t('slack.disconnectConfirm'), t('slack.disconnect')))) return
-              setNote(null)
-              disconnect.mutate(undefined, { onError: (e) => setNote({ ok: false, text: errMsg(e) }) })
-            }}
-            className="ml-auto flex items-center gap-1 rounded-md px-2 py-1 text-xs text-sub transition duration-150 hover:bg-hover hover:text-red-600 disabled:opacity-60"
-          >
-            {disconnect.isPending ? <Spinner size={12} /> : <TrashIcon size={13} />} {t('slack.disconnect')}
-          </button>
-        </div>
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-2.5 pt-1.5">
+        <Button
+          size="sm"
+          busy={test.isPending}
+          disabled={busy}
+          onClick={() => {
+            setNote(null)
+            test.mutate(undefined, {
+              onSuccess: (r) =>
+                setNote(
+                  r.ok
+                    ? { ok: true, text: t('slack.testOk') }
+                    : { ok: false, text: t('slack.testFail', { error: r.error ?? t('common.unknownError') }) },
+                ),
+              onError: (e) => setNote({ ok: false, text: errMsg(e) }),
+            })
+          }}
+        >
+          {t('slack.test')}
+        </Button>
+        <Button
+          size="sm"
+          variant="danger"
+          className="ml-auto"
+          busy={disconnect.isPending}
+          disabled={busy}
+          onClick={async () => {
+            if (!(await askConfirm(t('slack.disconnectConfirm'), t('slack.disconnect')))) return
+            setNote(null)
+            disconnect.mutate(undefined, { onError: (e) => setNote({ ok: false, text: errMsg(e) }) })
+          }}
+        >
+          {t('slack.disconnect')}
+        </Button>
         {note && (
-          <p
-            role="status"
-            className={`text-xs ${note.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}
-          >
+          <p role="status" className={`w-full text-xs ${note.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
             {note.text}
           </p>
         )}
@@ -451,18 +429,17 @@ function LinkRow({ wsId, link }: { wsId: string; link: SlackLinkDTO }) {
         </>
       }
     >
-      <button
-        type="button"
-        disabled={remove.isPending}
+      <Button
+        size="sm"
+        busy={remove.isPending}
         aria-label={`${t('common.remove')}: ${link.name}`}
         onClick={() => {
           setError(null)
           remove.mutate(link.userId, { onError: (e) => setError(errMsg(e)) })
         }}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-sub transition duration-150 hover:bg-hover hover:text-red-600 disabled:opacity-60"
       >
-        {remove.isPending ? <Spinner size={12} /> : <TrashIcon size={13} />} {t('common.remove')}
-      </button>
+        {t('common.remove')}
+      </Button>
     </Row>
   )
 }
@@ -492,18 +469,24 @@ export function SlackPanel({ wsId }: { wsId: string }) {
   const errMsg = useErrMsg()
   const q = useSlackSettings(wsId)
 
-  if (q.isLoading) return <Spinner size={16} />
-  if (q.isError || !q.data) return <p className="text-xs text-red-600">{errMsg(q.error)}</p>
+  if (q.isLoading) {
+    return (
+      <div className="flex justify-center py-8">
+        <Spinner size={18} />
+      </div>
+    )
+  }
+  if (q.isError || !q.data) return <Notice tone="danger">{errMsg(q.error)}</Notice>
 
   const { integration, setup } = q.data
   return (
-    <div className="flex flex-col">
-      <p className="mb-6 px-1 text-xs leading-relaxed text-sub">{t('slack.intro')}</p>
-      {!integration && <SetupGroup setup={setup} />}
+    <>
+      {!integration && <SetupGroup setup={setup} intro />}
       {integration && <StatusGroup wsId={wsId} integration={integration} />}
       <SlackForm wsId={wsId} integration={integration} setup={setup} />
       {integration && <LinksGroup wsId={wsId} />}
       {integration && <SetupGroup setup={setup} />}
-    </div>
+      {integration && <p className="px-4 text-xs leading-relaxed text-sub">{t('slack.intro')}</p>}
+    </>
   )
 }

@@ -11,11 +11,13 @@ import type { OptionColor } from '../../lib/optionColors'
 import { askConfirm } from '../../lib/confirm'
 import { fieldConflicts, rebase } from '../../lib/fieldConflicts'
 import { useFieldsCheck } from '../../lib/fieldsCheck'
-import { useDismiss } from '../../lib/useDismiss'
+import { useDialogFocus } from '../../lib/dialogFocus'
 import { ConfirmPopover } from '../ConfirmPopover'
-import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, TrashIcon, XIcon } from '../Icons'
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, XIcon } from '../Icons'
+import { Button, IconButton } from '../ui/Button'
 import { FieldChangeNote } from './FieldChangeNote'
 import { FormulaEditor, RelationEditor, RollupEditor, UniqueIdEditor, uniqueIdPrefixValid, VotesEditor } from './FieldConfigEditors'
+import { PANEL_FIELD, PanelAdd } from './panel'
 import { FIELD_TYPE_LABEL as TYPE_LABEL } from './strings'
 
 const TYPE_ORDER: FieldType[] = [
@@ -26,6 +28,7 @@ const TYPE_ORDER: FieldType[] = [
   'date',
   'checkbox',
   'person',
+  'files',
   'votes',
   'url',
   'email',
@@ -84,20 +87,18 @@ function OptionEditor({
     onChange([...options, { id: newId(), name: t('fields.defaultOptionName'), color: 'gray' }])
 
   return (
-    <div className="mt-2 rounded-md border border-line p-2">
-      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-sub">
-        {t('fields.options')}
-      </div>
-      <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
+      <div className="text-xs font-medium text-sub">{t('fields.options')}</div>
+      <div className="flex flex-col gap-1.5">
         {options.map((o) => (
-          <div key={o.id} className="flex items-center gap-1.5">
-            <div className="relative">
+          <div key={o.id} className="flex items-center gap-2">
+            <div className="relative flex">
               <button
                 type="button"
                 onClick={() => setColorFor((v) => (v === o.id ? null : o.id))}
                 aria-label={t('fields.color')}
                 title={OPTION_COLOR_LABEL[o.color]}
-                className={`h-4 w-4 rounded-full ${OPTION_DOT_CLASS[o.color]}`}
+                className={`nd-tap block size-4 rounded-full ${OPTION_DOT_CLASS[o.color]}`}
               />
               {colorFor === o.id && (
                 <div className="nd-pop nd-menu absolute left-0 top-full z-10 mt-1 origin-top-left flex w-max gap-1">
@@ -122,26 +123,17 @@ function OptionEditor({
             <input
               value={o.name}
               onChange={(e) => update(o.id, { name: e.target.value })}
-              className="min-w-0 flex-1 rounded border border-line bg-app px-1.5 py-1 text-sm text-ink outline-none focus-visible:border-accent"
+              className={`${PANEL_FIELD} flex-1`}
             />
-            <button
-              type="button"
-              onClick={() => remove(o.id)}
-              aria-label={t('fields.deleteOption')}
-              className="rounded p-1 text-sub hover:bg-hover hover:text-red-600"
-            >
+            <IconButton label={t('fields.deleteOption')} onClick={() => remove(o.id)}>
               <XIcon size={14} />
-            </button>
+            </IconButton>
           </div>
         ))}
       </div>
-      <button
-        type="button"
-        onClick={add}
-        className="mt-1.5 flex items-center gap-1 rounded px-1.5 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
-      >
-        <PlusIcon size={13} /> {t('fields.addOption')}
-      </button>
+      <span>
+        <PanelAdd onClick={add}>{t('fields.addOption')}</PanelAdd>
+      </span>
     </div>
   )
 }
@@ -210,7 +202,7 @@ export function FieldsModal({
     const changed = JSON.stringify(draft) !== JSON.stringify(opened.current)
     if (!changed || (await askConfirm(t('fields.discardConfirm'), t('fields.discard')))) onClose()
   }
-  useDismiss(boxRef, open, () => void leave(), false)
+  const keys = useDialogFocus({ box: boxRef, open, onClose: () => void leave() })
 
   if (!open) return null
 
@@ -283,79 +275,42 @@ export function FieldsModal({
 
   return (
     <div
+      {...keys}
       className="nd-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) void leave()
       }}
     >
-      <div ref={boxRef} role="dialog" aria-modal="true" aria-label={t('fields.title')} className="nd-dialog flex max-h-[85dvh] w-full max-w-lg flex-col rounded-xl border border-line bg-app shadow-2xl">
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="text-sm font-semibold text-ink">{t('fields.title')}</h2>
-          <button
-            type="button"
-            onClick={() => void leave()}
-            aria-label={t('common.close')}
-            className="rounded-md p-1 text-sub hover:bg-hover hover:text-ink"
-          >
-            <XIcon size={17} />
-          </button>
+      <div ref={boxRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('fields.title')} className="nd-dialog nd-box flex max-h-[85dvh] w-full max-w-lg flex-col outline-none">
+        <div className="flex items-center justify-between px-5 pb-2 pt-4">
+          <h2 className="text-base font-semibold text-ink">{t('fields.title')}</h2>
+          <IconButton label={t('common.close')} onClick={() => void leave()} className="-mr-1.5">
+            <XIcon size={18} />
+          </IconButton>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-1">
           {draft.length === 0 ? (
             <p className="py-6 text-center text-sm text-sub">{t('fields.empty')}</p>
           ) : (
             <ul className="flex flex-col gap-1.5">
               {draft.map((f, idx) => {
                 const unfinished = isIncomplete(f)
-                const showDetails = hasDetails(f.type) && (unfinished || unfolded.has(f.id))
+                const showDetails = unfinished || unfolded.has(f.id)
                 return (
-                <li key={f.id} className="rounded-md border border-line p-1.5">
+                <li key={f.id} className="nd-db-prop">
                   <div className="flex items-center gap-1.5">
-                    <div className="flex flex-col">
-                      <button
-                        type="button"
-                        onClick={() => move(idx, -1)}
-                        disabled={idx === 0}
-                        aria-label={t('fields.moveUp')}
-                        className="px-1 py-0.5 text-sub hover:text-ink disabled:opacity-30"
-                      >
-                        <ArrowUpIcon size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => move(idx, 1)}
-                        disabled={idx === draft.length - 1}
-                        aria-label={t('fields.moveDown')}
-                        className="px-1 py-0.5 text-sub hover:text-ink disabled:opacity-30"
-                      >
-                        <ArrowDownIcon size={12} />
-                      </button>
-                    </div>
-                    {hasDetails(f.type) ? (
-                      <button
-                        type="button"
-                        onClick={() => toggleDetails(f.id)}
-                        disabled={unfinished}
-                        aria-expanded={showDetails}
-                        aria-label={t('fields.details', { name: f.name })}
-                        title={t('fields.details', { name: f.name })}
-                        className="rounded p-1 text-sub hover:bg-hover hover:text-ink disabled:opacity-40"
-                      >
-                        {showDetails ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
-                      </button>
-                    ) : (
-                      <span className="w-[22px] shrink-0" />
-                    )}
                     <input
+                      aria-label={t('fields.name')}
                       value={f.name}
                       onChange={(e) => update(f.id, { name: e.target.value })}
-                      className="min-w-0 flex-1 rounded border border-line bg-app px-2 py-1 text-sm text-ink outline-none focus-visible:border-accent"
+                      className="nd-db-prop-name"
                     />
                     <select
+                      aria-label={t('fields.type')}
                       value={f.type}
                       onChange={(e) => changeType(f.id, e.target.value as FieldType)}
-                      className="shrink-0 rounded border border-line bg-app px-1.5 py-1 text-sm text-ink outline-none focus-visible:border-accent sm:w-36"
+                      className={`${PANEL_FIELD} nd-db-prop-type w-32 shrink-0 bg-transparent! text-sub sm:w-36`}
                     >
                       {TYPE_ORDER.filter(
                         // one ID property per collection: the option stays on the field that is it
@@ -366,23 +321,9 @@ export function FieldsModal({
                         </option>
                       ))}
                     </select>
-                    <div className="relative flex">
-                      <ConfirmPopover
-                        open={confirmId === f.id}
-                        onCancel={() => setConfirmId(null)}
-                        onConfirm={() => remove(f.id)}
-                        message={t('fields.deleteConfirm')}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setConfirmId(f.id)}
-                          aria-label={t('fields.delete')}
-                          className="rounded p-1 text-sub hover:bg-hover hover:text-red-600"
-                        >
-                          <TrashIcon size={15} />
-                        </button>
-                      </ConfirmPopover>
-                    </div>
+                    <IconButton label={t('fields.details', { name: f.name })} aria-expanded={showDetails} disabled={unfinished} onClick={() => toggleDetails(f.id)}>
+                      {showDetails ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
+                    </IconButton>
                   </div>
                   <FieldChangeNote
                     fieldId={f.id}
@@ -390,7 +331,7 @@ export function FieldsModal({
                     onKeep={() => changeType(f.id, opened.current.find((x) => x.id === f.id)?.type ?? f.type)}
                   />
                   {showDetails && (
-                    <>
+                    <div className="flex flex-col gap-2.5 px-2 pb-1 pt-2">
                       {(f.type === 'select' || f.type === 'multiSelect') && (
                         <OptionEditor
                           options={f.options ?? []}
@@ -399,7 +340,7 @@ export function FieldsModal({
                       )}
                       {f.type === 'relation' && f.relation?.subItems ? (
                         // the sub-items "Parent item": a one-way relation to this collection, set from the ⋯ menu
-                        <p className="mt-2 text-xs text-sub">{t('fields.parentItem')}</p>
+                        <p className="text-xs text-sub">{t('fields.parentItem')}</p>
                       ) : f.type === 'relation' && (
                         <RelationEditor
                           wsId={wsId}
@@ -420,7 +361,7 @@ export function FieldsModal({
                         />
                       )}
                       {isAutoFieldType(f.type) && f.type !== 'uniqueId' && f.type !== 'votes' && (
-                        <p className="mt-2 text-xs text-sub">{t('fields.automatic')}</p>
+                        <p className="text-xs text-sub">{t('fields.automatic')}</p>
                       )}
                       {f.type === 'rollup' && (
                         <RollupEditor
@@ -430,7 +371,22 @@ export function FieldsModal({
                           onChange={(p) => update(f.id, p)}
                         />
                       )}
-                    </>
+                      <div className="flex items-center gap-1">
+                        <Button size="sm" variant="quiet" className="-ml-2.5" icon={<ArrowUpIcon size={14} />} onClick={() => move(idx, -1)} disabled={idx === 0}>
+                          {t('fields.moveUp')}
+                        </Button>
+                        <Button size="sm" variant="quiet" icon={<ArrowDownIcon size={14} />} onClick={() => move(idx, 1)} disabled={idx === draft.length - 1}>
+                          {t('fields.moveDown')}
+                        </Button>
+                        <span className="ml-auto flex">
+                          <ConfirmPopover open={confirmId === f.id} onCancel={() => setConfirmId(null)} onConfirm={() => remove(f.id)} message={t('fields.deleteConfirm')}>
+                            <Button size="sm" variant="quiet" className="text-red-600 dark:text-red-300" onClick={() => setConfirmId(f.id)}>
+                              {t('common.delete')}
+                            </Button>
+                          </ConfirmPopover>
+                        </span>
+                      </div>
+                    </div>
                   )}
                 </li>
                 )
@@ -438,17 +394,13 @@ export function FieldsModal({
             </ul>
           )}
 
-          <button
-            type="button"
-            onClick={addField}
-            className="mt-3 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink"
-          >
-            <PlusIcon size={15} /> {t('fields.add')}
-          </button>
+          <Button variant="quiet" className="mt-2 w-full justify-start!" icon={<PlusIcon size={16} />} onClick={addField}>
+            {t('fields.add')}
+          </Button>
         </div>
 
         {conflicts && (
-          <div role="alert" className="flex flex-col gap-1 border-t border-line px-4 pt-3 text-xs leading-relaxed text-sub">
+          <div role="alert" className="mx-5 mt-2 flex flex-col gap-1 rounded-[var(--radius-md)] bg-hover px-3 py-2.5 text-xs leading-relaxed text-sub">
             <p className="text-sm font-medium text-ink">{t('fields.conflict')}</p>
             {/* both names: in the list above the property has the name given here */}
             <p>
@@ -462,23 +414,14 @@ export function FieldsModal({
             <p>{t('fields.conflictChoice')}</p>
           </div>
         )}
-        <div className={`flex items-center justify-end gap-2 px-4 py-3 ${conflicts ? '' : 'border-t border-line'}`}>
+        <div className="flex items-center justify-end gap-2 px-5 pb-4 pt-3">
           {error && !conflicts && <p className="mr-auto text-xs text-red-600">{error.message}</p>}
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md px-3 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink"
-          >
+          <Button variant="quiet" onClick={onClose}>
             {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving || incomplete || checking}
-            className="rounded-md bg-accent px-3 py-1.5 text-sm text-white hover:opacity-90 disabled:opacity-60"
-          >
+          </Button>
+          <Button variant="primary" onClick={save} disabled={saving || incomplete || checking}>
             {saving ? t('common.saving') : conflicts ? t('fields.saveMine') : empties ? t('fields.saveAnyway') : t('common.save')}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

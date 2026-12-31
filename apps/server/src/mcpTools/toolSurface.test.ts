@@ -129,9 +129,13 @@ describe('tools/list (docs/adr/1945-*)', () => {
     // divider, ai and section on rename_page, dividers and AI limits in list_pages (docs/adr/2764-*): with closesAt on create_chart (2811) 13,368 tok (53,422 chars);
     // the meaning of the marks and the default place of a new page said in the answers: 13,196 tok (52,734 chars).
     // set_page +160, view on create_view +24, copyOf +31, @Name +7 (docs/adr/2910-* .. 2913-*), less 141 of wording
-    // said twice (diff_versions, reply_comment, move_page, update_page, …): 13,226 → 13,307 tok (53,181 chars); core 7,688 → 7,648.
-    // the votes property on create_collection and update_fields (docs/adr/2901-*): 13,227 → 13,256 tok (52,857 → 52,976 chars).
-    // all of these together: 13,317 tok (53,221 chars); core 7,728.
+    // said twice (diff_versions, reply_comment, move_page, update_page, …): 13,270 → 13,351 tok (53,357 chars); core 7,732 → 7,692.
+    // the votes property on create_collection and update_fields (docs/adr/2901-*): 13,271 → 13,300 tok (53,033 → 53,152 chars).
+    // all of these together: 13,361 tok (53,397 chars); core 7,602.
+    // list_versions and restore_version on databases and rows (docs/adr/2823-*): 13,361 → 13,443 tok (53,724 chars).
+    // as on nine writing tools, rows in claim_section (docs/adr/3080-*, 3081-*), less wording said twice: 13,443 → 13,427 tok (53,663 chars).
+    // 0.30: options on add_comment, and how to ask the person (docs/adr/3070-*), less what its description said twice: 13,375 tok (53,453 chars).
+    // from on four writing tools (docs/adr/3160-*), less what patch_sections said a second time: 13,473 → 13,464 tok (53,813 chars).
     assert.ok(tokens < 13_500, `tools/list ~${tokens} tok`)
   })
 

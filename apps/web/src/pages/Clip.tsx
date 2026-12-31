@@ -3,10 +3,15 @@ import { Navigate, useLocation, useNavigate } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import type { ClipLookupDTO, ClipMode, ClipRequest, ClipResultDTO, PageMetaDTO, WorkspaceDTO } from '@inkling/shared'
 import { api, ApiError, useMe, usePages, useWorkspaces } from '../api'
+import { NotePlusIcon } from '../components/Icons'
 import { Spinner } from '../components/Spinner'
+import { Button } from '../components/ui/Button'
+import { Choice, Field, Input, SelectInput } from '../components/ui/Field'
+import { Notice } from '../components/ui/Notice'
 import { authGate } from '../lib/authGate'
 import { AuthWait } from '../components/AuthWait'
 import { useT } from '../i18n'
+import { noteUploaded, saveNote } from '../lib/quickNote'
 import {
   CLIP_STASH,
   readClipMode,
@@ -17,7 +22,7 @@ import {
   writeLastClipLocation,
 } from '../lib/clipPrefs'
 import { normalizeClipQuery, parseClipTags, type ClipQuery } from '../lib/clipQuery'
-import { arrangeWorkspaces } from '../lib/workspaceListing'
+import { arrangeWorkspaces, groupPath } from '../lib/workspaceListing'
 import { useWorkspaceGroups } from '../workspaceListingApi'
 
 // /clip?title&text&url — "Save to Inkling" (docs/adr/2260-*, 2263-*). Opened by the bookmarklet in a
@@ -60,20 +65,15 @@ function loginTarget(search: string): string {
   return `/login?next=${encodeURIComponent(next)}`
 }
 
-const inputCls =
-  'w-full rounded-md border border-line bg-app px-3 py-2 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
-const labelCls = 'mb-1 block text-xs font-medium text-sub'
-const primaryBtn =
-  'flex flex-1 items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition duration-150 hover:opacity-90 active:scale-[.98] disabled:opacity-60'
-const secondaryBtn =
-  'flex-1 rounded-md border border-line px-3 py-2 text-sm text-sub transition duration-150 hover:bg-hover hover:text-ink active:scale-[.98] disabled:opacity-60'
+/** the surface the form and its answers stand on (docs/UI.md) */
+const PANEL = 'nd-panel flex flex-col gap-4 p-4!'
 
 function Shell({ children }: { children: ReactNode }) {
   const t = useT()
   return (
-    <div className="flex min-h-full justify-center bg-app px-4 py-6 sm:py-10">
+    <div className="nd-ground flex min-h-full justify-center px-3 py-6 sm:py-10">
       <div className="w-full max-w-lg">
-        <div className="mb-4 flex items-center gap-2">
+        <div className="mb-4 flex items-center gap-2 px-1">
           <img src="/icon.svg" alt="" className="h-7 w-7" />
           <h1 className="text-lg font-semibold text-ink">{t('clip.title')}</h1>
         </div>
@@ -211,6 +211,14 @@ function ClipForm({ initial }: { initial: ClipQuery }) {
     },
   })
 
+  const quick = useMutation({
+    networkMode: 'always',
+    mutationFn: async () => {
+      const note = await saveNote(wsId, [title.trim(), trimmedUrl, text.trim()].filter(Boolean).join('\n'), pages.data ?? [])
+      return note && { note, uploaded: await noteUploaded(note.pageId) }
+    },
+  })
+
   const errorText = (e: unknown): string => {
     if (!(e instanceof ApiError)) return String(e)
     if (e.code === 'CLIP_RATE_LIMITED' || e.status === 429) return t('clip.errRateLimited')
@@ -237,10 +245,22 @@ function ClipForm({ initial }: { initial: ClipQuery }) {
   if (workspaces.isLoading) return <Spinner size={20} />
   if (!workspaces.data?.length) return <p className="text-sm text-sub">{t('clip.noWorkspace')}</p>
 
+  if (quick.data) {
+    const { note, uploaded } = quick.data
+    return (
+      <div className={PANEL} role="status" data-testid="clip-quick-done">
+        <div className="text-sm text-ink">{t(uploaded ? 'quick.saved' : 'quick.savedHere')}</div>
+        <Button variant="primary" onClick={() => navigate(`/w/${note.wsId}/p/${note.pageId}`)}>
+          {t('clip.openPage')}
+        </Button>
+      </div>
+    )
+  }
+
   if (result) {
     const href = `/w/${result.page.workspaceId}/p/${result.page.id}`
     return (
-      <div className="flex flex-col gap-4 rounded-lg border border-line p-5" data-clip-result={result.mode}>
+      <div className={PANEL} data-clip-result={result.mode}>
         <div>
           <div className="text-base font-semibold text-ink">{t('clip.saved')}</div>
           <div className="mt-1 truncate text-sm text-ink">{result.page.title}</div>
@@ -250,12 +270,11 @@ function ClipForm({ initial }: { initial: ClipQuery }) {
           </p>
         </div>
         <div className="flex gap-2">
-          <button type="button" className={primaryBtn} onClick={() => navigate(href)}>
+          <Button variant="primary" className="flex-1" onClick={() => navigate(href)}>
             {t('clip.openPage')}
-          </button>
-          <button
-            type="button"
-            className={secondaryBtn}
+          </Button>
+          <Button
+            className="flex-1"
             onClick={() => {
               window.close()
               // Only windows a script opened can close themselves; say so when this one stays.
@@ -263,116 +282,125 @@ function ClipForm({ initial }: { initial: ClipQuery }) {
             }}
           >
             {t('clip.closeWindow')}
-          </button>
+          </Button>
         </div>
         {closeFailed && <p className="text-xs text-sub">{t('clip.closeHint')}</p>}
-        <button type="button" className="self-start text-xs text-sub underline" onClick={() => setResult(null)}>
+        <Button variant="quiet" size="sm" className="-ml-2.5 self-start" onClick={() => setResult(null)}>
           {t('clip.another')}
-        </button>
+        </Button>
       </div>
     )
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border border-line p-5" aria-label={t('clip.title')}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className={labelCls}>{t('clip.workspace')}</span>
-          <select
-            className={inputCls}
-            value={wsId}
-            onChange={(e) => {
-              setWsId(e.target.value)
-              setParentId('')
-              setFilter('')
-            }}
-            name="workspace"
-          >
-            {arranged.ungrouped.map(wsOption)}
-            {arranged.groups.map(
-              (g) =>
-                g.items.length > 0 && (
-                  <optgroup key={g.group.id} label={g.group.name}>
-                    {g.items.map(wsOption)}
-                  </optgroup>
-                ),
-            )}
-            {arranged.archived.length > 0 && <optgroup label={t('wsGroups.archived')}>{arranged.archived.map(wsOption)}</optgroup>}
-          </select>
-        </label>
-        <label className="block">
-          <span className={labelCls}>{t('clip.parent')}</span>
-          <select className={inputCls} value={parentId} onChange={(e) => setParentId(e.target.value)} name="parent">
-            {ws?.role !== 'guest' && <option value="">{t('clip.parentTop')}</option>}
-            {shown.map(({ page, depth }) => (
-              <option key={page.id} value={page.id}>
-                {'  '.repeat(depth)}
-                {page.icon ? `${page.icon} ` : ''}
-                {page.title || '—'}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {options.length > 15 && (
-        <input className={inputCls} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('clip.parentFilter')} aria-label={t('clip.parentFilter')} />
-      )}
-      <label className="flex items-center gap-2 text-xs text-sub">
-        <input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} />
-        {t('clip.makeDefault')}
-      </label>
-
-      <label className="block">
-        <span className={labelCls}>{t('clip.pageTitle')}</span>
-        <input className={inputCls} name="title" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
-      </label>
-      <label className="block">
-        <span className={labelCls}>{t('clip.url')}</span>
-        <input className={inputCls} name="url" type="url" inputMode="url" value={url} maxLength={2048} onChange={(e) => setUrl(e.target.value)} />
-      </label>
-      {previous.length > 0 && (
-        <p className="rounded-md bg-side px-3 py-2 text-xs text-sub" data-clip-previous>
-          {t('clip.already', { count: previous.length, title: previous[0].title || '—' })}{' '}
-          <button type="button" className="underline" onClick={() => navigate(`/w/${previous[0].workspaceId}/p/${previous[0].id}`)}>
-            {t('clip.alreadyOpen')}
-          </button>
-        </p>
-      )}
-      <label className="block">
-        <span className={labelCls}>{t('clip.text')}</span>
-        <textarea className={`${inputCls} min-h-24`} name="text" value={text} maxLength={20_000} onChange={(e) => setText(e.target.value)} rows={4} />
-      </label>
-
-      <fieldset className="flex flex-col gap-2" disabled={!trimmedUrl}>
-        <legend className={labelCls}>{t('clip.mode')}</legend>
-        {(['link', 'article'] as const).map((m) => (
-          <label key={m} className="flex cursor-pointer items-start gap-2 rounded-md border border-line px-3 py-2">
-            <input type="radio" name="mode" value={m} checked={(trimmedUrl ? mode : 'link') === m} onChange={() => setMode(m)} className="mt-1" />
-            <span>
-              <span className="block text-sm text-ink">{m === 'link' ? t('clip.modeLink') : t('clip.modeArticle')}</span>
-              <span className="block text-xs text-sub">{m === 'link' ? t('clip.modeLinkDesc') : t('clip.modeArticleDesc')}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-
-      <label className="block">
-        <span className={labelCls}>{t('clip.tags')}</span>
-        <input className={inputCls} name="tags" value={tagInput} onChange={(e) => setTagInput(e.target.value)} placeholder={t('clip.tagsPlaceholder')} />
-        {invalid.length > 0 && <span className="mt-1 block text-xs text-red-600">{t('clip.tagsInvalid', { tags: invalid.join(' ') })}</span>}
-      </label>
-
-      {save.isError && (
-        <p role="alert" className="text-sm text-red-600">
-          {errorText(save.error)}
-        </p>
-      )}
-      {!trimmedUrl && !text.trim() && <p className="text-xs text-sub">{t('clip.errEmpty')}</p>}
-      <div className="flex gap-2">
-        <button type="submit" className={primaryBtn} disabled={!canSave}>
-          {save.isPending && <Spinner size={14} />}
-          {save.isPending ? t('clip.saving') : t('clip.save')}
+    <form onSubmit={submit} className="flex flex-col gap-3" aria-label={t('clip.title')}>
+      {/* first, so sharing from a phone is one more press; without a connection the note waits on this device (docs/adr/3043-*) */}
+      {ws && ws.role !== 'guest' && (
+        <button
+          type="button"
+          className="nd-tile w-full disabled:opacity-50"
+          disabled={quick.isPending || !(title.trim() || trimmedUrl || text.trim())}
+          onClick={() => quick.mutate()}
+          data-testid="clip-quick-note"
+        >
+          {quick.isPending ? <Spinner size={16} /> : <NotePlusIcon size={16} className="shrink-0 text-sub" />}
+          {t('quick.fromClip')}
         </button>
+      )}
+      {quick.isError && <Notice tone="danger">{t('quick.failed')}</Notice>}
+      <div className={PANEL}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t('clip.workspace')}>
+            <SelectInput
+              value={wsId}
+              onChange={(e) => {
+                setWsId(e.target.value)
+                setParentId('')
+                setFilter('')
+              }}
+              name="workspace"
+            >
+              {arranged.ungrouped.map(wsOption)}
+              {arranged.groups.map(
+                (g) =>
+                  g.items.length > 0 && (
+                    <optgroup key={g.group.id} label={groupPath(wsGroups, g.group.id)}>
+                      {g.items.map(wsOption)}
+                    </optgroup>
+                  ),
+              )}
+              {arranged.archived.length > 0 && <optgroup label={t('wsGroups.archived')}>{arranged.archived.map(wsOption)}</optgroup>}
+            </SelectInput>
+          </Field>
+          <Field label={t('clip.parent')}>
+            <SelectInput value={parentId} onChange={(e) => setParentId(e.target.value)} name="parent">
+              {ws?.role !== 'guest' && <option value="">{t('clip.parentTop')}</option>}
+              {shown.map(({ page, depth }) => (
+                <option key={page.id} value={page.id}>
+                  {'  '.repeat(depth)}
+                  {page.icon ? `${page.icon} ` : ''}
+                  {page.title || '—'}
+                </option>
+              ))}
+            </SelectInput>
+          </Field>
+        </div>
+        {options.length > 15 && (
+          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('clip.parentFilter')} aria-label={t('clip.parentFilter')} />
+        )}
+        <label className="flex items-center gap-2 text-sm text-ink pointer-coarse:min-h-11">
+          <input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} />
+          {t('clip.makeDefault')}
+        </label>
+
+        <Field label={t('clip.pageTitle')}>
+          <Input name="title" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
+        </Field>
+        <Field label={t('clip.url')}>
+          <Input name="url" type="url" inputMode="url" value={url} maxLength={2048} onChange={(e) => setUrl(e.target.value)} />
+        </Field>
+        {previous.length > 0 && (
+          <div data-clip-previous>
+            <Notice
+              action={
+                <Button size="sm" variant="quiet" onClick={() => navigate(`/w/${previous[0].workspaceId}/p/${previous[0].id}`)}>
+                  {t('clip.alreadyOpen')}
+                </Button>
+              }
+            >
+              {t('clip.already', { count: previous.length, title: previous[0].title || '—' })}
+            </Notice>
+          </div>
+        )}
+        <Field label={t('clip.text')}>
+          <textarea className="nd-field min-h-24 w-full py-2!" name="text" value={text} maxLength={20_000} onChange={(e) => setText(e.target.value)} rows={4} />
+        </Field>
+
+        <fieldset className="flex flex-col gap-0.5" disabled={!trimmedUrl}>
+          <legend className="mb-1.5 text-xs font-medium text-sub">{t('clip.mode')}</legend>
+          {(['link', 'article'] as const).map((m) => (
+            <Choice
+              key={m}
+              name="mode"
+              value={m}
+              checked={(trimmedUrl ? mode : 'link') === m}
+              disabled={!trimmedUrl}
+              onChange={() => setMode(m)}
+              title={m === 'link' ? t('clip.modeLink') : t('clip.modeArticle')}
+              hint={m === 'link' ? t('clip.modeLinkDesc') : t('clip.modeArticleDesc')}
+            />
+          ))}
+        </fieldset>
+
+        <Field label={t('clip.tags')} error={invalid.length > 0 ? t('clip.tagsInvalid', { tags: invalid.join(' ') }) : undefined}>
+          <Input name="tags" value={tagInput} onChange={(e) => setTagInput(e.target.value)} placeholder={t('clip.tagsPlaceholder')} />
+        </Field>
+
+        {save.isError && <Notice tone="danger">{errorText(save.error)}</Notice>}
+        {!trimmedUrl && !text.trim() && <p className="text-xs text-sub">{t('clip.errEmpty')}</p>}
+        <Button type="submit" variant="primary" disabled={!canSave} busy={save.isPending}>
+          {save.isPending ? t('clip.saving') : t('clip.save')}
+        </Button>
       </div>
     </form>
   )

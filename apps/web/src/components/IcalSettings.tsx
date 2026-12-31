@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useIcalStatus, useIssueIcal, useRevokeIcal } from '../lib/collectionApi'
 import { askConfirm } from '../lib/confirm'
 import { fmtDate, fmtDateTime, t } from '../i18n'
-import { Group, ROW_BUTTON } from './SettingsRows'
+import { Group, Row } from './SettingsRows'
+import { Button } from './ui/Button'
+import { Input } from './ui/Field'
 
 // UI strings — getters so each read follows the current language.
 const T = {
@@ -43,50 +45,35 @@ export function IcalSettings() {
       // clipboard blocked — the input is selectable
     }
   }
-  const btn = ROW_BUTTON
 
   return (
-    <Group title={T.title} desc={T.desc}>
-      <div className="px-4 py-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="min-w-0 flex-1 text-sm text-ink">
-            {s?.active && s.createdAt
-              ? T.active(fmtDate(s.createdAt)) + (s.lastUsedAt ? T.lastUsed(fmtDateTime(s.lastUsedAt)) : '')
-              : T.inactive}
-          </p>
-          <div className="flex shrink-0 gap-2">
-            <button type="button" onClick={() => void doIssue()} disabled={issue.isPending} className={btn}>
-              {s?.active ? T.regenerate : T.create}
-            </button>
-            {s?.active && (
-              <button
-                type="button"
-                onClick={() => revoke.mutate(undefined, { onSuccess: () => setUrl(null) })}
-                disabled={revoke.isPending}
-                className={`${btn} text-red-600`}
-              >
-                {T.revoke}
-              </button>
-            )}
-          </div>
-        </div>
-        {url && (
-          <div className="mt-3 flex flex-col gap-1">
-            <div className="flex gap-2">
-              <input
-                readOnly
-                value={url}
-                onFocus={(e) => e.currentTarget.select()}
-                className="min-w-0 flex-1 rounded border border-line bg-side/40 px-2 py-1 font-mono text-xs text-ink"
-              />
-              <button type="button" onClick={copy} className={btn}>
-                {copied ? T.copied : T.copy}
-              </button>
-            </div>
-            <p className="text-xs text-sub">{T.shownOnce}</p>
-          </div>
+    <Group title={T.title}>
+      <Row
+        title={s?.active && s.createdAt ? T.active(fmtDate(s.createdAt)) + (s.lastUsedAt ? T.lastUsed(fmtDateTime(s.lastUsedAt)) : '') : T.inactive}
+        desc={t('ical.shortDesc')}
+        help={T.desc}
+        stack={!!s?.active}
+      >
+        {s?.active && (
+          <Button size="sm" variant="danger" busy={revoke.isPending} onClick={() => revoke.mutate(undefined, { onSuccess: () => setUrl(null) })}>
+            {T.revoke}
+          </Button>
         )}
-      </div>
+        <Button size="sm" busy={issue.isPending} onClick={() => void doIssue()}>
+          {s?.active ? T.regenerate : T.create}
+        </Button>
+      </Row>
+      {url && (
+        <div className="flex flex-col gap-1.5 px-4 pb-3 pt-1">
+          <div className="flex items-center gap-2">
+            <Input readOnly value={url} aria-label={T.title} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
+            <Button variant="primary" onClick={() => void copy()}>
+              {copied ? T.copied : T.copy}
+            </Button>
+          </div>
+          <p className="text-xs text-sub">{T.shownOnce}</p>
+        </div>
+      )}
     </Group>
   )
 }

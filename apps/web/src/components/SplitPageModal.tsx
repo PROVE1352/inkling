@@ -7,6 +7,7 @@ import { toast } from '../lib/toast'
 import { useT } from '../i18n'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
+import { Segmented } from './ui/Field'
 
 // "Split into subpages" (docs/adr/1140-*) and "New entries" (automatic splitting, docs/adr/1141-*).
 // The preview comes from the same route that splits (preview: true), so the list is what will run.
@@ -16,7 +17,7 @@ const LEVELS = [1, 2, 3] as const
 const SIZE_OPTIONS = [256 * 1024, 512 * 1024, 1024 * 1024, 2 * 1024 * 1024]
 
 const selectClass =
-  'rounded-md border border-line bg-app px-1.5 py-1 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
+  'nd-field '
 
 export function SplitPageModal({
   open,
@@ -84,46 +85,34 @@ export function SplitPageModal({
 
         <div className="flex items-center gap-2">
           <span className="w-20 shrink-0 text-xs text-sub">{t('split.level')}</span>
-          <div role="radiogroup" aria-label={t('split.level')} className="flex rounded-md border border-line p-0.5">
-            {LEVELS.map((l) => {
-              const n = levels?.[l - 1] ?? 0
-              const on = l === level
-              return (
-                <button
-                  key={l}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => setLevel(l)}
-                  className={`flex items-center gap-1 rounded px-2.5 py-1 text-xs transition-colors duration-150 ${
-                    on ? 'bg-hover text-ink' : 'text-sub hover:text-ink'
-                  }`}
-                >
-                  <span className="font-medium">{t('split.levelOption', { level: l })}</span>
-                  {levels && <span className="tabular-nums text-sub">{t('split.levelCount', { count: n })}</span>}
-                </button>
-              )
-            })}
-          </div>
+          <Segmented
+            label={t('split.level')}
+            value={String(level) as '1' | '2' | '3'}
+            onChange={(v) => setLevel(Number(v) as (typeof LEVELS)[number])}
+            options={LEVELS.map((l) => ({
+              value: String(l) as '1' | '2' | '3',
+              label: `${t('split.levelOption', { level: l })}${levels ? ` ${t('split.levelCount', { count: levels[l - 1] ?? 0 })}` : ''}`,
+            }))}
+          />
         </div>
 
-        <div className="min-h-[7rem] overflow-hidden rounded-lg border border-line">
+        <div className="-mx-2 min-h-[7rem]">
           {preview.isPending ? (
             <div className="flex justify-center py-8">
               <Spinner size={18} />
             </div>
           ) : preview.isError ? (
-            <p className="px-3 py-4 text-xs text-red-600">{t('split.loadError')}</p>
+            <p className="px-2 py-4 text-xs text-red-600">{t('split.loadError')}</p>
           ) : sections.length === 0 ? (
-            <p className="px-3 py-4 text-xs text-sub">{t('split.none')}</p>
+            <p className="px-2 py-4 text-xs text-sub">{t('split.none')}</p>
           ) : (
-            <ul className="max-h-64 overflow-y-auto p-1.5" data-testid="split-preview">
+            <ul className="nd-scroll max-h-64" data-testid="split-preview">
               {sections.map((s) => {
                 const facts = [t('split.blocks', { count: s.blocks }), fmtSize(s.bytes)]
                 if (s.comments) facts.push(t('split.comments', { count: s.comments }))
                 return (
                   <li key={s.blockId}>
-                    <label className="nd-menu-row flex min-h-9 cursor-pointer items-center gap-2.5 py-1 hover:bg-hover">
+                    <label className="nd-menu-row flex min-h-9 cursor-pointer pointer-coarse:min-h-11 items-center gap-2.5 py-1 hover:bg-hover">
                       <input
                         type="checkbox"
                         checked={selected.has(s.blockId)}
@@ -146,7 +135,7 @@ export function SplitPageModal({
             <button
               type="button"
               onClick={() => setPicked(allOn ? new Set() : null)}
-              className="rounded px-1.5 py-0.5 text-accent hover:bg-hover"
+              className="nd-btn nd-btn-sm nd-tap"
             >
               {t(allOn ? 'split.selectNone' : 'split.selectAll')}
             </button>
@@ -162,7 +151,7 @@ export function SplitPageModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-line px-3 py-1.5 text-xs text-ink transition-colors duration-150 hover:bg-hover"
+            className="nd-btn"
           >
             {t('split.cancel')}
           </button>
@@ -171,7 +160,7 @@ export function SplitPageModal({
             onClick={submit}
             disabled={split.isPending || selected.size === 0}
             data-testid="split-submit"
-            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-60"
+            className="nd-btn nd-btn-primary"
           >
             {split.isPending && <Spinner size={12} className="border-white/40 border-t-white" />}
             {t('split.submit', { count: selected.size })}
@@ -193,14 +182,14 @@ function RotationSettings({ pageId, enabled }: { pageId: string; enabled: boolea
   const busy = !q.data || set.isPending
   const choose = (m: RotationMode, bytes = maxBytes) => set.mutate({ mode: m, maxBytes: bytes })
   const radio = (m: RotationMode, label: string, extra?: ReactNode) => (
-    <label className="flex min-h-8 items-center gap-2">
+    <label className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
       <input type="radio" name={`rotation-${pageId}`} checked={mode === m} disabled={busy} onChange={() => choose(m)} />
       <span className="text-sm text-ink">{label}</span>
       {extra}
     </label>
   )
   return (
-    <section className="flex flex-col gap-1 border-t border-line pt-3" data-testid="split-rotation">
+    <section className="mt-2 flex flex-col gap-1 rounded-lg bg-hover px-3.5 py-3" data-testid="split-rotation">
       <h3 className="text-xs font-medium text-ink">{t('split.auto')}</h3>
       <p className="text-xs text-sub">{t('split.autoHint')}</p>
       <div className="mt-1 flex flex-col">

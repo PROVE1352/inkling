@@ -3,7 +3,11 @@ import type { RowTemplateDTO } from '@inkling/shared'
 import { useT } from '../../i18n'
 import { askConfirm } from '../../lib/confirm'
 import { Modal } from '../Modal'
-import { ChevronDownIcon, EditIcon, FileTextIcon, PlusIcon, TemplateIcon, TrashIcon } from '../Icons'
+import { MENU_ROW } from './panel'
+import { ChevronDownIcon, FileTextIcon, PlusIcon, TemplateIcon, TrashIcon } from '../Icons'
+import { Button, IconButton } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
+import { RowText } from '../ui/Group'
 
 /** Closes a popover on an outside click or Escape. */
 function useDismiss(open: boolean, close: () => void) {
@@ -29,7 +33,7 @@ function useDismiss(open: boolean, close: () => void) {
   return ref
 }
 
-const ITEM = 'nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover'
+const ITEM = MENU_ROW
 
 /**
  * Toolbar "New ▾" (docs/adr/1180-*): the button adds a row with the default template (an empty
@@ -58,40 +62,37 @@ export function NewRowButton({
     onCreate(id, { open: true })
   }
   return (
-    <div ref={ref} className="relative flex shrink-0" data-print-hide>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => onCreate(undefined)}
-        aria-label={t('table.newRow')}
-        className="nd-tap flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-l-md bg-accent py-1 pl-2 pr-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60 pointer-coarse:min-w-11"
-      >
-        <PlusIcon size={13} /> <span className="hidden sm:inline">{t('table.newRow')}</span>
+    <div ref={ref} className="nd-db-new relative flex shrink-0" data-print-hide>
+      <button type="button" disabled={busy} onClick={() => onCreate(undefined)} aria-label={t('table.newRow')} title={t('table.newRow')} className="nd-db-new-main">
+        <PlusIcon size={15} /> <span className="@max-[20.5rem]:hidden">{t('table.newRow')}</span>
       </button>
-      <button
-        type="button"
-        disabled={busy}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={t('rowTpl.newMenu')}
-        title={t('rowTpl.newMenu')}
-        onClick={() => setOpen((v) => !v)}
-        className="nd-tap flex items-center justify-center rounded-r-md border-l border-white/30 bg-accent px-1 py-1 text-white hover:opacity-90 disabled:opacity-60 pointer-coarse:min-w-11"
-      >
-        <ChevronDownIcon size={13} />
-      </button>
+      {/* with no template there is nothing to pick: they are made from the ⋯ menu ("Row templates") */}
+      {templates.length > 0 && (
+        <button
+          type="button"
+          disabled={busy}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={t('rowTpl.newMenu')}
+          title={t('rowTpl.newMenu')}
+          onClick={() => setOpen((v) => !v)}
+          className="nd-db-new-more"
+        >
+          <ChevronDownIcon size={14} />
+        </button>
+      )}
       {open && (
         <div
           role="menu"
           className="nd-pop nd-menu absolute right-0 top-full z-40 mt-1 w-64 origin-top-right overflow-hidden"
         >
-          <div className="px-2 pb-1 pt-0.5 text-xs text-sub">{t('rowTpl.newMenu')}</div>
+          <div className="nd-label px-2!">{t('rowTpl.newMenu')}</div>
           {templates.map((tpl) => (
             <button key={tpl.id} type="button" role="menuitem" className={ITEM} onClick={() => pick(tpl.id)}>
               <span className="w-4 shrink-0 text-center">{tpl.icon || <TemplateIcon size={14} />}</span>
               <span className="min-w-0 flex-1 truncate">{tpl.name}</span>
               {tpl.isDefault && (
-                <span className="shrink-0 rounded bg-accent/15 px-1.5 text-xs text-accent">{t('rowTpl.default')}</span>
+                <span className="shrink-0 text-xs text-sub">{t('rowTpl.default')}</span>
               )}
             </button>
           ))}
@@ -158,65 +159,47 @@ export function RowTemplatesModal({
   return (
     <Modal open={open} onClose={onClose} title={t('rowTpl.modalTitle')} size="md">
       {templates.length === 0 ? (
-        <p className="mb-4 text-sm text-sub">{t('rowTpl.emptyList')}</p>
+        <EmptyState
+          icon={<TemplateIcon size={20} />}
+          title={t('rowTpl.none')}
+          hint={t('rowTpl.emptyList')}
+          action={
+            !readOnly && (
+              <Button variant="primary" onClick={onNew}>
+                {t('rowTpl.newTemplate')}
+              </Button>
+            )
+          }
+        />
       ) : (
-        <ul className="mb-4 divide-y divide-line rounded-md border border-line">
+        <ul className="-mx-2 mb-3">
           {templates.map((tpl) => (
-            <li key={tpl.id} className="flex items-center gap-2 px-3 py-2">
-              <span className="w-5 shrink-0 text-center">{tpl.icon || <TemplateIcon size={15} />}</span>
-              <button
-                type="button"
-                className="min-w-0 flex-1 truncate text-left text-sm text-ink hover:underline"
-                onClick={() => onEdit(tpl.id)}
-              >
-                {tpl.name}
-              </button>
-              {tpl.isDefault && (
-                <span className="shrink-0 rounded bg-accent/15 px-1.5 text-xs text-accent">{t('rowTpl.default')}</span>
-              )}
-              {!readOnly && (
-                <button
-                  type="button"
-                  className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-sub hover:bg-hover hover:text-ink"
-                  onClick={() => onSetDefault(tpl.id, !tpl.isDefault)}
-                >
-                  {tpl.isDefault ? t('rowTpl.clearDefault') : t('rowTpl.makeDefault')}
-                </button>
-              )}
-              <button
-                type="button"
-                aria-label={t('rowTpl.edit')}
-                title={t('rowTpl.edit')}
-                className="shrink-0 rounded-md p-1 text-sub hover:bg-hover hover:text-ink"
-                onClick={() => onEdit(tpl.id)}
-              >
-                <EditIcon size={14} />
+            <li key={tpl.id} className="nd-row nd-row-press">
+              <span className="flex w-5 shrink-0 justify-center text-sub">{tpl.icon || <TemplateIcon size={16} />}</span>
+              <button type="button" className="nd-row-main" onClick={() => onEdit(tpl.id)}>
+                <RowText title={tpl.name} sub={tpl.isDefault ? t('rowTpl.default') : undefined} />
               </button>
               {!readOnly && (
-                <button
-                  type="button"
-                  aria-label={t('rowTpl.delete')}
-                  title={t('rowTpl.delete')}
-                  className="shrink-0 rounded-md p-1 text-sub hover:bg-hover hover:text-red-500"
-                  onClick={() =>
-                    void askConfirm(t('rowTpl.deleteConfirm', { name: tpl.name })).then((ok) => ok && onDelete(tpl.id))
-                  }
-                >
-                  <TrashIcon size={14} />
-                </button>
+                <span className="relative z-[1] flex shrink-0 items-center gap-1">
+                  <Button size="sm" variant="quiet" onClick={() => onSetDefault(tpl.id, !tpl.isDefault)}>
+                    {tpl.isDefault ? t('rowTpl.clearDefault') : t('rowTpl.makeDefault')}
+                  </Button>
+                  <IconButton
+                    label={t('rowTpl.delete')}
+                    onClick={() => void askConfirm(t('rowTpl.deleteConfirm', { name: tpl.name })).then((ok) => ok && onDelete(tpl.id))}
+                  >
+                    <TrashIcon size={16} />
+                  </IconButton>
+                </span>
               )}
             </li>
           ))}
         </ul>
       )}
-      {!readOnly && (
-        <button
-          type="button"
-          onClick={onNew}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
-        >
-          <PlusIcon size={14} /> {t('rowTpl.newTemplate')}
-        </button>
+      {!readOnly && templates.length > 0 && (
+        <Button variant="primary" icon={<PlusIcon size={15} />} onClick={onNew}>
+          {t('rowTpl.newTemplate')}
+        </Button>
       )}
     </Modal>
   )
@@ -256,18 +239,14 @@ export function RowInputsModal({
               placeholder={inp.default}
               maxLength={2000}
               onChange={(e) => setValues((v) => ({ ...v, [inp.name]: e.target.value }))}
-              className="w-full rounded-md border border-line bg-app px-2 py-1.5 text-ink outline-none focus:border-accent"
+              className="nd-field w-full"
             />
           </label>
         ))}
         <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
-          >
+          <Button type="submit" variant="primary" disabled={busy}>
             {t('rowTpl.create')}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

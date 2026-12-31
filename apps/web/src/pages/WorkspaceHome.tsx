@@ -1,29 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { usePages } from '../api'
+import { usePages, useWorkspaces } from '../api'
 import { useLayout } from '../components/AppLayout'
 import { HomeLists } from '../components/HomeLists'
-import { NavButtons } from '../components/NavButtons'
 import { consumeAppEntry, getLastPage, getPrefs } from '../lib/prefs'
 import { recentPages } from '../lib/recentPages'
 import { useNewPage } from '../lib/newPage'
-import { ThemeToggle } from '../components/ThemeToggle'
 import { Spinner } from '../components/Spinner'
-import { FileTextIcon, MenuIcon, PlusIcon } from '../components/Icons'
+import { FileTextIcon, PlusIcon, SearchIcon, TemplateIcon } from '../components/Icons'
+import { WorkspaceAvatar } from '../components/WorkspaceAvatar'
+import { Button } from '../components/ui/Button'
+import { EmptyState } from '../components/ui/EmptyState'
+import { Notice } from '../components/ui/Notice'
+import { Screen } from '../components/ui/Screen'
 import { useT } from '../i18n'
 import { useIsGuest } from '../lib/useGuest'
 import { useCreateSample, useOnboarding } from '../onboarding/api'
 import { Checklist } from '../onboarding/Checklist'
 import { homeOffersSample } from '../onboarding/firstSteps'
 
-// No page selected: the pages edited last, what is due today and the Later list (HomeLists). In a workspace
+// No page selected: new page and search, then what is due today, the pages edited last and the Later list (HomeLists). In a workspace
 // without pages, the empty state + New page button. A new account without a sample page here gets
 // "Make a sample page to try things on" as the main button and New page beside it (docs/adr/2380-*).
 export function WorkspaceHome() {
   const { wsId } = useParams()
   const navigate = useNavigate()
   const t = useT()
-  const { onToggleSidebar } = useLayout()
+  const { openSearch } = useLayout()
   const { create: newPage, isPending } = useNewPage(wsId ?? '')
   const pages = usePages(wsId ?? '')
   // A guest has no top-level pages to make (docs/adr/1252-*): only the pages shared with them.
@@ -58,46 +61,12 @@ export function WorkspaceHome() {
 
   const recent = recentPages(pages.data, 8, true)
 
-  const buttons = (
-    <div className="flex flex-wrap items-center gap-2">
-      {offerSample && (
-        <button
-          type="button"
-          onClick={makeSample}
-          disabled={sample.isPending}
-          title={t('getStarted.sampleHint')}
-          data-testid="home-sample-create"
-          className="flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-60"
-        >
-          {sample.isPending && <Spinner size={16} className="border-white/40 border-t-white" />}
-          {t('getStarted.sampleCreate')}
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={newPage}
-        disabled={isPending}
-        data-onboarding="new-page"
-        className={
-          offerSample
-            ? 'flex items-center gap-2 rounded-md border border-line px-4 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-60'
-            : 'flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-60'
-        }
-      >
-        {isPending ? (
-          <Spinner size={16} className={offerSample ? undefined : 'border-white/40 border-t-white'} />
-        ) : (
-          <PlusIcon size={16} />
-        )}
-        {t('home.newPage')}
-      </button>
-    </div>
-  )
+  const workspace = useWorkspaces().data?.find((w) => w.id === wsId)
   const below = (
     <>
-      {sampleFailed && <p className="text-xs text-red-600">{t('getStarted.sampleFailed')}</p>}
+      {sampleFailed && <Notice tone="danger">{t('getStarted.sampleFailed')}</Notice>}
       {!guest && wsId && onboarding?.checklist.show && (
-        <div className="mt-4 flex w-full justify-center">
+        <div className="flex w-full justify-center">
           <Checklist wsId={wsId} dto={onboarding} variant="home" />
         </div>
       )}
@@ -105,56 +74,82 @@ export function WorkspaceHome() {
   )
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
-        <button
-          type="button"
-          onClick={onToggleSidebar}
-          aria-label={t('home.toggleSidebar')}
-          className="rounded-md p-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-        >
-          <MenuIcon size={18} />
-        </button>
-        <NavButtons />
-        <span className="flex-1" />
-        <ThemeToggle />
-      </header>
-
+    <Screen
+      title={
+        workspace && (
+          <>
+            <WorkspaceAvatar name={workspace.name} icon={workspace.icon} size={24} />
+            <span className="truncate">{workspace.name}</span>
+          </>
+        )
+      }
+    >
       {pages.isLoading ? (
-        <div className="flex flex-1 items-center justify-center">
+        <div className="flex justify-center py-12">
           <Spinner size={20} />
         </div>
       ) : wsId && recent.length > 0 ? (
-        <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
-          <div className="nd-enter mx-auto max-w-2xl px-3 py-6 sm:px-6 sm:py-10">
-            {!guest && <div className="mb-6 px-2">{buttons}</div>}
-            <HomeLists wsId={wsId} recent={recent} />
-            {below}
-          </div>
-        </div>
+        <>
+          {!guest && (
+            <div className="grid grid-cols-2 gap-2">
+              {offerSample && (
+                <button
+                  type="button"
+                  onClick={makeSample}
+                  disabled={sample.isPending}
+                  title={t('getStarted.sampleHint')}
+                  data-testid="home-sample-create"
+                  className="nd-tile col-span-2"
+                >
+                  {sample.isPending ? <Spinner size={16} /> : <TemplateIcon size={17} className="shrink-0 text-sub" />}
+                  <span className="truncate">{t('getStarted.sampleCreate')}</span>
+                </button>
+              )}
+              <button type="button" onClick={newPage} disabled={isPending} data-onboarding="new-page" className="nd-tile">
+                {isPending ? <Spinner size={16} /> : <PlusIcon size={17} className="shrink-0 text-sub" />}
+                <span className="truncate">{t('home.newPage')}</span>
+              </button>
+              <button type="button" onClick={() => openSearch()} className="nd-tile">
+                <SearchIcon size={17} className="shrink-0 text-sub" />
+                <span className="truncate">{t('home.search')}</span>
+              </button>
+            </div>
+          )}
+          <HomeLists wsId={wsId} recent={recent} />
+          {below}
+        </>
       ) : (
-        <div className="nd-under-bar flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-4 overflow-y-auto px-6 py-6 text-center">
-          <div className="text-sub">
-            <FileTextIcon size={40} />
-          </div>
-          <div>
-            <p className="text-base font-medium text-ink">{t('home.emptyTitle')}</p>
-            <p className="mt-1 text-sm text-sub">
-              {offerSample ? (
+        <>
+          <EmptyState
+            icon={<FileTextIcon size={20} />}
+            title={t('home.emptyTitle')}
+            hint={
+              guest ? (
+                t('guest.homeHint')
+              ) : offerSample ? (
                 t('getStarted.homeSampleHint')
               ) : (
-                <>
-                  {/* the sidebar is not on screen below md: point at the menu button instead of "the left" */}
-                  <span className="hidden md:inline">{t('home.emptyHint')}</span>
-                  <span className="md:hidden">{t('getStarted.homeHintNarrow')}</span>
-                </>
-              )}
-            </p>
-          </div>
-          {guest ? <p className="text-sm text-sub">{t('guest.homeHint')}</p> : buttons}
+                t('home.emptyHint')
+              )
+            }
+            action={
+              !guest && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {offerSample && (
+                    <Button variant="primary" busy={sample.isPending} onClick={makeSample} title={t('getStarted.sampleHint')} data-testid="home-sample-create">
+                      {t('getStarted.sampleCreate')}
+                    </Button>
+                  )}
+                  <Button variant={offerSample ? 'default' : 'primary'} busy={isPending} onClick={newPage} data-onboarding="new-page" icon={<PlusIcon size={16} />}>
+                    {t('home.newPage')}
+                  </Button>
+                </div>
+              )
+            }
+          />
           {below}
-        </div>
+        </>
       )}
-    </div>
+    </Screen>
   )
 }

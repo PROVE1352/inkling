@@ -111,7 +111,7 @@ export function pgCode(err: unknown): string | undefined {
  * Re-runs `fn` (a whole transaction) when Postgres aborted it as a deadlock victim (40P01).
  * Callers already lock in a canonical order; this covers the remaining interleavings (A-M12).
  */
-export async function retryOnDeadlock<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
+export async function retryOnDeadlock<T>(fn: () => Promise<T>, retries = 4): Promise<T> {
   for (let i = 0; ; i++) {
     try {
       return await fn()
@@ -121,3 +121,10 @@ export async function retryOnDeadlock<T>(fn: () => Promise<T>, retries = 2): Pro
     }
   }
 }
+
+/**
+ * A transaction that writes pages, or anything that hangs on them, for a request: done again when Postgres picks it as
+ * the victim of a deadlock, instead of a 500 (docs/adr/2824-*). `fn` starts over from nothing, so it must not add to
+ * something outside itself: assign, do not push. What still fails after the last try is answered as busy (errors.ts).
+ */
+export const writeTx = <T>(fn: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<T>): Promise<T> => retryOnDeadlock(() => db.transaction(fn))

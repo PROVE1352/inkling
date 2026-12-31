@@ -1,0 +1,203 @@
+/* The sidebar (docs/UI.md, docs/adr/2950-*): what is left when the workspace menu closes, so it stands on the same
+   lines. An icon column 18px wide that starts 15px into a row, names 8px after it: the icons and names of the open
+   menu are at the same place. What folds hangs its arrow in the 15px before the icon. */
+@layer components {
+  .nd-side-row {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 2rem;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem 0.25rem 0.9375rem;
+    border-radius: calc(var(--radius-lg) - 0.375rem);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: left;
+    color: var(--color-ink);
+    outline-offset: -2px;
+    transition: background-color 150ms var(--ease-out);
+  }
+  .nd-side-row[aria-current],
+  .nd-side-row[aria-expanded='true'] {
+    background-color: var(--color-active);
+  }
+  .nd-side-row[aria-current] {
+    font-weight: 500;
+  }
+  .nd-side-row[data-page] {
+    min-height: 1.875rem;
+  }
+  .nd-side-row:disabled {
+    opacity: 0.6;
+  }
+  .nd-side-icon {
+    display: grid;
+    width: 1.125rem;
+    flex-shrink: 0;
+    place-items: center;
+    color: var(--color-sub);
+  }
+
+  /* The two things done most, as in the menu above them and on the home screen */
+  .nd-side-tile {
+    display: flex;
+    min-width: 0;
+    min-height: 2.25rem;
+    align-items: center;
+    border-radius: var(--radius-lg);
+    background-color: var(--color-hover);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    color: var(--color-ink);
+  }
+  .nd-side-tile > button,
+  button.nd-side-tile {
+    align-self: stretch;
+    outline-offset: -2px;
+    transition: background-color 150ms var(--ease-out);
+  }
+
+  /* A row of the page tree. Its left padding grows with the depth (inline style). */
+  .nd-tree-row {
+    position: relative;
+    display: flex;
+    min-height: 1.875rem;
+    align-items: center;
+    padding-right: 0.25rem;
+    border-radius: calc(var(--radius-lg) - 0.375rem);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--color-ink);
+    transition: background-color 150ms var(--ease-out);
+  }
+  .nd-tree-fold {
+    display: grid;
+    width: 0.9375rem;
+    align-self: stretch;
+    flex-shrink: 0;
+    place-items: center start;
+    border-radius: var(--radius-sm);
+    color: var(--color-sub);
+  }
+  /* The buttons at a row's end take room only while they are there: a title is not cut for them before that.
+     Clipped, not display: none, so the Tab key still finds them. */
+  .nd-tree-tools {
+    display: flex;
+    max-width: 0;
+    flex-shrink: 0;
+    align-items: center;
+    overflow: hidden;
+    color: var(--color-sub);
+    opacity: 0;
+  }
+  .nd-tree-tools:focus-within,
+  .nd-tree-tools:has([aria-expanded='true']) {
+    max-width: none;
+    overflow: visible;
+    opacity: 1;
+  }
+
+  /* The name over a part of the tree */
+  .nd-side-head {
+    display: flex;
+    min-height: 1.75rem;
+    align-items: center;
+    margin-top: 0.5rem;
+    padding-right: 0.25rem;
+    border-radius: calc(var(--radius-lg) - 0.375rem);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
+    color: var(--color-sub);
+  }
+
+  /* The foot: a short hairline, there only while the list goes on behind it (docs/adr/2693-*). */
+  .nd-side-foot {
+    position: relative;
+    padding: 0.375rem 0.5rem;
+  }
+  .nd-side-foot::before {
+    content: '';
+    position: absolute;
+    inset: 0 1.4375rem auto;
+    height: 1px;
+    background-color: color-mix(in srgb, var(--color-sub) 28%, transparent);
+  }
+
+  @media (hover: hover) {
+    .nd-side-row:hover:not([aria-current], :disabled),
+    .nd-tree-row:hover:not([data-on]) {
+      background-color: var(--color-hover);
+    }
+    .nd-side-tile > button:hover:not(:disabled),
+    button.nd-side-tile:hover {
+      background-color: var(--color-active);
+    }
+    .nd-tree-row:hover > .nd-tree-tools {
+      max-width: none;
+      overflow: visible;
+      opacity: 1;
+    }
+  }
+
+  /* Fingers: 44px everywhere. A head keeps its 36px and is pressed in the room above it too. */
+  @media (pointer: coarse) {
+    .nd-side-row,
+    .nd-side-row[data-page],
+    .nd-side-tile,
+    .nd-tree-row {
+      min-height: 2.75rem;
+    }
+    .nd-tree-row,
+    .nd-side-row[data-page] {
+      font-size: 0.9375rem;
+    }
+    .nd-side-head {
+      min-height: 2.25rem;
+    }
+    button.nd-side-head,
+    .nd-side-head > button {
+      position: relative;
+    }
+    button.nd-side-head::after,
+    .nd-side-head > button::after {
+      content: '';
+      position: absolute;
+      inset: -0.5rem 0 0;
+    }
+    .nd-side-head > .nd-tree-fold::after {
+      left: -0.5rem;
+    }
+    /* from the edge of the screen to the middle of the icon */
+    .nd-tree-fold {
+      position: relative;
+    }
+    .nd-tree-fold::after {
+      content: '';
+      position: absolute;
+      inset: 0 -0.5rem 0 -0.5rem;
+    }
+    /* no pointer to hover with: on the open page and the chosen row, elsewhere a long press opens the menu */
+    .nd-tree-row:is([data-on], [aria-selected='true']) > .nd-tree-tools {
+      max-width: none;
+      overflow: visible;
+      opacity: 1;
+    }
+  }
+}
+
+@keyframes nd-side-line {
+  from {
+    opacity: 1;
+  }
+}
+@supports (timeline-scope: --nd-bar) {
+  .nd-side-foot::before {
+    opacity: 0; /* a list that does not scroll has no timeline, and no line */
+    animation: nd-side-line linear both;
+    animation-timeline: --nd-foot;
+    animation-range: calc(100% - 1rem) 100%;
+  }
+}

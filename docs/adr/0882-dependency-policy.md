@@ -11,7 +11,7 @@
 - `apps/web/src/lib/perf.test.ts` asserts that the local code-block language table equals the
   pinned `@blocknote/code-block` table verbatim (ADR 0704).
 - `pnpm-workspace.yaml` overrides `prosemirror-view` to 1.42.4 so the editor stack shares one
-  copy. The original reason for the exact version was not recorded; it moves with BlockNote.
+  copy. The original reason for the exact version was not recorded; it moves with BlockNote. Since 0.37.2 it is patched too ([3149](3149-a-key-right-after-the-click-keeps-its-place.md)).
 
 ## Decision
 - `@blocknote/*` dependencies are exact versions (no range), all equal, in every package.

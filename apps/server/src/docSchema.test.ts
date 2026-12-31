@@ -38,7 +38,29 @@ describe('document schema (2425)', () => {
     assert.deepEqual(unlisted, [], 'a new node type needs an entry in NODE_SCHEMA (packages/shared/src/docSchema.ts) and a DOC_SCHEMA_VERSION bump')
     for (const n of SCHEMA_1_NODES) assert.equal(NODE_SCHEMA[n], undefined, `${n} is known to 0.19`)
     assert.equal(MAX_NODE_SCHEMA, DOC_SCHEMA_VERSION, 'the newest node needs this build')
-    assert.deepEqual(NODE_SCHEMA, { columnList: 2, column: 2 })
+    assert.deepEqual(NODE_SCHEMA, { columnList: 2, column: 2, inlineImage: 3 })
+  })
+
+  it('a picture in a table cell needs 3, also when it arrives in a page with columns (2953)', () => {
+    const image = { type: 'inlineImage', props: { url: '/files/00000000-0000-4000-8000-000000000000', name: 'a.png' } }
+    const table = (cell: unknown[]) => ({ type: 'table', content: { type: 'tableContent', rows: [{ cells: [cell] }] } })
+    assert.equal(schemaOfDoc(docOf([table(t('text'))])), 1)
+    assert.equal(schemaOfStoredState(blocksToStateBuffer([table([image])] as never)), 3)
+    const doc = docOf([group(), table(t('text'))])
+    const raised: number[] = []
+    watchDocSchema(doc, (_d, need) => raised.push(need))
+    const cellText = (n: Y.XmlElement | Y.XmlFragment): Y.XmlElement | null => {
+      for (const c of n.toArray()) {
+        if (!(c instanceof Y.XmlElement)) continue
+        const found = c.nodeName === 'tableParagraph' ? c : cellText(c)
+        if (found) return found
+      }
+      return null
+    }
+    const el = new Y.XmlElement('inlineImage')
+    el.setAttribute('url', image.props.url)
+    cellText(doc.getXmlFragment('document'))!.push([el])
+    assert.deepEqual(raised, [3])
   })
 
   it('client versions: missing or garbage is 1', () => {

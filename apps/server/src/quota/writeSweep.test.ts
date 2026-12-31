@@ -34,6 +34,7 @@ const ROUTES: Record<string, Entry> = {
   'PATCH /collection-row-templates/:id': 'check',
   'POST /pages/:id/collection/rows/batch': 'check',
   'PATCH /pages/:id/collection/rows/batch': 'check',
+  'POST /pages/:id/row-history/undo': { via: 'rowHistory/undo.ts' }, // old cell values written back
   'POST /pages/:id/comments': 'check',
   'PATCH /comments/:id': 'check', // an edited body; resolving is not refused
   'PUT /pages/:id/ink': 'check',
@@ -44,6 +45,7 @@ const ROUTES: Record<string, Entry> = {
   'POST /pages/:id/expand-canvas': 'check',
   'POST /pages/:id/share': 'check',
   'POST /files': 'check',
+  'POST /files/move': { open: 'moves files that are counted already between two pages of one workspace: adds no storage' },
   'POST /clip': 'check',
   'POST /workspaces/:id/tasks': 'check',
   'POST /workspaces/:id/sync/pages': 'check',
@@ -133,6 +135,12 @@ const ROUTES: Record<string, Entry> = {
   'POST /workspaces/:id/members': { open: MEMBERS + ' (LIMIT_MEMBERS applies)' },
   'POST /workspaces/join': { open: MEMBERS + ' (LIMIT_MEMBERS applies)' },
   'PATCH /workspaces/:id/members/:userId': { open: MEMBERS },
+  // roles (docs/adr/3011-*)
+  'POST /workspaces/:id/roles': { open: SETTING + ' (a name; at most 100 roles)' },
+  'PATCH /roles/:id': { open: SETTING },
+  'PUT /workspaces/:id/members/:userId/roles': { open: MEMBERS },
+  'PUT /pages/:id/limit': { open: SETTING + ' (keeping a page from people must work in a full workspace)' },
+  'POST /pages/:id/limit/preview': { open: READS },
   'POST /workspaces/:id/transfer': { open: MEMBERS },
   'POST /workspaces/:id/invite/regenerate': { open: MEMBERS + ' (replaces the one invite code)' },
   'POST /page-invites/:token/accept': { open: MEMBERS + ' (a page grant for the person; people are bounded)' },
@@ -153,9 +161,11 @@ const ROUTES: Record<string, Entry> = {
   'POST /pages/:id/notifications/read': { open: PERSON },
   'POST /notifications/clear': { open: PERSON },
   'POST /notifications/restore': { open: PERSON },
+  'PUT /pages/:id/run-seen': { open: PERSON },
   'POST /later': { open: PERSON },
   'PATCH /later/:id': { open: PERSON },
   'PATCH /me/notification-settings': { open: PERSON },
+  'PUT /connections/questions': { open: PERSON }, // the same row; only keys of the person's own connections
   'PATCH /me/onboarding': { open: PERSON },
   'POST /me/workspace-groups': { open: PERSON },
   'PATCH /me/workspace-groups/:id': { open: PERSON },

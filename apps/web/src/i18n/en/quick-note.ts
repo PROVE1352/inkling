@@ -1,0 +1,22 @@
+// Quick notes (components/quickNote, docs/adr/3043-*).
+export default {
+  'quick.title': 'Quick note',
+  'quick.folder': 'Quick notes',
+  'quick.placeholder': 'Write something down',
+  'quick.where': 'Your private section, {workspace}',
+  'quick.whereHere': 'Offline: kept on this device, then uploaded',
+  'quick.showAll': 'All quick notes',
+  'quick.drop': 'Discard',
+  'quick.dropped': 'Note discarded',
+  'quick.saving': 'Saving…',
+  'quick.saved': 'Saved to your quick notes',
+  'quick.savedHere': 'Saved on this device. It is uploaded when the connection is back.',
+  'quick.failed': 'Not saved. Check the connection and try again.',
+  'quick.kept': 'The note was not saved. Open the quick note again, the text is still there.',
+  'quick.fromClip': 'Save as a quick note',
+  'rowMenu.addTo': 'Add to a page…',
+  'quick.addTitle': 'Add to a page',
+  'quick.findPage': 'Find a page',
+  'quick.added': 'Added to “{title}”',
+  'quick.cannotAdd': 'This page cannot be edited.',
+}

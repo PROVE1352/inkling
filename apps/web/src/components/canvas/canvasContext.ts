@@ -5,8 +5,8 @@ import { createContext, useContext } from 'react'
 //  context rather than through data.)
 export type CanvasContextValue = {
   wsId: string
-  // Commit a text node edit (debouncing happens inside the node)
-  commitText: (id: string, text: string) => void
+  // Commit a text node edit (debouncing happens inside the node). `goesOn`: part of the undo step before it
+  commitText: (id: string, text: string, goesOn?: boolean) => void
   // Page edit lock denies editing (docs/adr/0970-*): no text editing, resizing or connecting
   readOnly: boolean
 }

@@ -16,7 +16,7 @@ describe('[db] failed queries: parameter values stay out of the error log', { sk
   const Fastify = (await import('fastify')).default
   const { db, closeDb } = await import('./db/index')
   const { sql } = await import('drizzle-orm')
-  const { logSafeError } = await import('./errors')
+  const { errorMessage, errorText, logSafeError } = await import('./errors')
   after(() => closeDb())
 
   /** A real DrizzleQueryError: the secret is a bound parameter of a query that fails. */
@@ -64,6 +64,22 @@ describe('[db] failed queries: parameter values stay out of the error log', { sk
     assert.ok(!out.includes(SECRET), out)
     assert.match(out, /Failed query: SELECT \$1::int/)
     assert.match(out, /22P02/) // invalid_text_representation, from the Postgres error
+  })
+
+  it('a value inside a JSON parameter, or part of a longer one, does not come back in the words of Postgres', async () => {
+    const fail = (q: ReturnType<typeof sql>) => db.execute(q).then(() => assert.fail('the query did not fail'), (err: unknown) => err)
+    for (const err of [
+      await fail(sql`SELECT * FROM jsonb_to_recordset(${JSON.stringify([{ a: `x "${SECRET}" y` }])}::jsonb) AS x(a int)`),
+      await fail(sql`SELECT (${JSON.stringify({ d: SECRET })}::jsonb->>'d')::date`),
+      await fail(sql`SELECT split_part(${`1,${SECRET}`}::text, ',', 2)::uuid`),
+    ]) {
+      for (const text of [errorText(err), errorMessage(err), String((logSafeError(err) as Error).stack)]) {
+        assert.ok(!text.includes(SECRET), text)
+        assert.match(text, /Failed query: SELECT/)
+      }
+      assert.match(errorText(err), /^22/, 'the SQLSTATE first: a stored error is cut')
+      assert.match(errorMessage(err), /^22.*invalid input/s)
+    }
   })
 
   it('other errors pass through unchanged', () => {

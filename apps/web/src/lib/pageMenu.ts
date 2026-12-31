@@ -27,6 +27,7 @@ export type PageMenuId =
   | 'dividerAi'
   | 'sortByTitle'
   | 'template'
+  | 'addTo'
   | 'canvas'
   | 'fullWidth'
   | 'lock'
@@ -44,6 +45,8 @@ export type PageMenuInput = {
   guest?: boolean
   /** The open page cannot be edited by this person. Only the bar knows it; a row leaves the answer to the server. */
   readOnly?: boolean
+  /** a quick note (docs/adr/3043-*): it can be added to the end of another page */
+  note?: boolean
   /** The open page can be printed */
   canPrint?: boolean
 }
@@ -55,6 +58,7 @@ export function pageMenuEntries({
   place,
   guest = false,
   readOnly = false,
+  note = false,
   canPrint = false,
 }: PageMenuInput): PageMenuEntry[][] {
   const { kind } = page
@@ -77,7 +81,7 @@ export function pageMenuEntries({
     place === 'head' ? [] : page.dividerBefore ? ['dividerRename', 'dividerAi', 'dividerRemove'] : ['dividerAdd']
 
   return filled<PageMenuEntry>([
-    [...write('subpage', 'rename'), 'duplicate', 'copyLink', ...write('move'), ...(canShare ? (['share'] as const) : []), 'aiAccess'],
+    [...write('subpage', 'rename'), 'duplicate', 'copyLink', ...write('move'), ...(note ? write('addTo') : []), ...(canShare ? (['share'] as const) : []), 'aiAccess'],
     [
       {
         sub: 'export',

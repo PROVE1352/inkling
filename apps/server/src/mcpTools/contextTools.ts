@@ -10,12 +10,14 @@ import type { ReviewFacts } from '../review'
 import { AfterWrite, call, idArg, text, ToolError, uuid, wrap, wrapWrite } from './core'
 import type { ToolCtx } from './core'
 import type { AgentContextDTO } from '../routes/editLock'
-import { appliesLineByWorkspace, contextAfterWrite, flaggedRules, largeLine, loadAgentContext, pageFacts, pageSuspiciousLine, withApplies, wsLabel } from './agentContext'
+import { appliesLineByWorkspace, contextAfterWrite, flaggedRules, largeLine, loadAgentContext, lookAhead, pageFacts, pageSuspiciousLine, withApplies, wsLabel } from './agentContext'
 import { LARGE_PAGE_HINT } from '../context/largePage'
 import { groupSpans, queryGroups, searchText } from '../context/rank'
 import { suspiciousNote } from '../context/injectionScan'
 import { FIND_HINT, findArgsProblem } from '../context/findReplace'
 import type { FindMiss } from '../context/findReplace'
+import { tableLossLine } from '../context/tableLoss'
+import type { TableLoss } from '../context/tableLoss'
 import { READ_PAGES_MAX_BUDGET } from '../context/readShare'
 import { foldOutline, outlineFirstMode, READ_PAGES_OUTLINE_TOKENS } from '../context/outlineFirst'
 import type { OutlineSec } from '../context/outlineFirst'
@@ -24,7 +26,9 @@ import { newestOf, sectionDateNote } from './editDates'
 import { sectionDatesFor } from './sectionDates'
 import type { SectionDates } from './editDates'
 import { inkMarker, inkStrokeCounts } from '../agentInk'
-import type { SuggestionDTO } from '@inkling/shared'
+import type { BasisSourceDTO, SuggestionDTO } from '@inkling/shared'
+
+import { basisLinesOf, fromArg, notKept, parseFrom, staleLine } from './basisText'
 import { suggestionMadeText } from './collabTools'
 import { pageRef } from './shortIds'
 import { outlineVersionNote } from './outline'
@@ -302,7 +306,8 @@ export async function sectionConflictText(
 ): Promise<string> {
   const head = `Conflict: ${cleanText(message)}`
   if (!cur) return head
-  const ac = await loadAgentContext(ctx, [pageId], { read: true, anchors: [{ pageId, anchor: cur.anchor }] })
+  const shown = [{ pageId, anchor: cur.anchor }]
+  const ac = await loadAgentContext(ctx, [pageId], { read: true, anchors: shown, gave: [{ sections: [{ ...shown[0], version: cur.version }] }] })
   const f = pageFacts(ac, pageId)
   const flag = suspiciousNote(flaggedRules(ac, pageId, [cur.anchor]))
   return (
@@ -316,7 +321,8 @@ async function findMissText(ctx: ToolCtx, pageId: string, message: string, near:
   const head = `Conflict: ${cleanText(message)}`
   if (!near.near.length) return `${head} Nothing like it is there: read_page(pageId, section="§${near.anchor}").`
   // these lines are handed over: a read of that section
-  const ac = await loadAgentContext(ctx, [pageId], { read: true, anchors: [{ pageId, anchor: near.anchor }] })
+  const shown = [{ pageId, anchor: near.anchor }]
+  const ac = await loadAgentContext(ctx, [pageId], { read: true, anchors: shown, gave: [{ sections: [{ ...shown[0], version: near.version }], part: true }] })
   const f = pageFacts(ac, pageId)
   const flag = suspiciousNote(flaggedRules(ac, pageId, [near.anchor]))
   return (
@@ -337,11 +343,11 @@ interface ReadPagesResponse {
   usedTokens: number
 }
 
-export function renderReadPages(r: ReadPagesResponse, ac?: AgentContextDTO): string {
+export function renderReadPages(r: ReadPagesResponse, ac?: AgentContextDTO, basis?: ReadonlyMap<string, string[]>): string {
   const out: string[] = []
   // Unchanged pages first: one line each, no body (docs/adr/1540-*). The can: line always shows, so a
   // permission change is never hidden behind "unchanged".
-  for (const u of r.unchanged ?? []) out.push(`(page ${u.id} unchanged v=${u.version}${ac ? `; can: ${pageFacts(ac, u.id).can}` : ''})`)
+  for (const u of r.unchanged ?? []) out.push(`(page ${u.id} unchanged v=${u.version}${ac ? `; can: ${pageFacts(ac, u.id).can}` : ''})`, ...(basis?.get(u.id) ?? []))
   if (r.unchanged?.length) out.push('')
   for (const p of r.pages) {
     const facts = ac ? pageFacts(ac, p.id) : null
@@ -356,6 +362,7 @@ export function renderReadPages(r: ReadPagesResponse, ac?: AgentContextDTO): str
       }),
       // no sections to choose from, or it would have come as its outline
       ...(p.truncated ? [`Cut here: ~${p.tokens} of ~${p.totalTokens} tokens. All of it: read_page(pageId="${p.id.slice(0, 8)}", full=true).`] : []),
+      ...(basis?.get(p.id) ?? []),
       '',
     )
   }
@@ -368,6 +375,7 @@ export function renderReadPages(r: ReadPagesResponse, ac?: AgentContextDTO): str
       `(page ${p.id}, ${p.kind}, updated ${p.updatedAt.slice(0, 10)}, ~${p.tokens} tok, outline only${ac ? `; can: ${pageFacts(ac, p.id).can}` : ''})`,
       `# ${cleanText(p.title || 'Untitled')}`,
       ...foldOutline(p.sections, lines, READ_PAGES_OUTLINE_TOKENS).lines,
+      ...(basis?.get(p.id) ?? []),
       '',
     )
   }
@@ -438,8 +446,10 @@ export function registerContextTools(server: McpServer, ctx: ToolCtx): void {
       const shown = result.fragments.map((f) => f.pageId)
       const review = await reviewFactsFor(shown)
       countReads(shown) // read counters, page totals only (docs/adr/0953-*)
-      const ac = await loadAgentContext(ctx, shown, { read: true })
-      const dates = await sectionDatesFor(result.fragments.flatMap((f) => f.sections.map((s) => ({ pageId: f.pageId, anchor: s.anchor }))))
+      const sections = result.fragments.flatMap((f) => f.sections.map((s) => ({ pageId: f.pageId, anchor: s.anchor, version: s.version })))
+      // a long section comes in pieces: it may be some of them
+      const ac = await loadAgentContext(ctx, shown, { read: true, gave: [{ sections, part: true }] })
+      const dates = await sectionDatesFor(sections)
       // Workspace names only when this answer may span several (no workspaceId), docs/adr/2185-*
       const wsOf = workspaceId ? undefined : await printedWorkspaces(result)
       // `applies:` comes from the shown pages only (`shown`, above), each title with its workspace (C-mcp M1)
@@ -467,6 +477,7 @@ export function registerContextTools(server: McpServer, ctx: ToolCtx): void {
     wrap(async ({ pageIds, budget, known }) => {
       // Short ids and known versions (docs/adr/1540-*, 1541-*): handled in tokenSaving.ts
       const { ids, knownQuery } = await readPagesArgs(ctx, pageIds, known)
+      const before = await lookAhead(ctx, ids)
       const res = await call(ctx, 'GET', '/api/pages/read', {
         query: { ids: ids.join(','), ...(outlineFirstMode.enabled ? { outline: '1' } : {}), ...(budget ? { budget: String(budget) } : {}), ...(knownQuery ? { known: knownQuery } : {}) },
       })
@@ -474,7 +485,9 @@ export function registerContextTools(server: McpServer, ctx: ToolCtx): void {
       const given = [...read.pages, ...(read.outlines ?? [])].map((p) => p.id)
       countReads(given) // read counters (docs/adr/0953-*)
       const shown = [...(read.unchanged ?? []).map((u) => u.id), ...given]
-      return text(renderReadPages(read, await loadAgentContext(ctx, shown, { read: true })))
+      const whole = [...(read.unchanged ?? []), ...read.pages.filter((p) => !p.truncated)].map((p) => p.id)
+      const ac = await loadAgentContext(ctx, shown, { read: true, gave: [{ whole, before }, { whole: read.pages.filter((p) => p.truncated).map((p) => p.id), before, part: true }] })
+      return text(renderReadPages(read, ac, await basisLinesOf(ctx, shown)))
     }),
   )
 
@@ -494,13 +507,14 @@ export function registerContextTools(server: McpServer, ctx: ToolCtx): void {
         pageId: uuid().describe('Page id (kind=doc)'),
         section: z.string().trim().min(1).max(500).describe('Section anchor (e.g. "setup/backups"), heading text or heading block id'),
         markdown: z.string().max(1_000_000).optional().describe('Markdown to write (not needed for delete)'),
-        mode: z.enum(['replace', 'append', 'prepend', 'insert_after', 'delete']).describe('How to apply the markdown'),
+        mode: z.enum(['replace', 'append', 'prepend', 'insert_after', 'delete']),
         find: z.string().optional().describe('Text to change, once in the section as read_page prints it; markdown = the new text'),
         baseVersion: z.string().trim().max(64).optional().describe('Section version you based the edit on (v=…)'),
-        suggest: z.boolean().optional().describe('true: do not write; leave it as a suggestion for a person'),
+        suggest: z.boolean().optional(),
+        from: fromArg(),
       },
     },
-    wrapWrite(ctx, async ({ pageId, section, markdown, mode, find, baseVersion: baseRaw, suggest }) => {
+    wrapWrite(ctx, async ({ pageId, section, markdown, mode, find, baseVersion: baseRaw, suggest, from: fromRaw }) => {
       const baseVersion = versionArg(baseRaw) // `v=…` as printed (0.24.1)
       const problem = findArgsProblem({ find, mode, markdown })
       if (problem) throw new ToolError(`${problem}. Nothing was written.`)
@@ -510,15 +524,16 @@ export function registerContextTools(server: McpServer, ctx: ToolCtx): void {
         )
       }
       if (mode !== 'delete' && !markdown?.trim() && find === undefined) throw new ToolError('markdown is empty; use mode=delete to remove a section')
+      const from = await parseFrom(ctx, fromRaw)
       const send = () => call(ctx, 'POST', `/api/pages/${pageId}/section`, {
-        json: { ref: section, markdown: markdown ?? '', mode, ...(find !== undefined ? { find } : {}), ...(baseVersion ? { baseVersion } : {}), ...(suggest ? { suggest } : {}) },
+        json: { ref: section, markdown: markdown ?? '', mode, ...(find !== undefined ? { find } : {}), ...(baseVersion ? { baseVersion } : {}), ...(suggest ? { suggest } : {}), ...(from ? { from } : {}) },
         passStatuses: [409],
       })
       let res = await send()
       // somebody changed the section between the look and the write: look again
       for (let i = 0; i < 3 && find !== undefined && !baseVersion && res.statusCode === 409 && (res.json() as { error: { code?: string } }).error.code === 'SECTION_CONFLICT'; i++) res = await send()
       // Kept as a suggestion instead of written (docs/adr/1530-*, 1532-*)
-      if (res.statusCode === 202) return text(suggestionMadeText((res.json() as { suggestion: SuggestionDTO }).suggestion))
+      if (res.statusCode === 202) return text(suggestionMadeText((res.json() as { suggestion: SuggestionDTO }).suggestion) + notKept(from))
       if (res.statusCode === 409) {
         const body = res.json() as {
           error: { message: string; current?: { anchor: string; version: string; markdown: string }; near?: Omit<FindMiss, 'message'> }
@@ -528,13 +543,14 @@ export function registerContextTools(server: McpServer, ctx: ToolCtx): void {
         const wrong = await outlineVersionNote(ctx, pageId, baseVersion)
         return { isError: true, content: [{ type: 'text', text: await sectionConflictText(ctx, pageId, wrong ? `${wrong} Nothing was written.` : body.error.message, cur) }] }
       }
-      const r = res.json() as { section: { anchor: string; headingPath: string; version: string } | null; movedFrom?: string }
+      const r = res.json() as { section: { anchor: string; headingPath: string; version: string } | null; movedFrom?: string; tableLoss?: TableLoss; basisChanged?: BasisSourceDTO[]; basisLost?: true }
+      const rowsGone = tableLossLine(r.tableLoss) // docs/adr/3122-*
       const done = new AfterWrite()
       const ac = await contextAfterWrite(ctx, [pageId], done)
       const large = largeLine(ac, pageId)
       // statuses of the people the Markdown mentions (docs/adr/1846-*)
       const mentioned = mode === 'delete' ? null : await done.read('statuses of the people mentioned', () => mentionStatusLineForPage(pageId, markdown), null)
-      const tail = (large ? `\n${large}` : '') + (mentioned ? `\n${mentioned}` : '') + (done.note() ? `\nPage ${pageId}.${done.tail()}` : '')
+      const tail = staleLine(r).map((l) => `\n${l}`).join('') + (rowsGone ? `\n${rowsGone}` : '') + (large ? `\n${large}` : '') + (mentioned ? `\n${mentioned}` : '') + (done.note() ? `\nPage ${pageId}.${done.tail()}` : '')
       // An old anchor after a heading rename was followed to the section's new anchor (docs/adr/1501-*).
       const moved = r.movedFrom && r.section ? `\nmoved_to: §${r.section.anchor} (the heading was renamed; "${r.movedFrom}" no longer exists)` : ''
       if (!r.section) {

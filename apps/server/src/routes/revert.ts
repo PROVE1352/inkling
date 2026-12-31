@@ -14,6 +14,7 @@ import { revertChanges, revertInfo } from '../revert'
 import { sectionProvenance } from '../sectionProvenance'
 import { pageInRangeSql } from '../tokenRange'
 import { requireManager } from '../workspaceAdmin'
+import { seesLogSql, seesPageSql } from '../sight'
 
 /**
  * Reverting logged changes (docs/adr/1620-* .. 1624-*). People only (agents get 403 PEOPLE_DECIDE);
@@ -23,9 +24,9 @@ import { requireManager } from '../workspaceAdmin'
  *   GET  /pages/:id/section-provenance        the newest change of each current section (heading marks,
  *                                             docs/adr/1627-*), with the same revert facts
  *   POST /changes/:seq/revert {dryRun}        one change (edit access to its page)
- *   POST /pages/:id/revert {seqs | via, actorId, since, until, dryRun}
+ *   POST /pages/:id/revert {seqs | via, actorId, since, until, include, dryRun}
  *                                             explicit changes, or one agent's changes on the page in a period
- *   POST /workspaces/:id/revert {via, actorId, since, until, dryRun}
+ *   POST /workspaces/:id/revert {via, actorId, since, until, include, dryRun}
  *                                             one agent's changes in the workspace (owners and admins);
  *                                             each page is written all or nothing, locked pages are reported
  */
@@ -50,7 +51,7 @@ export async function registerRevertRoutes(app: FastifyInstance): Promise<void> 
              c.large, (c.before_text IS NOT NULL OR c.after_text IS NOT NULL) AS "hasText"
         FROM page_changes c
         LEFT JOIN users u ON u.id = c.actor_id
-       WHERE c.page_id = ${page.id} AND (c.scope = 'shared' OR c.owner_id = ${user.id})
+       WHERE c.page_id = ${page.id} AND ${seesLogSql(sql`c`, user.id)}
          AND ${pageInRangeSql(sql`c.page_id`, sql`c.workspace_id`, user.id)}
          ${q.before ? sql`AND c.seq < ${q.before}::bigint` : sql``}
        ORDER BY c.seq DESC
@@ -109,14 +110,14 @@ export async function registerRevertRoutes(app: FastifyInstance): Promise<void> 
       const [row] = (await db.execute(sql`
         SELECT c.workspace_id AS "workspaceId", c.page_id AS "pageId"
           FROM page_changes c
-          JOIN pages p ON p.id = c.page_id AND p.deleted_at IS NULL AND (p.scope = 'shared' OR p.created_by = ${user.id})
+          JOIN pages p ON p.id = c.page_id AND p.deleted_at IS NULL AND ${seesPageSql(sql`p`, user.id)}
            AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, user.id)}
-         WHERE c.seq = ${seq}::bigint AND (c.scope = 'shared' OR c.owner_id = ${user.id})
+         WHERE c.seq = ${seq}::bigint AND ${seesLogSql(sql`c`, user.id)}
            AND ${memberOrGuestSql(sql`c.workspace_id`, user.id, false)}
       `)) as unknown as { workspaceId: string; pageId: string }[]
       if (!row) throw notFound()
       await requireMembership(row.workspaceId, user.id)
-      return revertChanges(user, { workspaceId: row.workspaceId, pageId: row.pageId, seqs: [seq] }, { dryRun: !!body.dryRun, locale: () => requestLocale(req, user.id) })
+      return revertChanges(user, { workspaceId: row.workspaceId, pageId: row.pageId, seqs: [seq] }, { dryRun: !!body.dryRun, expect: body.expect, locale: () => requestLocale(req, user.id) })
     },
   )
 
@@ -131,8 +132,8 @@ export async function registerRevertRoutes(app: FastifyInstance): Promise<void> 
       const body = revertPageSchema.parse(req.body ?? {})
       return revertChanges(
         user,
-        { workspaceId: page.workspaceId, pageId: page.id, seqs: body.seqs, via: body.via, actorId: body.actorId, since: body.since, until: body.until },
-        { dryRun: !!body.dryRun, locale: () => requestLocale(req, user.id) },
+        { workspaceId: page.workspaceId, pageId: page.id, seqs: body.seqs, via: body.via, actorId: body.actorId, agent: body.agent, run: body.run, since: body.since, until: body.until, include: body.include },
+        { dryRun: !!body.dryRun, expect: body.expect, locale: () => requestLocale(req, user.id) },
       )
     },
   )
@@ -148,8 +149,8 @@ export async function registerRevertRoutes(app: FastifyInstance): Promise<void> 
       const body = revertWorkspaceSchema.parse(req.body ?? {})
       return revertChanges(
         user,
-        { workspaceId, via: body.via, actorId: body.actorId, since: body.since, until: body.until },
-        { dryRun: !!body.dryRun, locale: () => requestLocale(req, user.id) },
+        { workspaceId, via: body.via, actorId: body.actorId, agent: body.agent, run: body.run, since: body.since, until: body.until, include: body.include },
+        { dryRun: !!body.dryRun, expect: body.expect, locale: () => requestLocale(req, user.id) },
       )
     },
   )

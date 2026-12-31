@@ -14,7 +14,7 @@ import { requireMembership } from '../helpers'
  */
 const changesQuerySchema = z.object({
   cursor: z.string().trim().min(1).max(200).optional(),
-  workspaceId: z.uuid().optional(),
+  workspaceId: z.uuid().toLowerCase().optional(),
   budget: z.coerce.number().int().min(1).max(FEED_MAX_BUDGET).optional(),
   detail: z.enum(['none', 'diff', 'full']).optional(),
 })

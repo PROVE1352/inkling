@@ -105,6 +105,18 @@ describe('[db] files that other pages use outlive their page', { skip: !HAS_DB }
     await assertGone(a.file, 'after the last page that uses it')
   })
 
+  it('a picture in a table cell is a use like an image block (2953)', async () => {
+    const cell = (id: string) =>
+      ({ type: 'table', content: { type: 'tableContent', rows: [{ cells: [[{ type: 'inlineImage', props: { url: `/files/${id}`, name: 'a.png' } }]] }] } }) as unknown as AnyBlock
+    const a = await original()
+    const user = await page([para('table'), cell(a.file)])
+    await purge(a.id)
+    await assertKept(a.file, user.id, 'cell')
+    assert.equal(await get(bob, a.file), 200)
+    await purge(user.id)
+    await assertGone(a.file, 'after the last page that uses it')
+  })
+
   it('the hourly trash purge keeps them too', async () => {
     const a = await original()
     const r = await call(ann, 'POST', `/api/pages/${a.id}/duplicate`)

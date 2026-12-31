@@ -4,11 +4,11 @@ import { registerSchema } from '@inkling/shared'
 import { ApiError, useAuthMode, useMe, useRegister } from '../api'
 import { authGate } from '../lib/authGate'
 import { safeNext } from '../lib/nav'
-import { FullScreenSpinner, Spinner } from '../components/Spinner'
-import { LanguageSelect } from '../components/LanguageSelect'
-import { InstanceBadge } from '../components/InstanceBadge'
-import { InstanceNotice } from '../components/InstanceNotice'
-import { LegalLinks } from '../components/legal/LegalLinks'
+import { FullScreenSpinner } from '../components/Spinner'
+import { AUTH_LINE, AUTH_LINK, AUTH_PANEL, AuthLinks, AuthMessage, AuthScreen } from '../components/auth/AuthScreen'
+import { Button, buttonClass } from '../components/ui/Button'
+import { Field, Input } from '../components/ui/Field'
+import { Notice } from '../components/ui/Notice'
 import { SignupAgreementLine, SignupConsent, useSignupSubmitKey, type SignupConsentState } from '../components/legal/SignupConsent'
 import { BotCheckField, SignupFullNotice, signupBody, useSignupShownAt } from '../components/account/SignupExtras'
 import { restrictedSignup, SetupOnlyNotice } from '../components/SetupOnlyNotice'
@@ -142,180 +142,92 @@ export function Register() {
     })
   }
 
+  const loginTo = `/login${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`
+
   if (sentTo) {
     return (
-      <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
-        <div className="w-full max-w-sm rounded-lg border border-line bg-app p-6 text-center">
-          <img src="/icon.svg" alt="Inkling" className="mx-auto mb-3 h-12 w-12" />
-          <h1 className="mb-2 text-base font-semibold text-ink">{t('register.checkInbox')}</h1>
-          <p className="text-sm text-sub">
-            {sentTo.mailSent
-              ? t('register.mailSent', { email: sentTo.email })
-              : t('register.mailNotSent')}
-          </p>
-          <Link
-            to={`/login?email=${encodeURIComponent(sentTo.email)}`}
-            className="mt-4 inline-block text-xs text-accent hover:underline"
-          >
-            {t('auth.toLogin')}
-          </Link>
-        </div>
-      </div>
+      <AuthScreen>
+        <AuthMessage
+          title={t('register.checkInbox')}
+          action={
+            <Link to={`/login?email=${encodeURIComponent(sentTo.email)}`} className={buttonClass('primary')}>
+              {t('auth.toLogin')}
+            </Link>
+          }
+        >
+          {sentTo.mailSent ? t('register.mailSent', { email: sentTo.email }) : t('register.mailNotSent')}
+        </AuthMessage>
+      </AuthScreen>
     )
   }
 
+  const codeField = (label: string, value: string, set: (v: string) => void, hint: string) => (
+    <Field label={label} hint={hint} error={errors.signupKey}>
+      <Input type="text" value={value} onChange={(e) => set(e.target.value)} autoComplete="off" spellCheck={false} className="font-mono" />
+    </Field>
+  )
+
   return (
-    <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <img src="/icon.svg" alt="Inkling" className="h-12 w-12" />
-          <h1 className="text-xl font-bold text-ink">Inkling</h1>
-          <InstanceBadge placement="auth" />
-          <InstanceNotice placement="auth" />
-          {setupMode && (
-            <>
-              <h2 className="text-sm font-semibold text-ink">{t('setup.title')}</h2>
-              <p className="text-center text-xs text-sub">{t('setup.hint')}</p>
-            </>
-          )}
-        </div>
-
-        {!setupMode && <TrialButton placement="register" />}
-        <form
-          onSubmit={submit}
-          className="flex flex-col gap-3 rounded-lg border border-line bg-app p-6"
-        >
-          {idMode ? (
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-sub">{t('accountLifecycle.loginId')}</span>
-              <input
-                type="text"
-                value={loginId}
-                onChange={(e) => setLoginId(e.target.value)}
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                className="rounded-md border border-line bg-app px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              />
-              {errors.loginId ? (
-                <span className="text-xs text-red-600">{errors.loginId}</span>
-              ) : (
-                <span className="text-xs text-sub">{t('accountLifecycle.loginIdHint')}</span>
-              )}
-            </label>
-          ) : (
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-sub">{t('common.email')}</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              className="rounded-md border border-line bg-app px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            />
-            {errors.email && <span className="text-xs text-red-600">{errors.email}</span>}
-          </label>
-          )}
-
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-sub">{idMode ? t('accountLifecycle.nickname') : t('common.name')}</span>
-            <input
+    <AuthScreen
+      title={setupMode ? t('setup.title') : t('register.title')}
+      sub={setupMode ? t('setup.hint') : undefined}
+      instance
+      language
+      above={!setupMode && <TrialButton placement="register" />}
+      below={
+        <>
+          {!setupMode && <TrialFullLine />}
+          <AuthLinks>
+            <p className={AUTH_LINE}>
+              {t('register.haveAccount')}
+              <Link to={loginTo} className={AUTH_LINK}>
+                {t('auth.signIn')}
+              </Link>
+            </p>
+          </AuthLinks>
+        </>
+      }
+    >
+      {/* our own checks below say what is wrong, in the language of the screen */}
+      <form onSubmit={submit} className={AUTH_PANEL} noValidate>
+        {/* The key first: without it nothing else on this form is of use. */}
+        {keyRequired && codeField(t('register.signupKey'), signupKey, setSignupKey, t('register.signupKeyHint'))}
+        {setupMode && codeField(t('setup.code'), setupCode, setSetupCode, t('setup.codeHint'))}
+        {idMode ? (
+          <Field label={t('accountLifecycle.loginId')} hint={t('accountLifecycle.loginIdHint')} error={errors.loginId}>
+            <Input
               type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoComplete={idMode ? 'nickname' : 'name'}
-              className="rounded-md border border-line bg-app px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              value={loginId}
+              onChange={(e) => setLoginId(e.target.value)}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
             />
-            {errors.name && <span className="text-xs text-red-600">{errors.name}</span>}
-          </label>
-          {idMode && <p className="text-xs leading-relaxed text-sub">{t('accountLifecycle.noRealNames')}</p>}
+          </Field>
+        ) : (
+          <Field label={t('common.email')} error={errors.email}>
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          </Field>
+        )}
+        <Field
+          label={idMode ? t('accountLifecycle.nickname') : t('common.name')}
+          error={errors.name}
+          hint={idMode ? t('accountLifecycle.noRealNames') : undefined}
+        >
+          <Input type="text" value={name} onChange={(e) => setName(e.target.value)} autoComplete={idMode ? 'nickname' : 'name'} />
+        </Field>
+        <Field label={t('common.password')} hint={t('register.passwordHint')} error={errors.password}>
+          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+        </Field>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-sub">{t('common.password')}</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="new-password"
-              className="rounded-md border border-line bg-app px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            />
-            {errors.password && (
-              <span className="text-xs text-red-600">{errors.password}</span>
-            )}
-          </label>
-
-          {keyRequired && (
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-sub">{t('register.signupKey')}</span>
-              <input
-                type="text"
-                value={signupKey}
-                onChange={(e) => setSignupKey(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                className="rounded-md border border-line bg-app px-3 py-2 font-mono text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              />
-              {errors.signupKey ? (
-                <span className="text-xs text-red-600">{errors.signupKey}</span>
-              ) : (
-                <span className="text-xs text-sub">{t('register.signupKeyHint')}</span>
-              )}
-            </label>
-          )}
-
-          {setupMode && (
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-sub">{t('setup.code')}</span>
-              <input
-                type="text"
-                value={setupCode}
-                onChange={(e) => setSetupCode(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                className="rounded-md border border-line bg-app px-3 py-2 font-mono text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              />
-              {errors.signupKey ? (
-                <span className="text-xs text-red-600">{errors.signupKey}</span>
-              ) : (
-                <span className="text-xs text-sub">{t('setup.codeHint')}</span>
-              )}
-            </label>
-          )}
-
-          {mode.data?.signupChecks && <BotCheckField value={website} onChange={setWebsite} />}
-          <SignupConsent onChange={setConsent} />
-
-          {serverError && <p className="text-xs text-red-600">{serverError}</p>}
-
-          <button
-            type="submit"
-            disabled={register.isPending || !consent.ready}
-            className="mt-1 flex items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-60"
-          >
-            {register.isPending && (
-              <Spinner size={16} className="border-white/40 border-t-white" />
-            )}
-            {t(submitKey)}
-          </button>
-          <SignupAgreementLine />
-        </form>
-        {!setupMode && <TrialFullLine />}
-
-        <p className="mt-4 text-center text-xs text-sub">
-          {t('register.haveAccount')}{' '}
-          <Link
-            to={`/login${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`}
-            className="text-accent hover:underline"
-          >
-            {t('auth.signIn')}
-          </Link>
-        </p>
-
-        <div className="mt-6 flex flex-col items-center gap-3">
-          <LegalLinks />
-          <LanguageSelect compact />
-        </div>
-      </div>
-    </div>
+        {mode.data?.signupChecks && <BotCheckField value={website} onChange={setWebsite} />}
+        <SignupConsent onChange={setConsent} />
+        {serverError && <Notice tone="danger">{serverError}</Notice>}
+        <Button type="submit" variant="primary" busy={register.isPending} disabled={!consent.ready}>
+          {t(submitKey)}
+        </Button>
+        <SignupAgreementLine />
+      </form>
+    </AuthScreen>
   )
 }

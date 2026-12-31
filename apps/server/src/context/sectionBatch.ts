@@ -2,8 +2,9 @@ import * as Y from 'yjs'
 import type { AnyBlock } from '../md/convert'
 import { INTRO_ANCHOR, splitSections } from './chunker'
 import type { Section } from './chunker'
-import { applySectionPatch, newReplaceBudget, readBlocks } from './sectionPatch'
-import type { EchoIndex, PatchMode } from './sectionPatch'
+import { applySectionPatch, blockOf, newReplaceBudget, readBlocks } from './sectionPatch'
+import type { EchoIndex, PatchMode, WrittenSection } from './sectionPatch'
+import { errorMessage } from '../errors'
 
 /**
  * patch_sections (docs/adr/1542-*): several section patches on one document, all or nothing.
@@ -37,8 +38,11 @@ export type BatchFailure =
   | { index: number; reason: 'not_found' }
   | { index: number; reason: 'invalid'; message: string }
 
+/** `edits`: which of them wrote into it. */
+export type BatchWritten = WrittenSection & { edits: number[] }
+
 export type BatchOutcome =
-  | { status: 'ok'; results: (Section | null)[]; sections: number }
+  | { status: 'ok'; results: (Section | null)[]; sections: number; written: BatchWritten[] }
   | { status: 'failed'; failures: BatchFailure[]; sections: Section[] }
 
 const refOf = (e: BatchEdit) => e.blockId ?? INTRO_ANCHOR
@@ -48,9 +52,10 @@ function findTarget(sections: Section[], e: BatchEdit): Section | undefined {
 }
 
 /** Runs every edit on `doc` in order; throws or returns the first failure without catching. */
-function runAll(doc: Y.Doc, edits: BatchEdit[]): { results: (Section | null)[]; sections: number; failure?: BatchFailure } {
+function runAll(doc: Y.Doc, edits: BatchEdit[]): { results: (Section | null)[]; sections: number; written: BatchWritten[]; failure?: BatchFailure } {
   const results: (Section | null)[] = []
   let sections = 0
+  let written: BatchWritten[] = []
   // one edit budget for the whole batch (docs/adr/2550-*), fresh per run so the dry run and the live run agree
   const budget = newReplaceBudget()
   for (let i = 0; i < edits.length; i++) {
@@ -59,13 +64,21 @@ function runAll(doc: Y.Doc, edits: BatchEdit[]): { results: (Section | null)[]; 
     try {
       out = applySectionPatch(doc, refOf(e), e.incoming, e.mode, undefined, e.echo, { budget })
     } catch (err) {
-      return { results, sections, failure: { index: i, reason: 'invalid', message: err instanceof Error ? err.message : String(err) } }
+      return { results, sections, written, failure: { index: i, reason: 'invalid', message: errorMessage(err) } }
     }
-    if (out.status !== 'ok') return { results, sections, failure: { index: i, reason: 'not_found' } }
+    if (out.status !== 'ok') return { results, sections, written, failure: { index: i, reason: 'not_found' } }
     results.push(out.section)
     sections = out.sections.length
+    // as the sections are after the last edit: a later one may rename or remove what an earlier one wrote
+    const now = new Map(out.sections.map((s) => [blockOf(s), s.version]))
+    for (const w of out.written) {
+      const old = written.find((x) => x.block === w.block)
+      if (old) old.edits.push(i)
+      else written.push({ ...w, edits: [i] })
+    }
+    written = written.flatMap((w) => (now.has(w.block) ? [{ ...w, version: now.get(w.block)! }] : []))
   }
-  return { results, sections }
+  return { results, sections, written }
 }
 
 export function applySectionBatch(doc: Y.Doc, edits: BatchEdit[]): BatchOutcome {
@@ -91,5 +104,5 @@ export function applySectionBatch(doc: Y.Doc, edits: BatchEdit[]): BatchOutcome 
   const live = runAll(doc, edits)
   // The copy ran the same edits on the same state; a live failure here would be a determinism bug.
   if (live.failure) throw new Error(`patch_sections: edit ${live.failure.index + 1} failed on the live document after the dry run`)
-  return { status: 'ok', results: live.results, sections: live.sections }
+  return { status: 'ok', results: live.results, sections: live.sections, written: live.written }
 }

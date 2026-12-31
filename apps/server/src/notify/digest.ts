@@ -7,6 +7,8 @@ import { flushNotifications, notify } from './engine'
 import { runMailDigests, sweepInstantMails } from './mailer'
 import { runSlackHousekeeping } from '../slack/notify'
 import { agentViaSql } from '../agentVia'
+import { openToAllSql, seesLogSql, seesPageSql } from '../sight'
+import { errorText } from '../errors'
 
 /**
  * Daily AI-edit summaries (docs/adr/1004-*), run from housekeeping.
@@ -42,8 +44,8 @@ export async function runAgentSummaries(now = new Date(), opts: { force?: boolea
       FROM due d
       JOIN page_changes c ON c.workspace_id = d.workspace_id AND ${agentViaSql(sql`c.via_client`)}
                          AND c.changed_at > d.since AND c.changed_at <= ${iso}::timestamptz
-                         AND (c.scope = 'shared' OR c.owner_id = d.user_id)
-      JOIN pages pg ON pg.id = c.page_id AND pg.deleted_at IS NULL AND (pg.scope = 'shared' OR pg.created_by = d.user_id)
+                         AND ${seesLogSql(sql`c`, sql`d.user_id`)}
+      JOIN pages pg ON pg.id = c.page_id AND pg.deleted_at IS NULL AND ${seesPageSql(sql`pg`, sql`d.user_id`)}
       JOIN workspace_members m ON m.workspace_id = d.workspace_id AND m.user_id = d.user_id
      WHERE (d.root_page_id IS NULL OR c.page_id IN (SELECT page FROM tree WHERE tree.pref = d.id))
        AND ${liveWorkspace(sql`d.workspace_id`)}
@@ -108,9 +110,9 @@ export async function runAgentWebhookDigests(now = new Date(), opts: { force?: b
     if (!claimed.length) continue
     const pages = (await db.execute(sql`
       SELECT c.page_id AS "pageId" FROM page_changes c JOIN pages p ON p.id = c.page_id
-       WHERE c.workspace_id = ${ws.id} AND ${agentViaSql(sql`c.via_client`)} AND c.scope = 'shared'
+       WHERE c.workspace_id = ${ws.id} AND ${agentViaSql(sql`c.via_client`)} AND ${openToAllSql(sql`c`)}
          AND c.changed_at > ${iso}::timestamptz - interval '1 day' AND c.changed_at <= ${iso}::timestamptz
-         AND p.deleted_at IS NULL AND p.scope = 'shared'
+         AND p.deleted_at IS NULL AND ${openToAllSql(sql`p`)}
        GROUP BY c.page_id ORDER BY max(c.seq) DESC LIMIT ${WEBHOOK_PAGES}
     `)) as unknown as { pageId: string }[]
     if (!pages.length) continue
@@ -135,6 +137,6 @@ export async function runNotificationHousekeeping(now: Date, log: (msg: string) 
       log(`[inkling] notifications: ${swept} delayed instant item(s) mailed, ${summaries} AI summaries, ${hooks} AI webhook digest(s), ${mails} digest mail(s)`)
     }
   } catch (err) {
-    log(`[inkling] notification housekeeping failed: ${String(err)}`)
+    log(`[inkling] notification housekeeping failed: ${errorText(err)}`)
   }
 }

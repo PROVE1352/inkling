@@ -3,6 +3,7 @@ import type { NotificationLevel, PageSubscriptionDTO, SetPageSubscriptionInput }
 import { ApiError } from '../api'
 import { usePageSubscription, useSetPageSubscription } from '../notificationsApi'
 import { useT, type TKey } from '../i18n'
+import { Choice } from './ui/Field'
 import { Spinner } from './Spinner'
 import { levelLabel } from './notifLevel'
 
@@ -83,29 +84,21 @@ export function PageFollowPanel({ pageId }: { pageId: string }) {
     <div className="flex flex-col gap-2" data-testid="page-follow">
       <div role="radiogroup" aria-label={t('follow.button')} className="flex flex-col">
         {CHOICES.map((c) => (
-          <label
+          <Choice
             key={c.value}
-            className="flex cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-hover"
-          >
-            <input
-              type="radio"
-              name={`follow-${pageId}`}
-              className="mt-0.5"
-              checked={choice === c.value}
-              disabled={set.isPending}
-              onChange={() => save(inputFor(c.value, own?.agentDigest ?? false))}
-            />
-            <span className="flex min-w-0 flex-col">
-              <span className="text-ink">{t(c.label)}</span>
-              {c.desc && <span className="text-sub">{t(c.desc)}</span>}
-            </span>
-          </label>
+            name={`follow-${pageId}`}
+            checked={choice === c.value}
+            disabled={set.isPending}
+            onChange={() => save(inputFor(c.value, own?.agentDigest ?? false))}
+            title={t(c.label)}
+            hint={c.desc && t(c.desc)}
+          />
         ))}
       </div>
-      <label className="flex cursor-pointer items-start gap-2 border-t border-line px-1.5 pt-2 text-xs">
+      <label className="flex cursor-pointer items-start gap-2.5 px-3 py-1.5 text-sm pointer-coarse:py-3">
         <input
           type="checkbox"
-          className="mt-0.5"
+          className="mt-[0.1875rem]"
           checked={own?.agentDigest ?? false}
           disabled={set.isPending}
           onChange={(e) => toggleDigest(e.target.checked)}
@@ -113,11 +106,11 @@ export function PageFollowPanel({ pageId }: { pageId: string }) {
         <span className="flex min-w-0 flex-col">
           <span className="text-ink">{t('follow.agentDigest')}</span>
           {data.agentDigest && !own?.agentDigest && (
-            <span className="text-sub">{t('follow.agentDigestInherited')}</span>
+            <span className="text-xs text-sub">{t('follow.agentDigestInherited')}</span>
           )}
         </span>
       </label>
-      <p className="border-t border-line px-1.5 pt-2 text-xs leading-relaxed text-sub">
+      <p className="px-3 text-xs leading-relaxed text-sub">
         {t('follow.effective', { level: levelLabel(data.effective.level) })} · {sourceLine(data.effective, t)}
         {data.implicit && data.effective.level !== 'nothing' && data.effective.level !== 'mute' && (
           <>

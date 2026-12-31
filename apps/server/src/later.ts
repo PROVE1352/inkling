@@ -12,6 +12,8 @@ import { memberOrGuestSql } from './pageGrants'
 import { pageInRangeSql } from './tokenRange'
 import { twoFactorBlockedSql } from './twoFactorPolicy'
 import { liveWorkspace } from './workspaceLive'
+import { notLimitedAwaySql, seesPageSql } from './sight'
+import { errorText } from './errors'
 
 /**
  * Later list and reminders (docs/adr/1410-*, 1411-*).
@@ -35,7 +37,7 @@ import { liveWorkspace } from './workspaceLive'
  */
 export function targetVisibleSql(userId: string): SQL {
   return sql`(p.id IS NOT NULL AND p.deleted_at IS NULL
-    AND (p.scope = 'shared' OR p.created_by = ${userId})
+    AND ${seesPageSql(sql`p`, userId)}
     AND ${memberOrGuestSql(sql`p.workspace_id`, userId)}
     AND ${liveWorkspace(sql`p.workspace_id`)}
     AND NOT ${twoFactorBlockedSql(sql`p.workspace_id`, userId)}
@@ -99,7 +101,8 @@ function toDto(r: LaterRow): LaterItemDTO {
 /**
  * The person's items (newest first, open or done) with the target joined live. `where` narrows
  * further (one id, one target key). Items of a workspace outside an agent connection's range or
- * blocked for that agent are left out entirely, not just redacted, and so are pages hidden from AI (docs/adr/2761-*).
+ * blocked for that agent are left out entirely, not just redacted, and so are pages hidden from AI (docs/adr/2761-*)
+ * and pages a limit keeps from the person (docs/adr/3012-*): they are back when the person sees the page again.
  */
 export async function readLater(
   userId: string,
@@ -107,7 +110,7 @@ export async function readLater(
 ): Promise<LaterListDTO> {
   const scope = sql`l.user_id = ${userId}
     ${q.workspaceId ? sql`AND l.workspace_id = ${q.workspaceId}` : sql``}
-    AND ${agentAllowedSql(sql`l.workspace_id`)} AND ${aiVisibleOr(sql`l.page_id`, userId)}`
+    AND ${agentAllowedSql(sql`l.workspace_id`)} AND ${aiVisibleOr(sql`l.page_id`, userId)} AND ${notLimitedAwaySql(sql`l.page_id`, userId)}`
   const state = q.state === undefined ? sql`` : q.state === 'done' ? sql`AND l.done_at IS NOT NULL` : sql`AND l.done_at IS NULL`
   const rows = (await db.execute(sql`
     SELECT l.id, l.kind, l.workspace_id AS "workspaceId", l.page_id AS "pageId", l.thread_id AS "threadId", l.anchor,
@@ -248,7 +251,7 @@ async function tick(): Promise<void> {
       const next = await nextDue()
       arm(next ? next.getTime() : Date.now() + LATER_SWEEP_MAX_WAIT_MS)
     } catch (err) {
-      log(`[later] reminder sweep failed: ${String(err)}`)
+      log(`[later] reminder sweep failed: ${errorText(err)}`)
       arm(Date.now() + 5_000)
     } finally {
       running = null

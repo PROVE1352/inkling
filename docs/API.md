@@ -21,6 +21,10 @@ Request validation schemas and DTO types are defined in `@inkling/shared` (packa
     token or AI connection, 1,200 for all of an account's, 300 for an address without a valid credential. Routes that state a limit
     of their own count that instead, per person or connection when they need a sign-in,
     per address when they do not or take an invite code.
+    Work on pages counts by size as well (docs/adr/3060-*): one for every 64 KB of a document's stored state, 16 at most. One person or
+    connection has 320 a minute for whole documents read by tools (`GET /pages/read`, `GET /pages/:id/export?format=md&notation=agent`), so 20 times
+    a page of 1 MB (`/pages/read` counts only pages of 64 KB or more), and 480 each for `POST /pages/:id/section` and `/sections`, 30 times such a page; an account's tokens and connections together four times that.
+    Every other `GET /pages/:id/export` (zip, plain or file notation, a database, a canvas): 20 a minute together.
     `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` (seconds) are on the answers, refusals
     included.
   - `message` is English. Clients localize by `code`; the web app translates known codes (and some exact messages)
@@ -53,11 +57,11 @@ Request validation schemas and DTO types are defined in `@inkling/shared` (packa
 | POST | `/api/auth/2fa/disable` | `{ password, code }` | `{ ok: true }` |
 | POST | `/api/auth/2fa/recovery-codes` | `{ password, code }` | `{ recoveryCodes }` (replaces the old set). |
 | POST | `/api/auth/logout` | - | 204 + cookie cleared. The session row is deleted. |
-| GET | `/api/auth/me` | - | `{ user: UserDTO }` / 401. Includes `origin`, `emailVerified` (true for delegated accounts), `locale: 'en' \| 'ko' \| null` (saved UI/email language; `null` = automatic), `twoFactor` (two-step verification on), `sidebar: SidebarPrefsDTO` (sidebar menu order / hidden menus, see [Sidebar menus](#sidebar-menus-per-user-docsadr1020-); `{ order: [], hidden: [] }` when never customized), and `pendingResetRequests` for admins. Restricted mode (0.22) adds `expiresAt` and `consentRequired` when they apply. |
+| GET | `/api/auth/me` | - | `{ user: UserDTO }` / 401. Includes `origin`, `emailVerified` (true for delegated accounts), `locale: 'en' \| 'ko' \| null` (saved UI/email language; `null` = automatic), `twoFactor` (two-step verification on), `sidebar: SidebarPrefsDTO` (sidebar menu order / hidden menus, see [Sidebar menus](#sidebar-menus-per-user-docsadr1020-); `{ order: [], hidden: [] }` when never customized), `passwordTemporary: true` while the password is one an admin issued, and `pendingResetRequests` for admins. Restricted mode (0.22) adds `expiresAt` and `consentRequired` when they apply. |
 | PATCH | `/api/auth/me/locale` | `{ "locale": "en" \| "ko" \| null }` | `{ "locale": "en" \| "ko" \| null }`. Requires a session. Saves the account's UI and email language (`null` = automatic: browser language / `DEFAULT_LOCALE`). Anything else → 400 `VALIDATION`. |
 | POST | `/api/auth/reset-password` | `resetPasswordSchema` `{ email, code, newPassword }` | `{ ok: true, disconnected?: [{ name, email }] }` (`disconnected`: the sign-in services the reset disconnected, docs/adr/2845-*). Code = a reset code from an admin or automatic email (single use, 24h), or the **maxUses=1** sign-up key that person registered with: for 30 days after sign-up, or until a confirmed address can be mailed a code; for the only admin, without an end (docs/adr/2840-*). A server busy with password checks answers 429 `RATE_LIMITED` with `Retry-After`, as sign-in and sign-up do (docs/adr/2844-*). A change that fails leaves the code usable. On success all of that account's sessions are deleted, remaining codes are revoked and pending requests are resolved. Failure (unknown account, delegated account, wrong code alike) → 400 `INVALID_RESET` with the same message. 10/min + blocking on accumulated failures. |
 | POST | `/api/auth/forgot-password` | `forgotPasswordSchema` `{ email, note? }` | Always `{ ok: true }` (never reveal whether the account exists). Only existing accounts are processed: verified email + mail enabled → a reset code email is sent automatically (in the background, at most one per 5 minutes). Otherwise (unverified, mail disabled, delegated account) → merged into a single pending row in `password_reset_requests` (refreshed at most once a minute). Input without `@` is treated as a delegated ID. 5/min. |
-| POST | `/api/auth/change-password` | `changePasswordSchema` `{ currentPassword, newPassword }` | `{ ok: true }`. Cookie sessions only (bearer → 403). Delegated account → 400 `DELEGATED_ACCOUNT`. Wrong current password → 400 `INVALID_PASSWORD`. All other sessions are deleted; only the current one remains. |
+| POST | `/api/auth/change-password` | `changePasswordSchema` `{ currentPassword, newPassword }` | `{ ok: true }`. Cookie sessions only (bearer → 403). Delegated account → 400 `DELEGATED_ACCOUNT`. Wrong current password → 400 `INVALID_PASSWORD`; the new one equal to it → 400 `SAME_PASSWORD`. All other sessions are deleted; only the current one remains. |
 | POST | `/api/auth/verify-email` | `{ token }` | `{ ok: true, email }`. Token is single use, 24h, and the email at send time must equal the account's email. Invalid → 400 `INVALID_TOKEN`. |
 | POST | `/api/auth/verify-email/send` | (cookie session) or `{ email, password }` | `{ ok: true, alreadyVerified? }`. Resend the verification email. Mail disabled → 501 `MAIL_DISABLED`. One per minute (429). |
 
@@ -132,7 +136,7 @@ Which top-of-sidebar menus a person shows and in what order, stored on the accou
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/api/workspaces/:id/pages` | - | `{ pages: PageMetaDTO[] }`: only `deleted_at IS NULL`, in tree order since 0.26 (pinned first, title order under a parent sorted by title; see "v0.26.0 changes"), before that `sortOrder asc, createdAt asc`. The client assembles the tree from `parentId`. |
-| POST | `/api/pages` | `createPageSchema` | `{ page: PageMetaDTO }`. If `parentId` is given it must be a live page in the same workspace (otherwise 400 VALIDATION). `sortOrder` = max among siblings + 1000. |
+| POST | `/api/pages` | `createPageSchema` | `{ page: PageMetaDTO }`. If `parentId` is given it must be a live page in the same workspace (otherwise 400 VALIDATION). `sortOrder` = max among siblings + 1000. `clientKey` (0.30, docs/adr/3040-*): 32 hex digits, browser sessions only (403 for tokens). The page id is derived from the key and the account, and the same key again answers with the page already made, also one in the trash (`deletedAt` set). 409 `CLIENT_KEY_USED` when it was made in another workspace. |
 | PATCH | `/api/pages/:id` | `updatePageSchema` | `{ page: PageMetaDTO }`. When `parentId` changes: same workspace, not itself, **not into its own descendants** (cycle prevention via a parent-chain check). Updates `updatedAt`, unless the body holds only `parentId` and `sortOrder` (0.29, docs/adr/2782-*). Only a `sortOrder` change inside a parent sorted by title → 409 `SORTED_BY_TITLE` (0.26). |
 | DELETE | `/api/pages/:id` | - | 204. Soft delete: sets `deleted_at` on the page and all its descendants (recursive CTE). |
 
@@ -385,14 +389,14 @@ Session cookie or MCP bearer (internal inject). Token numbers are estimates (ADR
 | GET | `/api/pages/:id/outline` | – | `{ page: {id, title, kind, workspaceId, updatedAt}, sections: [{anchor, headingPath, level, tokens, version}], tokens }` (non-doc pages: empty `sections`; `tokens` is the sum of the section's index parts; answered from the section index while it is current, docs/adr/1041-*) |
 | GET | `/api/pages/:id/section` | `ref` (anchor, heading text, heading path or heading block id), `maxChars?` | `{ page, section: {anchor, headingPath, level, version}, markdown, truncated, totalChars }`; unknown ref → 404 `SECTION_NOT_FOUND` listing valid anchors |
 | GET | `/api/pages/read` | `ids` (comma-separated, ≤ 20), `budget?` (default 8,000; since 0.29 more than 20,000 counts as 20,000, more than 30,000 is refused) | `{ pages: [{id, title, workspaceId, kind, updatedAt, markdown, tokens, truncated}], omitted: [{id, title, reason}], missing: [id], budget, usedTokens }`; invisible ids are only listed in `missing` |
-| POST | `/api/pages/:id/section` | `{ ref, markdown, mode: replace\|append\|prepend\|insert_after\|delete, baseVersion? }` | `{ ok, section: {anchor, headingPath, version} \| null, sections }`. Doc pages only. Version mismatch → 409 `SECTION_CONFLICT` with `error.current {anchor, headingPath, version, markdown}`, nothing written. replace/delete take a "Before AI edit" snapshot (≤ 1 per page per 2 min). 30/min A leading `v=` in `baseVersion` is ignored, as in `POST /api/pages/:id/sections` and `PATCH /api/pages/:id/props`. |
+| POST | `/api/pages/:id/section` | `{ ref, markdown, mode: replace\|append\|prepend\|insert_after\|delete, baseVersion? }` | `{ ok, section: {anchor, headingPath, version} \| null, sections }`. Doc pages only. Version mismatch → 409 `SECTION_CONFLICT` with `error.current {anchor, headingPath, version, markdown}`, nothing written. replace/delete take a "Before AI edit" snapshot (≤ 1 per page per 2 min). 120/min together with `/sections`, fewer on large pages A leading `v=` in `baseVersion` is ignored, as in `POST /api/pages/:id/sections` and `PATCH /api/pages/:id/props`. |
 
 ## Collection queries for agents (docs/adr/0934-*)
 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/pages/:id/collection/query` | Rows of a collection filtered/sorted/paged in SQL. Query: `filter` (compact syntax, see ADR 0934; `today` and the day of created / edited time are the server's, `TZ`, docs/adr/2740-*), `sort` ("Due desc, Title"), `fields` (JSON array or comma list, `*` = all), `limit` (1–200, default 25), `cursor` (opaque `nextCursor`), `describe=1` (schema only, adds `definitions`). Returns `{collection, workspaceId, fields, columns, rows: [{id, version, cells}], nextCursor}`. 400 `INVALID_QUERY` / `QUERY_TIMEOUT`. |
-| GET | `/api/pages/:id/row` | One collection row: `{collection, workspaceId, fields (definitions), columns, row: {id, title, version, cells}}`. 400 `NOT_A_ROW` for a page that is not a collection row. With `?raw=1`: `{collection, workspaceId, fields, row: {id, title, props}, refs, view, people?}` instead, where `props`, `refs`, `fields` and `people` (guests only) are what `GET /api/pages/:id/collection` answers for that row, and `view` is the `{columnOrder?, hiddenFields?}` of the first view that is not a form or chart (`null` when there is none). Page guests may read it when the collection is shared with them; without `raw=1` they get 403. ETag / 304 as for the collection. |
+| GET | `/api/pages/:id/row` | One collection row: `{collection, workspaceId, fields (definitions), columns, row: {id, title, version, cells}}`. 400 `NOT_A_ROW` for a page that is not a collection row. With `?raw=1`: `{collection, workspaceId, fields, row: {id, title, props, version?}, refs, view, people?}` instead, where `version` goes back as `baseVersion` of `PATCH …/props` (not for guests), `props`, `refs`, `fields` and `people` (guests only) are what `GET /api/pages/:id/collection` answers for that row, and `view` is the `{columnOrder?, hiddenFields?}` of the first view that is not a form or chart (`null` when there is none). Page guests may read it when the collection is shared with them; without `raw=1` they get 403. ETag / 304 as for the collection. |
 | PATCH | `/api/pages/:id/props` | (addition) optional `baseVersion` (row version from the two routes above). Mismatch → 409 `ROW_VERSION_CONFLICT` with `currentVersion`, nothing written. When `baseVersion` is sent the response also has `version`. |
 
 ## Edit lock and agent instructions (docs/adr/0970–0978)
@@ -601,7 +605,7 @@ Up to 200 fields per collection. docs/adr/0300, 0301.
 | GET | `/api/pages/:id/collection/row-options?q=&limit=` | Relation picker: visible rows of the collection `{ rows: RowRefDTO[], more }` (limit ≤ 200, default 50, title ILIKE) |
 | GET | `/api/pages/:id/collection/covers` | Gallery "first image": `{ covers: { rowId: '/files/<id>' } }` (first uploaded image per visible row) |
 | POST | `/api/pages/:id/collection/rows/batch` | `{ rows: [{ title?, props? }] }` 1–1000 rows, body ≤ 16 MB, one transaction. Values type-checked against fields; relation/rollup/unknown keys dropped. Collection cap 100 000 live rows → 400. → `{ rows: RowDTO[] }` |
-| PATCH | `/api/pages/:id/collection/rows/batch` | `{ rows: [{ id, title?, props? }] }` 1–1000. Merge like PATCH props (`null` deletes) in one SQL statement; only visible children of `:id` are touched → `{ updated }` |
+| PATCH | `/api/pages/:id/collection/rows/batch` | `{ rows: [{ id, title?, props? }] }` 1–1000. Merge like PATCH props (`null` deletes) in one SQL statement; only visible children of `:id` are touched → `{ updated }`. With `was: { title?, props? }` on a row, a cell written here that no longer holds that value is left as it is, and the answer also has `rows: [{ id, title, props }]`, the written cells as they were found. Only cells in `title` and `props` are compared and answered, never relation or computed ones or votes; `was` without anything to write → 400 |
 | GET / PUT / DELETE | `/api/pages/:id/collection/sheet-sync` | **Experimental `sheets-sync`** (404 when off). `PUT { url, keyColumn, titleColumn?, intervalMinutes? (5–1440, default 15), enabled? }`; `url` must start with `https://docs.google.com/spreadsheets/`. → `{ sync: SheetSyncDTO \| null }`. docs/adr/0306 |
 | POST | `/api/pages/:id/collection/sheet-sync/run` | **Experimental.** Sync now (6/min). Sheet errors → 400 with message; already running → 409 `SYNC_RUNNING` → `{ sync, stats: { inserted, updated, unchanged } }` |
 | GET | `/api/me/ical` | `{ ical: { active, createdAt, lastUsedAt } }` (never the token) |
@@ -952,15 +956,18 @@ Migrations `0040_v012_agent_ink_setting` (`workspaces.agent_ink_read`) and `0041
 | POST | `/api/suggestions/:id/accept` | `{ confirmChanged?: boolean }` | `{ suggestion }`. People only (browser session or personal API token; OAuth/MCP → 403 `PEOPLE_DECIDE`), edit access. 409 `SUGGESTION_CHANGED { preview }` when the section changed since the agent read it and `confirmChanged` is not set; 409 `SECTION_GONE { preview }`; 409 `SUGGESTION_DECIDED`. 30/min |
 | POST | `/api/suggestions/:id/reject` | | `{ suggestion }`. People only, edit access |
 | POST | `/api/suggestions/:id/withdraw` | | `{ suggestion }`. The author (agents too) |
-| POST | `/api/pages/:id/claims` | `{ section, ttlSeconds? }` (30–1800, default 300) | `{ claim: SectionClaimDTO }`. Bearer connections only (400 for browser sessions); doc pages; the caller must be able to edit or suggest there. 409 `SECTION_CLAIMED` when another connection holds it; 429 `TOO_MANY_CLAIMS` above 20 live claims per connection. 60/min |
-| DELETE | `/api/pages/:id/claims` | `section` | `{ released: boolean }` |
+| POST | `/api/pages/:id/claims` | `{ section?, ttlSeconds? }` (30–1800, default 300) | `{ claim: SectionClaimDTO }`. Bearer connections only (400 for browser sessions); doc pages; the caller must be able to edit or suggest there. 409 `SECTION_CLAIMED` when another connection holds it; 429 `TOO_MANY_CLAIMS` above 20 live claims per connection. 60/min Without `section` the page must be a database row (docs/adr/3080): needs edit rights, default 600 s, answers `{ claim: RowClaimDTO, was: RowClaimDTO \| null }` (`was`: the claim that ran out and was taken over); 409 `ROW_CLAIMED { claim }` when another agent holds it, or another person's ran out less than a day ago |
+| DELETE | `/api/pages/:id/claims` | `section?` | `{ released: boolean }`. Without `section`: the claim on the row. A browser session releases any row claim of that person's agents, an owner's or admin's any row claim |
 
 `SuggestionDTO { id, pageId, workspaceId, anchor, headingPath, blockId, mode: replace|append|prepend|insert_after|delete|page_replace|page_append, origin: 'asked'|'lock'|'policy', status: open|accepted|rejected|superseded|withdrawn, markdown, baseVersion, author { id, name }, via, createdAt, decidedBy, decidedAt, rule, reviewReason, autoAt, applied?, preview? }`. `SectionClaimDTO { pageId, anchor, blockId, by, userId, mine, expiresAt }`. At most 100 open suggestions per page.
 
 Changed:
 - `POST /api/pages/:id/section` takes `suggest?: boolean`. Answers `202 { suggestion }` when the change was kept as a suggestion (asked, or the agent edit policy or lock of the page). For bearer connections, 409 `SECTION_CLAIMED { claim }` when another connection claims the section (suggestions are not stopped by claims).
 - `POST /api/pages/:id/content` answers `202 { suggestion }` where agent edits become suggestions (`page_replace` / `page_append`); `mode: replace` gets 409 `SECTION_CLAIMED` while another connection claims a section of the page.
+- `POST /api/pages/:id/section`, `/sections` and `/content` (replace) add `tableLoss: { tables: [before, after], rows: [before, after] }` when the write took three or more
+  table rows, or a whole table, out of the page (docs/adr/3122-*).
 - `GET /api/pages/:id/outline` adds `claims` and `GET /api/pages/:id/section` adds `claim` when there are live claims.
+- Row claims: agent writes to a row another agent has claimed (`PATCH /api/pages/:id/props`, `PATCH /api/pages/:id` with title, parent or scope, `DELETE /api/pages/:id`, `PATCH /api/pages/:id/collection/rows/batch`) answer 409 `ROW_CLAIMED`; an undo leaves the row out (`locked`). `RowClaimDTO { pageId, by, mine, samePerson, ended, expiresAt, agent?, run? }`. `SectionClaimDTO`, `SuggestionDTO`, `RowHistoryCallDTO` and team claims add `agent?` (the worker's name) and `run?` (its task is known); team claims also `row?`, `ended?` (docs/adr/3081).
 - `NotificationType` `approval_request` (to the page's owner, else its creator, for a new suggestion) and `approval_result` (to the author of a decided suggestion; an agent inbox kind) now have producers (docs/adr/1534-*).
 
 ### Saving tokens (docs/adr/1540–1543)
@@ -994,7 +1001,7 @@ Changed:
 - `GET /api/changes` is unchanged; the long-poll `wait` exists only on the MCP tool (docs/adr/1551-*).
 
 ### MCP tools
-New: `catch_up(workspaceId?, since?, budget?, peek?)`, `read_ink(pageId, top?, height?, scale?)`, `list_versions`, `diff_versions`, `read_file`, `list_trash`, `list_suggestions(pageId?)` (read); `patch_sections(pageId, edits, suggest?)`, `create_collection(workspaceId, title, fields[], parentId?, private?)`, `update_fields(collectionId, add?, change?, remove?, order?)`, `restore_version`, `restore_page`, `withdraw_suggestion(id)`, `claim_section(pageId, section, minutes?)`, `release_section(pageId, section)` (write, refused for read-only connections). New arguments: `read_page(…, known?, knownSections?)`, `read_pages(…, known?)`, `list_pages` / `search` `format: "compact"`, `patch_section(…, suggest?)`, `changes_since(…, wait?)` (0–25 s, only with a cursor; over the per-process (256) or per-connection (4) limit of waiting calls, or during shutdown, the answer comes at once and starts with `wait skipped: …`). Details: [MCP.md](MCP.md).
+New: `catch_up(workspaceId?, since?, budget?, peek?)`, `read_ink(pageId, top?, height?, scale?)`, `list_versions`, `diff_versions`, `read_file`, `list_trash`, `list_suggestions(pageId?)` (read); `patch_sections(pageId, edits, suggest?)`, `create_collection(workspaceId, title, fields[], parentId?, private?)`, `update_fields(collectionId, add?, change?, remove?, order?)`, `restore_version`, `restore_page`, `withdraw_suggestion(id)`, `claim_section(pageId, section, minutes?)`, `release_section(pageId, section)` (write, refused for read-only connections). New arguments: `read_page(…, known?, knownSections?)`, `read_pages(…, known?)`, `list_pages` / `search` `format: "compact"`, `patch_section(…, suggest?)`, `changes_since(…, wait?)` (0–25 s, only with a cursor; over the per-process (256), per-account (64) or per-connection (16) limit of waiting calls, or during shutdown, the answer comes at once and starts with `wait skipped: …`). Details: [MCP.md](MCP.md).
 
 ## v0.13.0 additions
 
@@ -1066,17 +1073,37 @@ People only (browser session or personal API token; agent connections → 403 `P
 | GET | `/api/pages/:id/changes` | `before?` (seq), `limit?` (1–100, default 20) | `{ items: ActivityItemDTO[], next }`: the page's own change log, newest first; each item has `revert` (below) |
 | GET | `/api/pages/:id/section-provenance` | | `{ sections: SectionProvenanceDTO[] }`: the newest change of each current section (heading marks, docs/adr/1627-*). Members only (guests 403); not a document page → `[]` |
 | POST | `/api/changes/:seq/revert` | `{ dryRun? }` | `RevertResultDTO`. One change; edit access to its page. 404 when the change or its page is not visible. 30/min |
-| POST | `/api/pages/:id/revert` | `{ seqs? (1–200) \| via, actorId?, since?, until?, dryRun? }` | `RevertResultDTO`. Given changes, or one agent's (`via` = client name, `actorId` narrows to one member's connection) on the page in a period; `seqs` or `via` is required (400 otherwise). 30/min |
-| POST | `/api/workspaces/:id/revert` | `{ via, actorId?, since, until?, dryRun? }` | `RevertResultDTO`. One agent's changes in the workspace; owners and admins. Each page is written all or nothing; locked pages are reported. 10/min |
+| POST | `/api/pages/:id/revert` | `{ seqs? (1–200) \| via, actorId?, agent?, run?, since?, until?, dryRun? }` | `RevertResultDTO`. Given changes, or one agent's (`via` = client name, `actorId` narrows to one member's connection) on the page in a period; `seqs` or `via` is required (400 otherwise). 30/min |
+| POST | `/api/workspaces/:id/revert` | `{ via, actorId?, agent?, run?, since, until?, dryRun? }` | `RevertResultDTO`. One agent's changes in the workspace; owners and admins. Each page is written all or nothing; locked pages are reported. 10/min |
 
-`RevertResultDTO { dryRun, pages: [{ pageId, title, written, error?: { code, message }, changes: [{ seq, kind, anchor,
-headingPath, via, actor, changedAt, outcome, applied, conflicts: [{ wanted, now, reason: 'overlap' | 'no_source' }],
-plainText, reason? }] }], totals: { pages, changes, applied, partial, conflicts, unsupported, noop }, truncated }`.
-`outcome`: `applied` | `partial` | `conflict` | `noop` | `unsupported`; `reason` (unsupported): `large` | `page_event` |
+| POST | `/api/changes/:seq/revert` | `{ dryRun?, expect? }` | `RevertResultDTO`. One change; edit access to its page. 404 when the change or its page is not visible. 30/min |
+| POST | `/api/pages/:id/revert` | `{ seqs? (1–200) \| via, actorId?, since?, until?, include?, dryRun?, expect? }` | `RevertResultDTO`. Given changes, or one agent's (`via` = client name, `actorId` narrows to one member's connection) on the page in a period; `seqs` or `via` is required (400 otherwise). 30/min |
+| POST | `/api/workspaces/:id/revert` | `{ via, actorId?, since, until?, include?, dryRun?, expect? }` | `RevertResultDTO`. One agent's changes in the workspace; owners and admins. Each page is written all or nothing; locked pages are reported. 10/min |
+
+`RevertResultDTO { dryRun, plan?, changed?, pages: [{ pageId, title, written, error?: { code, message }, changes: [{ seq, kind, anchor,
+headingPath, via, actor, changedAt, outcome, applied, conflicts: [{ wanted, now, reason: 'overlap' | 'no_source' | 'in_pieces' | 'other_half' }],
+plainText, texts: [{ now, then }], textsOmitted?, caution?, reason? }] }], totals: { pages, changes, applied, partial,
+conflicts, unsupported, noop, leftOut }, truncated }`.
+`outcome`: `applied` | `partial` | `conflict` | `noop` | `unsupported` | `left_out`; `reason` (unsupported): `large` | `page_event` |
 `moved` | `heading_only` | `section_gone` | `section_exists` | `no_source` | `too_complex`. At most 300 changes per call
 (`truncated` when more matched; call again). Each written page gets a "Before revert" version first; the revert is an
 ordinary change of the person, audited as `page.changes_reverted` (`before.seqs`, `before.via`, `after.seqs`,
 `after.conflicts`).
+
+`texts` are the places a change's revert touches, as light Markdown: what is there now and what will be (either may be empty;
+left out with `textsOmitted` beyond 1,000,000 characters). `caution` says that a revert may take someone else's text
+(docs/adr/2936-*): `authors` (the log does not vouch that all of it is its author's: written before the version after 0.29.1, or by
+several people), `moved` (it brought the text from another place of the page, and that side is not reverted too) or
+`maybe_moved` (the same cannot be ruled out: another section that changed is too large for the log to have its text). A call
+with `via` leaves such changes out (`left_out`, with the `texts` they would take) unless `include` (up to 300 seqs) names
+them; changes given by `seqs` or `/changes/:seq` are reverted, with the `caution`. The conflict reason `in_pieces`: a row from
+before docs/adr/2938-* holds a long paragraph in pieces, and no version has it whole. `other_half`: the change moved this text inside
+the section, and the other end of the move stays; a move is undone whole or not at all.
+
+A preview has `plan`, a mark of what it says. Sent as `expect` with the same request, it holds the run to that preview: when the
+result would be another one (someone edited the text, or the agent wrote more), nothing is written, and the answer is the new preview
+with `changed: true` and its own `plan`. Of several pages, one that changes while the others are written is left alone (`error`
+`REVERT_CHANGED`). Without `expect` the run is written as before, and the answer says what it did.
 
 `GET /api/workspaces/:id/activity` and `GET /api/pages/:id/changes` items gain `revert: { revertable, revertedBy: { name,
 at } | null, isRevert }`.
@@ -1213,12 +1240,12 @@ replay table; a failed check is 401 without detail):
 | POST | `/api/collection-views/:id/form-link` | – | Turn the public link on (owners and admins; 403 otherwise; 400 private collection or not a form; 403 `PUBLIC_SHARING_DISABLED`). Idempotent. Audit `form.published` |
 | DELETE | `/api/collection-views/:id/form-link` | – | Turn it off (owners and admins, or anyone who can edit the collection). Audit `form.unpublished` |
 | GET | `/api/public/forms/:token` | – (no session) | `PublicFormDTO { title, description, submitLabel, successMessage, fields: [{ key, name, type, required, description, options? }], honeypot }`. 60/min per IP. `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer` |
-| POST | `/api/public/forms/:token` | `{ values: { [key]: answer }, website?: "" }` (strict; `website` is the honeypot) | `{ ok: true }`. 400 `FORM_INVALID` (`fields: { key: "required" \| "invalid" }`), 404 closed or unknown link, 413 over 32 KiB, 429 `RATE_LIMITED` (10/min per IP, or 300/hour for the form) |
+| POST | `/api/public/forms/:token` | `{ values: { [key]: answer }, website?: "" }` (strict; `website` is the honeypot), or `byName: { [property name]: answer }` in place of `values` (docs/adr/3165-*; the title is `title`). May be called from pages of any site, without credentials (CORS; the only such route under `/api`) | `{ ok: true }`. 400 `FORM_INVALID` (`fields: { key: "required" \| "invalid" }`; with `byName` the keys are names, and `"unknown"` = not asked for, `"ambiguous"` = two questions have the name), 404 closed or unknown link, 413 over 32 KiB, 429 `RATE_LIMITED` (10/min per IP, or 300/hour for the form) |
 
 Answers: text string ≤ 5,000 characters; number (or a numeric string); select/multiSelect option id or name; date
 `YYYY-MM-DD`; checkbox `true`/`"on"`; url ≤ 2,000 characters without spaces. Person, relation and formula properties
 are never taken from a public answer. The web page is `/f/:token`; it shares no route or gate with page links
-(`/api/public/:token`). A guessed token counts as a failure for the IP ban (reason `form-token`).
+(`/api/public/:token`). A guessed token counts as a failure for the IP ban (reason `form-token`; the same one from the same IP once a window).
 
 A public answer is made as the member who turned the link on, with `via = "public form"` (`pages.created_via`,
 `page_changes.via_client`). It counts as a person's input (docs/adr/1870-*):
@@ -1287,12 +1314,17 @@ New routes (members only; guests 403):
 - `GET /api/workspaces/:id/agent-connections` → `{ connections: WorkspaceConnectionDTO[] }` with `{ ref, key, userId,
   userName, client, kind: 'grant' | 'token', lastUsedAt }`: live connections of members (not expired, range includes
   the workspace, not blocked there). `ref` = `<userId>/grant:<id>`.
+- `PUT /api/pages/:id/run-seen` (web app only) → 204: the caller has looked at a goal their agent closed. Until then the entry in `runs[]` of the
+  next route has `unseen: true`, for that person only (docs/adr/3163-*).
 - `GET /api/workspaces/:id/team-agents?since=<ISO>` → `TeamAgentsDTO { since, now, totals: { claims, openSuggestions,
   edits, created, suggestions, reverted }, people: [{ userId, name, claims[], suggestions[], agents[] }] }`; `since`
   defaults to 24 h, at most 7 days back. Claims `{ pageId, pageTitle | null, anchor | null, hidden, connection, client,
   expiresAt, ttlSeconds }`; suggestions `{ id, pageId, pageTitle | null, anchor | null, hidden, mode, client,
   createdAt }`; agents `{ client, connections[], edits, created, suggestions, reverted, recentPages[{ pageId,
-  title | null, hidden, at }], lastAt }`. Rate limit 60/min.
+  title | null, hidden, at }], lastAt }`. Rate limit 60/min. Since 0.37 also `runs: TeamRunDTO[]` (docs/adr/3130): goals of
+  agents on task boards, `{ id, taskId, title, boardId, userId, person, client, connection | null, done, tasks, left, blocked,
+  stopped, questions, asked[], lastAt, shown[{ id, title, state: 'todo' | 'doing' | 'blocked' | 'review' | 'done', questions,
+  claim? }] }`; `asked` holds the thread ids of the questions to the caller. Only of rows the caller sees, the counts too.
 
 Changed (additive):
 - `POST /api/pages/:id/comments` body: `mentionConnections?: string[]` (≤ 10; `<userId>/grant:<id>`, `grant:<id>`,
@@ -1617,10 +1649,14 @@ tokens) get 403.
 
 | Method | Path | Answer |
 |---|---|---|
-| GET | `/api/pages/:id/sync-check` | `{ gen: number, canEdit: boolean, trashed: boolean, sv: string, needs?: number }` (`needs` and `?schema=` since 0.20, see "v0.20.0 additions") for the browser before it syncs a device copy. `gen` the page's document generation; `canEdit` whether the caller may edit the body now (lock, people rows, guest level; false when trashed); `trashed` the page is in the trash (a trashed page the caller could see answers 200 instead of 404); `sv` the base64 Yjs state vector of the live document (or of `page_docs`). Browser session only (403 for tokens); members and guests, as on the collaboration socket. 404 when the page is not visible or not a document; 403 not a member or guest of the workspace, or `TWO_FACTOR_REQUIRED`. `Cache-Control: no-store` |
+| GET | `/api/pages/:id/sync-check` | `{ gen: number, canEdit: boolean, trashed: boolean, sv: string, needs?: number }` (`needs` and `?schema=` since 0.20, see "v0.20.0 additions") for the browser before it syncs a device copy. `gen` the page's document generation; `canEdit` whether the caller may edit the body now (lock, people rows, guest level; false when trashed); `trashed` the page is in the trash (a trashed page the caller could see answers 200 instead of 404); `sv` the base64 Yjs state vector of the live document (or of `page_docs`). Browser session only (403 for tokens); members and guests, as on the collaboration socket. With `?state=1`, on a canvas the caller may edit, also `state`: the document as a base64 Yjs update (docs/adr/3146-*). 404 when the page is not visible or neither a document nor a canvas (canvases: docs/adr/3144-*); 403 not a member or guest of the workspace, or `TWO_FACTOR_REQUIRED`. `Cache-Control: no-store` |
 
 - Collaboration socket: right after authentication the server sends the stateless message `{"t":"gen","gen":<n>}` on
   the page's channel, and again to every open client when the generation changes. Clients ignore unknown `t`.
+- Stored edits (docs/adr/3110-*): the first `gen` message of a connection carries `stored`, the base64 state vector of the document in the database (a later one
+  has `bump: true` instead). A client that sends the stateless message `{"t":"stored?","n":<number>}` gets `{"t":"stored","n","stored"}` once everything the document
+  held when it asked is in the database; `"now": true` asks for a store at once (at most one a second per page). One open question per connection, the last counts.
+  `sync-check` has `stored` too while the open document is ahead of the database.
 - The generation goes up on a version restore, an AI-edit revert, a split and a full-body rewrite
   ([ADR 2201](adr/2201-document-generation-and-the-sync-gate.md)).
 
@@ -1651,7 +1687,7 @@ Browser session only.
 | POST | `/api/collections/:id/automations` | `{ name (1–80), enabled?, trigger, condition?, actions }` → `{ automation }`. Browser session only; edit access to the database (as `PUT /pages/:id/collection/fields`); 400 when a field, database or webhook does not fit; at most 20 rules per database; 30/min. The saver becomes the author |
 | PATCH | `/api/collections/:id/automations/:ruleId` | a partial body → `{ automation }`. `{ enabled: false }` alone keeps the author; anything else (turning on included) makes the caller the author and checks the rule again; turning on resets the failure streak. Browser session only |
 | DELETE | `/api/collections/:id/automations/:ruleId` | 204. Browser session only |
-| GET | `/api/collections/:id/automations/runs?automationId=&limit=` | `{ runs: AutomationRunDTO[] }`, newest first, `limit` 1–100 (default 50): `status` `ok` / `failed` / `skipped`, `failedAction` (0-based), `error`, `actorName`, `depth`, `rowTitle` (null when the row is gone) |
+| GET | `/api/collections/:id/automations/runs?automationId=&limit=` | `{ runs: AutomationRunDTO[] }`, newest first, `limit` 1–100 (default 50): `status` `ok` / `failed` / `skipped`, `failedAction` (0-based), `error` (in full for the person the rule ran as, in the browser; for everyone else a code and a fixed sentence, docs/adr/3018-*), `actorName`, `depth`, `rowTitle` (null when the row is gone) |
 | GET | `/api/workspaces/:id/webhook-targets` | `{ targets: [{ id, kind, label, enabled }] }` (`label` is the host); members |
 | POST | `/api/pages/:id/button-webhook` | `{ blockId, webhookId }` → `{ ok: true }`; members who can see the page; 10/min. 409 `BUTTON_NOT_SAVED` when the stored page has no such button with that hook (the collaboration store writes a few seconds after typing), 409 `WEBHOOK_OFF`, 429 `RATE_LIMITED` when the workspace's webhook queue is full |
 
@@ -1689,24 +1725,24 @@ Browser session only.
   (Korean "출처" / "저장한 날") after the creator's language.
 - Web route `/clip?title=&text=&url=`: the save screen. It saves nothing by itself.
 
-### Workspace groups and archive (docs/adr/2300–2305)
+### Workspace groups and archive (docs/adr/2300–2305, 3171)
 
 Browser session only, reads included. A workspace id must be one the caller can open (a member of a live workspace,
 or a guest), else 404. Another person's group is 404.
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
-| GET | `/api/me/workspace-groups` | – | `{ groups: [{ id, name, collapsed }] }` in the person's order |
-| POST | `/api/me/workspace-groups` | `{ name }` (1–40 characters, trimmed; at most 50 groups) | `{ group }` |
+| GET | `/api/me/workspace-groups` | – | `{ groups: [{ id, name, collapsed, parentId? }] }` in the person's order, each group before the ones inside it (`parentId` since 0.42, absent at the top) |
+| POST | `/api/me/workspace-groups` | `{ name, parentId? }` (1–40 characters, trimmed; at most 50 groups, 3 levels) | `{ group }` |
 | PATCH | `/api/me/workspace-groups/:id` | `{ name?, collapsed? }` | `{ group }` |
-| DELETE | `/api/me/workspace-groups/:id` | – | 204; its workspaces become ungrouped (appended), their archive state is kept |
-| PUT | `/api/me/workspace-groups/order` | `{ ids }` (≤ 50) | `{ groups }`; groups not listed keep their order after the listed ones |
-| POST | `/api/me/workspace-groups/:id/archive` | `{ archived }` | `{ count }` (every workspace in the group) |
+| DELETE | `/api/me/workspace-groups/:id` | – | 204; its workspaces and the groups inside it go up one level (at the top the workspaces become ungrouped), workspaces are appended there, their archive state is kept |
+| PUT | `/api/me/workspace-groups/order` | `{ ids, parentId? }` (≤ 50) | `{ groups }`; groups not listed keep their order after the listed ones. With `parentId` (null = the top) the listed groups move into that one with what is inside them; 400 into itself or past the third level |
+| POST | `/api/me/workspace-groups/:id/archive` | `{ archived }` | `{ count }` (every workspace in the group and in the groups inside it) |
 | PATCH | `/api/me/workspaces/:id/listing` | `{ archived?, groupId? }` (null = no group; moving appends) | `{ listing }` |
 | PUT | `/api/me/workspace-order` | `{ groupId, ids }` (≤ 500) | 204; the listed workspaces join the group at these positions |
 
 - `GET /api/workspaces`: each workspace the caller arranged adds `listing?: { archived?: true, groupId?, group?,
-  position? }`. The list order is unchanged.
+  groupPath?, position? }`. The list order is unchanged. `groupPath` ("Contests / Done") only for a group inside another one.
 - `GET /api/search` and `GET /api/context` without `workspaceId` add `archived: [{ id, name }]` when they left the
   caller's archived workspaces out. A connection limited to some workspaces searches its range; the archive does not
   apply to it.
@@ -2474,3 +2510,114 @@ Migration 0070 (table `row_votes`). docs/adr/2900-* to 2904-*.
 - A vote does not change `updatedAt`, the row version, the change feed, notifications or webhooks. Only the ETags of this database
   (`GET …/collection`, `GET …/row?raw=1`) change. Whoever read the database within the last 45 s gets `{"t":"votes","id":"<databaseId>"}` on their `inbox:`
   channel and reads it again: at most twice a second, less often for a database of more than 500 rows (1 ms a row, at most 5 s).
+
+## Files in databases
+
+No migration. docs/adr/2952-*.
+
+- **Property type `files`**: `props[<fieldId>]` is `[{ url: '/files/<id>', mime, name }]`, at most 20. Upload with `POST /api/files?workspaceId=&pageId=<row id>`,
+  then `PATCH /api/pages/:id/props` with the whole list. An item may be sent as the id, `/files/<id>` or `{ url }`; the server writes name and type.
+  `[]` and `null` empty the cell. A file taken out stays with the row.
+- **Refused**: 400 `FILE_NOT_FOUND` for a file that is not in the workspace or that the caller cannot see (a file already in the row's cells
+  passes); 400 `FILES_LIMIT`; 400 `VALIDATION` for a value that is no list or for any other address; 403 `GUEST_FILES` for a guest.
+- `PATCH …/collection/rows/batch` checks lists the same way and leaves out a value that is no list. New rows (`…/rows`, `…/rows/batch`) and row
+  templates take no files; `…/rows/many` answers 400 `ROWS_INVALID`.
+- Who may read `GET /files/:id` is unchanged: whoever sees the page the file belongs to, here the row.
+- **Filters**: `empty`, `notEmpty`. A rollup over files only counts. `ViewConfig.cardCover` also takes `field`, with `coverFieldId` = a files property.
+
+## v0.35.0 changes: history and undo of database rows
+
+One additive migration (table `row_changes`). Existing answers stay as they are. Decisions: [ADR 2820](adr/2820-old-and-new-values-of-rows-are-kept-in-their-own-table.md) to
+[2823](adr/2823-an-undo-never-overwrites-what-came-after.md).
+
+- **`GET /api/pages/:id/row-history?before&limit&call`** (`:id` = a row or a database) → `RowHistoryDTO { collectionId, calls, refs, next, behind? }`, newest call first, `limit` 1–50
+  (20), `before` = `next` of the page before. A call is one MCP tool call, one request or one automation run: `{ call, at, actor, via, agent?, source: "web" | "mcp" | "api" | "automation",
+  undoOf, undone, mine, rowCount, rows }`. `rows` are its first 5 rows, with `call=<id>` up to 200 of this one:
+  `{ pageId, title, trashed, event: "changed" | "added" | "trashed" | "restored", cells, deletedProperties? }`. A cell is `{ fieldId, name, type, before, after, beforeText, afterText, gone?, blocked? }`;
+  `blocked` says why it cannot go back now. Members and their connections; guests 403. 400 `NOT_A_ROW` for any other page. Only what the caller sees now is listed and counted.
+  `agent` is the run or worker inside the connection as it named itself (at most 80 characters): a label, not an identity (MCP: `as`, docs/adr/3081).
+  `behind: true`: the newest changes are still being stored (the answer waits for them up to 2 s); ask again in a few seconds.
+- **`POST /api/pages/:id/row-history/undo`** `{ call: <id> | "last", rowId?, fields? }` → `RowUndoResultDTO { call, undoCall, cells, rowsTrashed, rowsRestored, skippedCount,
+  skipped: [{ pageId, title, field?, reason }] }`. A cell goes back only if it still holds what the call wrote; the rest is in `skipped` (`changed`, `already`, `property_deleted`,
+  `type_changed`, `value_gone`, `too_large`, `locked`, `has_subpages`). `undoCall` is the undo's own call, null when nothing was written. A connection undoes only its own calls (403
+  `ROW_CHANGE_NOT_YOURS`); 404 `ROW_CHANGE_NOT_FOUND` for a call that is not here or no longer kept; 409 `ROW_HISTORY_BEHIND` (Retry-After 3) while the change is still being stored, nothing was undone. A cell another call has written since is `changed`,
+  also when it holds the same value; a later change that was undone does not count. Starts no automation and sends no assignment.
+- Kept 90 days (`ROW_HISTORY_RETENTION_DAYS`), at most 500 lines of one row.
+
+## v0.40.0 changes: what was written from what
+
+[ADR 3160](adr/3160-a-write-may-name-the-pages-it-rests-on.md)–[3162](adr/3162-readers-are-told-what-changed-and-what-they-may-open.md).
+
+- `PATCH /api/pages/:id/props`, `POST /api/pages/:id/collection/rows/many` (for all rows, or in one of `rows`), `POST /api/pages/:id/section` and `…/sections` take
+  `from?: { id, section? }[]` (at most 10 documents or rows, 200 different pages in one call; `[]` forgets). 404 `PAGE_NOT_FOUND` for one that is not there or not the caller's to open;
+  nothing is written. The answer has `basisChanged` when a source changed after this connection had read it, and `basisLost: true` when the text of a section was written but its sources could not be kept. Large sources count in the limit of pages read, 429 as there.
+- **`GET /api/pages/:id/basis`** → `BasisDTO { sources: [{ id, workspaceId, title, anchor?, changed, changedAt, changedIn, section }] }`: what the row or page was written from (`section: null`) and its sections.
+  Members and their connections; guests 403. Sources the caller may not open are left out without a word; of the others the newest ten for the row and for each section.
+
+## v0.35.0 changes: questions of agents
+
+Migration 0075 (table `comment_questions`, `user_notification_settings.questions_off`). docs/adr/3070-* to 3074-*. All additive.
+
+- **`POST /api/pages/:id/comments`** `options?: string[]` (1 to 4, up to 40 characters each): asks the person whose token it is. Tokens only
+  (a browser session: 400), new threads only (with `threadId`: 400). The same happens without options when `mentionUserIds` has the token's own
+  person. The answer has `comment.question`. Refused, nothing written: 403 `QUESTION_NOT_ALLOWED` (suggest-only connection, questions turned off),
+  409 `QUESTION_LIMIT` (5 open or 20 in 24 hours for this connection). Without options the comment is posted in these cases and `notAsked` says why.
+- **`POST /api/pages/:id/comments`** `choice?: 0–3` with `threadId`: picks an option. The server posts the option's text as the reply and ignores
+  `body`. Browser session only (tokens: 403), for the person asked and members the question names (others: 403). 409 `QUESTION_ANSWERED` when it has
+  an answer, 409 `QUESTION_CLOSED` when the thread is resolved; nothing is written. A reply of these people without `choice` is an answer as well.
+- **`GET /api/pages/:id/comments`**: the first comment of a question has `question: { options, client, answer: { commentId, option | null, byName } | null,
+  mayAnswer }`.
+- **`GET /api/threads`**: `questions?: [{ threadId, pageId, pageTitle, blockId, text, options, client, ofOther, createdAt }]`, what waits for the caller,
+  oldest first (at most 50). They count towards `unread` and are not in `threads`.
+- **`GET /api/pages/:id/collection`** and `GET /api/pages/:id/row?raw=1`: `openQuestions?: number` on a row while a question about it waits.
+  `GET /api/pages/:id/collection/query`: `questionOpen?: string[]`, row ids.
+- **`GET /api/connections/questions`** → `{ off: string[] }`, `PUT` `{ connection, on }`: which of my connections may not ask me. Browser session
+  only (403); a connection that is not mine: 404.
+- `NotificationType` `agent_question` (bell, push group `approval`, mail; passes mute) and `question_answer` (inbox kind `reply`; lists `threadId` and
+  `question`, and `excerpt` is the whole answer).
+- `PATCH` and `DELETE /api/comments/:id` with a token in the thread of a question: 403 `QUESTION_THREAD`, except that the connection that asked may
+  resolve it, or delete it while it has no answer, and any may resolve it once it is answered.
+- `POST /api/notifications/read`, `/api/threads/:id/read` and `/api/pages/:id/threads/read` with a token leave `agent_question` items unread.
+
+## v0.36.0 changes: roles and limited pages
+
+Migration 0077 (tables `workspace_roles`, `workspace_role_members`, `page_limits`, `page_limit_roles`; `pages.scope` can be `limited`). docs/adr/3012-*
+to 3018-*. All routes here are **browser session only** (tokens and AI connections 403), 404 for a page or role the caller cannot see.
+
+- `GET /api/workspaces/:id/roles` (members; guests 403) → `{ roles: [{ id, name, color, memberIds, pages: [{ id, title }] }] }`; `pages`: those that name the role, among
+  those the caller sees. `POST` `{ name (1–60), color? }` → `{ role }`; `PATCH /api/roles/:id` `{ name?, color? }` → `{ role }`; `DELETE /api/roles/:id`: no page opens. Owners and admins.
+  409 `ROLE_NAME_TAKEN`; at most 100 roles.
+- `PUT /api/workspaces/:id/members/:userId/roles { roleIds }` (owners, admins) → `{ roles }`. All the roles the member has from now on.
+- `GET /api/pages/:id/limit` (members) → `{ limit: { pageId, canManage, own: { roleIds } | null, kept: [{ id, roleIds }], above: [{ pageId, title, roleIds }], people: [{ id, name, guest, manager }], invited? } }`.
+  A person sees the page when each of `own`, `kept` and `above` lets them pass. `people`: who sees it now. `invited`: addresses whose invitation to the page is still waiting (for those with full access).
+- `PUT /api/pages/:id/limit` `{ roleIds: [id, …] | null }` sets or removes the page's own limit, `{ drop: id }` removes a kept one (owners, admins, full access to the page) →
+  `{ limit }`. Turns off the public links of the page, of what is under it and of its forms. 400 `WOULD_HIDE` (the caller would no longer see it), 400 `LIMIT_INSTRUCTIONS`.
+- `POST /api/pages/:id/limit/preview` with the same body changes nothing → `{ change: { lose, gain, people, invited, withdrawn, links, charts, inPublicFolder, first, losesYou } }`. `charts`: how many charts on other published pages take data from here and will not any more. `invited`: whose open invitation stays; `withdrawn`: addresses whose invitation the limit takes back, because whoever sent it is no owner, admin or person with full access.
+- **`GET /api/workspaces/:id/pages`** and every other page object: `scope` stays `shared`; a limited page has `limited: true`, in the list also `limitedTo: [role name, …]` on
+  pages with a limit of their own. `GET /api/pages/:id/access`: `people[].blocked: true` for someone with a level who does not see the page now.
+- **A page the caller cannot see** answers 404 everywhere, like a missing one, and is in no list, count, search, feed, export or tool answer. Notifications, mail, push, webhooks and Slack messages that still
+  wait are dropped for people who no longer see the page; webhooks and Slack get nothing about limited pages.
+- **New errors**: 403 `PARTIAL_TREE` (move, copy, split, delete of a page with pages under it the caller does not see), 403 `PARTIAL_ROWS` (a property converted or
+  deleted by someone who does not see all rows), 400 `PAGE_LIMITED` (publishing), 403 `AUDIENCE_CHANGES` (a token or an AI connection moves a page into or out of a limit, or takes a limited one to Private), and those above.
+- **What names pages by id or title** leaves out those the caller does not see: runs of automations, `agentDefaultParent`, the current page of a rotation, `from.id` of `ai-access`; ids in the
+  condition and actions of an automation, and in the filters of a view, become the zero id. An invitation to a page under a limit answers 404 `INVALID_INVITE`; so does one to a page with a limit of its own for any other address.
+- **`inbox:` channel**: `{"t":"access","workspaceId":"…"}` when the pages a person sees in the workspace changed.
+- Audit actions `role.created`, `role.renamed`, `role.deleted`, `role.given`, `role.taken`, `page.limited`, `page.limit_removed`.
+
+## v0.36.0 changes: copies of databases, what changed in a database
+
+- `POST /api/pages/:id/duplicate`: a relation whose target is copied too leads to the copy, and its links to the copied rows. A two-way relation to a
+  database outside of the copy is one-way in the copy (docs/adr/3116-*).
+- `GET /api/pages/:id/collection?since=0` → the answer of before and `rev`. `?since=<rev>` → `{ collection, people?, fieldsVersion?, rev, delta: { base, count, rows, at,
+  gone, order?, refs, refsGone } }` when the server still knows that answer, otherwise the whole one: `rows` are new or changed, `at` is the place of
+  each new one, `gone` are ids that left, `order` is all ids when the rest changed places, `count` is how many rows there are. `applyCollectionDelta` in
+  `packages/shared` puts it together. Without `since` nothing changes (docs/adr/3118-*).
+- `/collab`: `user.name` and `user.id` in an awareness state are replaced by the session's. At most 500 documents on one socket (`too-many-documents`); more than
+  1,000 messages a second wait (docs/adr/3117-*).
+
+## v0.38.0 changes: what changed in the list of pages
+
+- `GET /api/workspaces/:id/pages?since=0` → the answer of before and `rev`. `?since=<rev>` → `{ rootSort?, rev, delta: { base, count, rows, at, gone, order? } }` when the server
+  still knows that answer, otherwise the whole one; the parts mean what they do for a database (v0.36.0). `applyListDelta` in `packages/shared` puts it together. Without `since`
+  nothing changes (docs/adr/3155-*).
+- The ETag of `GET /api/workspaces/:id/pages` changes only when the answer does (docs/adr/3156-*).

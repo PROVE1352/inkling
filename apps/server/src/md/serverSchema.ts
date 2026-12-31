@@ -11,12 +11,15 @@ import {
   columnListPropSchema,
   columnNodes,
   columnPropSchema,
+  inlineImageConfig,
+  inlineImageUrl,
   inlineMathConfig,
   linkEmbedConfig,
   mathBlockConfig,
   mentionConfig,
   pageEmbedConfig,
   pluginBlockConfig,
+  readsInlineImages,
 } from '@inkling/shared'
 import type { CalloutType } from '@inkling/shared'
 
@@ -162,6 +165,31 @@ const mentionSpec = core.createInlineContentSpec(mentionConfig, {
 })
 
 /**
+ * A picture in a table cell (docs/adr/2953-*). BlockNote's Markdown writer takes `<img>` from this HTML as
+ * it stands, so what would end `![name](address)` early is not in it; `data-url` and `data-name`, which
+ * BlockNote adds, keep the values as stored.
+ */
+const inlineImageSpec = readsInlineImages(
+  core.createInlineContentSpec(inlineImageConfig, {
+    render: (inline: { props: { url: string; name: string } }) => {
+      const dom = element('span', 'nd-inline-image')
+      const name = String(inline.props.name).replace(/[[\]\\`\r\n]+/g, ' ').trim()
+      const url = inlineImageUrl(inline.props.url)
+      if (!url) {
+        dom.textContent = name
+        return { dom }
+      }
+      const img = element('img', 'nd-inline-image-img')
+      img.setAttribute('src', url.replace(/[\s()<>|]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`))
+      img.setAttribute('alt', name)
+      dom.appendChild(img)
+      return { dom }
+    },
+  }),
+  true,
+)
+
+/**
  * Columns (docs/adr/2420-*): the same `columnList` / `column` nodes as the web editor, built from the
  * shared configs with Tiptap's Node class taken from a default block (core does not re-export it and
  * @tiptap/core is not a server dependency). Their HTML is the nodes' own `div`s; the public page CSS
@@ -193,5 +221,6 @@ export const serverSchema = core.BlockNoteSchema.create({
     ...core.defaultInlineContentSpecs,
     [inlineMathConfig.type]: inlineMathSpec,
     [mentionConfig.type]: mentionSpec,
+    [inlineImageConfig.type]: inlineImageSpec,
   },
 })

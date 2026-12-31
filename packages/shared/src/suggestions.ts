@@ -24,9 +24,31 @@ export type SuggestionStatusFilter = (typeof SUGGESTION_STATUS_FILTERS)[number]
 /** Open suggestions per page (the oldest must be decided before more come in). */
 export const MAX_OPEN_SUGGESTIONS_PER_PAGE = 100
 
+/** An open suggestion that has waited this long is shown apart on the board of team agents (docs/adr/3140-*). */
+export const OLD_SUGGESTION_DAYS = 14
+/** How many of them the list holds, the oldest first. */
+export const OLD_SUGGESTIONS_LISTED = 100
+
 /** Section claims: default and maximum time-to-live. */
 export const CLAIM_TTL_DEFAULT_S = 5 * 60
 export const CLAIM_TTL_MAX_S = 30 * 60
+/** A claimed database row (docs/adr/3080-*): each write of the holder makes it last this long again. */
+export const ROW_CLAIM_TTL_DEFAULT_S = 10 * 60
+/** How long a row claim that ran out is still shown, and kept from other people's agents. */
+export const ROW_CLAIM_KEPT_S = 24 * 60 * 60
+
+/**
+ * Whose work inside a connection, next to its name (docs/adr/3081-*): ` · TASK-12 · "2"` when the server knows TASK-12 as
+ * a task this connection made, else ` · "TASK-12/2"`. What the caller says about itself is always in quotation marks.
+ */
+export function workerTag(agent: string | null | undefined, run: boolean | undefined): string {
+  if (!agent) return ''
+  const said = (s: string) => `"${s.replace(/"/g, "'")}"`
+  if (!run) return ` · ${said(agent)}`
+  const [task, ...rest] = agent.split('/')
+  const worker = rest.join('/').trim()
+  return ` · ${task.trim()}${worker ? ` · ${said(worker)}` : ''}`
+}
 
 export interface SuggestionDTO {
   id: string
@@ -50,6 +72,9 @@ export interface SuggestionDTO {
   author: { id: string; name: string }
   /** OAuth client name of the connection that suggested it. */
   via: string | null
+  /** The worker's name inside that connection, and whether its task is known (workerTag). */
+  agent?: string
+  run?: boolean
   createdAt: string
   decidedBy: { id: string; name: string } | null
   decidedAt: string | null
@@ -113,6 +138,23 @@ export interface SuggestionHunkDTO {
   context: string | null
 }
 
+/** GET /workspaces/:id/old-suggestions (docs/adr/3140-*): what has waited longer than OLD_SUGGESTION_DAYS, on pages the caller sees. */
+export interface OldSuggestionDTO {
+  id: string
+  pageId: string
+  pageTitle: string
+  /** '' = the whole page body. */
+  anchor: string
+  mode: SuggestionMode
+  author: string
+  via: string | null
+  createdAt: string
+  /** The caller may accept or reject it. */
+  canDecide: boolean
+  /** The text it was made for: as the agent read it, changed since, or not there any more. */
+  text: 'same' | 'changed' | 'gone'
+}
+
 /** POST /suggestions/:id/accept */
 export const acceptSuggestionSchema = z
   .object({
@@ -131,9 +173,29 @@ export interface SectionClaimDTO {
   /** The connection's client name ("Claude Desktop"), else the person's name. */
   by: string
   userId: string
-  /** The claim belongs to the caller's own connection. */
+  /** The claim belongs to the caller's own connection (and to no worker of it with another name, docs/adr/3081-*). */
   mine: boolean
   expiresAt: string
+  /** The worker's name as it was given, and whether its task is one this connection made (workerTag). */
+  agent?: string
+  run?: boolean
+}
+
+/** Who is at work on a database row, or was until `expiresAt` (docs/adr/3080-*). */
+export interface RowClaimDTO {
+  pageId: string
+  /** "Ann via Claude Code"; the app alone where the reader may not be told who. */
+  by: string
+  mine: boolean
+  /** Another agent of the same person may take it over once it has ended. */
+  samePerson: boolean
+  ended: boolean
+  expiresAt: string
+  agent?: string
+  run?: boolean
+  /** Additive (docs/adr/3100-*): `by` in its parts, for a screen. The person only where the reader may be told who. */
+  person?: string
+  client?: string
 }
 
 /** GET /pages/:id/suggestions */

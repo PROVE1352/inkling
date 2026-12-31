@@ -62,6 +62,7 @@ describe('[db] pages hidden from AI: leaks', { skip: !HAS_DB }, async () => {
       await add(import('./routes/sync'), 'registerSyncRoutes')
       await add(import('./routes/bookmarks'), 'registerBookmarkRoutes')
       await add(import('./routes/pageAccess'), 'registerPageAccessRoutes')
+      await add(import('./routes/roles'), 'registerRoleRoutes')
       await add(import('./routes/notificationSettings'), 'registerNotificationSettingsRoutes')
       await add(import('./routes/webhooks'), 'registerWebhookRoutes')
       await add(import('./routes/notion'), 'registerNotionRoutes')
@@ -149,6 +150,10 @@ describe('[db] pages hidden from AI: leaks', { skip: !HAS_DB }, async () => {
     id.farRow = rows.find((r) => r.title === `${W} far row`)!.id
     const [{ fields }] = (await db.execute(sql`SELECT fields FROM collections WHERE page_id = ${id.db}`)) as unknown as { fields: { id: string; name: string }[] }[]
     await ok(asKim('PATCH', `/pages/${id.openRow}/props`, { props: { [fields.find((f) => f.name === 'Link')!.id]: [id.farRow] } }))
+    // an open row, and a section of an open page, written from hidden ones (docs/adr/3160-*); one of them has changed since
+    const from = ['hidden', 'gone', 'trashed', 'hiddenRow', 'renamed'].filter((k) => id[k]).map((k) => ({ id: id[k] }))
+    await ok(asKim('PATCH', `/pages/${id.openRow}/props`, { props: {}, from }))
+    await ok(asKim('POST', `/pages/${id.open}/section`, { ref: '_intro', markdown: 'more', mode: 'append', from: [{ id: id.hidden, section: `${W}-plan` }, ...from] }))
     // what hangs on the hidden page
     await run('add_comment', { pageId: id.hidden, text: `${W} comment` })
     await run('upload_file', { pageId: id.hidden, name: `${W}.txt`, text: `${W}_KEY=1` })
@@ -158,6 +163,8 @@ describe('[db] pages hidden from AI: leaks', { skip: !HAS_DB }, async () => {
     await drainChangeLog()
     const one = async (q: ReturnType<typeof sql>) => ((await db.execute(q)) as unknown as { id: string }[])[0]?.id
     id.comment = await one(sql`SELECT id FROM comments WHERE page_id = ${id.hidden}`)
+    // the thread is a question of an agent of kim's that waits for an answer (docs/adr/3070-*)
+    await db.execute(sql`INSERT INTO comment_questions (thread_id, user_id, connection, client, options) VALUES (${id.comment}, ${kim.id}, ${`grant:${randomUUID()}`}, 'Claude', ${JSON.stringify([`${W} option`])}::jsonb)`)
     id.file = await one(sql`SELECT id FROM files WHERE page_id = ${id.hidden}`)
     id.suggestion = await one(sql`SELECT id FROM section_suggestions WHERE page_id = ${id.hidden}`)
     id.snapshot = (await one(sql`SELECT id FROM page_snapshots WHERE page_id = ${id.hidden} LIMIT 1`)) ?? randomUUID()
@@ -248,6 +255,7 @@ describe('[db] pages hidden from AI: leaks', { skip: !HAS_DB }, async () => {
     '/pages/:id/collection/row-options': () => ['', `q=${W.slice(0, 5)}`],
     '/pages/:id/section': () => ['ref=1', `ref=${W}-plan`],
     '/later/target': () => [`pageId=${id.hidden}`],
+    '/threads': () => [`workspaceId=${ws}`, `workspaceId=${ws}&all=1`],
     '/workspaces/:id/export': () => [''],
   }
 
@@ -303,7 +311,7 @@ describe('[db] pages hidden from AI: leaks', { skip: !HAS_DB }, async () => {
     for (const must of [
       '/workspaces/:id/pages', '/workspaces/:id/search', '/search', '/context', '/pages/read', '/pages/:id/backlinks', '/workspaces/:id/graph', '/workspaces/:id/tags',
       '/workspaces/:id/due', '/workspaces/:id/calendar', '/workspaces/:id/trash', '/workspaces/:id/activity', '/workspaces/:id/templates', '/workspaces/:id/export', '/workspaces/:id/sync/changes',
-      '/pages/:id/comments', '/pages/:id/suggestions', '/pages/:id/collection', '/pages/:id/collection/query', '/pages/:id/changes', '/notifications', '/inbox', '/later', '/catch-up', '/files/:id/meta', '/pages/:id/export', '/workspaces/:id/ai-access',
+      '/pages/:id/comments', '/threads', '/pages/:id/suggestions', '/pages/:id/collection', '/pages/:id/collection/query', '/pages/:id/row-history', '/pages/:id/basis', '/pages/:id/changes', '/notifications', '/inbox', '/later', '/catch-up', '/files/:id/meta', '/pages/:id/export', '/workspaces/:id/ai-access',
       '/workspaces', '/workspaces/:id/settings', '/pages/:id/collection/row-templates', '/collection-row-templates/:id', '/pages/:id/rotation', '/workspaces/:id/verified',
       '/workspaces/:id/agent-instructions', '/workspaces/:id/agent-instructions/bundle', '/workspaces/:id/webhooks',
     ]) assert.ok(where.has(must), `the person finds nothing hidden at ${must}: the fixture does not test it (found at: ${[...where].sort().join(', ')})`)
@@ -402,6 +410,11 @@ describe('[db] pages hidden from AI: leaks', { skip: !HAS_DB }, async () => {
       ['PUT', `/api/pages/${id.open}/divider`, (x) => ({ on: true, from: x })],
       ['POST', `/api/pages/${id.open}/duplicate`, (x) => ({ subpages: false, parentId: x })],
       ['PATCH', `/api/pages/${id.openRow}/props`, (x) => ({ props: { nothing: x } })],
+      ['PATCH', `/api/pages/${id.openRow}/props`, (x) => ({ props: {}, from: [{ id: x }] })],
+      ['PATCH', `/api/pages/${id.openRow}/props`, (x) => ({ props: {}, from: [{ id: x, section: `${W}-plan` }] })],
+      ['POST', `/api/pages/${id.open}/section`, (x) => ({ ref: '_intro', markdown: 'm', mode: 'append', from: [{ id: x }] })],
+      ['POST', `/api/pages/${id.open}/sections`, (x) => ({ edits: [{ ref: '_intro', markdown: 'm', mode: 'append' }], from: [{ id: x }] })],
+      ['POST', `/api/pages/${id.db}/collection/rows/many`, (x) => ({ rows: [{ title: 'm', from: [{ id: x }] }] })],
     ]
     for (const [method, url, body] of calls) {
       const get = async (x: string) => {
@@ -482,7 +495,7 @@ describe('[db] pages hidden from AI: leaks', { skip: !HAS_DB }, async () => {
       open: () => [{ collectionId: id.db, view: 'no such view' }, { collectionId: id.db, view: id.openView, name: 'The filtered one' }],
     },
     create_chart: { ids: P, naming: (x) => ({ pageId: x, query: 'TABLE count() FROM ""' }) },
-    list_versions: { open: () => [{ pageId: id.open }], ids: P, naming: (x) => ({ pageId: x }) },
+    list_versions: { open: () => [{ pageId: id.open }, { pageId: id.db, all: true }, { pageId: id.openRow }], ids: P, naming: (x) => ({ pageId: x }) },
     diff_versions: { ids: P, naming: (x) => ({ pageId: x }) },
     restore_version: { ids: P, naming: (x) => ({ pageId: x, version: id.snapshot }) },
     check_notes: { open: () => [{ workspaceId: ws }], ids: P, naming: (x) => ({ parentId: x }) },

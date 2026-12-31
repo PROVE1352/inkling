@@ -4,6 +4,7 @@ import type { PageMetaDTO } from '@inkling/shared'
 import { api, usePages } from '../api'
 import { useT } from '../i18n'
 import { headingsKey, type PageHeading } from '../lib/sectionLinks'
+import { Button } from './ui/Button'
 import { PageIconGlyph } from './PageIconGlyph'
 
 // Picks one page of the shared section and, optionally, one section of it. The section is the id of
@@ -18,8 +19,7 @@ export interface PageSectionValue {
 /** Pages listed at once; the filter narrows the rest. */
 const LISTED = 50
 
-const field =
-  'w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-ink outline-none focus:border-accent disabled:opacity-60'
+const field = 'nd-field w-full'
 
 const pickable = (p: PageMetaDTO) => p.kind === 'doc' && p.scope === 'shared' && !p.deletedAt
 
@@ -78,7 +78,7 @@ export function PageSectionPicker({
           className={field}
         />
         {matches.length > 0 ? (
-          <ul className="max-h-48 overflow-y-auto rounded-lg border border-line p-1.5" aria-label={t('pagePicker.results')}>
+          <ul className="nd-scroll max-h-48 overflow-y-auto" aria-label={t('pagePicker.results')}>
             {matches.slice(0, LISTED).map((p) => (
               <li key={p.id}>
                 <button
@@ -88,10 +88,10 @@ export function PageSectionPicker({
                     setQuery('')
                     onChange({ pageId: p.id, blockId: null })
                   }}
-                  className="nd-menu-row flex w-full min-w-0 items-center gap-2 py-1.5 text-left text-xs text-ink hover:bg-hover disabled:opacity-60"
+                  className="nd-row disabled:opacity-60"
                 >
                   <span className="shrink-0 leading-none">
-                    <PageIconGlyph page={p} size={13} />
+                    <PageIconGlyph page={p} size={15} />
                   </span>
                   <span className="min-w-0 truncate">{p.title || t('common.untitled')}</span>
                   {parentTitle(p) && <span className="ml-auto max-w-[40%] shrink-0 truncate text-xs text-sub">{parentTitle(p)}</span>}
@@ -111,7 +111,7 @@ export function PageSectionPicker({
   const known = !!page && page.scope === 'shared' && !page.deletedAt
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-testid="page-section-picker">
-      <div className="flex min-w-0 items-center gap-2 rounded-md border border-line px-2.5 py-1.5">
+      <div className="nd-field flex min-w-0 items-center gap-2 pr-1!">
         {page && (
           <span className="shrink-0 leading-none">
             <PageIconGlyph page={page} size={14} />
@@ -120,15 +120,9 @@ export function PageSectionPicker({
         <span className={`min-w-0 flex-1 truncate text-sm ${known || pages.isLoading ? 'text-ink' : 'text-sub'}`}>
           {known ? page.title || t('common.untitled') : pages.isLoading ? t('pagePicker.loading') : t('pagePicker.unavailable')}
         </span>
-        <button
-          id={pageId}
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange(null)}
-          className="shrink-0 rounded-md border border-line px-2 py-0.5 text-xs text-ink transition duration-150 hover:bg-hover disabled:opacity-60"
-        >
+        <Button id={pageId} size="sm" variant="quiet" disabled={disabled} onClick={() => onChange(null)}>
           {t('pagePicker.change')}
-        </button>
+        </Button>
       </div>
       {allowSection && known && page.kind === 'doc' && (
         <SectionSelect value={value} onChange={onChange} disabled={disabled} placeholder={sectionPlaceholder} />

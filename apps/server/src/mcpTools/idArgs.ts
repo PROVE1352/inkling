@@ -19,7 +19,7 @@ import type { IdKind, Plan } from './idSchema'
  * Id arguments of every MCP tool (docs/adr/1940-*, 1941-*).
  *
  * Schema: a plain string. The id rule is a zod refinement, which the tool list does not show (a
- * `z.uuid()` field printed a 190-character pattern; 51 of them were ~2.5k of the ~16.5k tokens every
+ * `z.uuid().toLowerCase()` field printed a 190-character pattern; 51 of them were ~2.5k of the ~16.5k tokens every
  * client loads). Validation still happens before the handler, with a message that says which id is
  * expected and where to get it.
  *

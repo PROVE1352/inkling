@@ -1,6 +1,10 @@
 import { assertWorkspaceGrowth, assertWorkspaceRoom, jsonBytes } from '../quota/room'
-import { assertPlacement, lockTree } from '../pageTree'
-import { assertPageEditable, roleForPage } from '../editLock'
+import { assertPlacement, lockRows, lockTree } from '../pageTree'
+import type { Tx } from '../pageTree'
+import { actorFor, assertAllEditable, assertPageEditable } from '../editLock'
+import { gateWrite } from '../aclVersion'
+import type { AclState } from '../aclVersion'
+import { assertAgentAllowed } from '../agentAccess'
 /**
  * Collection extension routes (registered from registerCollectionRoutes):
  *   GET   /pages/:id/collection/row-options   relation picker (visible rows, title search)
@@ -11,23 +15,25 @@ import { assertPageEditable, roleForPage } from '../editLock'
  *   GET   /pages/:id/collection/query, GET /pages/:id/row   agent reads (./collectionQuery.ts)
  *   /pages/:id/collection/row-templates, /pages/:id/collection/rows   row templates (./rowTemplates.ts)
  */
-import { and, asc, count, eq, ilike, isNull, max, sql } from 'drizzle-orm'
+import { and, asc, count, eq, ilike, inArray, isNull, max, sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import {
   batchCreateRowsSchema,
   batchUpdateRowsSchema,
   COLLECTION_MAX_ROWS,
+  isReadOnlyFieldType,
   wasPropKey,
 } from '@inkling/shared'
-import type { CollectionField, RowOptionsDTO } from '@inkling/shared'
+import type { CollectionField, RowOptionsDTO, WorkspaceRole } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { collections, files, pages } from '../db/schema'
-import { badRequest } from '../errors'
+import { badRequest, forbidden } from '../errors'
 import { agentChangeRefused, agentPolicyOf } from '../autoAccept'
 import { isExperimentalEnabled } from '../features'
-import { idParam } from '../helpers'
+import { idParam, requireMembershipAcl } from '../helpers'
 import { pageColumns, toRowDTO, visibleTo } from '../pageDto'
 import { enqueueAssignments, newAssignees, taskAssignments } from '../notify/producers'
 import { outboxCommitted } from '../outbox'
@@ -38,10 +44,14 @@ import type { OutboxTopic } from '../outbox'
 import { escapeLike } from '../util'
 import { requireCollectionPage } from './collections'
 import { nonMemberPersonIds } from '../collectionRelations'
+import { writingRows } from '../rowClaims'
+import { rowCells } from '../rowHistory/record'
 import { registerSheetSyncRoutes } from './sheetSync'
 import { autoSourceColumns, fillAuto } from '../collectionQuery/autoValues'
+import { serveProps } from '../collectionQuery/servedProps'
 import { registerCollectionQueryRoutes } from './collectionQuery'
 import { registerRowTemplateRoutes } from './rowTemplates'
+import { checkFilesWrites } from '../filesField'
 
 /** Batch bodies can be large (1000 rows × many columns). */
 const BATCH_BODY_LIMIT = 16 * 1024 * 1024
@@ -62,6 +72,7 @@ async function loadFields(pageId: string): Promise<CollectionField[]> {
 /**
  * Type-check batch prop values against the field definitions. Unknown keys, computed (rollup)
  * and relation keys are dropped (relations need per-row validation — use PATCH /pages/:id/props).
+ * Files too: a new row has none, and an update of rows checks them against the row (docs/adr/2952-*).
  * Returns the keys to set and the keys to delete (null values).
  */
 export function sanitizeBatchProps(
@@ -113,6 +124,12 @@ export function sanitizeBatchProps(
   }
   return { set, del }
 }
+
+/**
+ * Cells that `was` may ask about: every reader of the row sees these values as they are stored. A relation may name
+ * pages the caller cannot see, votes may be cast without names, and the rest is computed.
+ */
+const comparable = (f: CollectionField | undefined): boolean => !!f && f.type !== 'relation' && !isReadOnlyFieldType(f.type)
 
 export async function registerCollectionExtRoutes(app: FastifyInstance): Promise<void> {
   // agent-oriented reads: SQL filter/sort/keyset over rows, single row + version (docs/adr/0934-*)
@@ -190,18 +207,21 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
         throw badRequest('Person cells may only reference members of this workspace')
       }
 
-      // Real role for the edit-lock check (the public-folder rule is off for new rows either way).
-      const role = (await roleForPage(db, id, user.id)) ?? 'member'
       let queued: OutboxTopic[] = []
-      const created = await db.transaction(async (tx) => {
+      const created = await writeTx(async (tx) => {
         // The workspace tree lock serialises concurrent batch inserts into the same collection
         // (row cap + sortOrder) and keeps rows from landing under a collection that is being
         // trashed at the same moment (docs/adr/0800-*).
         await lockTree(tx, page.workspaceId)
-        await assertPlacement(tx, {
+        // Write gate (docs/adr/1071-*), read again at each try after a deadlock (docs/adr/2824-*): who left the workspace, or a
+        // connection that was blocked since the checks above, adds nothing. The edit lock is looked at just below.
+        const gate = await gateWrite(tx, page.workspaceId, user.id)
+        if (!gate.role) throw forbidden()
+        await assertAgentAllowed(page.workspaceId, gate.acl.version, tx)
+        const chain = await assertPlacement(tx, {
           workspaceId: page.workspaceId,
           parentId: id,
-          role,
+          role: gate.role,
           userId: user.id,
           publicRule: false,
         })
@@ -222,7 +242,7 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
           workspaceId: page.workspaceId,
           parentId: id,
           kind: 'doc' as const,
-          scope: page.scope,
+          scope: chain[0].scope,
           title: (r.title ?? '').trim(),
           props: sanitized[i],
           sortOrder: base + 1000 * (i + 1),
@@ -262,34 +282,107 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
       const user = getUser(req)
       const id = idParam(req.params)
       const page = await requireCollectionPage(id, user.id)
-      // Rows are the collection's subtree; a row may carry a lock of its own.
-      await assertPageEditable(id, user.id, { subtree: true })
-      const refused = agentChangeRefused(await agentPolicyOf(page), 'changing the cells of existing rows') // docs/adr/2610-*
-      if (refused) throw refused
+      const { role, acl } = await requireMembershipAcl(page.workspaceId, user.id)
       const body = batchUpdateRowsSchema.parse(req.body)
+      // A row may carry a lock of its own. Rows the caller does not see are left alone below, and not spoken of (docs/adr/3012-*).
+      const mayEdit = async (as: { role: WorkspaceRole; acl: AclState; exec?: Tx }) => {
+        await assertPageEditable(id, user.id, as)
+        const exec = as.exec ?? db
+        const rows = await exec.select({ id: pages.id }).from(pages).where(and(inArray(pages.id, body.rows.map((r) => r.id)), eq(pages.parentId, id), visibleTo(user.id)))
+        await assertAllEditable(exec, rows.map((r) => r.id), actorFor(user.id, as.role))
+      }
+      await mayEdit({ role, acl })
+      const assertPolicy = async (exec?: Tx) => {
+        const refused = agentChangeRefused(await agentPolicyOf(page, exec), 'changing the cells of existing rows') // docs/adr/2610-*
+        if (refused) throw refused
+      }
+      await assertPolicy()
+      // Write gate (docs/adr/1071-*), before any row is locked: what changed since the checks above is checked again, at each
+      // try after a deadlock too (docs/adr/2824-*); a change that starts now waits for this write.
+      const gated = async (tx: Tx) => {
+        const gate = await gateWrite(tx, page.workspaceId, user.id)
+        if (gate.acl.version !== acl.version || gate.role !== role) {
+          if (!gate.role) throw forbidden()
+          await assertAgentAllowed(page.workspaceId, gate.acl.version, tx)
+          await mayEdit({ role: gate.role, acl: gate.acl, exec: tx })
+        }
+        await assertPolicy(tx) // a policy has no version of its own
+        await lockRows(tx, page.workspaceId, payload.map((p) => p.id))
+        await writingRows(tx, user, payload.map((p) => p.id), id) // rows another agent has claimed (docs/adr/3080-*)
+      }
       await assertWorkspaceGrowth(db, page.workspaceId, jsonBytes(body.rows)) // full workspace: LIMIT_STORAGE, and the bytes count at once (docs/adr/2533-*)
       const fieldList = await loadFields(id)
       const fields = new Map(fieldList.map((f) => [f.id, f]))
       const payload = body.rows.map((r) => {
         const { set, del } = sanitizeBatchProps(fields, r.props)
         del.push(...Object.keys(r.props ?? {}).map(wasPropKey)) // docs/adr/2731-*
-        return { id: r.id, set, del, title: r.title === undefined ? null : r.title.trim() }
+        return { id: r.id, set, del, title: r.title === undefined ? null : r.title.trim(), was: r.was, asked: Object.keys(r.props ?? {}).filter((k) => comparable(fields.get(k))) }
       })
       if ((await nonMemberPersonIds(page.workspaceId, fieldList, payload.map((p) => p.set))).length) {
         throw badRequest('Person cells may only reference members of this workspace')
       }
-      const json = JSON.stringify(payload)
-      // Person cells before the write, for assignment notifications (docs/adr/1000-*). Only read
-      // when the batch touches a person field.
+      // Files (docs/adr/2952-*): a list is checked as in PATCH /pages/:id/props; anything else fits no files cell and is left out.
+      const fileCells = body.rows.flatMap((r, i) => fieldList.flatMap((f) => (f.type === 'files' && Array.isArray(r.props?.[f.id]) ? [{ i, id: r.id, f, value: r.props![f.id] }] : [])))
+      if (fileCells.length) {
+        const had = new Map(
+          (
+            await db
+              .select({ id: pages.id, props: pages.props })
+              .from(pages)
+              .where(and(inArray(pages.id, [...new Set(fileCells.map((c) => c.id))]), eq(pages.parentId, id), isNull(pages.deletedAt), visibleTo(user.id)))
+          ).map((r) => [r.id, r.props as Record<string, unknown> | null]),
+        )
+        const checked = await checkFilesWrites(db, { workspaceId: page.workspaceId, userId: user.id, role }, fileCells.map((c) => ({ field: c.f, value: c.value, had: had.get(c.id) })))
+        fileCells.forEach((c, k) => {
+          if (checked[k].length) payload[c.i].set[c.f.id] = checked[k]
+          else payload[c.i].del.push(c.f.id)
+        })
+      }
+      // `was` (docs/adr/2834-*): the rows are locked, and what no longer holds that value is taken out of the write.
+      const conditional = payload.some((p) => p.was)
+      const found = new Map<string, { id: string; title: string; props: Record<string, unknown> | null }>()
+      const sent = payload.map((p) => ({ set: { ...p.set }, del: [...p.del], title: p.title }))
+      const keepNewer = async (tx: Pick<typeof db, 'execute'>) => {
+        if (!conditional) return
+        // A try after a deadlock starts from what was sent: a cell the try before took out may hold `was` now (docs/adr/2824-*).
+        found.clear()
+        payload.forEach((p, i) => Object.assign(p, { set: { ...sent[i].set }, del: [...sent[i].del], title: sent[i].title }))
+        const now = (await tx.execute(sql`
+          SELECT id, title, props FROM pages
+           WHERE id = ANY(${`{${payload.map((p) => p.id).join(',')}}`}::uuid[]) AND parent_id = ${id} AND deleted_at IS NULL AND ${visibleTo(user.id)}
+           ORDER BY id FOR NO KEY UPDATE
+        `)) as unknown as { id: string; title: string; props: Record<string, unknown> | null }[]
+        for (const r of now) found.set(r.id, r)
+        for (const p of payload) {
+          const row = found.get(p.id)
+          if (!p.was || !row) continue
+          const newer = p.asked.filter((k) => !isDeepStrictEqual(row.props?.[k] ?? null, p.was?.props?.[k] ?? null))
+          for (const k of newer) delete p.set[k]
+          p.del = p.del.filter((k) => !newer.some((n) => k === n || k === wasPropKey(n)))
+          if (p.title !== null && p.was.title !== undefined && row.title !== p.was.title) p.title = null
+        }
+      }
+      const writes = (p: (typeof payload)[number]) => p.title !== null || p.del.length > 0 || Object.keys(p.set).length > 0
+      const json = () => JSON.stringify(payload.filter((p) => !p.was || writes(p)).map(({ was: _was, asked: _asked, ...p }) => p))
+      // The rows as they were before a conditional write: what is not `was` there was left alone. Only cells the
+      // caller wrote to and may read as they are stored, filtered like every other answer (docs/adr/2905-*).
+      const answer = (updated: number) => {
+        if (!conditional) return { updated }
+        const rows = payload.flatMap((p) => {
+          const r = p.was && found.get(p.id)
+          return r ? [{ id: r.id, title: r.title, props: Object.fromEntries(p.asked.map((k): [string, unknown] => [k, r.props?.[k] ?? null])) }] : []
+        })
+        serveProps(fieldList, rows, page.role)
+        return { updated, rows }
+      }
       const personTouched = fieldList.some((f) => f.type === 'person' && payload.some((p) => f.id in p.set))
-      const before = personTouched
-        ? ((await db.execute(sql`
-            SELECT id, props FROM pages
-             WHERE id = ANY(${`{${payload.map((p) => p.id).join(',')}}`}::uuid[]) AND parent_id = ${id}
-          `)) as unknown as { id: string; props: Record<string, unknown> | null }[])
-        : []
-      // The old title and props come along (the FROM side reads the rows as they were) for the
-      // change feed's rename and property events (docs/adr/1650-*).
+      // The old title and props come along for the change feed's rename and property events (docs/adr/1650-*), the row
+      // history (docs/adr/2820-*) and assignments. The rows are LOCKED before they are read, in id order as in every
+      // write of several rows: read without the lock, "old" is from before another write that this one waited for, and that
+      // person's cells would stand in this call's history and be taken back with it. A statement of its own: with the
+      // lock inside the UPDATE, a paste came to wait for a row it had locked itself, behind a write that waited for the paste
+      // (docs/adr/2824-*). IS NOT DISTINCT FROM: with `=` the planner takes the index on parent_id and walks the whole database
+      // for each row.
       const update = (exec: Pick<typeof db, 'execute'>) =>
         exec.execute(sql`
           UPDATE pages SET
@@ -297,26 +390,31 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
             title = COALESCE(x.title, pages.title),
             updated_at = now()
           FROM (SELECT r.id, r.set, r.del, r.title, p0.title AS old_title, p0.props AS old_props
-                  FROM jsonb_to_recordset(${json}::jsonb) AS r(id uuid, set jsonb, del text[], title text)
-                  JOIN pages p0 ON p0.id = r.id) AS x
+                  FROM jsonb_to_recordset(${json()}::jsonb) AS r(id uuid, set jsonb, del text[], title text)
+                  JOIN pages p0 ON p0.id = r.id AND p0.parent_id IS NOT DISTINCT FROM ${id}) AS x
           WHERE pages.id = x.id
-            AND pages.parent_id = ${id}
+            AND pages.parent_id IS NOT DISTINCT FROM ${id}
             AND pages.deleted_at IS NULL
             AND ${visibleTo(user.id)}
           RETURNING pages.id, x.old_title AS "oldTitle", pages.title, x.old_props AS "oldProps", pages.props
         `) as unknown as Promise<{ id: string; oldTitle: string; title: string; oldProps: Record<string, unknown> | null; props: Record<string, unknown> | null }[]>
+      const touchedOf = new Map<string, Set<string>>()
+      for (const p of payload) touchedOf.set(p.id, new Set([...(touchedOf.get(p.id) ?? []), ...Object.keys(p.set), ...p.del]))
       const events = (rows: Awaited<ReturnType<typeof update>>): PageEvent[] =>
         rows.flatMap((r) => {
           const out: PageEvent[] = []
           if (r.oldTitle !== r.title) out.push({ pageId: r.id, kind: 'page_renamed', before: r.oldTitle, after: r.title })
-          const keys = changedPropKeys(r.oldProps ?? {}, r.props ?? {})
-          if (keys.length) out.push({ pageId: r.id, kind: 'page_props', after: propsEventText(fieldList, keys), keys })
+          const touched = touchedOf.get(r.id) ?? new Set()
+          const keys = changedPropKeys(r.oldProps ?? {}, r.props ?? {}).filter((k) => touched.has(k))
+          if (keys.length) out.push({ pageId: r.id, kind: 'page_props', after: propsEventText(fieldList, keys), keys, cells: rowCells(fieldList, r.oldProps ?? {}, r.props ?? {}, touched) })
           return out
         })
       if (!personTouched) {
         // The events commit with the update (docs/adr/1150-*).
         let logged = false
-        const n = await db.transaction(async (tx) => {
+        const n = await writeTx(async (tx) => {
+          await gated(tx)
+          await keepNewer(tx)
           const rows = await update(tx)
           const ev = events(rows)
           if (ev.length) await recordPageEvents(ev, actorOf(user), tx)
@@ -324,18 +422,22 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
           return rows.length
         })
         if (logged) outboxCommitted(['change'])
-        return { updated: n }
+        return answer(n)
       }
       // Assignments commit with the update (docs/adr/1150-*).
       let queued: OutboxTopic[] = []
-      const updated = await db.transaction(async (tx) => {
+      const updated = await writeTx(async (tx) => {
+        queued = []
+        await gated(tx)
+        await keepNewer(tx)
         const rows = await update(tx)
         const ev = events(rows)
         if (ev.length) {
           await recordPageEvents(ev, actorOf(user), tx)
           queued = ['change']
         }
-        const prevById = new Map(before.map((r) => [r.id, r.props ?? {}]))
+        // Who stood there when the rows were locked (docs/adr/1000-*): somebody that another write had just assigned is not told twice.
+        const prevById = new Map(rows.map((r) => [r.id, r.oldProps ?? {}]))
         const done = new Set(rows.map((r) => r.id))
         queued = [
           ...queued,
@@ -351,7 +453,7 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
         return rows
       })
       outboxCommitted(queued)
-      return { updated: updated.length }
+      return answer(updated.length)
     },
   )
 

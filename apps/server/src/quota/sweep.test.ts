@@ -33,7 +33,8 @@ const SITES: Record<string, { n: number; check: 'room' | 'user' | 'exempt'; why:
   'routes/sync.ts:pages': { n: 1, check: 'room', why: 'vault sync (experimental)' },
   'routes/sheetSync.ts:pages': { n: 1, check: 'room', why: 'sheets sync (experimental), all new rows or none' },
   'routes/tasks.ts:pages': { n: 1, check: 'room', why: 'the workspace to-do document' },
-  // files
+  // files: a row is made by storedFiles.ts alone (docs/adr/3190-*); who calls it counts as the insert site
+  'storedFiles.ts:files': { n: 3, check: 'exempt', why: 'keepFile (the row, and the question whether it is there) and storeFile, which calls it' },
   'routes/files.ts:files': { n: 1, check: 'room', why: 'upload in a transaction, bytes reserved' },
   'md/importer.ts:files': { n: 1, check: 'room', why: 'checked before the first write and in the page transaction; removed if it fails' },
   'md/notionImport.ts:files': { n: 1, check: 'room', why: 'archive bytes reserved in the page transaction' },
@@ -51,6 +52,10 @@ const SITES: Record<string, { n: number; check: 'room' | 'user' | 'exempt'; why:
   'account/trial.ts:workspaces': { n: 1, check: 'exempt', why: 'the trial account\'s only workspace: TRIAL_MAX_ACCOUNTS × 1, outside LIMIT_WORKSPACES_TOTAL, no second one (trial gate)' },
 }
 
+/** Inserts into `table`; for files also the calls that make a row. */
+const insertInto = (table: string, flags = '') =>
+  new RegExp(String.raw`\.insert\(\s*(?:schema\.)?${table}\s*\)${table === 'files' ? String.raw`|(?<!function )\b(?:keepFile|storeFile)\(` : ''}`, flags)
+
 describe('limits on every creating path (docs/adr/2505-*)', () => {
   it('every insert into pages, files, workspace_members and workspaces is listed and checked', () => {
     const found = new Map<string, number>()
@@ -58,8 +63,7 @@ describe('limits on every creating path (docs/adr/2505-*)', () => {
       const src = readFileSync(file, 'utf8')
       const rel = path.relative(SRC, file).split(path.sep).join('/')
       for (const table of ['pages', 'files', 'workspaceMembers', 'workspaces']) {
-        const re = new RegExp(String.raw`\.insert\(\s*(?:schema\.)?${table}\s*\)`, 'g')
-        const n = (src.match(re) ?? []).length
+        const n = (src.match(insertInto(table, 'g')) ?? []).length
         if (n) found.set(`${rel}:${table}`, n)
       }
       assert.doesNotMatch(src, /INSERT\s+INTO\s+(?:"?pages"?|"?files"?|workspace_members|"?workspaces"?)\s*\(/i, `${rel}: raw SQL insert`)
@@ -80,9 +84,10 @@ describe('limits on every creating path (docs/adr/2505-*)', () => {
       const lines = src.split('\n')
       const fn = site.check === 'user' ? 'assertUserRoom' : 'assertWorkspaceRoom'
       lines.forEach((line, i) => {
-        if (!new RegExp(String.raw`\.insert\(\s*${table}\s*\)`).test(line)) return
-        // the check sits in the same function, at most 60 lines above (the batch sites check once before the loop)
-        const above = lines.slice(Math.max(0, i - 60), i + 1).join('\n')
+        if (!insertInto(table).test(line)) return
+        // the check sits in the same function, at most 60 lines above (the batch sites check once before the loop); with
+        // keepFile it is in the function that runs in the row's transaction, right below
+        const above = line.includes('keepFile(') ? lines.slice(i, i + 4).join('\n') : lines.slice(Math.max(0, i - 60), i + 1).join('\n')
         const ok = above.includes(fn) || (table === 'workspaceMembers' && /assertUserRoom|assertWorkspaceRoom/.test(above))
         assert.ok(ok, `${rel}:${i + 1} inserts into ${table} without ${fn} above it`)
       })

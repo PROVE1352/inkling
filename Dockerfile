@@ -39,6 +39,9 @@ COPY --from=build /repo/apps/server/dist ./dist
 COPY --from=build /repo/apps/server/drizzle ./drizzle
 COPY --from=build /repo/apps/web/dist ./web-dist
 
+# The name in server.json. The official MCP Registry reads this label to check who owns an image.
+LABEL io.modelcontextprotocol.server.name="io.github.PROVE1352/inkling"
+
 EXPOSE 3000
 VOLUME /data
 CMD ["node", "dist/index.js"]

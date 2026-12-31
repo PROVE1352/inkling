@@ -7,6 +7,7 @@ import type { Fragment } from './rank'
 import { semanticCandidates } from './semantic'
 import { semanticConfig } from './semanticConfig'
 import { estimateTokens } from './tokens'
+import { seesPageSql } from '../sight'
 
 /**
  * Semantic candidates as extra ranked lists of the find_context merge (docs/adr/1723-*; join point
@@ -70,7 +71,7 @@ async function sectionFragments(userId: string, workspaceIds: string[], keys: { 
       FROM page_chunks c JOIN pages p ON p.id = c.page_id
      WHERE c.page_id = ANY(${uuidArray(pageIds)}::uuid[])
        AND p.workspace_id = ANY(${uuidArray(workspaceIds)}::uuid[]) AND p.deleted_at IS NULL
-       AND (p.scope = 'shared' OR (p.scope = 'private' AND p.created_by = ${userId}))
+       AND ${seesPageSql(sql`p`, userId)}
        AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, userId)}
      ORDER BY c.page_id, c.anchor, c.ord
   `)) as unknown as ChunkRow[]

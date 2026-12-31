@@ -1,0 +1,1 @@
+ALTER TABLE "page_changes" ADD COLUMN "single_author" boolean DEFAULT false NOT NULL;

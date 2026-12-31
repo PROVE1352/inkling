@@ -4,7 +4,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { WorkspaceDTO } from '@inkling/shared'
 import { qk, TWO_FACTOR_REQUIRED_EVENT, useTwoFactorState, useWorkspaces } from '../api'
 import { fmtDate, useT } from '../i18n'
+import { AUTH_LINE, AUTH_LINK, AuthLinks, AuthScreen } from './auth/AuthScreen'
 import { LockIcon, XIcon } from './Icons'
+import { Button, buttonClass, IconButton } from './ui/Button'
 import { TwoFactorSettings } from './TwoFactorSettings'
 import { WorkspaceAvatar } from './WorkspaceAvatar'
 
@@ -35,27 +37,18 @@ export function TwoFactorBanner({ wsId }: { wsId: string }) {
   const [hidden, setHidden] = useState<string | null>(null)
   if (state !== 'grace' || !ws?.twoFactor?.deadline || hidden === wsId) return null
   return (
-    <div
-      role="status"
-      // pr-14 keeps the dismiss button clear of the fixed notification bell (top right)
-      className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 py-1.5 pl-4 pr-14 text-xs text-ink"
-    >
-      <LockIcon size={13} className="shrink-0 text-amber-600" />
-      <span>{t('wsTwoFactor.banner', { name: ws.name, date: fmtDate(ws.twoFactor.deadline) })}</span>
-      <Link
-        to={`/w/${wsId}/settings#security`}
-        className="rounded-md px-2 py-0.5 text-accent transition-colors duration-150 hover:bg-hover"
-      >
+    // pr-14 keeps the dismiss button clear of the fixed notification bell (top right)
+    <div role="status" data-tone="warn" className="nd-notice shrink-0 flex-wrap items-center! gap-x-2! gap-y-0! rounded-none! py-1! pl-4! pr-14!">
+      <LockIcon size={16} className="mt-0!" />
+      <span className="text-[0.8125rem] leading-5">{t('wsTwoFactor.banner', { name: ws.name, date: fmtDate(ws.twoFactor.deadline) })}</span>
+      <Link to={`/w/${wsId}/settings#security`} className={buttonClass('default', 'sm')}>
         {t('wsTwoFactor.bannerAction')}
       </Link>
-      <button
-        type="button"
-        onClick={() => setHidden(wsId)}
-        aria-label={t('emailVerify.dismiss')}
-        className="ml-auto rounded-md p-0.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-      >
-        <XIcon size={14} />
-      </button>
+      <span className="ml-auto">
+        <IconButton label={t('emailVerify.dismiss')} onClick={() => setHidden(wsId)}>
+          <XIcon size={16} />
+        </IconButton>
+      </span>
     </div>
   )
 }
@@ -72,40 +65,37 @@ export function TwoFactorGate({ ws }: { ws: WorkspaceDTO }) {
   const workspaces = useWorkspaces()
   const others = (workspaces.data ?? []).filter((w) => w.id !== ws.id && w.twoFactor?.state !== 'blocked')
   return (
-    <div className="flex h-full justify-center overflow-y-auto bg-app px-4 py-10">
-      <div className="w-full max-w-lg">
-        <div className="mb-5 flex items-center gap-3">
-          <WorkspaceAvatar name={ws.name} icon={ws.icon} size={32} />
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-semibold text-ink">{t('wsTwoFactor.gateTitle')}</h1>
-            <p className="truncate text-xs text-sub">{ws.name}</p>
-          </div>
+    <div className="h-full overflow-y-auto">
+      <AuthScreen
+        title={t('wsTwoFactor.gateTitle')}
+        sub={t('wsTwoFactor.gateBody')}
+        below={
+          others.length > 0 && (
+            <AuthLinks>
+              <span className={AUTH_LINE}>
+                {t('wsTwoFactor.gateOther')}
+                {others.map((w) => (
+                  <Link key={w.id} to={`/w/${w.id}`} className={AUTH_LINK}>
+                    {w.name}
+                  </Link>
+                ))}
+              </span>
+            </AuthLinks>
+          )
+        }
+        width="lg"
+      >
+        <div className="flex items-center gap-2 px-4 pb-3 text-sm text-ink">
+          <WorkspaceAvatar name={ws.name} icon={ws.icon} size={24} />
+          <span className="truncate">{ws.name}</span>
         </div>
-        <p className="mb-5 text-sm text-sub">{t('wsTwoFactor.gateBody')}</p>
         <TwoFactorSettings />
         {state.data?.enabled && (
-          <button
-            type="button"
-            onClick={() => void qc.invalidateQueries({ queryKey: qk.workspaces })}
-            className="mt-4 rounded-md bg-accent px-3 py-1.5 text-sm text-white transition duration-150 hover:opacity-90"
-          >
+          <Button variant="primary" className="w-full" onClick={() => void qc.invalidateQueries({ queryKey: qk.workspaces })}>
             {t('wsTwoFactor.gateContinue')}
-          </button>
+          </Button>
         )}
-        {others.length > 0 && (
-          <p className="mt-6 text-xs text-sub">
-            {t('wsTwoFactor.gateOther')}{' '}
-            {others.map((w, i) => (
-              <span key={w.id}>
-                {i > 0 && ', '}
-                <Link to={`/w/${w.id}`} className="text-accent hover:underline">
-                  {w.name}
-                </Link>
-              </span>
-            ))}
-          </p>
-        )}
-      </div>
+      </AuthScreen>
     </div>
   )
 }

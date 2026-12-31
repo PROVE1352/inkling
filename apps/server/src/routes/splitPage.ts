@@ -25,7 +25,7 @@ import { broadcastToUser, hocuspocus } from '../collab'
 import { bumpDocGen } from '../docGen'
 import { actorOf, withEditActor } from '../context/attribution'
 import { stateBytesV1Sql } from '../context/largePage'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { pages } from '../db/schema'
 import { scheduleDocIndex } from '../docIndexer'
 import { assertPageEditable } from '../editLock'
@@ -46,6 +46,7 @@ import type { Tx } from '../pageTree'
 import { createSnapshot, currentSnapshotSource } from '../snapshotStore'
 import { emitWebhookEvent } from '../webhooks'
 import { docFromStoredState, STATE_V2 } from '../yState'
+import { openToAll, seesPageSql } from '../sight'
 
 /**
  * Splitting a page into subpages (docs/adr/1140-*) and automatic splitting of growing logs plus the
@@ -245,7 +246,7 @@ export async function flushSplitIndexing(): Promise<void> {
 /** Undo of a split whose live-document step failed: comments and notifications go back, subpages go away. */
 async function undoChildren(pageId: string, children: string[]): Promise<void> {
   if (!children.length) return
-  await db.transaction(async (tx) => {
+  await writeTx(async (tx) => {
     await tx.execute(sql`UPDATE comments SET page_id = ${pageId} WHERE page_id = ANY(${uuidArray(children)}::uuid[])`)
     await tx.execute(sql`UPDATE notifications SET page_id = ${pageId} WHERE page_id = ANY(${uuidArray(children)}::uuid[])`)
     await tx.execute(sql`DELETE FROM pages WHERE id = ANY(${uuidArray(children)}::uuid[])`)
@@ -343,7 +344,7 @@ async function runSplit(e: Editable, level: number, sections: string[] | undefin
       await bumpDocGen(pageId)
       indexChildren(e.user, children)
       for (const c of children) {
-        if (c.scope === 'shared') emitWebhookEvent({ type: 'page_created', workspaceId: e.page.workspaceId, pageId: c.id, actorId: e.user.id })
+        if (openToAll(c)) emitWebhookEvent({ type: 'page_created', workspaceId: e.page.workspaceId, pageId: c.id, actorId: e.user.id })
       }
       return {
         pageId,
@@ -388,21 +389,24 @@ interface RotationRow {
   hintedAt: string | null
   /** V1 bytes of the current subpage, or of the page itself when there is none. */
   bytes: string | null
+  /** There is a current subpage, and it is not for the person or the connection asking. */
+  elsewhere: boolean
 }
 
-async function rotationRow(pageId: string, userId: string): Promise<RotationRow> {
-  const rows = (await db.execute(sql`
+async function rotationRow(pageId: string, userId: string, exec: Pick<typeof db, 'execute'> = db): Promise<RotationRow> {
+  const rows = (await exec.execute(sql`
     SELECT r.mode, r.max_bytes AS "maxBytes", cp.id AS "currentId", cp.title AS "currentTitle",
            r.current_key AS "currentKey", r.hinted_at::text AS "hintedAt",
-           (SELECT ${stateBytesV1Sql()} FROM page_docs d WHERE d.page_id = coalesce(cp.id, p.id)) AS bytes
+           (SELECT ${stateBytesV1Sql()} FROM page_docs d WHERE d.page_id = coalesce(cp.id, p.id)) AS bytes, (cp.id IS NULL AND lp.id IS NOT NULL) AS elsewhere
       FROM pages p
       LEFT JOIN page_rotations r ON r.page_id = p.id
-      LEFT JOIN pages cp ON cp.id = r.current_page_id AND cp.parent_id = p.id AND cp.deleted_at IS NULL AND cp.kind = 'doc'
-            -- a subpage hidden from the connection asking is none: it gets one of its own (docs/adr/2761-*)
-            AND ${pageInRangeSql(sql`cp.id`, sql`cp.workspace_id`, userId)}
+      LEFT JOIN pages lp ON lp.id = r.current_page_id AND lp.parent_id = p.id AND lp.deleted_at IS NULL AND lp.kind = 'doc'
+      LEFT JOIN pages cp ON cp.id = lp.id
+            -- a subpage hidden from the person or the connection asking is none: they get one of their own (docs/adr/2761-*, 3012-*)
+            AND ${seesPageSql(sql`cp`, userId)} AND ${pageInRangeSql(sql`cp.id`, sql`cp.workspace_id`, userId)}
      WHERE p.id = ${pageId}
   `)) as unknown as RotationRow[]
-  return rows[0] ?? { mode: null, maxBytes: null, currentId: null, currentTitle: null, currentKey: null, hintedAt: null, bytes: null }
+  return rows[0] ?? { mode: null, maxBytes: null, currentId: null, currentTitle: null, currentKey: null, hintedAt: null, bytes: null, elsewhere: false }
 }
 
 function rotationDto(r: RotationRow): PageRotationDTO {
@@ -416,10 +420,11 @@ function rotationDto(r: RotationRow): PageRotationDTO {
 /**
  * Finds or creates the subpage titled `title` under the page (month mode reuses one that already
  * has the name, e.g. made by hand or by an earlier split) and makes it the current one. Only subpages the caller
- * sees count, for the name too: a "(2)" would tell a connection of one that is hidden from it. Where AI connections may
+ * sees count, for the name too: a "(2)" would tell a connection of one that is hidden from it. A current subpage they do not see
+ * stays the current one for the others (docs/adr/3012-*); theirs is found again by its name (`room`: with less than that in it). Where AI connections may
  * only add, this is an addition; the title is the person's setting, and the text is checked where it is added.
  */
-async function rotateTo(e: Editable, title: string, key: string | null, reuse: boolean): Promise<{ id: string; title: string; created: boolean }> {
+async function rotateTo(e: Editable, title: string, key: string | null, reuse: boolean, room?: number): Promise<{ id: string; title: string; created: boolean }> {
   return withTreeLock(e.page.workspaceId, async (tx) => {
     let found: { id: string; title: string } | undefined
     const siblings = await tx
@@ -429,6 +434,13 @@ async function rotateTo(e: Editable, title: string, key: string | null, reuse: b
       .orderBy(asc(pages.createdAt))
     const taken = new Set(siblings.map((s) => s.title))
     if (reuse) found = siblings.find((s) => s.title === title)
+    if (room !== undefined) {
+      const mine = siblings.filter((s) => s.title.startsWith(title.slice(0, 7)))
+      const full = (await tx.execute(sql`
+        SELECT d.page_id AS id FROM page_docs d WHERE d.page_id = ANY(${uuidArray(mine.map((s) => s.id))}::uuid[]) AND ${stateBytesV1Sql()} >= ${room}
+      `)) as unknown as { id: string }[]
+      found = mine.filter((s) => !full.some((x) => x.id === s.id)).at(-1)
+    }
     let created = false
     if (!found) {
       let name = title
@@ -439,7 +451,7 @@ async function rotateTo(e: Editable, title: string, key: string | null, reuse: b
     } else {
       await assertPlacement(tx, { workspaceId: e.page.workspaceId, parentId: e.page.id, role: e.role, userId: e.user.id, append: true })
     }
-    await tx.execute(sql`
+    if (!(await rotationRow(e.page.id, e.user.id, tx)).elsewhere) await tx.execute(sql`
       INSERT INTO page_rotations (page_id, current_page_id, current_key, updated_at)
       VALUES (${e.page.id}, ${found.id}, ${key}, now())
       ON CONFLICT (page_id) DO UPDATE SET current_page_id = EXCLUDED.current_page_id, current_key = EXCLUDED.current_key, updated_at = now()
@@ -501,7 +513,7 @@ export async function rotationTarget(e: Editable, now = new Date()): Promise<Rot
   if (Number(r.bytes ?? 0) < (r.maxBytes ?? ROTATION_DEFAULT_BYTES)) {
     return r.currentId ? { pageId: r.currentId, title: r.currentTitle ?? '', rotated: true, created: false, mode } : { ...self, mode }
   }
-  const to = await rotateTo(e, dayKey(now), null, false)
+  const to = await rotateTo(e, dayKey(now), null, false, r.elsewhere ? (r.maxBytes ?? ROTATION_DEFAULT_BYTES) : undefined)
   return { pageId: to.id, title: to.title, rotated: true, created: to.created, mode }
 }
 
@@ -515,7 +527,7 @@ export async function registerSplitPageRoutes(app: FastifyInstance): Promise<voi
       const body = splitPageSchema.parse(req.body)
       const e = await editablePage(user, id)
       if (e.page.kind !== 'doc') throw badRequest('Only document pages can be split')
-      await assertNothingHiddenBelow(db, id) // docs/adr/2761-*
+      await assertNothingHiddenBelow(db, id, user.id) // docs/adr/2761-*
       if (body.preview) return previewSplit(e, body.level, body.sections)
       // An agent under an auto / review policy cannot split: it is no suggestion (docs/adr/2577-*).
       await assertAgentMayRewrite(e.page, 'splitting a page')

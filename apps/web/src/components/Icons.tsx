@@ -289,6 +289,14 @@ export function PenIcon(props: IconProps) {
   )
 }
 
+/** Quick note — a sheet and a plus (the pen is ink mode) */
+export const NotePlusIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M20 11.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5.5" />
+    <path d="M8 8.75h8M8 12.75h4M18 15v6M15 18h6" />
+  </Svg>
+)
+
 /** Highlighter — a slanted marker over the line it leaves */
 export const HighlighterIcon = (p: IconProps) => (
   <Svg {...p}>

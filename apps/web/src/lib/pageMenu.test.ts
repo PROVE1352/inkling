@@ -45,6 +45,12 @@ describe('the menu of a page', () => {
     assert.ok(!all(pageMenuEntries({ page: page({ dividerBefore: true }), place: 'head' })).includes('dividerAi'))
   })
 
+  it('a quick note can be put into another page, by who may edit it', () => {
+    const menu = (over) => all(pageMenuEntries({ page: page(), place: 'row', ...over }))
+    assert.deepEqual(menu({ note: true }).filter((x) => !menu({}).includes(x)), ['addTo'])
+    assert.ok(!menu({ note: true, readOnly: true }).includes('addTo'))
+  })
+
   it('a guest gets only what the server allows a guest', () => {
     const e = pageMenuEntries({ page: page(), place: 'row', guest: true })
     assert.deepEqual(all(e), ['subpage', 'rename', 'copyLink', 'subfolder', 'fullWidth'])

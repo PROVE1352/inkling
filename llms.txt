@@ -1,6 +1,6 @@
 # Inkling
 
-> Self-hosted notes app: Notion-style databases, Obsidian-style links, graph and JSON Canvas, real-time collaboration (Yjs) and a built-in MCP server for AI agents. MIT licensed. Server: Fastify + Postgres 16; web: React + BlockNote.
+> Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents. It has databases, `[[links]]`, a graph, JSON Canvas and real-time collaboration (Yjs). MIT licensed. Server: Fastify + Postgres 16; web: React + BlockNote.
 
 Start with the README for features and installation. For AI agents using a running instance, read docs/MCP.md; for agents changing this code, read AGENTS.md.
 

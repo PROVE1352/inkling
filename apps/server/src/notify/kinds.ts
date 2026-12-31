@@ -26,6 +26,8 @@ export type NotifyKind =
   | 'approval_request'
   | 'approval_result'
   | 'later_reminder'
+  | 'agent_question'
+  | 'question_answer'
 
 export interface KindSpec {
   /** Higher wins when one person qualifies for several kinds from one event. */
@@ -42,6 +44,9 @@ export interface KindSpec {
 
 export const KINDS: Record<NotifyKind, KindSpec> = {
   later_reminder: { priority: 95, instantMail: true, bypassMute: true, inbox: null, quietWhenAgent: false },
+  // my own agent waits for me (docs/adr/3071-*); limited per connection, which also has its own off switch
+  agent_question: { priority: 92, instantMail: true, bypassMute: true, inbox: null, quietWhenAgent: false },
+  question_answer: { priority: 88, instantMail: true, bypassMute: false, inbox: 'reply', quietWhenAgent: false },
   approval_request: { priority: 90, instantMail: true, bypassMute: true, inbox: null, quietWhenAgent: false },
   approval_result: { priority: 85, instantMail: true, bypassMute: false, inbox: 'approval_result', quietWhenAgent: false },
   comment_mention: { priority: 80, instantMail: true, bypassMute: false, inbox: 'mention', quietWhenAgent: true },

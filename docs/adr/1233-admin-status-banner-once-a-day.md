@@ -1,6 +1,6 @@
 # 1233. Admin status banner: one line, the same problem once a day
 
-- Status: Accepted
+- Status: Superseded by [2941](2941-the-status-line-is-for-what-cannot-wait.md)
 - Date: 2026-11-08
 
 ## Context

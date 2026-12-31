@@ -61,7 +61,7 @@ export function Toolbar({
 
   // on a phone: icons only (five words side by side used to break into columns of single letters)
   const btn =
-    'flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink max-sm:h-10 max-sm:w-11 max-sm:px-0'
+    'flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink max-sm:h-11 max-sm:w-11 pointer-coarse:h-11 pointer-coarse:min-w-11 max-sm:px-0'
   const word = 'max-sm:sr-only'
   const pop = 'nd-pop nd-menu absolute top-full mt-2 origin-top max-sm:-inset-x-8 max-sm:w-auto'
 
@@ -76,7 +76,7 @@ export function Toolbar({
         setOpen(null)
         wrapRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus()
       }}
-      className="pointer-events-auto absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-line bg-app p-1 shadow-md"
+      className="pointer-events-auto absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-0.5 nd-menu p-1!"
     >
       <button type="button" onClick={onAddText} className={btn} title={t('canvas.addTextTitle')}>
         <PlusIcon size={16} /> <span className={word}>{t('canvas.text')}</span>
@@ -100,7 +100,7 @@ export function Toolbar({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('canvas.searchPages')}
-              className="mb-1 w-full border-b border-line bg-transparent px-2 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none"
+              className="nd-field mb-1.5 w-full"
             />
             <div className="nd-scroll max-h-64">
               {matched.length === 0 ? (
@@ -151,12 +151,12 @@ export function Toolbar({
                 }
               }}
               placeholder="https://example.com"
-              className="w-full rounded border border-line bg-transparent px-2 py-1 text-sm text-ink placeholder:text-sub focus-visible:outline-none"
+              className="nd-field w-full"
             />
             <button
               type="button"
               onClick={submitLink}
-              className="mt-1.5 w-full rounded-md bg-accent-fill px-2 py-1.5 text-sm text-white hover:opacity-90"
+              className="nd-btn nd-btn-primary mt-1.5 w-full"
             >
               {t('common.add')}
             </button>
@@ -188,7 +188,7 @@ export function Toolbar({
               }}
               title={t('canvas.noColor')}
               aria-label={t('canvas.noColor')}
-              className="flex h-6 w-6 items-center justify-center rounded-full border border-line text-sub hover:bg-hover max-sm:h-10 max-sm:w-10"
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-line text-sub hover:bg-hover max-sm:h-11 max-sm:w-11 pointer-coarse:h-11 pointer-coarse:w-11"
             >
               <XIcon size={13} />
             </button>
@@ -202,7 +202,7 @@ export function Toolbar({
                 }}
                 title={c.label}
                 aria-label={c.label}
-                className="h-6 w-6 rounded-full border border-line transition-transform hover:scale-110 max-sm:h-10 max-sm:w-10"
+                className="h-6 w-6 rounded-full border border-line transition-transform hover:scale-110 max-sm:h-11 max-sm:w-11 pointer-coarse:h-11 pointer-coarse:w-11"
                 style={{ background: c.hex }}
               />
             ))}

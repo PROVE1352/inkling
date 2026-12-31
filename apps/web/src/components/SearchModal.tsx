@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { usePages, useSearch } from '../api'
 import type { PageMetaDTO } from '@inkling/shared'
@@ -9,7 +8,8 @@ import { PageIconGlyph } from './PageIconGlyph'
 import { recentPages } from '../lib/recentPages'
 import { relativeTime } from '../lib/time'
 import { availableCommands, useSettingsItems } from './commandList'
-import { SearchIcon } from './Icons'
+import { fromMatch, pagePath, searchTerms } from '../lib/searchText'
+import { SearchWindow, searchGroup, searchRow } from './SearchWindow'
 import { useDismiss } from '../lib/useDismiss'
 import { Spinner } from './Spinner'
 import { useT } from '../i18n'
@@ -117,117 +117,127 @@ export function SearchModal({
   const boxRef = useRef<HTMLDivElement>(null)
   useDismiss(boxRef, open, onClose, false)
 
+  // The arrow keys can go past the edge of the list
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-index="${selected}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [selected])
+
+  const byId = useMemo(() => new Map((pages.data ?? []).map((p) => [p.id, p])), [pages.data])
+  const listId = useId()
+
   if (!open) return null
 
-  return createPortal(
-    <div
-      className="nd-backdrop fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-2 pt-3 sm:p-4 sm:pt-[12dvh]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
+  const asked = titleMode ? query : debounced
+  const has = (text: string) => searchTerms(asked).some((w) => text.toLowerCase().includes(w.toLowerCase()))
+  /** Why this page is here: the words in its text, else its other name, else where it is. */
+  const why = (page: PageMetaDTO & { snippet?: string }) => {
+    if (recent) return null
+    if (page.snippet && has(page.snippet)) return highlight(fromMatch(page.snippet, asked), asked)
+    const alias = has(page.title) ? undefined : (page.aliases ?? []).find(has)
+    if (alias) return highlight(alias, asked)
+    return pagePath(byId, page.parentId, t('common.untitled')) || page.snippet || null
+  }
+  const optionId = (i: number) => `${listId}-${i}`
+
+  return (
+    <SearchWindow
+      boxRef={boxRef}
+      label={titleMode ? t('search.quickSwitch') : t('common.search')}
+      data-search-mode={mode}
+      onClose={onClose}
+      busy={!titleMode && search.isFetching && <Spinner size={15} />}
+      input={{
+        ref: inputRef,
+        value: query,
+        onChange: (e) => setQuery(e.target.value),
+        role: 'combobox',
+        'aria-expanded': count > 0,
+        'aria-controls': listId,
+        'aria-autocomplete': 'list',
+        'aria-activedescendant': count > 0 ? optionId(selected) : undefined,
+        onKeyDown: (e) => {
+          // Enter that ends a Korean syllable belongs to the IME
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            onClose()
+          } else if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            setSelected((s) => Math.max(0, Math.min(s + 1, count - 1)))
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            setSelected((s) => Math.max(s - 1, 0))
+          } else if (e.key === 'Enter') {
+            e.preventDefault()
+            go(selected)
+          }
+        },
+        placeholder: titleMode ? t('search.quickSwitchPlaceholder') : t('search.placeholder'),
       }}
     >
-      <div
-        ref={boxRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={titleMode ? t('search.quickSwitch') : t('common.search')}
-        data-search-mode={mode}
-        className="nd-dialog flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg sm:max-h-[70dvh] flex-col overflow-hidden rounded-xl border border-line bg-app shadow-xl"
-      >
-        <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-          <SearchIcon size={18} className="shrink-0 text-sub" />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                onClose()
-              } else if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                setSelected((s) => Math.min(s + 1, count - 1))
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault()
-                setSelected((s) => Math.max(s - 1, 0))
-              } else if (e.key === 'Enter') {
-                e.preventDefault()
-                go(selected)
-              }
-            }}
-            placeholder={titleMode ? t('search.quickSwitchPlaceholder') : t('search.placeholder')}
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-sub focus-visible:outline-none"
-          />
-          {!titleMode && search.isFetching && <Spinner size={15} />}
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-          {recent && results.length > 0 && (
-            <p className="px-2 pb-1 pt-1.5 text-xs font-semibold text-sub">{t('home.recent')}</p>
-          )}
-          {results.length === 0 && commands.length > 0 ? null : results.length === 0 ? (
-            <p className="px-3 py-6 text-center text-xs text-sub">
-              {recent ? t('search.typeToSearch') : waiting ? t('search.searching') : t('common.noResults')}
-            </p>
-          ) : (
-            results.map((page, i) => (
+      <div ref={listRef} id={listId} role="listbox" aria-label={titleMode ? t('search.quickSwitch') : t('common.search')} className="nd-scroll min-h-0 flex-1">
+        {recent && results.length > 0 && <div className={searchGroup}>{t('home.recent')}</div>}
+        {results.length === 0 && commands.length > 0 ? null : results.length === 0 ? (
+          <p className="px-3 py-6 text-center text-sm text-sub">
+            {recent ? t('search.typeToSearch') : waiting ? t('search.searching') : t('common.noResults')}
+          </p>
+        ) : (
+          results.map((page, i) => {
+            const reason = why(page)
+            return (
               <button
                 key={page.id}
+                id={optionId(i)}
                 type="button"
+                role="option"
+                aria-selected={i === selected}
+                data-index={i}
+                tabIndex={-1}
                 onMouseEnter={() => setSelected(i)}
                 onClick={() => go(i)}
-                className={`nd-menu-row flex w-full items-start gap-2 py-2 text-left text-sm ${
-                  i === selected ? 'bg-active text-ink' : 'text-ink hover:bg-hover'
-                }`}
+                className={searchRow(i === selected)}
               >
-                <span className="shrink-0 pt-px text-[15px] leading-none">
-                  <PageIconGlyph page={page} size={15} />
+                <span className="flex w-5 shrink-0 justify-center text-[15px] leading-none text-sub">
+                  <PageIconGlyph page={page} size={16} />
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate">
-                      {highlight(page.title || t('common.untitled'), titleMode || recent ? query : debounced)}
-                    </span>
-                    <span className="shrink-0 text-xs text-sub">
-                      {relativeTime(page.updatedAt)}
-                    </span>
-                  </span>
-                  {page.snippet ? (
-                    <span className="mt-0.5 block truncate text-xs text-sub">
-                      {highlight(page.snippet, debounced)}
-                    </span>
-                  ) : null}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{highlight(page.title || t('common.untitled'), recent ? '' : asked)}</span>
+                  {reason && <span className="truncate text-xs text-sub">{reason}</span>}
                 </span>
+                <span className="shrink-0 text-xs text-sub">{relativeTime(page.updatedAt)}</span>
               </button>
-            ))
-          )}
-          {commands.length > 0 && (
-            <>
-              <p className="px-2 pb-1 pt-2.5 text-xs font-semibold text-sub">{t('palette.commands')}</p>
-              {commands.map((c, j) => {
-                const i = results.length + j
-                return (
-                  <button
-                    key={c.key}
-                    type="button"
-                    data-command={c.id}
-                    onMouseEnter={() => setSelected(i)}
-                    onClick={() => go(i)}
-                    className={`nd-menu-row flex w-full items-center gap-2 py-2 text-left text-sm text-ink ${
-                      i === selected ? 'bg-active' : 'hover:bg-hover'
-                    }`}
-                  >
-                    <span className="flex w-[15px] shrink-0 justify-center text-sub">{c.icon}</span>
-                    <span className="min-w-0 flex-1 truncate">{highlight(c.label, debounced)}</span>
-                    {c.hint && <span className="shrink-0 text-xs text-sub pointer-coarse:hidden">{c.hint}</span>}
-                  </button>
-                )
-              })}
-            </>
-          )}
-        </div>
+            )
+          })
+        )}
+        {commands.length > 0 && (
+          <>
+            <div className={searchGroup}>{t('palette.commands')}</div>
+            {commands.map((c, j) => {
+              const i = results.length + j
+              return (
+                <button
+                  key={c.key}
+                  id={optionId(i)}
+                  type="button"
+                  role="option"
+                  aria-selected={i === selected}
+                  data-index={i}
+                  data-command={c.id}
+                  tabIndex={-1}
+                  onMouseEnter={() => setSelected(i)}
+                  onClick={() => go(i)}
+                  className={searchRow(i === selected)}
+                >
+                  <span className="flex w-5 shrink-0 justify-center text-sub">{c.icon}</span>
+                  <span className="min-w-0 flex-1 truncate">{highlight(c.label, debounced)}</span>
+                  {c.hint && <span className="shrink-0 text-xs text-sub pointer-coarse:hidden">{c.hint}</span>}
+                </button>
+              )
+            })}
+          </>
+        )}
       </div>
-    </div>,
-    document.body,
+    </SearchWindow>
   )
 }

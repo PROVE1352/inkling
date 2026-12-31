@@ -72,7 +72,7 @@ export function parseGroups(text: string): GroupTable {
 }
 
 export type FieldType =
-  | 'title' | 'text' | 'url' | 'email' | 'phone' | 'number' | 'checkbox' | 'date' | 'person' | 'select' | 'multiSelect' | 'relation' | 'readonly'
+  | 'title' | 'text' | 'url' | 'email' | 'phone' | 'number' | 'checkbox' | 'date' | 'person' | 'select' | 'multiSelect' | 'relation' | 'files' | 'readonly'
 
 export interface Field {
   name: string
@@ -104,6 +104,11 @@ export function parseDescribe(text: string): { collectionId: string; fields: Fie
     const rel = /^- (.*?) \((?:relation → |parent item: ).*\)$/.exec(l)
     if (rel) {
       fields.push({ name: rel[1], type: 'relation' })
+      continue
+    }
+    const files = /^- (.*?) \(files\b.*\)$/.exec(l)
+    if (files) {
+      fields.push({ name: files[1], type: 'files' })
       continue
     }
     const ro = /^- (.*?) \((?:.*read-only)\)$/.exec(l)

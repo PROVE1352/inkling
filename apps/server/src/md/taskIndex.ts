@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { bumpIndexEpoch } from '../versions'
 import { pageDocs, pageTaskIndex, pageTasks, pages } from '../db/schema'
 import { stateToBlocks } from './convert'
@@ -252,7 +252,7 @@ export async function reindexPageTasks(pageId: string, blocks: AnyBlock[]): Prom
     const workspaceId = await workspaceOf(pageId)
     if (!workspaceId) return true
     const tasks = extractTasks(blocks)
-    await db.transaction(async (tx) => {
+    await writeTx(async (tx) => {
       // Overlapping reindexes of the same page (store hook + immediate reindex) could duplicate rows, so serialize per page.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'page_tasks:' + pageId}))`)
       await tx.delete(pageTasks).where(eq(pageTasks.pageId, pageId))

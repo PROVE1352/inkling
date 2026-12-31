@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import * as Y from 'yjs'
 import { STATE_V2, wholeStateFormat } from '../yState'
+import { inlineImageUrl } from '@inkling/shared'
 import type { PageProperty, PagePropertyType } from '@inkling/shared'
 import { blocksToMarkdown, mapBlockInlines } from './convert'
 import type { AnyBlock } from './convert'
@@ -218,14 +219,15 @@ function isTagsKey(name: unknown): boolean {
 const IMAGE_MD = /!\[[^\]\n]*\]\([^()\s]+(?:\s+"[^"\n]*")?\)/g
 
 // ---------------------------------------------------------------------------
-// images in table cells (docs/adr/2852-*)
+// images in table cells (docs/adr/2852-*, 2953-*)
 // ---------------------------------------------------------------------------
 
 /**
- * A table cell of the editor holds text and links, no image: the import dropped the picture, and the
- * note was then rewritten without it. In a table row the image becomes a link to the picture whose
- * address ends in this mark, and the sync text turns a link with the mark back into the image, so
- * the note keeps it and the cell opens it. The mark is a fragment: servers never see it.
+ * An image in a table row is a picture in its cell (docs/adr/2953-*). Two kinds still cannot be one:
+ * an address the cell does not take (a video), and an image that is itself a link. The first
+ * becomes a link whose address ends in this mark, and the sync text turns a link with the mark back into
+ * the image, so the note keeps it; pages synced before 2953 hold such links for every image. The second
+ * becomes the picture and a link next to it. The mark is a fragment: servers never see it.
  */
 const CELL_IMAGE_MARK = '#inkling-image'
 const MD_URL = String.raw`<[^<>\n]*>|[^()\s<>]+(?:\([^()\s]*\)[^()\s]*)*`
@@ -242,12 +244,20 @@ const CELL_IMAGE = new RegExp(
 /** (the Markdown writer gives a link no angle brackets, so the spaces of `<my pic.png>` are written as %20) */
 const markedUrl = (url: string) => `${url.startsWith('<') ? url.slice(1, -1).replace(/ /g, '%20') : url}${CELL_IMAGE_MARK}`
 
-/** Images of one table row as links with the mark (a link needs a text: `image` when there is none). */
+/** BlockNote's parser reads an image with such an address as a video. */
+const VIDEO_URL = /\.(?:mp4|webm|ogg|ogv|mov|m4v|mkv|avi|wmv|flv|mpe?g)(?:[?#]|$)/i
+
+/** The images of one table row the cell cannot take as they are (see above). */
 function cellImagesToLinks(row: string): string {
+  const image = (alt: string, url: string) => {
+    const bare = url.startsWith('<') ? url.slice(1, -1) : url
+    if (inlineImageUrl(bare) && !VIDEO_URL.test(bare)) return `![${alt}](${url})`
+    return `[${alt.trim() || 'image'}](${markedUrl(url)})` // a link needs a text
+  }
   return row.replace(CELL_IMAGE, (whole, code: string | undefined, linkedAlt: string | undefined, linkedUrl: string, href: string, alt: string, url: string) => {
     if (code) return whole
-    if (linkedAlt !== undefined) return `[${linkedAlt.trim() || 'image'}](${markedUrl(linkedUrl)}) [${linkedAlt.trim() || 'link'}](${href})`
-    return `[${alt.trim() || 'image'}](${markedUrl(url)})`
+    if (linkedAlt !== undefined) return `${image(linkedAlt, linkedUrl)} [${linkedAlt.trim() || 'link'}](${href})`
+    return image(alt, url)
   })
 }
 
@@ -281,8 +291,8 @@ function startsTable(lines: string[], i: number): boolean {
  * An image inside a line of text (`see ![chart](a.png) here`, in a paragraph, list item or quote) has
  * no block of its own in the editor: the import dropped it, and the note was then rewritten without
  * it. Such images move onto their own line right after their line (as a child of a list item, inside
- * the quote), where they import as image blocks (docs/adr/2168-*). In a table row they become links
- * with a mark (`cellImagesToLinks`). Code fences stay.
+ * the quote), where they import as image blocks (docs/adr/2168-*). In a table row they stay in their
+ * cell (`cellImagesToLinks`). Code fences stay.
  */
 export function hoistInlineImages(md: string): string {
   const lines = md.split('\n')

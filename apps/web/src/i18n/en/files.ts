@@ -1,0 +1,21 @@
+// Words of the files property of databases (docs/adr/2952-*).
+export default {
+  'field.typeFiles': 'Files & photos',
+  'files.open': 'View {name}',
+  'files.download': 'Download {name}',
+  'files.edit_one': '{count} file, press to add or remove',
+  'files.edit_other': '{count} files, press to add or remove',
+  'files.editNone': 'Add files',
+  'files.pick': 'Choose files',
+  'files.hint': 'You can also paste a photo or drop files on the cell.',
+  'files.remove': 'Remove {name}',
+  'files.removed': "Removed '{name}'.",
+  'files.uploading_one': 'Uploading {count}',
+  'files.uploading_other': 'Uploading {count}',
+  'files.more': '+{n}',
+  'files.full': 'A cell holds at most {max} files.',
+  'gallery.coverField': 'First photo of {name}',
+  'errors.FILES_LIMIT': 'That is more files than a cell can hold.',
+  'errors.FILE_NOT_FOUND': 'A cell can only hold files of this workspace that you can see.',
+  'errors.GUEST_FILES': 'Guests cannot change the files of a database.',
+}

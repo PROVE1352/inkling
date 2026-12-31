@@ -7,6 +7,7 @@ export default {
 
   // Setup help
   'slack.setupTitle': 'Create the Slack app',
+  'slack.steps': 'Steps and addresses',
   'slack.step1': 'Open api.slack.com/apps, choose Create New App → From an app manifest, pick your Slack workspace and paste the manifest below.',
   'slack.step2': 'Install the app to your Slack workspace (Install App).',
   'slack.step3': 'Copy the Bot User OAuth Token (OAuth & Permissions) and the Signing Secret (Basic Information) into the form below.',
@@ -32,7 +33,6 @@ export default {
   'slack.channelId': 'Channel ID',
   'slack.channelIdDesc': 'The ID (C… or G…), not the #name: names change, IDs do not.',
   'slack.eventsTitle': 'Channel notifications',
-  'slack.eventsDesc': 'What gets posted to the channel.',
   'slack.eventMention': 'Mentions',
   'slack.eventMentionDesc': 'Someone is @mentioned in a page or a comment.',
   'slack.eventAssigned': 'Assignments',

@@ -18,6 +18,7 @@ import {
 import {
   _resumeChangeWaits,
   activeChangeWaiters,
+  CHANGE_WAITERS_PER_ACCOUNT,
   CHANGE_WAITERS_PER_CONNECTION,
   changeMark,
   notifyChangesCommitted,
@@ -86,21 +87,21 @@ describe('changes_since waiters', () => {
   it('a notification after the mark ends the wait at once; before it, it does not', async () => {
     const mark = changeMark(['w1'])
     notifyChangesCommitted(['w1'])
-    assert.equal(await waitForChanges({ conn: 'c', workspaces: ['w1'], mark, until: Date.now() + 5_000 }), 'changed')
+    assert.equal(await waitForChanges({ conn: 'c', account: 'u', workspaces: ['w1'], mark, until: Date.now() + 5_000 }), 'changed')
     const fresh = changeMark(['w1'])
     const t0 = Date.now()
-    assert.equal(await waitForChanges({ conn: 'c', workspaces: ['w1'], mark: fresh, until: Date.now() + 150 }), 'timeout')
+    assert.equal(await waitForChanges({ conn: 'c', account: 'u', workspaces: ['w1'], mark: fresh, until: Date.now() + 150 }), 'timeout')
     assert.ok(Date.now() - t0 >= 140)
   })
 
   it('wakes only waiters of the notified workspaces (null = all)', async () => {
     const m = changeMark(['w1', 'w2'])
-    const a = waitForChanges({ conn: 'c', workspaces: ['w1'], mark: m, until: Date.now() + 2_000 })!
-    const b = waitForChanges({ conn: 'c', workspaces: ['w2'], mark: m, until: Date.now() + 300 })!
+    const a = waitForChanges({ conn: 'c', account: 'u', workspaces: ['w1'], mark: m, until: Date.now() + 2_000 })!
+    const b = waitForChanges({ conn: 'c', account: 'u', workspaces: ['w2'], mark: m, until: Date.now() + 300 })!
     notifyChangesCommitted(['w1'])
     assert.equal(await a, 'changed')
     assert.equal(await b, 'timeout')
-    const c = waitForChanges({ conn: 'c', workspaces: ['w9'], mark: changeMark(['w9']), until: Date.now() + 2_000 })!
+    const c = waitForChanges({ conn: 'c', account: 'u', workspaces: ['w9'], mark: changeMark(['w9']), until: Date.now() + 2_000 })!
     notifyChangesCommitted(null)
     assert.equal(await c, 'changed')
     assert.equal(activeChangeWaiters(), 0)
@@ -110,15 +111,44 @@ describe('changes_since waiters', () => {
     const until = Date.now() + 5_000
     const ac = new AbortController()
     const held = Array.from({ length: CHANGE_WAITERS_PER_CONNECTION }, (_, i) =>
-      waitForChanges({ conn: 'x', workspaces: null, mark: changeMark(null), until, signal: i === 0 ? ac.signal : undefined })!,
+      waitForChanges({ conn: 'x', account: 'u', workspaces: null, mark: changeMark(null), until, signal: i === 0 ? ac.signal : undefined })!,
     )
-    assert.equal(waitForChanges({ conn: 'x', workspaces: null, mark: changeMark(null), until }), null)
+    assert.equal(waitForChanges({ conn: 'x', account: 'u', workspaces: null, mark: changeMark(null), until }), null)
     ac.abort()
     assert.equal(await held[0], 'aborted')
     releaseChangeWaiters()
     assert.deepEqual(await Promise.all(held.slice(1)), held.slice(1).map(() => 'released'))
-    assert.equal(waitForChanges({ conn: 'y', workspaces: null, mark: changeMark(null), until }), null)
+    assert.equal(waitForChanges({ conn: 'y', account: 'u', workspaces: null, mark: changeMark(null), until }), null)
     _resumeChangeWaits()
+    assert.equal(activeChangeWaiters(), 0)
+  })
+
+  it('an account has one limit for all its connections; other accounts are not affected', async () => {
+    const until = Date.now() + 5_000
+    const ac = new AbortController()
+    const wait = (conn: string, account: string) => waitForChanges({ conn, account, workspaces: null, mark: changeMark(null), until, signal: ac.signal })
+    const held = Array.from({ length: CHANGE_WAITERS_PER_ACCOUNT }, (_, i) => wait(`c${Math.floor(i / CHANGE_WAITERS_PER_CONNECTION)}`, 'u1'))
+    assert.ok(held.every(Boolean))
+    assert.equal(wait('another', 'u1'), null)
+    const other = wait('z', 'u2')
+    assert.ok(other)
+    ac.abort()
+    await Promise.all([...held, other])
+    const again = waitForChanges({ conn: 'another', account: 'u1', workspaces: null, mark: changeMark(null), until: Date.now() + 1 })
+    assert.equal(await again, 'timeout', 'the places are given back')
+    assert.equal(activeChangeWaiters(), 0)
+  })
+
+  it('after a read that found nothing, changes end the wait only once `notBefore` is reached', async () => {
+    const t0 = Date.now()
+    const opts = { conn: 'c', account: 'u', workspaces: ['w1'], until: t0 + 5_000, notBefore: t0 + 200 }
+    const w = waitForChanges({ ...opts, mark: changeMark(['w1']) })!
+    const missed = changeMark(['w1'])
+    notifyChangesCommitted(['w1'])
+    notifyChangesCommitted(['w1'])
+    const late = waitForChanges({ ...opts, mark: missed })! // committed between its read and its wait
+    assert.deepEqual(await Promise.all([w, late]), ['changed', 'changed'])
+    assert.ok(Date.now() - t0 >= 190, `${Date.now() - t0} ms`)
     assert.equal(activeChangeWaiters(), 0)
   })
 })

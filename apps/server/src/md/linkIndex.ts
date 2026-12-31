@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm'
-import { db } from '../db/index'
-import { bumpIndexEpoch } from '../versions'
+import { db, writeTx } from '../db/index'
+import { bumpChunkEpoch, bumpIndexEpoch } from '../versions'
 import { pageLinks, pages } from '../db/schema'
 import { extractInternalLinks, extractLinkSections } from './convert'
 import type { AnyBlock } from './convert'
@@ -52,7 +52,7 @@ export async function reindexPageLinks(
       validTargets = rows.map((r) => r.id)
     }
 
-    await db.transaction(async (tx) => {
+    await writeTx(async (tx) => {
       await tx.delete(pageLinks).where(eq(pageLinks.sourcePageId, sourcePageId))
       if (validTargets.length > 0) {
         await tx

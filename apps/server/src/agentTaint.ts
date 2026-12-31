@@ -10,6 +10,7 @@ import { BoundedLru } from './lru'
 import { configuredPublicOrigin } from './origin'
 import type { Exec } from './outbox'
 import { findVisiblePage } from './pageDto'
+import { dropRowClaims } from './rowClaims'
 import { recordAudit } from './workspaceAdmin'
 
 /**
@@ -265,6 +266,7 @@ async function noteSource(key: string, userId: string, s: Source, via: string | 
       `)
     }
     if (newly) {
+      await dropRowClaims(tx, key)
       await recordAudit(tx, {
         workspaceId: s.workspaceId,
         actor: await actorOf(tx, userId, via),

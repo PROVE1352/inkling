@@ -213,13 +213,12 @@ describe('[db] collab: forged notices and awareness styles reach no one (sec26 D
     const users = ids.map((id) => seen().get(id)?.user)
     console.log(`[E-1] what the editor got: ${JSON.stringify(users)}`)
     assert.equal(users[0]!.color, '#888888', 'the CSS colour is replaced by the neutral one')
-    assert.equal(users[1]!.color, undefined, 'a number colour leaves no room for it: no colour (the cursor uses its own)')
+    assert.equal(users[1]!.color, '#888888', 'and a number')
     for (const u of users) if (u?.color !== undefined) assert.match(String(u.color), /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i)
-    assert.equal(users[0]!.name, 'css')
-    assert.equal(users[1]!.name, 'num')
-    assert.ok(users[2]!.name === undefined || typeof users[2]!.name === 'string', 'a name that is not a string is not passed on as one')
-    // a good state passes untouched, other fields included
-    assert.deepEqual(users[3], { name: 'fine', color: '#e03e3e', id: 'x' })
+    // the name and the account are the session's, whatever was sent (docs/adr/3117-*)
+    for (const u of users) assert.equal(u!.name, reader.name)
+    assert.deepEqual(users[3], { name: reader.name, color: '#e03e3e', id: reader.id })
+    for (const id of ids) assert.deepEqual(seen().get(id)!.cursor, cursor, 'other fields stay')
     // the server's own copy too (what a tab that opens later is sent)
     const live = (collab.hocuspocus.documents.get(page.id) as unknown as { awareness: { states: Map<number, { user?: { color?: unknown } }> } }).awareness
     for (const id of ids) {

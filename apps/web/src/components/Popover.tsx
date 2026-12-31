@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type HTMLAttributes, type ReactNode
 import { createPortal } from 'react-dom'
 import { clippingBoxes, outOfSight, placeAtAnchor, type AnchorSide } from '../lib/anchorPlace'
 import { visibleView } from '../lib/caretMenu'
+import { moveTab } from '../lib/tabStops'
 
 // A popup next to its anchor, drawn over everything: a portal with position: fixed, so a scrolling
 // dialog or table never clips it or grows because of it. Opens below, or above when there is no room;
@@ -98,9 +99,11 @@ export function Popover({
     const el = ref.current
     if (!el || leaving) return
     const now = document.activeElement
-    before.current = now instanceof HTMLElement && now !== document.body && !el.contains(now) ? now : null
+    // not the page's text around the anchor (Safari does not focus a pressed button): it was not opened from there
+    const around = now instanceof HTMLElement && now.isContentEditable && now.contains(anchorRef.current)
+    before.current = now instanceof HTMLElement && now !== document.body && !el.contains(now) && !around ? now : null
     if (autoFocus) el.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true })
-  }, [autoFocus, leaving])
+  }, [autoFocus, leaving, anchorRef])
   // Not in the layout effect's cleanup: that runs while React still guards the focused element, and it
   // would put the focus back on it.
   useEffect(() => {
@@ -154,12 +157,8 @@ export function Popover({
       onMouseDown={stop}
       onTouchStart={stop}
       onKeyDown={(e) => {
-        if (!trapTab || e.key !== 'Tab') return
-        const items = [...e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)]
-        const edge = e.shiftKey ? items[0] : items[items.length - 1]
-        if (document.activeElement !== edge && e.currentTarget.contains(document.activeElement)) return
-        e.preventDefault()
-        ;(e.shiftKey ? items[items.length - 1] : items[0])?.focus()
+        if (!trapTab || e.key !== 'Tab' || e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return
+        moveTab(e.nativeEvent, e.currentTarget)
       }}
       className={`nd-pop nd-menu fixed left-0 top-0 z-[60] max-w-[calc(100vw-1rem)] overflow-y-auto ${leaving ? 'nd-out' : ''} ${className}`}
     >

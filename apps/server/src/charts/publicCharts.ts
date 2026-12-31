@@ -11,22 +11,23 @@
  * Where the numbers come from, per chart, first match:
  *  1. the link has "include charts" on, the manager who turned it on (`pages.share_charts_by`) is still
  *     a member of the workspace, and the chart's source is one that manager approved
- *     (`pages.share_chart_sources`, docs/adr/2444-*): `exportFor` as that person, the Markdown export's
- *     path (a collection of this workspace they can see and a view of it, or a query run as them). A chart
+ *     (`pages.share_chart_sources`, docs/adr/2444-*): `exportForAll` for that person, the Markdown export's
+ *     path (a collection of this workspace they can see and a view of it, or a query). In a workspace with limits it is made
+ *     of the pages every member sees (`publicReader`, docs/adr/3012-*). A chart
  *     added later by an editor over another database or query waits for a manager's approval;
  *  2. a folder link: `publicFor`, a collection inside the link (shared rows, no relation titles);
  *  3. nothing: the chart is left out, with no title.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { chartDataOfPublic, chartTableMarkdown, parseChartBlockConfig, publicChartOf } from '@inkling/shared'
 import type { ChartBlockConfig, PublicChartDTO } from '@inkling/shared'
 import { db } from '../db/index'
 import { pageDocs, pages, users, workspaceMembers } from '../db/schema'
 import { markdownToBlocks, stateToBlocks } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
-import { visibleTo } from '../pageDto'
-import { chartTitleMarkdown, exportFor, exportTarget, publicFor, publicTarget, replaceChartBlocks } from './render'
+import { openOrOwnCond, openToAllCond } from '../sight'
+import { chartTitleMarkdown, exportForAll, exportTarget, publicFor, publicReader, publicTarget, replaceChartBlocks } from './render'
 import type { ChartDataFn, SharedLookup } from './render'
 
 /** The link's chart setting as stored on the shared page. */
@@ -83,7 +84,7 @@ export interface PublicChartSources {
 
 /** Chart data for a public page, in the order above. */
 export function publicChartData(src: PublicChartSources): ChartDataFn {
-  const asEnabler = src.enablerId ? exportFor(src.enablerId, src.workspaceId, src.used) : null
+  const asEnabler = src.enablerId ? exportForAll(src.enablerId, src.workspaceId, src.used) : null
   const inside = src.inside ? publicFor(src.workspaceId, src.inside) : null
   return async (cfg) => {
     if (asEnabler && src.approved?.has(chartSourceKey(cfg))) {
@@ -99,24 +100,66 @@ export function publicChartData(src: PublicChartSources): ChartDataFn {
 }
 
 /**
- * Whether every page a rendered link took chart data from is still there for the person whose access it used:
- * asked before a kept render is served again (docs/adr/2791-*), so a database made private or trashed takes its
- * chart with it at once. That the numbers may be some minutes old is accepted (ADR 2443); this is not about that.
+ * Whether every page a rendered link took chart data from is still there and open to every member, or private to `userId`, who approved it: asked before a kept
+ * render is served again (docs/adr/2791-*, 3012-*), so a database made private, limited or trashed takes its chart with it
+ * at once. A row that left the numbers that way changes the key (`limitsMark`). That the numbers may be some minutes old is accepted (ADR 2443); this is not about that.
  */
-export async function stillVisible(userId: string, workspaceId: string, pageIds: readonly string[]): Promise<boolean> {
+export async function stillOpen(userId: string, workspaceId: string, pageIds: readonly string[]): Promise<boolean> {
   if (!pageIds.length) return true
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(pages)
-    .where(and(inArray(pages.id, [...pageIds]), eq(pages.workspaceId, workspaceId), isNull(pages.deletedAt), visibleTo(userId)))
+    .where(and(inArray(pages.id, [...pageIds]), eq(pages.workspaceId, workspaceId), isNull(pages.deletedAt), openOrOwnCond(pages, userId)))
   return r.n === pageIds.length
+}
+
+/** Changes with every limit and every move in the workspace (docs/adr/1071-*): part of the key of a kept render with charts. */
+export async function limitsMark(workspaceId: string): Promise<string> {
+  const [r] = (await db.execute(sql`SELECT version::text AS v FROM workspace_acl_versions WHERE workspace_id = ${workspaceId}`)) as unknown as { v: string }[]
+  return r?.v ?? '0'
+}
+
+/**
+ * How many charts on published pages take data from `pageId` or something under it, now that everybody sees it: they lose it when the
+ * page is limited (docs/adr/3012-*). Said before the limit is set.
+ */
+export async function publicChartsFrom(
+  page: { id: string; workspaceId: string },
+  linkDocPages: (root: { id: string; kind: string; workspaceId: string }) => Promise<{ docIds: string[] }>,
+): Promise<number> {
+  const roots = await db
+    .select({ id: pages.id, kind: pages.kind, workspaceId: pages.workspaceId, includeCharts: pages.shareIncludeCharts, chartsBy: pages.shareChartsBy, chartSources: pages.shareChartSources })
+    .from(pages)
+    .where(and(eq(pages.workspaceId, page.workspaceId), isNotNull(pages.shareToken), eq(pages.shareIncludeCharts, true), isNull(pages.deletedAt), openToAllCond(pages.scope)))
+  if (!roots.length) return 0
+  const under = (await db.execute(sql`
+    WITH RECURSIVE down(id) AS (SELECT ${page.id}::uuid UNION SELECT p.id FROM pages p JOIN down d ON p.parent_id = d.id)
+    SELECT id, false AS above FROM down UNION SELECT parent_id, true FROM pages WHERE id = ${page.id} AND parent_id IS NOT NULL
+  `)) as unknown as { id: string; above: boolean }[]
+  const ids = new Set(under.map((r) => r.id)) // with the database a limited row stands in
+  const gone = new Set(under.filter((r) => !r.above).map((r) => r.id)) // their own links go off
+  let n = 0
+  for (const root of roots) {
+    const enablerId = await chartsEnabler(root.workspaceId, root)
+    if (!enablerId) continue
+    const approved = approvedSources(root.chartSources)
+    const { docIds } = await linkDocPages(root)
+    for (const cfg of await linkChartConfigs(docIds.filter((id) => !gone.has(id)))) {
+      if (!cfg || !approved.has(chartSourceKey(cfg))) continue
+      const used = new Set<string>()
+      const data = await exportForAll(enablerId, root.workspaceId, used)(cfg).catch(() => null)
+      if (data && [...used].some((id) => ids.has(id))) n++
+    }
+  }
+  return n
 }
 
 /** Would the public page show this chart (its source resolves)? The share dialog's count; nothing is aggregated. */
 async function publicChartShown(src: PublicChartSources, cfg: ChartBlockConfig): Promise<boolean> {
   if (src.enablerId && src.approved?.has(chartSourceKey(cfg))) {
     try {
-      if (await exportTarget(src.enablerId, src.workspaceId, cfg)) return true
+      const target = await exportTarget(src.enablerId, src.workspaceId, cfg)
+      if (target && (await publicReader(target, src.enablerId, src.workspaceId))) return true
     } catch {
       // two-step verification required of the enabler and the like: not shown that way
     }

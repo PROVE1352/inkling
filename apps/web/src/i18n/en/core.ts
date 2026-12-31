@@ -80,6 +80,7 @@ export default {
   'errors.PASSWORD_REQUIRED': 'Enter your current password.',
   'errors.ONLY_SIGN_IN': 'This is the only way to sign in to this account, so it cannot be disconnected.',
   'errors.LOGIN_NOT_LINKED': 'This sign-in is not connected any more.',
+  'errors.SAME_PASSWORD': 'That is the password you already have. Choose a different one.',
   'errors.INVALID_PASSWORD': 'The current password is incorrect.',
   'errors.INVALID_RESET': 'The reset code is invalid or has expired.',
   'errors.INVALID_TOKEN': 'This link is invalid or has expired.',

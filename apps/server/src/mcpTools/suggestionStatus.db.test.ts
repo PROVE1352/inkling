@@ -66,10 +66,10 @@ describe('[db] suggestion status in list_suggestions and withdraw_suggestion', {
     assert.match(wd.text, /already withdrawn/)
     assert.doesNotMatch(wd.text, /re-read/)
     const rj = await B.tool('withdraw_suggestion', { suggestionId: ids.rejected })
-    assert.match(rj.text, /already rejected by Alice/)
+    assert.match(rj.text, /already rejected by "Alice"/)
     assert.doesNotMatch(rj.text, /re-read/)
     const ac = await B.tool('withdraw_suggestion', { suggestionId: ids.accepted })
-    assert.match(ac.text, /already accepted by Alice/)
+    assert.match(ac.text, /already accepted by "Alice"/)
   })
 
   it('both list paths: open by default; status=all shows every state; one status filters', async () => {

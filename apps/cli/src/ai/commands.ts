@@ -9,7 +9,7 @@ import { GUIDE, installSkill } from './guide'
 import { decodeUtf8, note, Output, readBody, readInputFile, readStdin, size } from './io'
 import { Mcp } from './mcp'
 import type { ListedTool, ToolAnswer } from './mcp'
-import { resolvePage } from './refs'
+import { resolvePage, resolveFrom } from './refs'
 import { parseMap, planRows, readTable } from './rowInput'
 import { parseDescribe, parseGroups, parseRowPage } from './rowText'
 import type { RowPage } from './rowText'
@@ -116,7 +116,7 @@ async function edit(f: Flags): Promise<void> {
       'NO_BASE',
     )
   }
-  answer(out, await mcp.call('patch_section', { pageId, section, markdown, mode: 'replace', ...(find !== undefined ? { find } : { baseVersion: base }), ...(f.bool('suggest') ? { suggest: true } : {}) }))
+  answer(out, await mcp.call('patch_section', { pageId, section, markdown, mode: 'replace', ...(find !== undefined ? { find } : { baseVersion: base }), ...(f.bool('suggest') ? { suggest: true } : {}), ...(await resolveFrom(mcp, f.all('from'), f.str('workspace'))) }))
 }
 
 /** `(page 1a2b3c4d; §anchor v=…)` of read_page(section), above the member-written block where only the server writes. */
@@ -131,9 +131,10 @@ async function append(f: Flags): Promise<void> {
   const pageId = await resolvePage(mcp, ref, { workspace: f.str('workspace') })
   if (section === undefined) {
     if (f.bool('suggest')) throw usage('--suggest needs --section')
+    if (f.all('from').length) throw usage('--from needs --section')
     return answer(out, await mcp.call('update_page', { pageId, markdown, mode: 'append' }))
   }
-  answer(out, await mcp.call('patch_section', { pageId, section, markdown, mode: 'append', ...(f.bool('suggest') ? { suggest: true } : {}) }))
+  answer(out, await mcp.call('patch_section', { pageId, section, markdown, mode: 'append', ...(f.bool('suggest') ? { suggest: true } : {}), ...(await resolveFrom(mcp, f.all('from'), f.str('workspace'))) }))
 }
 
 interface Created {
@@ -333,6 +334,7 @@ async function addRowsCommand(f: Flags): Promise<void> {
   }
   const r = await addRows(mcp, collectionId, journal, plan.rows, {
     template: f.str('template') ?? 'none',
+    ...(await resolveFrom(mcp, f.all('from'), f.str('workspace'))),
     again: f.bool('again'),
     unknown: f.bool('resend') ? 'resend' : f.bool('skip-unknown') ? 'skip' : undefined,
     say: note,
@@ -348,6 +350,24 @@ const short = (s: string) => (s.length > 200 ? `${s.slice(0, 199)}…` : s)
 
 // ---------------------------------------------------------------------------
 // inbox, changes, tools, call
+// ---------------------------------------------------------------------------
+// history, undo: versions of a page, changes of the rows of a database (docs/adr/2823-*)
+// ---------------------------------------------------------------------------
+
+async function history(f: Flags): Promise<void> {
+  const ref = onePos(f, 'page, row or database')
+  const out = new Output(f)
+  const mcp = await Mcp.open(f.str('server'))
+  answer(out, await mcp.call('list_versions', { pageId: await resolvePage(mcp, ref, { workspace: f.str('workspace') }), ...(f.bool('all') ? { all: true } : {}) }))
+}
+
+async function undo(f: Flags): Promise<void> {
+  const ref = onePos(f, 'row or database')
+  const out = new Output(f)
+  const mcp = await Mcp.open(f.str('server'))
+  answer(out, await mcp.call('restore_version', { pageId: await resolvePage(mcp, ref, { workspace: f.str('workspace') }), version: f.str('call') ?? 'last' }))
+}
+
 // ---------------------------------------------------------------------------
 
 async function inbox(f: Flags): Promise<void> {
@@ -448,19 +468,21 @@ export const AI_COMMANDS: Record<string, Command> = {
   find: { spec: { value: ['budget', 'workspace'] }, usage: 'find <words> [<other wording> …] [--budget <tokens>] [--workspace <name|id>]', run: find },
   read: { spec: { value: ['section', 'max-chars', 'workspace'], bool: ['outline', 'full'] }, usage: 'read <page> [--outline | --section "<§anchor> [<§anchor> …]" | --full] [--max-chars <n>]   (a long page: its outline first; "§a/*" = with all under it)', run: read },
   edit: {
-    spec: { value: ['section', 'file', 'base', 'find', 'with', 'workspace'], bool: ['suggest'] },
-    usage: 'edit <page> --section <§anchor> --find "<old>" --with "<new>" [--suggest]   (once in the section; --with "" removes it)\n       edit <page> --section <§anchor> --base <v> [--file <x.md>] [--suggest]   (the whole section; Markdown from stdin or --file)',
+    spec: { value: ['section', 'file', 'base', 'find', 'with', 'workspace'], multi: ['from'], bool: ['suggest'] },
+    usage: 'edit <page> --section <§anchor> --find "<old>" --with "<new>" [--suggest]   (once in the section; --with "" removes it)\n       edit <page> --section <§anchor> --base <v> [--file <x.md>] [--suggest]   (the whole section; Markdown from stdin or --file)\n    --from <page | "page§anchor">, for each page you read for it: readers see whether it changed since',
     run: edit,
   },
-  append: { spec: { value: ['section', 'file', 'workspace'], bool: ['suggest'] }, usage: 'append <page> [--section <§anchor>] [--file <x.md>] [--suggest]   (Markdown from stdin or --file)', run: append },
+  append: { spec: { value: ['section', 'file', 'workspace'], multi: ['from'], bool: ['suggest'] }, usage: 'append <page> [--section <§anchor> [--suggest] [--from <page>]] [--file <x.md>]   (Markdown from stdin or --file)', run: append },
   new: { spec: { value: ['parent', 'file', 'workspace'], bool: ['private', 'empty'] }, usage: 'new <title> [--parent <page>] [--file <x.md>] [--private] [--empty] [--workspace <name|id>]   (Markdown from stdin or --file)', run: newPage },
   rows: { spec: { value: ['where', 'sort', 'fields', 'limit', 'workspace', 'group-by', 'measure'], bool: ['csv', 'describe'] }, usage: "rows <database> [--where 'Status = Done'] [--sort 'Due desc'] [--fields 'Status,Due'] [--limit <n>] [--csv] [--describe]\n    counts instead of rows: rows <database> --group-by Status|'Due:month' [--measure 'sum Points'] [--where …]", run: rows },
   'add-rows': {
-    spec: { value: ['template', 'workspace'], multi: ['map'], bool: ['dry-run', 'again', 'resend', 'skip-unknown'] },
-    usage: 'add-rows <database> <file.csv|.tsv|.json|-> [--dry-run] [--map "Column=Property"] [--template <row template>] [--again]\n    rows of an earlier run that got no answer, when the file has changed since: --resend or --skip-unknown',
+    spec: { value: ['template', 'workspace'], multi: ['map', 'from'], bool: ['dry-run', 'again', 'resend', 'skip-unknown'] },
+    usage: 'add-rows <database> <file.csv|.tsv|.json|-> [--dry-run] [--map "Column=Property"] [--template <row template>] [--from <page>] [--again]\n    rows of an earlier run that got no answer, when the file has changed since: --resend or --skip-unknown',
     run: addRowsCommand,
   },
   upload: { spec: { value: ['page', 'section', 'name', 'workspace'], bool: ['attach-only'] }, usage: 'upload <file> [--page <page>] [--section <§anchor>] [--name <name>] [--attach-only]   (no --page: a new page named after the file)', run: upload },
+  history: { spec: { value: ['workspace'], bool: ['all'] }, usage: 'history <page|row|database> [--all]   (a database or row: what each call changed, old and new values)', run: history },
+  undo: { spec: { value: ['call', 'workspace'] }, usage: 'undo <row|database> [--call <id from history>]   (without --call: your newest call there; again = one further back)', run: undo },
   inbox: { spec: { value: ['ack', 'cursor', 'kinds', 'budget', 'workspace'] }, usage: 'inbox [--kinds mention,reply] [--cursor <c>] | inbox --ack <cursor | id,id>', run: inbox },
   changes: { spec: { value: ['since', 'wait', 'budget', 'workspace'] }, usage: 'changes [--since <cursor>] [--wait <seconds>] [--workspace <name|id>]', run: changes },
   tools: { spec: {}, usage: 'tools [<name>]', run: tools },

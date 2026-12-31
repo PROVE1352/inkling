@@ -42,7 +42,7 @@ const eventsSchema = z
 /** Only events of a page, of it and its subpages, or of one section (docs/adr/2600-*); null = the workspace. */
 const targetSchema = z
   .object({
-    pageId: z.uuid(),
+    pageId: z.uuid().toLowerCase(),
     subtree: z.boolean().default(false),
     /** Heading block id of a section. */
     blockId: z.string().min(1).max(64).nullable().default(null),
@@ -67,7 +67,7 @@ const rotateSchema = z.object({
 })
 
 const deliveriesQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional() })
-const deliveryParams = z.object({ id: z.uuid(), deliveryId: z.string().regex(/^[1-9][0-9]{0,17}$/) })
+const deliveryParams = z.object({ id: z.uuid().toLowerCase(), deliveryId: z.string().regex(/^[1-9][0-9]{0,17}$/) })
 
 const updateSchema = z.object({
   events: eventsSchema.optional(),

@@ -55,6 +55,8 @@ function loadPreview(pageId: string): Promise<Entry> {
 function targetPageId(el: EventTarget | null): { id: string; anchor: HTMLElement } | null {
   if (!(el instanceof Element)) return null
   const mention = el.closest<HTMLElement>('[data-page-id]')
+  // a database block carries its database's id, and shows that database already
+  if (mention?.querySelector('[data-dbview-block]')) return null
   if (mention?.dataset.pageId) return { id: mention.dataset.pageId, anchor: mention }
   const a = el.closest<HTMLAnchorElement>('a[href]')
   if (!a) return null

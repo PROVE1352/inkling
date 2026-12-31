@@ -4,6 +4,8 @@ import { extractMath, prepareMathExport } from './math'
 import { extractNotation, prepareNotationExport } from './notation'
 import type { NotationMode, ParseNotationOptions } from './notation'
 import { applyStoredState } from '../yState'
+import { tableText } from './tableText'
+import { INLINE_IMAGE_TYPE } from '@inkling/shared'
 import { internalHref, parseInternalHref, sectionLinkMarkdown, wikiSectionCandidates } from '@inkling/shared/sectionLink'
 
 // ---------------------------------------------------------------------------
@@ -116,11 +118,21 @@ function visitBlockInlines(blocks: AnyBlock[], visit: (inlines: Inline[]) => voi
   }
 }
 
-/** Recursively visit attachment blocks that carry props.url (children included). */
+/**
+ * Visit everything that shows a file: attachment blocks with props.url (children included) and the
+ * pictures inside table cells (docs/adr/2953-*), which carry the same `url` and `name` props.
+ */
 export function visitAssetBlocks(blocks: AnyBlock[], visit: (block: AnyBlock) => void): void {
+  visitBlockInlines(blocks, (inlines) => {
+    for (const inl of inlines) if (inl.type === INLINE_IMAGE_TYPE) visit(inl as AnyBlock)
+  })
+  visitFileBlocks(blocks, visit)
+}
+
+function visitFileBlocks(blocks: AnyBlock[], visit: (block: AnyBlock) => void): void {
   for (const b of blocks) {
     if (b.type && ASSET_BLOCK_TYPES.has(b.type)) visit(b)
-    if (Array.isArray(b.children)) visitAssetBlocks(b.children, visit)
+    if (Array.isArray(b.children)) visitFileBlocks(b.children, visit)
   }
 }
 
@@ -214,6 +226,11 @@ export interface BlocksToMarkdownOptions {
    * not in the map is written by its shown text alone.
    */
   linkTitles?: ReadonlyMap<string, string>
+  /**
+   * Let other requests run between the pieces of a long page (docs/adr/3121-*). Only for reads: a
+   * writer that looks at the open document before and after must not be left in the middle.
+   */
+  inPieces?: boolean
 }
 
 /** Markdown of a page link: its target's current name, plus the shown text when that differs. */
@@ -225,6 +242,36 @@ function pageLinkMarkdown(shown: string, title: string | undefined): string {
 export interface BlocksToMarkdownResult {
   markdown: string
   assetIds: string[]
+}
+
+/** Rare punctuation: next to `**` it is what `<br>` will be there, so the exporter closes bold text as it should. */
+const BREAK_MARKS = ['⸙', '⸎', '⸖', '⹁', '⹖', '⹘']
+
+/**
+ * A line break inside a table cell is written `<br>` (docs/adr/2956-*): a row of a Markdown table is one line, and
+ * BlockNote's exporter wrote the break as a real one, which ended the row. Reading back, `<br>` is a line break.
+ */
+function prepareCellBreaks(blocks: AnyBlock[]): (markdown: string) => string {
+  const all = JSON.stringify(blocks)
+  let mark = BREAK_MARKS.find((m) => !all.includes(m)) ?? ''
+  if (!mark) do mark += BREAK_MARKS[0]; while (all.includes(mark))
+  let used = false
+  const split = (inl: Inline): Inline[] => {
+    if (inl.type === 'link' && Array.isArray((inl as LinkInline).content)) return [{ ...inl, content: (inl as LinkInline).content.flatMap((c) => split(c) as StyledText[]) }]
+    const { text, styles } = inl as StyledText
+    if (inl.type !== 'text' || typeof text !== 'string' || !text.includes('\n')) return [inl]
+    used = true
+    // outside of the style: in code a `<br>` would be text, and bold may not end with one
+    return text.split('\n').flatMap((part, i): StyledText[] => [...(i ? [{ type: 'text' as const, text: mark, styles: {} }] : []), ...(part ? [{ type: 'text' as const, text: part, styles }] : [])])
+  }
+  const visit = (list: AnyBlock[]) => {
+    for (const b of list) {
+      if (isTableContent(b.content)) mapBlockInlines([{ ...b, children: undefined }], (inlines) => inlines.flatMap(split))
+      if (Array.isArray(b.children)) visit(b.children)
+    }
+  }
+  visit(blocks)
+  return (markdown) => (used ? markdown.replaceAll(mark, '<br>') : markdown)
 }
 
 export async function blocksToMarkdown(
@@ -277,15 +324,81 @@ export async function blocksToMarkdown(
   // 4) math nodes → `$$…$$` / `$…$`, written around BlockNote's exporter (md/math.ts, ADR 0996)
   const finishMath = prepareMathExport(copy)
 
+  // 5) line breaks inside table cells → `<br>`
+  const finishBreaks = prepareCellBreaks(copy)
+
+  // 6) plain tables are written without the DOM (docs/adr/3120-*)
+  const finishTables = prepareTables(copy)
+
   const editor = getServerEditor()
-  const input = copy as unknown as Parameters<typeof editor.blocksToMarkdownLossy>[0]
-  const markdown = finishNotation(finishMath(await editor.blocksToMarkdownLossy(input)))
+  const write = (part: AnyBlock[]) => editor.blocksToMarkdownLossy(part as unknown as Parameters<typeof editor.blocksToMarkdownLossy>[0])
+  let written: string
+  if (!opts.inPieces) written = await write(copy)
+  else {
+    const parts: string[] = []
+    for (const piece of pieces(copy)) {
+      if (parts.length) await new Promise<void>((resolve) => setImmediate(resolve))
+      parts.push((await write(piece)).trim())
+    }
+    written = `${parts.join('\n\n')}\n`
+  }
+  const markdown = finishNotation(finishMath(finishBreaks(finishTables(written))))
   return { markdown, assetIds: [...new Set(assetIds)] }
+}
+
+/** Blocks written at a time when a page is written in pieces (≈ 0.5 ms each). */
+const PIECE_BLOCKS = 40
+
+/** A line of text of its own whose Markdown begins and ends with a character: exactly one empty line is around it. */
+function standsAlone(b: AnyBlock): boolean {
+  if ((b.type !== 'paragraph' && b.type !== 'heading') || b.props?.isToggleable || b.children?.length || !Array.isArray(b.content)) return false
+  const first = b.content[0] as StyledText | undefined
+  const last = b.content.at(-1) as StyledText | undefined
+  return first?.type === 'text' && last?.type === 'text' && /^\S/.test(first.text) && /\S$/.test(last.text)
+}
+
+/** Cuts between two blocks that stand alone, so that the pieces with an empty line between them are the whole. */
+function pieces(blocks: AnyBlock[]): AnyBlock[][] {
+  const out: AnyBlock[][] = []
+  let from = 0
+  for (let i = 1; i < blocks.length; i++) {
+    if (i - from >= PIECE_BLOCKS && standsAlone(blocks[i - 1]) && standsAlone(blocks[i])) {
+      out.push(blocks.slice(from, i))
+      from = i
+    }
+  }
+  out.push(blocks.slice(from))
+  return out
+}
+
+/** Top-level tables that `tableText` can write become a one-word paragraph, and the word their lines. */
+function prepareTables(blocks: AnyBlock[]): (markdown: string) => string {
+  const texts: string[] = []
+  let all: string | null = null
+  let mark = ''
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i]
+    if (b.type !== 'table' || b.children?.length) continue
+    const text = tableText(b.content)
+    if (text === null) continue
+    if (all === null) {
+      all = JSON.stringify(blocks)
+      do mark = `Tq${Math.random().toString(36).slice(2, 10)}x`; while (all.includes(mark))
+    }
+    blocks[i] = { type: 'paragraph', props: {}, content: [{ type: 'text', text: `${mark}${texts.length}Q`, styles: {} }], children: [] }
+    texts.push(text)
+  }
+  if (!texts.length) return (markdown) => markdown
+  const word = new RegExp(`${mark}(\\d+)Q`, 'g')
+  return (markdown) => markdown.replace(word, (_, i: string) => texts[Number(i)])
 }
 
 // ---------------------------------------------------------------------------
 // markdown → blocks  ([[title]] → internal link, optional absolute asset paths)
 // ---------------------------------------------------------------------------
+
+/** `assets/<id>.<ext>` as the zip export writes it */
+const EXPORTED_ASSET_RE = /^(?:\.\/)?assets\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\.[a-z0-9]+)?$/i
 
 export type ResolveTitle = (title: string) => string | null
 export type ResolveAsset = (relPath: string) => string | null
@@ -331,6 +444,14 @@ export async function markdownToBlocks(
         if (mapped) b.props!.url = mapped
       }
     })
+    // a database table of our own export links the files of its cells (docs/adr/2952-*)
+    mapBlockInlines(blocks, (inlines) =>
+      inlines.map((inl) => {
+        if (inl.type !== 'link' || !EXPORTED_ASSET_RE.test((inl as LinkInline).href)) return inl
+        const mapped = resolveAsset((inl as LinkInline).href)
+        return mapped ? { ...inl, href: mapped } : inl
+      }),
+    )
   }
 
   return blocks

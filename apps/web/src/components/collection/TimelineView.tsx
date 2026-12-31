@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { useNavigate } from 'react-router'
 import type { CollectionField, CollectionViewDTO, RowDTO, ViewConfig } from '@inkling/shared'
 import { fmtDate, monthNames } from '../../i18n'
 import { applyView } from '../../lib/collection'
+import { useIsPhone } from '../../lib/useMediaQuery'
 import { useWindowedRows } from '../../lib/useWindowedRows'
+import { Button } from '../ui/Button'
+import { Segmented } from '../ui/Field'
+import { useOpenRow } from './embedContext'
 import { useCollectionReadOnly, useCollectionSetupLocked } from './readOnlyContext'
 import { S } from './strings'
 
@@ -12,7 +15,8 @@ type Zoom = NonNullable<ViewConfig['zoom']>
 
 const ROW_H = 34
 const HEADER_H = 32
-const TITLE_W = 220
+const TITLE_W_WIDE = 220
+const TITLE_W_PHONE = 132
 const PX_PER_DAY: Record<Zoom, number> = { day: 36, week: 14, month: 4 }
 /** padding (days) around the data range */
 const PAD: Record<Zoom, [number, number]> = { day: [7, 28], week: [28, 90], month: [62, 240] }
@@ -58,7 +62,8 @@ export function TimelineView({
   onCommitProps: (rowId: string, patch: Record<string, unknown>) => void
   onUpdateConfig: (config: ViewConfig) => void
 }) {
-  const navigate = useNavigate()
+  const TITLE_W = useIsPhone() ? TITLE_W_PHONE : TITLE_W_WIDE
+  const openRow = useOpenRow(wsId)
   const readOnly = useCollectionReadOnly()
   const config = view.config
   // Who may not change the view zooms on this screen only.
@@ -165,8 +170,8 @@ export function TimelineView({
 
   const gridBg =
     zoom === 'day'
-      ? `repeating-linear-gradient(to right, var(--color-line, rgba(127,127,127,.18)) 0 1px, transparent 1px ${ppd}px)`
-      : `repeating-linear-gradient(to right, var(--color-line, rgba(127,127,127,.18)) 0 1px, transparent 1px ${ppd * 7}px)`
+      ? `repeating-linear-gradient(to right, var(--nd-grid-line) 0 1px, transparent 1px ${ppd}px)`
+      : `repeating-linear-gradient(to right, var(--nd-grid-line) 0 1px, transparent 1px ${ppd * 7}px)`
 
   // ---- drag ----
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -198,7 +203,7 @@ export function TimelineView({
     setDrag(null)
     if (!d || !startF) return
     if (!d.moved) {
-      navigate(`/w/${wsId}/p/${row.id}`)
+      openRow(row.id)
       return
     }
     if (d.delta === 0) return
@@ -226,40 +231,33 @@ export function TimelineView({
   const bodyH = display.length * ROW_H
 
   return (
-    <div className="pt-2">
-      <div className="mb-2 flex items-center gap-1" data-print-hide>
-        <span className="mr-1 text-xs text-sub">{S.timelineZoom}</span>
-        {(['day', 'week', 'month'] as const).map((z) => (
-          <button
-            key={z}
-            type="button"
-            onClick={() => (setupLocked ? setLocalZoom(z) : onUpdateConfig({ ...config, zoom: z }))}
-            className={`rounded border px-2 py-0.5 text-xs ${
-              zoom === z ? 'border-accent bg-accent-soft text-accent' : 'border-line text-sub hover:bg-hover'
-            }`}
-          >
-            {z === 'day' ? S.zoomDay : z === 'week' ? S.zoomWeek : S.zoomMonth}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={scrollToToday}
-          className="ml-2 rounded border border-line px-2 py-0.5 text-xs text-sub hover:bg-hover"
-        >
+    <div className="pt-1.5">
+      <div className="mb-1.5 flex items-center gap-1" data-print-hide>
+        <Segmented
+          label={S.timelineZoom}
+          value={zoom}
+          options={[
+            { value: 'day', label: S.zoomDay },
+            { value: 'week', label: S.zoomWeek },
+            { value: 'month', label: S.zoomMonth },
+          ]}
+          onChange={(z) => (setupLocked ? setLocalZoom(z) : onUpdateConfig({ ...config, zoom: z }))}
+        />
+        <Button size="sm" variant="quiet" className="ml-auto" onClick={scrollToToday}>
           {S.today}
-        </button>
+        </Button>
       </div>
 
       <div
         ref={scrollRef}
-        className="nd-timeline relative overflow-auto rounded-md border border-line"
+        className="nd-timeline relative overflow-auto"
         style={{ height: Math.min(HEADER_H + bodyH + 2, Math.round(window.innerHeight * 0.7)) }}
       >
         <div style={{ width: TITLE_W + trackW }} className="relative">
           {/* header */}
-          <div className="sticky top-0 z-20 flex border-b border-line bg-app" style={{ height: HEADER_H }}>
+          <div className="nd-grid-head sticky top-0 z-20 flex" style={{ height: HEADER_H }}>
             <div
-              className="sticky left-0 z-10 shrink-0 border-r border-line bg-app px-2.5 py-1.5 text-xs font-medium text-sub"
+              className="nd-grid-head sticky left-0 z-10 shrink-0 truncate px-2 py-1.5"
               style={{ width: TITLE_W }}
             >
               {startF.name}
@@ -269,7 +267,7 @@ export function TimelineView({
               {ticks.map((t) => (
                 <span
                   key={t.x}
-                  className={`absolute top-0 whitespace-nowrap border-l border-line px-1 pt-1.5 text-xs ${
+                  className={`absolute top-0 whitespace-nowrap px-1.5 pt-1.5 text-xs ${
                     t.strong ? 'font-semibold text-ink' : 'text-sub'
                   }`}
                   style={{ left: t.x, height: HEADER_H }}
@@ -286,11 +284,11 @@ export function TimelineView({
               const base = spanOf(row)
               const live = drag && drag.rowId === row.id ? previewSpan(drag) : base
               return (
-                <div key={row.id} className="flex border-b border-line/60" style={{ height: ROW_H }}>
+                <div key={row.id} className="flex border-b border-(--nd-grid-line)" style={{ height: ROW_H }}>
                   <button
                     type="button"
-                    onClick={() => navigate(`/w/${wsId}/p/${row.id}`)}
-                    className="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 truncate border-r border-line bg-app px-2.5 text-left text-sm text-ink hover:bg-hover"
+                    onClick={() => openRow(row.id)}
+                    className="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 truncate bg-app px-2 text-left text-sm font-medium text-ink -outline-offset-2 hover:bg-(--nd-row-hover)"
                     style={{ width: TITLE_W }}
                   >
                     {row.icon && <span className="shrink-0">{row.icon}</span>}
@@ -304,7 +302,7 @@ export function TimelineView({
                   >
                     {live && (
                       <div
-                        className={`absolute top-1 flex select-none items-center overflow-hidden rounded-md border border-accent/40 bg-accent-soft text-xs text-accent shadow-sm ${
+                        className={`absolute top-1 flex select-none items-center overflow-hidden rounded-[var(--radius-sm)] bg-(--nd-bar) text-xs font-medium text-ink ${
                           readOnly
                             ? 'cursor-pointer'
                             : drag?.rowId === row.id
@@ -321,7 +319,7 @@ export function TimelineView({
                         onPointerMove={readOnly ? undefined : onMove}
                         onPointerUp={readOnly ? undefined : () => end(row)}
                         onPointerCancel={readOnly ? undefined : () => setDrag(null)}
-                        onClick={readOnly ? () => navigate(`/w/${wsId}/p/${row.id}`) : undefined}
+                        onClick={readOnly ? () => openRow(row.id) : undefined}
                         title={`${fmtDay(live[0], { dateStyle: 'medium' })}${live[1] !== live[0] ? ` → ${fmtDay(live[1], { dateStyle: 'medium' })}` : ''}`}
                       >
                         {endF && !readOnly && (

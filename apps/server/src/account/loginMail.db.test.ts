@@ -217,7 +217,7 @@ describe('[db] sign-in and password mail', { skip: !HAS_DB }, async () => {
       const { createSession, SESSION_COOKIE } = await import('../auth')
       const cookie = `${SESSION_COOKIE}=${(await createSession(inside.id)).token}`
       const elsewhere = app.inject({ method: 'POST', url: '/api/auth/login', remoteAddress: '198.51.100.20', payload: { email: known.email, password: 'first password' } })
-      const signedIn = app.inject({ method: 'POST', url: '/api/auth/change-password', headers: { cookie }, payload: { currentPassword: 'first password', newPassword: 'first password' } })
+      const signedIn = app.inject({ method: 'POST', url: '/api/auth/change-password', headers: { cookie }, payload: { currentPassword: 'first password', newPassword: 'second password' } })
       let early = 0
       for (const r of [elsewhere, signedIn]) void r.then(() => early++)
       await new Promise((r) => setTimeout(r, 300))

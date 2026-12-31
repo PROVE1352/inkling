@@ -15,13 +15,16 @@ import { batchCreateRows, removeForGood } from '../../lib/collectionApi'
 import { OPTION_COLORS } from '../../lib/optionColors'
 import { readSpreadsheet, SheetError } from '../../lib/spreadsheet'
 import type { ParsedWorkbook } from '../../lib/spreadsheet'
+import { guessTypeByName } from '../../lib/startTable'
 import { toast } from '../../lib/toast'
-import { useDismiss } from '../../lib/useDismiss'
+import { useDialogFocus } from '../../lib/dialogFocus'
 import { UploadIcon, WarningIcon, XIcon } from '../Icons'
+import { Button, IconButton } from '../ui/Button'
+import { PANEL_FIELD } from './panel'
 import { FIELD_TYPE_LABEL, S } from './strings'
 
 // automatic values (created/edited time and by, ID) are never offered: nobody writes them
-type ColType = Exclude<FieldType, 'person' | 'relation' | 'rollup' | 'formula' | AutoFieldType>
+type ColType = Exclude<FieldType, 'person' | 'relation' | 'rollup' | 'formula' | 'files' | AutoFieldType>
 const COL_TYPES: ColType[] = ['text', 'number', 'date', 'select', 'multiSelect', 'checkbox', 'url', 'email', 'phone']
 const TYPE_LABEL: Record<ColType, string> = FIELD_TYPE_LABEL
 const MAX_OPTIONS = 50
@@ -68,7 +71,7 @@ function buildFields(
   for (const c of plan) {
     if (!c.include) continue
     let f = fields.find(
-      // an automatic property of the same name matches too (its column is then skipped: coerceCellValue
+      // an automatic or files property of the same name matches too (its column is then skipped: coerceCellValue
       // writes nothing to it) instead of adding a second property with its name
       (x) => x.name.trim().toLowerCase() === c.name.trim().toLowerCase() && x.type !== 'relation' && x.type !== 'rollup' && x.type !== 'formula',
     )
@@ -108,6 +111,7 @@ export function ImportModal({
   place,
   fields,
   initialFile,
+  intoThis = false,
   onImported,
 }: {
   open: boolean
@@ -119,6 +123,8 @@ export function ImportModal({
   place?: { parentId?: string; scope?: PageScope }
   fields: CollectionField[]
   initialFile?: File | null
+  /** the database is still empty: the rows go into it unless someone chooses a new one */
+  intoThis?: boolean
   /** Called instead of the toast and opening the new database. */
   onImported?: (page: PageMetaDTO, rows: number) => void
 }) {
@@ -136,7 +142,7 @@ export function ImportModal({
   const [plan, setPlan] = useState<ColPlan[]>([])
   const boxRef = useRef<HTMLDivElement>(null)
   // a running import is not left by accident, as with a press outside
-  useDismiss(boxRef, open, () => !busy && onClose(), false)
+  const keys = useDialogFocus({ box: boxRef, open, onClose: () => !busy && onClose() })
 
   const sheet = wb?.sheets[sheetIdx]
   const header = sheet?.rows[0] ?? []
@@ -149,7 +155,9 @@ export function ImportModal({
     const cols: ColPlan[] = []
     for (let i = 0; i < width; i++) {
       const values = body.map((r) => r[i] ?? '')
-      const inferred = inferColumnType(values)
+      // column names without a row under them: the name says what the column holds
+      const byName = guessTypeByName(header[i] ?? '')
+      const inferred = values.some((v) => v.trim()) ? inferColumnType(values) : (COL_TYPES.find((x) => x === byName) ?? 'text')
       cols.push({ index: i, name: (header[i] ?? '').trim() || S.importColumnN(i + 1), type: inferred, include: true })
     }
     setPlan(cols)
@@ -175,6 +183,7 @@ export function ImportModal({
   }
 
   useEffect(() => {
+    if (open) setTarget(intoThis && page ? 'append' : 'new')
     if (open && initialFile) void load(initialFile)
     if (!open) {
       setWb(null)
@@ -255,6 +264,7 @@ export function ImportModal({
 
   return createPortal(
     <div
+      {...keys}
       className="nd-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !busy) onClose()
@@ -262,24 +272,19 @@ export function ImportModal({
     >
       <div
         ref={boxRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        className="nd-dialog flex max-h-[90dvh] w-full max-w-3xl flex-col rounded-xl border border-line bg-app shadow-2xl"
+        className="nd-dialog nd-box flex max-h-[90dvh] w-full max-w-3xl flex-col outline-none"
       >
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="text-sm font-semibold text-ink">{S.importTitle}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={!!busy}
-            aria-label={S.close}
-            className="rounded-md p-1 text-sub hover:bg-hover hover:text-ink"
-          >
-            <XIcon size={17} />
-          </button>
+        <div className="flex items-center justify-between px-5 pb-2 pt-4">
+          <h2 className="text-base font-semibold text-ink">{S.importTitle}</h2>
+          <IconButton label={S.close} onClick={onClose} disabled={!!busy} className="-mr-1.5">
+            <XIcon size={18} />
+          </IconButton>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-1">
           {!wb && (
             <button
               type="button"
@@ -290,7 +295,7 @@ export function ImportModal({
                 const f = e.dataTransfer.files[0]
                 if (f) void load(f)
               }}
-              className="flex w-full flex-col items-center gap-2 rounded-lg border-2 border-dashed border-line px-4 py-12 text-sm text-sub hover:bg-hover"
+              className="flex w-full flex-col items-center gap-2 rounded-[var(--radius-lg)] bg-hover px-4 py-12 text-sm text-ink hover:bg-active"
             >
               <UploadIcon size={22} />
               {busy ?? S.importDrop}
@@ -319,7 +324,7 @@ export function ImportModal({
                     <select
                       value={sheetIdx}
                       onChange={(e) => setSheetIdx(Number(e.target.value))}
-                      className="rounded border border-line bg-app px-1.5 py-1 text-xs text-ink"
+                      className={PANEL_FIELD}
                     >
                       {wb.sheets.map((s, i) => (
                         <option key={i} value={i}>
@@ -331,7 +336,7 @@ export function ImportModal({
                 )}
               </div>
 
-              {page && <div className="flex flex-wrap items-center gap-4 text-xs text-sub">
+              {page && <div className="flex flex-wrap items-center gap-4 text-[13px] text-sub">
                 <span>{S.importTarget}</span>
                 <label className="flex items-center gap-1.5 text-ink">
                   <input type="radio" checked={target === 'new'} onChange={() => setTarget('new')} />
@@ -348,7 +353,7 @@ export function ImportModal({
                   <input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="min-w-0 flex-1 rounded border border-line bg-app px-2 py-1 text-sm text-ink outline-none focus-visible:border-accent"
+                    className={`${PANEL_FIELD} flex-1`}
                   />
                 </label>
               )}
@@ -357,7 +362,7 @@ export function ImportModal({
                 <select
                   value={titleCol}
                   onChange={(e) => setTitleCol(Number(e.target.value))}
-                  className="rounded border border-line bg-app px-1.5 py-1 text-sm text-ink"
+                  className={PANEL_FIELD}
                 >
                   {plan.map((c) => (
                     <option key={c.index} value={c.index}>
@@ -367,9 +372,9 @@ export function ImportModal({
                 </select>
               </label>
 
-              <div className="overflow-x-auto rounded-md border border-line">
-                <table className="w-full text-xs">
-                  <thead className="bg-side/50 text-sub">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="nd-grid-head">
                     <tr>
                       <th className="px-2 py-1.5 text-left font-medium">{S.importColumn}</th>
                       <th className="px-2 py-1.5 text-left font-medium">{S.importType}</th>
@@ -384,7 +389,7 @@ export function ImportModal({
                     {plan
                       .filter((c) => c.index !== titleCol)
                       .map((c) => (
-                        <tr key={c.index} className="border-t border-line">
+                        <tr key={c.index} className="border-b border-(--nd-grid-line)">
                           <td className="px-2 py-1">
                             <label className="flex items-center gap-1.5 text-ink">
                               <input
@@ -399,7 +404,7 @@ export function ImportModal({
                                 onChange={(e) =>
                                   setPlan((p) => p.map((x) => (x.index === c.index ? { ...x, name: e.target.value } : x)))
                                 }
-                                className="w-36 rounded border border-transparent bg-transparent px-1 py-0.5 text-ink hover:border-line focus-visible:border-accent focus-visible:outline-none"
+                                className="nd-db-prop-name w-36 flex-none! font-normal!"
                               />
                             </label>
                           </td>
@@ -412,7 +417,7 @@ export function ImportModal({
                                   p.map((x) => (x.index === c.index ? { ...x, type: e.target.value as ColType } : x)),
                                 )
                               }
-                              className="rounded border border-line bg-app px-1 py-0.5 text-xs text-ink"
+                              className={PANEL_FIELD}
                             >
                               {COL_TYPES.map((t) => (
                                 <option key={t} value={t}>
@@ -436,24 +441,14 @@ export function ImportModal({
           {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-3">
+        <div className="flex items-center justify-end gap-2 px-5 pb-4 pt-3">
           {busy && wb && <span className="mr-auto text-xs text-sub">{busy}</span>}
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={!!busy}
-            className="rounded-md px-3 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-50"
-          >
+          <Button variant="quiet" onClick={onClose} disabled={!!busy}>
             {S.cancel}
-          </button>
-          <button
-            type="button"
-            onClick={run}
-            disabled={!wb || !!busy || !(page || place)}
-            className="rounded-md bg-accent px-3 py-1.5 text-sm text-white hover:opacity-90 disabled:opacity-60"
-          >
+          </Button>
+          <Button variant="primary" onClick={run} disabled={!wb || !!busy || !(page || place)}>
             {S.importStart}
-          </button>
+          </Button>
         </div>
       </div>
     </div>,

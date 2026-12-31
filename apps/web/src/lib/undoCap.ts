@@ -91,8 +91,23 @@ export function trimUndoStack(um: Y.UndoManager, limit = UNDO_LIMIT): number {
 }
 
 /**
- * Attach the cap to a BlockNote editor's Yjs UndoManager. Returns a disposer (effect cleanup).
- * Waits for the editor view to mount when needed.
+ * BlockNote takes the editor off the page and puts it back whenever `editable` changes (a page is locked or unlocked, a right comes
+ * or goes). y-prosemirror's plugin destroys its UndoManager when its view goes and hands the same one, which hears no change any
+ * more, to the next: ⌘Z did nothing until the page was loaded again (docs/adr/3147-*). This is what `new UndoManager` listens to, put
+ * back; what could be undone before still can.
+ */
+function reviveUndo(um: Y.UndoManager): void {
+  if (um.doc.isDestroyed) return
+  um.doc.off('afterTransaction', um.afterTransactionHandler)
+  um.doc.off('destroy', um.destroy)
+  um.addTrackedOrigin(um)
+  um.doc.on('afterTransaction', um.afterTransactionHandler)
+  um.doc.on('destroy', um.destroy)
+}
+
+/**
+ * Attach the cap to a BlockNote editor's Yjs UndoManager, and keep that one alive each time the editor is put on the page
+ * again. Returns a disposer (effect cleanup). Waits for the editor view to mount when needed.
  */
 export function capUndoHistory(editor: EditorLike, limit = UNDO_LIMIT): () => void {
   let um: Y.UndoManager | null = null
@@ -101,12 +116,15 @@ export function capUndoHistory(editor: EditorLike, limit = UNDO_LIMIT): () => vo
     if (um && um.undoStack.length > limit + TRIM_SLACK) trimUndoStack(um, limit)
   }
   const attach = () => {
-    if (disposed || um) return
+    if (disposed) return
+    um?.off('stack-item-added', onAdded)
     um = findUndoManager(editor)
-    if (um) um.on('stack-item-added', onAdded)
+    if (!um) return
+    reviveUndo(um)
+    um.on('stack-item-added', onAdded)
   }
   attach()
-  const offMount = um ? undefined : editor.onMount?.(attach)
+  const offMount = editor.onMount?.(attach)
   return () => {
     disposed = true
     offMount?.()

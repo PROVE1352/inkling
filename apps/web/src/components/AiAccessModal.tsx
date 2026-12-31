@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import './aiRequests.css'
 import { AI_FORMATS, AI_LEVELS, AI_RULE_DEFAULT, aiRuleWidens, type AiAccessRequestDTO, type AiFormat, type AiLevel, type AiSetPreviewDTO, type PageMetaDTO } from '@inkling/shared'
 import { useAiAccess, useAiPreview, useAiRequests, useDecideAiRequest, useSetAiAccess, type AiChoice } from '../aiAccessApi'
 import { ApiError, usePages, useTemplates } from '../api'
 import { useT, type TKey } from '../i18n'
 import { titleLines } from '../lib/aiAsk'
+import { toAnswer } from '../lib/aiRequests'
 import { effectiveAi } from '../lib/aiLevel'
+import { relativeTime } from '../lib/time'
+import { toast } from '../lib/toast'
+import { AgentIcon } from './Icons'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
-import { toast } from '../lib/toast'
+import { DECIDE_BAR, DECIDE_BTN } from './ui/decide'
+import { Choice } from './ui/Field'
 
 // What AI connections may do on a page, or on the pages under a sidebar divider (docs/adr/2767-*). Choosing changes
 // nothing: a level passed on the way with the arrow keys must not open a page for a moment, since what was read cannot be
@@ -34,7 +40,7 @@ const FORM: Record<AiFormat, TKey> = {
   template: 'aiAccess.formTemplate',
 }
 const selectClass =
-  'w-full min-w-0 rounded-md border border-line bg-app px-2 py-1.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 pointer-coarse:min-h-11'
+  'nd-field w-full min-w-0'
 
 export function AiAccessModal({
   open,
@@ -77,17 +83,11 @@ function Levels({ wsId, page, target, onClose }: { wsId: string; page: PageMetaD
     return effectiveAi(byId, page.parentId).level === 'none'
   }, [pages, page.parentId])
 
-  // the keys work from the start, and go back to where they were on closing
+  // the level in force, once it is known (lib/dialogFocus.ts does the rest)
   const root = useRef<HTMLFormElement>(null)
   const loaded = !!access.data
   useEffect(() => {
-    if (!loaded) return
-    const before = document.activeElement as HTMLElement | null
-    root.current?.querySelector<HTMLElement>('input:checked')?.focus({ preventScroll: true })
-    return () => {
-      const now = document.activeElement
-      if ((!now || now === document.body || !now.isConnected) && before?.isConnected) before.focus({ preventScroll: true })
-    }
+    if (loaded) root.current?.querySelector<HTMLElement>('input:checked')?.focus({ preventScroll: true })
   }, [loaded])
 
   const a = access.data
@@ -162,7 +162,7 @@ function Levels({ wsId, page, target, onClose }: { wsId: string; page: PageMetaD
     >
       <p className="text-xs leading-relaxed text-sub">{t(target === 'page' ? 'aiAccess.forPage' : 'aiAccess.forSection')}</p>
       {inherited && (
-        <p className="rounded-md border border-line bg-hover/40 px-3 py-2 text-xs text-sub">
+        <p className="rounded-md bg-hover px-3 py-2 text-xs text-sub">
           {above
             ? t('aiAccess.above', { title: inherited.title || t('common.untitled') })
             : inherited.section
@@ -174,34 +174,24 @@ function Levels({ wsId, page, target, onClose }: { wsId: string; page: PageMetaD
                 : t('aiAccess.fromAbove')}
         </p>
       )}
-      {stored?.opens && <p className="rounded-md border border-line bg-hover/40 px-3 py-2 text-xs text-sub">{t('aiAccess.exceptionNow')}</p>}
+      {stored?.opens && <p className="rounded-md bg-hover px-3 py-2 text-xs text-sub">{t('aiAccess.exceptionNow')}</p>}
       <div role="radiogroup" aria-label={t('aiAccess.menu')} className="flex flex-col gap-0.5">
         {levels.map(({ level: lv, label, desc, off }) => (
-          <label
+          <Choice
             key={lv ?? 'inherit'}
-            className={`flex items-start gap-2.5 rounded-md px-2 py-1.5 transition-colors duration-150 pointer-coarse:min-h-11 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
-              now.level === lv ? 'bg-active' : off ? '' : 'hover:bg-hover'
-            } ${off ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-          >
-            <input
-              type="radio"
-              name={`ai-access-${page.id}-${target}`}
-              value={lv ?? 'inherit'}
-              checked={now.level === lv}
-              disabled={off}
-              onChange={() => choose({ level: lv, format: formOf(lv) })}
-              className="mt-1 accent-accent focus-visible:outline-none"
-            />
-            <span className="min-w-0 flex-1">
-              <span className={`block ${off && now.level !== lv ? 'text-sub' : 'text-ink'}`}>{t(label)}</span>
-              <span className="block text-xs leading-relaxed text-sub">{t(desc)}</span>
-            </span>
-          </label>
+            name={`ai-access-${page.id}-${target}`}
+            value={lv ?? 'inherit'}
+            checked={now.level === lv}
+            disabled={off}
+            onChange={() => choose({ level: lv, format: formOf(lv) })}
+            title={t(label)}
+            hint={t(desc)}
+          />
         ))}
       </div>
 
       {now.level === 'append' && (
-        <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+        <div className="flex flex-col gap-1.5 px-3">
           <label className="flex flex-col gap-1">
             <span className="text-xs text-sub">{t('aiAccess.form')}</span>
             <select
@@ -256,9 +246,9 @@ function Levels({ wsId, page, target, onClose }: { wsId: string; page: PageMetaD
           {error ?? (preview.error instanceof ApiError ? preview.error.message : t('aiAccess.previewFailed'))}
         </p>
       )}
-      <p className="border-t border-line pt-3 text-xs leading-relaxed text-sub">{t('aiAccess.limits')}</p>
+      <p className="text-xs leading-relaxed text-sub">{t('aiAccess.limits')}</p>
       {/* stays in sight while the dialog scrolls (a phone, a low window) */}
-      <div className="sticky -bottom-5 -mx-5 -mb-5 flex flex-col gap-2 rounded-b-xl border-t border-line bg-app px-5 py-3">
+      <div className="sticky -bottom-5 -mx-5 -mb-5 flex flex-col gap-2 rounded-b-xl bg-app px-5 pb-5 pt-3 shadow-[0_-0.75rem_0.75rem_-0.75rem_var(--color-app)]">
         <p role="status" className={opens && p?.allowed ? 'text-xs font-medium leading-relaxed text-ink' : 'sr-only'} data-testid="ai-access-opens">
           {p?.allowed ? opens : null}
           {p?.allowed && p.exception && ` ${t('aiAccess.exception')}`}
@@ -267,14 +257,14 @@ function Levels({ wsId, page, target, onClose }: { wsId: string; page: PageMetaD
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-line px-3 py-1.5 text-xs text-ink transition-colors duration-150 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 pointer-coarse:px-4"
+            className="nd-btn"
           >
             {t('common.cancel')}
           </button>
           <button
             type="submit"
             disabled={!ready}
-            className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition-opacity duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-app disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:px-4"
+            className="nd-btn nd-btn-primary"
           >
             {t('common.apply')}
           </button>
@@ -296,7 +286,7 @@ function opensLine(t: ReturnType<typeof useT>, p: AiSetPreviewDTO): string | nul
 function Would({ would, alone }: { would: AiSetPreviewDTO; alone: boolean }) {
   const t = useT()
   return (
-    <div className="mt-1 text-xs leading-relaxed text-ink" data-testid="ai-request-opens">
+    <div className="text-xs leading-relaxed text-ink" data-testid="ai-request-opens">
       <p>
         {opensLine(t, would) ?? t('aiAccess.opensNothing')}
         {would.exception && ` ${t('aiAccess.exception')}`}
@@ -307,32 +297,46 @@ function Would({ would, alone }: { would: AiSetPreviewDTO; alone: boolean }) {
   )
 }
 
-/** Above the page tree while an agent waits for an answer; nothing otherwise. */
+const askedBy = (r: AiAccessRequestDTO) => r.via ?? 'API'
+
+/**
+ * Above the page tree while an agent waits for an answer of this person: which one, and for what page. Nothing
+ * otherwise, also when only others can answer. It stays at the top while the tree scrolls: the tree opens at the current
+ * page, and the notice was out of sight above it.
+ */
 export function AiRequestsNotice({ wsId, guest }: { wsId: string; guest: boolean }) {
   const t = useT()
-  const requests = useAiRequests(wsId, !guest).data ?? []
+  const requests = toAnswer(useAiRequests(wsId, !guest).data)
   const [open, setOpen] = useState(false)
   if (!requests.length && !open) return null
+  const first = requests[0]
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="mx-2 mb-2 rounded-md border border-line px-2 py-1.5 text-left text-xs text-ink transition-colors duration-150 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
-      >
-        {t('aiAccess.requests', { count: requests.length })}
+      <button type="button" onClick={() => setOpen(true)} data-testid="ai-requests-notice" data-tone="warn" className="nd-ai-ask nd-notice sticky top-0 z-20 mb-2 w-full px-2.5! text-left">
+        <AgentIcon size={16} />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">{t('aiAccess.requests')}</span>
+          {first && (
+            <span className="block truncate text-xs text-sub">
+              {askedBy(first)} · {first.title || t('common.untitled')}
+            </span>
+          )}
+        </span>
+        {requests.length > 1 && <span className="shrink-0 self-center text-xs font-medium tabular-nums text-ink">{requests.length}</span>}
       </button>
       <AiRequestsModal open={open} onClose={() => setOpen(false)} wsId={wsId} />
     </>
   )
 }
 
-function AiRequestsModal({ open, onClose, wsId }: { open: boolean; onClose: () => void; wsId: string }) {
+/** `pageId`: only what this person can answer about that page, with the way to its settings (`onSettings`). */
+export function AiRequestsModal({ open, onClose, wsId, pageId, onSettings }: { open: boolean; onClose: () => void; wsId: string; pageId?: string; onSettings?: () => void }) {
   const t = useT()
-  const requests = useAiRequests(wsId, open).data ?? []
+  const all = useAiRequests(wsId, open).data ?? []
+  const requests = pageId === undefined ? all : toAnswer(all, pageId)
   const decide = useDecideAiRequest(wsId)
-  const [error, setError] = useState<string | null>(null)
-  // "Allow" opens something up, so "Deny" has the accent and the first focus (docs/adr/2767-*)
+  const [error, setError] = useState<{ id: string; text: string } | null>(null)
+  // "Allow" opens something up, so "Decline" has the accent and the first focus (docs/adr/2767-*)
   const list = useRef<HTMLUListElement>(null)
   const any = open && requests.length > 0
   useEffect(() => {
@@ -342,43 +346,62 @@ function AiRequestsModal({ open, onClose, wsId }: { open: boolean; onClose: () =
     r.level === null ? t('aiAccess.requestInherit') : r.format === 'free' ? t(AI_LEVEL_LABEL[r.level]) : `${t(AI_LEVEL_LABEL[r.level])} (${t(FORM[r.format])})`
   const answer = (r: AiAccessRequestDTO, accept: boolean) => {
     setError(null)
-    decide.mutate({ id: r.id, accept, seen: r.would?.stamp }, { onError: (e) => setError(e instanceof ApiError ? e.message : t('aiAccess.saveFailed')) })
+    const last = requests.length === 1
+    decide.mutate(
+      { id: r.id, accept, seen: r.would?.stamp },
+      {
+        onSuccess: () => {
+          toast({ message: t(accept ? 'aiAccess.allowed' : 'aiAccess.denied') })
+          if (last) onClose()
+        },
+        onError: (e) => setError({ id: r.id, text: e instanceof ApiError ? e.message : t('aiAccess.saveFailed') }),
+      },
+    )
   }
   return (
     <Modal open={open} onClose={onClose} title={t('aiAccess.requestsTitle')} size="md">
       {requests.length === 0 ? (
         <p className="text-sm text-sub">{t('aiAccess.noRequests')}</p>
       ) : (
-        <ul ref={list} className="flex flex-col divide-y divide-line">
+        <ul ref={list} className="-mx-2 flex max-h-[70dvh] flex-col gap-3 overflow-y-auto max-sm:max-h-[calc(100dvh-9rem)]">
           {requests.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
-              <div className="min-w-0 flex-1 basis-56">
-                <p className="truncate text-sm font-medium text-ink">{r.title || t('common.untitled')}</p>
-                <p className="truncate text-xs text-sub">{r.place.length ? r.place.map((x) => x || t('common.untitled')).join(' / ') : t('aiAccess.topLevel')}</p>
+            <li key={r.id} data-testid="ai-request" className="flex flex-col gap-3 rounded-lg bg-hover p-3.5">
+              {/* who, where, what: in the order of the question */}
+              <div>
+                <p className="text-sm font-medium text-ink [overflow-wrap:anywhere]">{askedBy(r)}</p>
                 <p className="text-xs text-sub">
-                  {r.target === 'section' && `${t('aiAccess.requestSection')}: `}
-                  {t('aiAccess.requestLine', { now: word(r.now), want: word(r) })}
+                  {t('aiAccess.requestBy', { name: r.requestedBy?.name ?? '?' })} · {relativeTime(r.createdAt)}
                 </p>
-                {r.would && <Would would={r.would} alone={r.target === 'page' && r.would.opens.total + r.would.more <= 1} />}
-                <p className="truncate text-xs text-sub">{t('aiAccess.requestBy', { via: r.via ?? 'API', name: r.requestedBy?.name ?? '?' })}</p>
               </div>
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+                <dt className="text-sub">{t('aiAccess.requestWhere')}</dt>
+                <dd className="[overflow-wrap:anywhere]">
+                  <span className="font-medium text-ink">{r.title || t('common.untitled')}</span>
+                  <span className="block text-xs text-sub">
+                    {r.target === 'section' && `${t('aiAccess.requestSection')} · `}
+                    {r.place.length ? r.place.map((x) => x || t('common.untitled')).join(' / ') : t('aiAccess.topLevel')}
+                  </span>
+                </dd>
+                <dt className="text-sub">{t('aiAccess.requestNow')}</dt>
+                <dd className="text-ink">{word(r.now)}</dd>
+                <dt className="text-sub">{t('aiAccess.requestWant')}</dt>
+                <dd>
+                  <span className="font-medium text-ink">{word(r)}</span>
+                  <span className="block text-xs text-sub">{t(r.level === null ? 'aiAccess.inheritDesc' : DESC[r.level])}</span>
+                </dd>
+              </dl>
+              {r.would && <Would would={r.would} alone={r.target === 'page' && r.would.opens.total + r.would.more <= 1} />}
+              {error?.id === r.id && (
+                <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                  {error.text}
+                </p>
+              )}
               {r.canDecide ? (
-                <div className="flex shrink-0 gap-2">
-                  <button
-                    type="button"
-                    disabled={decide.isPending || !r.would?.allowed}
-                    onClick={() => answer(r, true)}
-                    className="rounded-md border border-line px-3 py-1.5 text-xs text-ink transition-colors duration-150 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 pointer-coarse:min-h-11"
-                  >
+                <div className={DECIDE_BAR}>
+                  <button type="button" disabled={decide.isPending || !r.would?.allowed} onClick={() => answer(r, true)} className={DECIDE_BTN}>
                     {t('aiAccess.allow')}
                   </button>
-                  <button
-                    type="button"
-                    disabled={decide.isPending}
-                    onClick={() => answer(r, false)}
-                    data-deny
-                    className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition-opacity duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-app disabled:opacity-60 pointer-coarse:min-h-11"
-                  >
+                  <button type="button" disabled={decide.isPending} onClick={() => answer(r, false)} data-deny className={`${DECIDE_BTN} nd-btn-primary`}>
                     {t('aiAccess.deny')}
                   </button>
                 </div>
@@ -389,10 +412,15 @@ function AiRequestsModal({ open, onClose, wsId }: { open: boolean; onClose: () =
           ))}
         </ul>
       )}
-      {error && (
-        <p role="alert" className="mt-3 text-xs text-red-600">
-          {error}
+      {error && !requests.some((r) => r.id === error.id) && (
+        <p role="alert" className="mt-3 text-xs text-red-600 dark:text-red-400">
+          {error.text}
         </p>
+      )}
+      {onSettings && (
+        <button type="button" onClick={onSettings} className="nd-btn nd-btn-sm nd-tap nd-btn-quiet -mb-1 -ml-2.5 mt-3">
+          {t('aiAccess.requestSettings')}
+        </button>
       )}
     </Modal>
   )

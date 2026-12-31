@@ -1,6 +1,11 @@
 // Workspace webhooks: generic (signed JSON) hooks, signing secrets and the delivery list
 // (docs/adr/1190-*, 1191-*, 1192-*). The older Slack / Discord keys stay in auth-admin.ts.
 export default {
+  'webhooks.removeConfirm': 'Remove the webhook to {url}? This cannot be undone.\n\nNotifications that stop: {events}',
+  'webhooks.events': 'What to send',
+  'webhooks.neverPrivate': 'Private pages are never sent.',
+  'webhooks.stateStopped': 'Turned off after repeated failures',
+  'webhooks.stateFailing': 'Deliveries are failing',
   'webhooks.introAll':
     'Send a short summary and link to Slack or Discord, or signed JSON events to an https endpoint (n8n, Zapier, your own server). Private pages are not sent.',
   'webhooks.kindLabel': 'Type',

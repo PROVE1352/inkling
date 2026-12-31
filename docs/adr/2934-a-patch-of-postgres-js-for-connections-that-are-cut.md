@@ -57,6 +57,9 @@ Nothing that was sent is sent again: whether it ran cannot be known. The caller 
   moment when COPY input ends; an address with several hosts; a server that closes each connection at once, where `connect_timeout` does not end the attempts.
 - A `for await` over a cursor still ends without an error when its connection is cut between two parts. The server uses no cursors.
 - A host that disappears without closing the connection is noticed by TCP keepalive only, as before.
+- When a table changes while the server runs, a statement that a connection had prepared before is asked again by the library, but not inside a
+  transaction: there it fails once on each connection (`cached plan must not change result type`). Not measured without the patch. An update of
+  Inkling restarts the server after the migrations, so it does not meet this.
 
 ## Consequences
 - Tests: `db/postgresDriver.db.test.ts` cuts connections through a proxy, and checks what must stay as it was (many queries down one connection, cursors,

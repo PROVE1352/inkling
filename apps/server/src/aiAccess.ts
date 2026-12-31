@@ -11,7 +11,7 @@ import { hiddenRootsSql, isAiRequest } from './aiScope'
 import { headsOf, limitedHeads, listOf, placed, sectionOf, settleList, settleSection, siblingsOf, sortOf } from './aiSections'
 import type { ListKey } from './aiSections'
 import type { AuthUser } from './auth'
-import { db } from './db/index'
+import { db, writeTx } from './db/index'
 import { pages } from './db/schema'
 import { actorFor, assertAllEditable, assertCan } from './editLock'
 import { AppError, badRequest, forbidden, notFound } from './errors'
@@ -21,6 +21,7 @@ import { lockTree } from './pageTree'
 import type { Tx } from './pageTree'
 import { bumpTreeEpoch } from './versions'
 import { isManagerRole, recordAudit } from './workspaceAdmin'
+import type { StoredScope } from './sight'
 
 /**
  * Reading and changing what AI connections may do on a page or a sidebar section (docs/adr/2760-* ..
@@ -39,7 +40,7 @@ export interface AiAccessPage {
   id: string
   workspaceId: string
   parentId: string | null
-  scope: 'shared' | 'private'
+  scope: StoredScope
   title: string
   dividerBefore: boolean
   dividerLabel: string | null
@@ -459,7 +460,9 @@ export async function pageAiAccess(exec: Exec, pageId: string, user: { id: strin
   if (rule.source) {
     const [seen] = rule.source === pageId ? [p] : await loadPages(exec, [rule.source], user.id)
     const bySection = nodes.get(pageId)?.headId === rule.source && rule.limits.find((l) => l.pageId === rule.source)?.slot === 'section'
-    from = bySection ? { id: rule.source, title: seen?.dividerLabel ?? '', section: true } : { id: rule.source, title: seen?.title ?? '' }
+    // a head the person does not see (a limit of its own) is not named, by its id neither
+    const id = seen ? { id: rule.source } : {}
+    from = bySection ? { ...id, title: seen?.dividerLabel ?? '', section: true } : { ...id, title: seen?.title ?? '' }
   }
   const edits = await canEditAsPerson(exec, pageId, user.id, role)
   const own = nodes.get(pageId)?.own ?? []
@@ -568,7 +571,7 @@ export async function setAiAccess(
   opts: { narrowOnly?: boolean; seen?: string } = {},
 ): Promise<SetAiAccessResult> {
   const ai = isAiRequest()
-  const done = await db.transaction(async (tx) => {
+  const done = await writeTx(async (tx) => {
     await lockTree(tx, page.workspaceId)
     await bumpAcl(tx, page.workspaceId)
     const role = await memberRoleTx(tx, page.workspaceId, user.id)
@@ -668,7 +671,7 @@ export async function decideRequest(id: string, user: AuthUser, accept: boolean,
   if (isAiRequest()) throw forbidden('Only a person can answer this, in the web app')
   const [found] = (await db.execute(sql`SELECT workspace_id AS ws, page_id AS "pageId" FROM ai_access_requests WHERE id = ${id}`)) as unknown as { ws: string; pageId: string }[]
   if (!found) throw notFound()
-  await db.transaction(async (tx) => {
+  await writeTx(async (tx) => {
     await lockTree(tx, found.ws)
     await bumpAcl(tx, found.ws)
     const page = await loadPage(tx, found.pageId, user.id)

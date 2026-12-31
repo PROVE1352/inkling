@@ -15,9 +15,13 @@ import {
   type BindingCheck,
   type BindingProblem,
 } from '../lib/shortcuts/remap'
-import { ConfirmPopover } from './ConfirmPopover'
-import { DownloadIcon, RestoreIcon, SearchIcon, UploadIcon } from './Icons'
-import { DeviceBadge } from './SettingsRows'
+import { askConfirm } from '../lib/confirm'
+import { DownloadIcon, RestoreIcon, UploadIcon } from './Icons'
+import { RowMenu } from './RowMenu'
+import { Button, IconButton } from './ui/Button'
+import { Input } from './ui/Field'
+import { Group } from './ui/Group'
+import { Notice } from './ui/Notice'
 import { Kbd, filterGroups, shortcutGroups, type Row } from './ShortcutsModal'
 
 // Settings › Shortcuts with changing keys (docs/adr/1404-*, 1405-*). Click a command's keys, press the
@@ -28,11 +32,6 @@ import { Kbd, filterGroups, shortcutGroups, type Row } from './ShortcutsModal'
 type Pending =
   | { kind: 'bind'; id: string; spec: string; check: BindingCheck }
   | { kind: 'reset'; id: string; conflicts: string[] }
-
-const btn =
-  'inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40'
-const primaryBtn =
-  'inline-flex items-center rounded-md bg-accent px-2 py-1 text-xs font-medium text-white transition-opacity duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1'
 
 function commandName(id: string): string {
   if (id === 'editor.builtin') return t('keys.editorOwn')
@@ -73,7 +72,6 @@ export function ShortcutSettings() {
   const [pending, setPending] = useState<Pending | null>(null)
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
   const [announce, setAnnounce] = useState('')
-  const [resetAllOpen, setResetAllOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const descId = useId()
 
@@ -201,12 +199,12 @@ export function ShortcutSettings() {
     const rowPending = pending?.id === r.id ? pending : null
     const rowError = error?.id === r.id ? error.text : null
     return (
-      <div key={r.id} data-shortcut-row={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
-        <div className="min-w-0 flex-1 basis-52 text-sm text-ink">
+      <div key={r.id} data-shortcut-row={r.id} className="nd-row flex-wrap gap-y-1.5! py-0.5!">
+        <div className="min-w-0 flex-1 basis-40">
           {r.label}
           {r.hint && <span className="ml-1 text-xs text-sub">({r.hint})</span>}
           {r.changed && (
-            <span className="ml-2 inline-flex items-center rounded bg-accent-soft px-1 py-px align-[1px] text-xs font-medium leading-none text-accent">
+            <span className="ml-2 inline-flex items-center rounded-sm bg-hover px-1.5 py-0.5 align-[1px] text-xs leading-none text-sub">
               {t('keys.changed')}
             </span>
           )}
@@ -224,23 +222,23 @@ export function ShortcutSettings() {
                 aria-describedby={`${descId}-${r.id}`}
                 aria-invalid={rowError ? true : undefined}
                 onKeyDown={onCaptureKey(r.id)}
-                className="min-w-[10rem] animate-pulse rounded-md border border-accent bg-accent-soft/50 px-2 py-1 text-xs text-ink outline-none ring-2 ring-accent/40 motion-reduce:animate-none"
+                className="min-w-[10rem] rounded-md bg-hover px-2.5 py-1.5 text-xs text-ink outline-2 outline-accent"
               >
                 {t('keys.press')} <span id={`${descId}-${r.id}`} className="text-sub">({t('keys.pressHint')})</span>
               </div>
-              <button type="button" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => removeKey(r.id)}>
+              <Button size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => removeKey(r.id)}>
                 {t('keys.remove')}
-              </button>
-              <button type="button" className={btn} onMouseDown={(e) => e.preventDefault()} onClick={() => stop(r.id)}>
+              </Button>
+              <Button size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => stop(r.id)}>
                 {t('common.cancel')}
-              </button>
+              </Button>
             </>
           ) : r.fixed ? (
             <>
               {r.keys.map((k) => (
                 <Kbd key={k}>{k}</Kbd>
               ))}
-              <span title={t('keys.fixedTitle')} className="rounded border border-line px-1 py-px text-xs leading-none text-sub">
+              <span title={t('keys.fixedTitle')} className="text-xs text-sub">
                 {t('keys.fixed')}
               </span>
             </>
@@ -251,7 +249,7 @@ export function ShortcutSettings() {
                 data-change={r.id}
                 onClick={() => startCapture(r.id)}
                 aria-label={`${t('keys.changeFor', { name: r.label })}: ${r.keys.join(' ') || t('keys.noKey')}`}
-                className="flex min-h-7 items-center gap-1 rounded-md px-1 py-0.5 transition-colors duration-150 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="flex min-h-7 items-center justify-end gap-1 rounded-md px-1 py-0.5 transition-colors duration-150 hover:bg-active pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 {r.keys.length ? (
                   r.keys.map((k) => <Kbd key={k}>{k}</Kbd>)
@@ -260,16 +258,9 @@ export function ShortcutSettings() {
                 )}
               </button>
               {r.changed && (
-                <button
-                  type="button"
-                  className={btn}
-                  onClick={() => reset(r.id)}
-                  aria-label={t('keys.resetFor', { name: r.label })}
-                  title={t('keys.resetFor', { name: r.label })}
-                >
-                  <RestoreIcon size={12} />
-                  {t('keys.reset')}
-                </button>
+                <IconButton label={t('keys.resetFor', { name: r.label })} onClick={() => reset(r.id)}>
+                  <RestoreIcon size={14} />
+                </IconButton>
               )}
             </>
           )}
@@ -284,7 +275,8 @@ export function ShortcutSettings() {
             role="alertdialog"
             aria-label={r.label}
             data-pending={rowPending.kind}
-            className="flex basis-full flex-wrap items-center justify-end gap-2 rounded-md border border-amber-400/60 bg-amber-50 px-2.5 py-2 text-xs text-ink dark:border-amber-300/30 dark:bg-amber-400/10"
+            data-tone="warn"
+            className="nd-notice basis-full flex-wrap items-center! justify-end"
           >
             <span className="min-w-0 flex-1 basis-60 leading-relaxed">
               {rowPending.kind === 'bind' ? (
@@ -318,17 +310,17 @@ export function ShortcutSettings() {
                 </>
               )}
             </span>
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="primary"
               data-confirm-key
-              className={primaryBtn}
               onClick={() => (rowPending.kind === 'bind' ? commit(r.id, rowPending.spec) : reset(r.id, true))}
             >
               {rowPending.kind === 'bind' && rowPending.check.conflicts.length === 0 ? t('keys.useAnyway') : t('keys.replace')}
-            </button>
-            <button type="button" className={btn} onClick={() => stop(r.id)}>
+            </Button>
+            <Button size="sm" onClick={() => stop(r.id)}>
               {t('common.cancel')}
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -337,87 +329,71 @@ export function ShortcutSettings() {
 
   return (
     <div data-testid="shortcut-settings">
-      <p className="mb-4 text-xs leading-relaxed text-sub">
-        {t('keys.desc')}
-        <DeviceBadge />
-      </p>
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <label className="relative block min-w-0 flex-1 basis-48 sm:max-w-xs">
-          <span className="sr-only">{t('shortcuts.search')}</span>
-          <SearchIcon size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sub" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('shortcuts.search')}
-            className="w-full rounded-md border border-line bg-app py-1.5 pl-8 pr-2 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          />
-        </label>
-        <div className="ml-auto flex items-center gap-1.5">
-          <button type="button" className={btn} onClick={() => fileRef.current?.click()}>
-            <UploadIcon size={12} />
-            {t('keys.import')}
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            data-testid="shortcut-import"
-            onChange={(e) => void onImport(e.target.files?.[0])}
-          />
-          <button type="button" className={btn} onClick={onExport}>
-            <DownloadIcon size={12} />
-            {t('keys.export')}
-          </button>
-          <ConfirmPopover
-            open={resetAllOpen}
-            onCancel={() => setResetAllOpen(false)}
-            onConfirm={() => {
-              setResetAllOpen(false)
-              saveOverrides({})
-              setNotice(null)
-            }}
-            message={t('keys.resetAllConfirm')}
-            confirmLabel={t('keys.resetAll')}
-          >
-            <button
-              type="button"
-              className={btn}
-              disabled={Object.keys(getOverrides()).length === 0}
-              onClick={() => setResetAllOpen(true)}
-            >
-              <RestoreIcon size={12} />
-              {t('keys.resetAll')}
-            </button>
-          </ConfirmPopover>
-        </div>
+      <div className="mb-4 flex items-center gap-2 px-4">
+        <Input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('shortcuts.search')}
+          aria-label={t('shortcuts.search')}
+          className="min-w-0 flex-1"
+        />
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          data-testid="shortcut-import"
+          onChange={(e) => void onImport(e.target.files?.[0])}
+        />
+        {/* done once in a while: moving the keys to another device, starting over */}
+        <RowMenu
+          label={t('keys.more')}
+          groups={[
+            [
+              { id: 'import', label: t('keys.import'), icon: <UploadIcon size={16} />, onSelect: () => fileRef.current?.click() },
+              { id: 'export', label: t('keys.export'), icon: <DownloadIcon size={16} />, onSelect: onExport },
+            ],
+            Object.keys(getOverrides()).length > 0
+              ? [
+                  {
+                    id: 'reset',
+                    label: t('keys.resetAll'),
+                    icon: <RestoreIcon size={16} />,
+                    danger: true,
+                    onSelect: () =>
+                      void askConfirm(t('keys.resetAllConfirm'), t('keys.resetAll')).then((ok) => {
+                        if (!ok) return
+                        saveOverrides({})
+                        setNotice(null)
+                      }),
+                  },
+                ]
+              : [],
+          ]}
+        />
       </div>
       {notice && (
-        <p
-          role={notice.tone === 'error' ? 'alert' : 'status'}
-          className={`mb-4 rounded-md border px-3 py-2 text-xs ${notice.tone === 'error' ? 'border-red-300 text-red-700 dark:border-red-400/40 dark:text-red-300' : 'border-line text-ink'}`}
-        >
-          {notice.text}
-        </p>
+        <div className="mb-4">
+          <Notice tone={notice.tone === 'error' ? 'danger' : 'info'}>{notice.text}</Notice>
+        </div>
       )}
       {clashes.length > 0 && (
-        <p role="alert" className="mb-4 rounded-md border border-amber-400/60 bg-amber-50 px-3 py-2 text-xs text-ink dark:border-amber-300/30 dark:bg-amber-400/10">
-          {t('keys.clashes', { list: conflictList(clashes) })}
-        </p>
+        <div className="mb-4">
+          <Notice tone="warn">{t('keys.clashes', { list: conflictList(clashes) })}</Notice>
+        </div>
       )}
       <p aria-live="polite" className="sr-only">
         {announce}
       </p>
       {groups.length === 0 ? (
-        <p className="py-2 text-sm text-sub">{t('shortcuts.noMatch')}</p>
+        <p className="px-4 py-2 text-sm text-sub">{t('shortcuts.noMatch')}</p>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col">
           {groups.map((g) => (
-            <section key={g.scope} aria-label={g.title} data-scope={g.scope}>
-              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-sub">{g.title}</h3>
-              <div className="divide-y divide-line border-y border-line">{g.rows.map(rowView)}</div>
-            </section>
+            <div key={g.scope} data-scope={g.scope}>
+              <Group title={g.title}>{g.rows.map(rowView)}</Group>
+            </div>
           ))}
         </div>
       )}

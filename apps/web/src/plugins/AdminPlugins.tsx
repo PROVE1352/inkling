@@ -2,6 +2,11 @@ import { useState } from 'react'
 import { ApiError } from '../api'
 import { PlugIcon } from '../components/Icons'
 import { Spinner } from '../components/Spinner'
+import { Tag, type TagTone } from '../components/admin/adminParts'
+import { Button } from '../components/ui/Button'
+import { EmptyState } from '../components/ui/EmptyState'
+import { Group } from '../components/ui/Group'
+import { Notice } from '../components/ui/Notice'
 import { askConfirm } from '../lib/confirm'
 import {
   useAdminPlugins,
@@ -17,16 +22,13 @@ import { fmtDateTime, t } from '../i18n'
 // Admin → Plugins (experimental). Lists PLUGINS_DIR, shows requested permissions, and approves
 // exactly the reviewed content hash. Renders nothing unless the `plugins` experiment is on.
 
-const outlineBtn =
-  'rounded-md border border-line px-3 py-1.5 text-xs text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-50'
-
-const STATUS_CLS: Record<string, string> = {
-  enabled: 'bg-emerald-500/10 text-emerald-600',
-  disabled: 'bg-sub/10 text-sub',
-  'not-approved': 'bg-amber-500/10 text-amber-600',
-  'needs-reapproval': 'bg-amber-500/10 text-amber-600',
-  invalid: 'bg-red-500/10 text-red-600',
-  missing: 'bg-red-500/10 text-red-600',
+const STATUS_TONE: Record<string, TagTone> = {
+  enabled: 'ok',
+  disabled: 'plain',
+  'not-approved': 'plain',
+  'needs-reapproval': 'warn',
+  invalid: 'bad',
+  missing: 'bad',
 }
 
 const fmt = (iso: string | null) => (iso ? fmtDateTime(iso) : '—')
@@ -46,7 +48,7 @@ function PluginRow({ p }: { p: AdminPluginDTO }) {
   const onApprove = async () => {
     if (!m || !p.hash) return
     const perms = m.permissions.filter((x) => granted.has(x))
-    if (!(await askConfirm(S.adminConfirmApprove(m.name, perms), S.adminConfirmLabel))) return
+    if (!(await askConfirm(S.adminConfirmApprove(m.name, perms), S.adminConfirmLabel, { tone: 'plain' }))) return
     setMsg(null)
     approve.mutate(
       { id: p.id, hash: p.hash, permissions: perms },
@@ -62,27 +64,28 @@ function PluginRow({ p }: { p: AdminPluginDTO }) {
   }
 
   return (
-    <li className="rounded-lg border border-line p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <PlugIcon size={15} className="text-sub" />
-        <span className="text-sm font-medium text-ink">{m?.name ?? p.id}</span>
-        {m && <span className="text-xs text-sub">v{m.version}</span>}
-        <code className="rounded bg-side px-1 text-xs text-sub">{p.id}</code>
-        <span className={`rounded px-1.5 py-0.5 text-xs ${STATUS_CLS[p.status] ?? ''}`}>
-          {S.status[p.status] ?? p.status}
-        </span>
+    <li className="flex flex-col gap-2 px-2 py-2.5">
+      <div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--nd-row-text)] leading-5">
+          <span className="text-ink">{m?.name ?? p.id}</span>
+          {m && <span className="text-xs text-sub">v{m.version}</span>}
+          <Tag tone={STATUS_TONE[p.status]}>{S.status[p.status] ?? p.status}</Tag>
+        </div>
+        <p className="text-xs leading-5 text-sub [overflow-wrap:anywhere]">
+          <code>{p.id}</code>
+          {m?.author && ` · ${m.author}`}
+          {m?.description && <span className="block">{m.description}</span>}
+        </p>
       </div>
-      {m?.description && <p className="mt-1 text-xs text-sub">{m.description}</p>}
-      {m?.author && <p className="mt-0.5 text-xs text-sub">{m.author}</p>}
-      {p.error && <p className="mt-1 text-xs text-red-600">{p.error}</p>}
+      {p.error && <Notice tone="danger">{p.error}</Notice>}
 
       {m && (
-        <div className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
-          <div>
-            <div className="mb-1 font-medium text-sub">{S.adminRequested}</div>
-            {m.permissions.length === 0 && <div className="text-sub">—</div>}
+        <>
+          <fieldset className="flex min-w-0 flex-col">
+            <legend className="text-xs font-medium text-sub">{S.adminRequested}</legend>
+            {m.permissions.length === 0 && <span className="text-sm text-sub">—</span>}
             {m.permissions.map((perm) => (
-              <label key={perm} className="flex items-start gap-2 py-0.5">
+              <label key={perm} className="flex min-h-8 items-center gap-2 text-sm text-ink pointer-coarse:min-h-11">
                 <input
                   type="checkbox"
                   checked={granted.has(perm)}
@@ -92,60 +95,50 @@ function PluginRow({ p }: { p: AdminPluginDTO }) {
                     else next.delete(perm)
                     setGranted(next)
                   }}
-                  className="mt-0.5"
                 />
                 <span>
-                  <code className="text-ink">{perm}</code>
-                  <span className="ml-1 text-sub">{S.permissionHelp[perm] ?? ''}</span>
+                  <code className="text-xs">{perm}</code> <span className="text-xs text-sub">{S.permissionHelp[perm] ?? ''}</span>
                 </span>
               </label>
             ))}
-          </div>
-          <div className="space-y-1 text-sub">
+          </fieldset>
+          <p className="text-xs leading-5 text-sub [overflow-wrap:anywhere]">
             {!!m.commands?.length && (
-              <div>
-                <span className="font-medium">{S.adminCommands}: </span>
-                {m.commands.map((c) => c.title).join(', ')}
-              </div>
+              <span className="block">
+                {S.adminCommands}: {m.commands.map((c) => c.title).join(', ')}
+              </span>
             )}
             {!!m.blocks?.length && (
-              <div>
-                <span className="font-medium">{S.adminBlocks}: </span>
-                {m.blocks.map((b) => b.title).join(', ')}
-              </div>
+              <span className="block">
+                {S.adminBlocks}: {m.blocks.map((b) => b.title).join(', ')}
+              </span>
             )}
-            <div className="break-all">
-              <span className="font-medium">{S.adminHash}: </span>
-              <code className="text-xs">{p.hash?.slice(0, 16)}…</code>
-            </div>
-            {p.install?.approvedAt && <div>{S.adminApprovedBy(p.install.approvedByName, fmt(p.install.approvedAt))}</div>}
-          </div>
-        </div>
+            <span className="block">
+              {S.adminHash}: <code>{p.hash?.slice(0, 16)}…</code>
+            </span>
+            {p.install?.approvedAt && <span className="block">{S.adminApprovedBy(p.install.approvedByName, fmt(p.install.approvedAt))}</span>}
+          </p>
+        </>
       )}
 
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
         {m && p.hash && p.status !== 'enabled' && (
-          <button type="button" className={outlineBtn} disabled={busy} onClick={() => void onApprove()}>
+          <Button size="sm" disabled={busy} onClick={() => void onApprove()}>
             {p.status === 'needs-reapproval' ? S.adminReapprove : S.adminApprove}
-          </button>
+          </Button>
         )}
         {p.status === 'enabled' && (
-          <button
-            type="button"
-            className={outlineBtn}
-            disabled={busy}
-            onClick={() => disable.mutate(p.id, { onError: (err) => setMsg({ text: errText(err), error: true }) })}
-          >
+          <Button size="sm" disabled={busy} onClick={() => disable.mutate(p.id, { onError: (err) => setMsg({ text: errText(err), error: true }) })}>
             {S.adminDisable}
-          </button>
+          </Button>
         )}
         {p.install && (
-          <button type="button" className={outlineBtn} disabled={busy} onClick={() => void onRemove()}>
+          <Button size="sm" variant="danger" disabled={busy} onClick={() => void onRemove()}>
             {S.adminRemove}
-          </button>
+          </Button>
         )}
       </div>
-      {msg && <p className={`mt-1 text-xs ${msg.error ? 'text-red-600' : 'text-emerald-600'}`}>{msg.text}</p>}
+      {msg && <Notice tone={msg.error ? 'danger' : 'info'}>{msg.text}</Notice>}
     </li>
   )
 }
@@ -154,21 +147,20 @@ export function AdminPluginsSection() {
   const enabled = usePluginsEnabled()
   const q = useAdminPlugins(enabled)
   if (!enabled) return null
-  // Own top margin (not a wrapper div in Admin.tsx) so nothing is left behind when the flag is off.
+  if (q.isLoading) return <Spinner />
+  if (q.isError || !q.data) return <Notice tone="danger">{errText(q.error)}</Notice>
+  const intro = S.adminIntro(q.data.pluginsDir)
+  if (q.data.plugins.length === 0) return <EmptyState icon={<PlugIcon size={20} />} title={S.adminEmpty} hint={intro} />
   return (
-    <section className="mt-10 mb-10">
-      <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-ink">{S.adminTitle}</h2>
-      {q.data && <p className="mb-3 text-xs text-sub">{S.adminIntro(q.data.pluginsDir)}</p>}
-      {q.isLoading && <Spinner />}
-      {q.isError && <p className="text-xs text-red-600">{errText(q.error)}</p>}
-      {q.data && q.data.plugins.length === 0 && <p className="text-sm text-sub">{S.adminEmpty}</p>}
-      {q.data && q.data.plugins.length > 0 && (
-        <ul className="space-y-2">
+    <>
+      <Group>
+        <ul>
           {q.data.plugins.map((p) => (
             <PluginRow key={`${p.id}:${p.hash ?? ''}`} p={p} />
           ))}
         </ul>
-      )}
-    </section>
+      </Group>
+      <p className="mt-2 px-4 text-xs leading-relaxed text-sub">{intro}</p>
+    </>
   )
 }

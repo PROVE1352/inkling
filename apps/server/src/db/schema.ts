@@ -38,6 +38,8 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
+  /** The password was issued by an admin and not changed since: Settings › Account says so. Set by setPassword. */
+  passwordTemporary: boolean('password_temporary').notNull().default(false),
   /**
    * Account origin. 'local' = Inkling-only account created with a signup key (password is verified only
    * against the argon2 hash here), 'delegated' = account mirrored from delegated login to an external auth server
@@ -362,8 +364,12 @@ export const pages = pgTable('pages', {
   kind: text('kind', { enum: ['doc', 'folder', 'canvas', 'collection'] })
     .notNull()
     .default('doc'),
-  /** shared = whole workspace, private = author only (children inherit the parent's scope) */
-  scope: text('scope', { enum: ['shared', 'private'] })
+  /**
+   * shared = whole workspace, private = author only, limited = in the shared section, but this page or one above it
+   * is only for some roles (docs/adr/3012-*). The database keeps shared and limited apart (migration 0077): write
+   * 'shared', and the row says 'limited' where a limit applies.
+   */
+  scope: text('scope', { enum: ['shared', 'private', 'limited'] })
     .notNull()
     .default('shared'),
   title: text('title').notNull().default(''),
@@ -631,7 +637,7 @@ export const notifications = pgTable(
       enum: [
         'comment', 'comment_mention', 'doc_mention', 'reminder', 'workspace_added', 'webhook_disabled', 'backup_failed', 'workspace_deleted',
         'comment_reply', 'page_owner', 'task_assigned', 'page_update', 'agent_digest', 'approval_request', 'approval_result',
-        'large_page', 'later_reminder', 'workspace_owner', 'agent_workspace',
+        'large_page', 'later_reminder', 'workspace_owner', 'agent_workspace', 'agent_question', 'question_answer',
       ],
     }).notNull(),
     pageId: uuid('page_id').references(() => pages.id, { onDelete: 'cascade' }),
@@ -882,7 +888,12 @@ export const pageChanges = pgTable(
     actorId: uuid('actor_id'),
     /** OAuth client name when the change came through MCP (docs/adr/0936-*). */
     viaClient: text('via_client'),
+    /** The worker inside that connection, in its own words, and the task it named when that connection made it (docs/adr/3081-*). No right hangs on them. */
+    agent: text('agent'),
+    runId: uuid('run_id'),
     changedAt: timestamp('changed_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Everything in the row is its actor's (docs/adr/2936-*). False in rows of versions that did not tell. */
+    singleAuthor: boolean('single_author').notNull().default(false),
   },
   (t) => [
     index('page_changes_ws_seq_idx').on(t.workspaceId, t.seq),
@@ -890,6 +901,91 @@ export const pageChanges = pgTable(
     index('page_changes_changed_idx').on(t.changedAt),
     // Latest (agent) change of one page: provenance badge, activity filters (docs/adr/1005-*).
     index('page_changes_page_seq_idx').on(t.pageId, t.seq),
+  ],
+)
+
+/**
+ * What was done to the rows of a database (docs/adr/2820-*): one line per row, call and event, with the
+ * old and new value of every changed cell. The lines travel in the change feed op a write queues in its own
+ * transaction (recordPageEvents), so they are kept if and only if the write is. `page_changes` keeps property
+ * names only; values live here and nowhere else. Read through rowHistory/read.ts, which filters by what the reader sees now.
+ */
+export const rowChanges = pgTable(
+  'row_changes',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    /** The row. A purged row takes its old values along. */
+    pageId: uuid('page_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    /** The database the row was in; field ids mean nothing in another one. */
+    collectionId: uuid('collection_id').notNull(),
+    /** Everything one call did: an MCP tool call, one HTTP request, one automation run. */
+    callId: uuid('call_id').notNull(),
+    /** cells | added | trashed | restored */
+    kind: text('kind').notNull(),
+    /** `{ fieldId: [old, new, type] }` (title: id "title"); a fourth element 1 = too large, values not kept. */
+    cells: jsonb('cells'),
+    /** No foreign key, like page_changes: nulled when the account is deleted. */
+    actorId: uuid('actor_id'),
+    via: text('via'),
+    /** Connection key (`grant:<id>`, `token:<id>`); null = a person in the browser, or an automation. */
+    conn: text('conn'),
+    /** Run or worker inside the connection, in its own words (at most 80 characters, rowHistory/call.ts). A label: no right hangs on it. */
+    agent: text('agent'),
+    /** The task the label names, when this connection made it (docs/adr/3081-*). */
+    runId: uuid('run_id'),
+    /** web | mcp | api | automation */
+    source: text('source').notNull(),
+    /** The call this one undid. */
+    undoOf: uuid('undo_of'),
+    /** The page's owner when it was private at that moment: only that person reads the line. */
+    ownerId: uuid('owner_id'),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('row_changes_page_idx').on(t.pageId, t.id),
+    index('row_changes_collection_idx').on(t.collectionId, t.id),
+    index('row_changes_call_idx').on(t.callId),
+    index('row_changes_undo_idx').on(t.undoOf).where(sql`${t.undoOf} IS NOT NULL`),
+  ],
+)
+
+/**
+ * What a row or a section was written from (docs/adr/3160-*): one line per call and source it named, with a hash of what the source said then. Of
+ * the lines about one source the newest counts; the one before it counts again when the newest call is undone.
+ * Read through basis.ts, which leaves out sources the reader may not open. Both pages take their lines along when they are purged.
+ */
+export const writeBasis = pgTable(
+  'write_basis',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    /** The row or page that was written. */
+    pageId: uuid('page_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    /** Heading block of the section that was written (`_intro` before the first heading); '' = the row itself. */
+    section: text('section').notNull().default(''),
+    /** That section's version when it was written; '' = it held text already that somebody had changed without naming a source. */
+    sectionVersion: text('section_version'),
+    sourceId: uuid('source_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    /** Heading block of the section it was written from; '' = the whole page. */
+    sourceSection: text('source_section').notNull().default(''),
+    sourceAnchor: text('source_anchor'),
+    /** Hash of what the source said (basis.ts); '' = it had changed already when this was written. */
+    said: text('said').notNull(),
+    /** The call that wrote it, as in the history of the row: undone, its lines go. */
+    callId: uuid('call_id').notNull(),
+    /** Changes of the source after this moment are changes since. */
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    /** When it was written, by the clock of the row history. */
+    writtenAt: timestamp('written_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('write_basis_key').on(t.pageId, t.section, t.sourceId, t.sourceSection, t.callId),
+    index('write_basis_source_idx').on(t.sourceId),
   ],
 )
 
@@ -1084,6 +1180,8 @@ export * from './schema-slack'
 export * from './schema-forms'
 // Connections handed flagged content: suggest-only window and releases (docs/adr/2040-*)
 export * from './schema-taint'
+// Questions of agent connections and their answers (docs/adr/3070-*)
+export * from './schema-questions'
 // Web push subscriptions, VAPID key and per-person push settings (docs/adr/2220-*)
 export * from './schema-push'
 // Database automations and their recent runs (docs/adr/2240-*)
@@ -1096,3 +1194,7 @@ export * from './schema-onboarding'
 export * from './schema-limits'
 // What a role (today: AI connections) may do on a page (docs/adr/2760-*)
 export * from './schema-aiAccess'
+// Roles and the pages only some of them see (docs/adr/3012-*)
+export * from './schema-roles'
+// Results of agents a person has looked at (docs/adr/3163-*)
+export * from './schema-runs'

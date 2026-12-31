@@ -40,7 +40,7 @@ export function registerCatchUpTools(server: McpServer, ctx: ToolCtx): void {
         'pages changed by others (who, via which agent, how many edits, section diffs; new, trashed, moved pages), then ' +
         'your own changes. Without since it continues from this connection\'s last catch_up (or the last 24 hours). ' +
         'Material for your summary: the server does not summarize. It acknowledges nothing (use inbox/ack) and is not a ' +
-        `sync cursor (use changes_since). Output fits a token budget (default ${CATCH_UP_DEFAULT_BUDGET}); the last line is the next since.`,
+        `sync cursor (use changes_since). The last line is the next since.`,
       inputSchema: {
         workspaceId: idArg('workspace').optional().describe('Limit to one workspace (its own "last catch_up" marker)'),
         since: z

@@ -13,7 +13,7 @@ export type EvictionCandidate = { pageId: string; bytes: number; openedAt: numbe
  */
 export function pickEvictions(
   docs: EvictionCandidate[],
-  open: ReadonlySet<string>,
+  open: Pick<ReadonlySet<string>, 'has'>,
   limits: { maxDocs: number; maxBytes: number } = { maxDocs: MAX_DOCS, maxBytes: MAX_BYTES },
 ): string[] {
   let count = docs.length

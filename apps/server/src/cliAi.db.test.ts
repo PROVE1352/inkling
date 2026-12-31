@@ -310,6 +310,23 @@ describe('[db] inklingctl for agents', { skip: !HAS_DB }, async () => {
       assert.match(await sectionText(alice, id, 'plan'), /mine again/)
     })
 
+    it('--from names the pages it was written from, by title, id or section (docs/adr/3160-*)', async () => {
+      const src = await page(ws, alice, 'Prices of 2027')
+      const to = await page(ws, alice, 'Offer')
+      ok(await run('agent', ['edit', to, '--section', '§plan', '--find', 'ship it', '--with', 'ship at 5', '--from', 'Prices of 2027', '--from', `${src}§log`]))
+      const read = ok(await run('agent', ['read', to]))
+      assert.match(read, new RegExp(`§plan based on: "Prices of 2027" \\(${src.slice(0, 8)}, unchanged\\); "Prices of 2027" \\(${src.slice(0, 8)}§log, unchanged\\)`))
+      ok(await run('agent', ['append', to, '--section', '§log', '--from', src], { input: 'one more\n' }))
+      assert.match(ok(await run('agent', ['read', to, '--section', '§log'])), /§log based on: /)
+      assert.equal((await run('agent', ['append', to, '--from', src], { input: 'x\n' })).code, 2, 'the end of a page is no section')
+      const db = await database(alice, ws, 'Priced')
+      ok(await run('agent', ['add-rows', db, '-', '--from', src], { input: 'Title,N\na,1\nb,2\n' }))
+      assert.match(ok(await run('agent', ['rows', db])), /basis unchanged .*: every row shown/)
+      const wrong = await run('agent', ['edit', to, '--section', '§plan', '--find', 'ship at 5', '--with', 'x', '--from', '00000000-0000-4000-8000-000000000000'])
+      assert.notEqual(wrong.code, 0)
+      assert.match(wrong.err, /not found/)
+    })
+
     it('edit --find changes one place without a version; not there, or with other options, nothing', async () => {
       const p = await page(ws, alice, 'Small changes')
       const edit = (...args: string[]) => run('agent', ['edit', p, '--section', '§plan', ...args], { input: 'from stdin\n' })

@@ -1,4 +1,6 @@
 import {
+  fileItems,
+  fileNames,
   formatUniqueId,
   HIDDEN_RELATION_TARGET,
   isFormulaErrorCell,
@@ -79,6 +81,8 @@ export function formatValue(
       return formatTimestamp(value)
     case 'uniqueId':
       return formatUniqueId(field, value)
+    case 'files':
+      return fileNames(value)
     case 'number':
     case 'votes':
       return typeof value === 'number' ? String(value) : ''
@@ -100,9 +104,9 @@ export function formatTimestamp(value: unknown): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }
 
-/** Cells a page guest reads but never writes: people, and links into a database they cannot open (docs/adr/2146-*). */
+/** Cells a page guest reads but never writes: people, files, and links into a database they cannot open (docs/adr/2146-*, 2952-*). */
 export function isShownOnlyToGuests(f: CollectionField): boolean {
-  return f.type === 'person' || f.relation?.targetPageId === HIDDEN_RELATION_TARGET
+  return f.type === 'person' || f.type === 'files' || f.relation?.targetPageId === HIDDEN_RELATION_TARGET
 }
 
 /**
@@ -153,6 +157,8 @@ function sortKey(field: CollectionField, value: unknown): number | string {
     }
     case 'relation':
       return Array.isArray(value) ? value.length : 0
+    case 'files':
+      return (fileItems(value)[0]?.name ?? '').toLowerCase()
     case 'uniqueId':
     case 'votes':
       return typeof value === 'number' ? value : Number.NEGATIVE_INFINITY

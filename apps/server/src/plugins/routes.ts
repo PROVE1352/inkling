@@ -49,7 +49,7 @@ import { storageDelete, storageGet, storageKeys, storagePurgePlugin, storageSet,
  */
 
 const HASH_RE = /^[0-9a-f]{64}$/
-const UUID = z.uuid()
+const UUID = z.uuid().toLowerCase()
 
 export type ActivePlugin = {
   manifest: PluginManifest
@@ -146,7 +146,7 @@ const approveSchema = z.object({
   permissions: z.array(z.string()).max(10),
 })
 const searchSchema = z.object({
-  workspaceId: z.uuid(),
+  workspaceId: z.uuid().toLowerCase(),
   q: z.string().trim().min(1).max(200),
 })
 const updateSchema = z.object({

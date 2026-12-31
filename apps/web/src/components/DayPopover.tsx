@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { isMod, MOD, shortcut } from '../lib/platform'
 import { CalendarDayIcon, CheckSquareIcon, FileTextIcon, XIcon } from './Icons'
-import { Spinner } from './Spinner'
+import { Button, IconButton } from './ui/Button'
 import { fmtDate, parseYmd, useT } from '../i18n'
 
 // Global calendar popover for an empty day — add task (default) · new page on this date · open/create daily note.
@@ -127,22 +127,17 @@ export function DayPopover({
       data-testid="day-popover"
       className={
         sheet
-          ? 'nd-sheet fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-line bg-app px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl'
-          : 'nd-pop fixed z-50 w-72 rounded-lg border border-line bg-app p-3 shadow-xl'
+          ? 'nd-sheet fixed inset-x-0 bottom-0 z-50 nd-box rounded-b-none! border-x-0! border-b-0! px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3'
+          : 'nd-pop nd-menu fixed z-50 w-72 p-3'
       }
       style={sheet ? undefined : { left: pos?.left ?? -9999, top: pos?.top ?? -9999 }}
     >
       {sheet && <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line" aria-hidden />}
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-sm font-medium text-ink">{dateTitle(date)}</span>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={tr('common.close')}
-          className="flex h-7 w-7 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink"
-        >
-          <XIcon size={14} />
-        </button>
+        <span className="text-sm font-semibold text-ink">{dateTitle(date)}</span>
+        <IconButton label={tr('common.close')} onClick={onClose} className="-mr-1">
+          <XIcon size={16} />
+        </IconButton>
       </div>
 
       <form
@@ -164,39 +159,33 @@ export function DayPopover({
           placeholder={tr('day.placeholder')}
           aria-label={tr('day.titleLabel')}
           maxLength={300}
-          className="w-full rounded-md border border-line bg-app px-2.5 py-2 text-sm text-ink outline-none placeholder:text-sub focus-visible:border-accent max-sm:text-base"
+          className="nd-field w-full"
         />
         <div className="mt-2 flex gap-2">
-          <button
-            type="submit"
-            disabled={pending}
-            className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md bg-accent px-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60"
-          >
-            {pending ? <Spinner size={14} /> : <CheckSquareIcon size={15} />}
+          <Button type="submit" variant="primary" busy={pending} icon={<CheckSquareIcon size={15} />} className="flex-1 px-2!">
             {tr('day.addTask')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             onClick={newPage}
             disabled={pending || busy}
             title={tr('day.newPageTitle', { shortcut: shortcut(MOD, 'Enter') })}
-            className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md border border-line px-2 text-sm text-ink transition hover:bg-hover disabled:opacity-60"
+            icon={<FileTextIcon size={15} />}
+            className="flex-1 px-2!"
           >
-            <FileTextIcon size={15} />
             {tr('day.newPage')}
-          </button>
+          </Button>
         </div>
       </form>
       <p className="mt-1.5 text-xs leading-snug text-sub max-sm:hidden">
         {tr('day.keyHint', { shortcut: shortcut(MOD, 'Enter') })}
       </p>
 
-      <div className="mt-2 border-t border-line pt-2">
+      <div className="-mx-1.5 mt-2">
         <button
           type="button"
           onClick={onOpenDaily}
           disabled={busy}
-          className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-ink hover:bg-hover disabled:opacity-60"
+          className="nd-row disabled:opacity-60"
         >
           <CalendarDayIcon size={15} className="text-sub" />
           {hasDaily ? tr('day.openDaily') : tr('day.createDaily')}

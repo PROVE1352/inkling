@@ -129,7 +129,7 @@ describe('sec26 L4: member strings outside a wrapper are one line', () => {
       "`- ${p.title?.trim() || 'Untitled'}${p.kind !== 'doc' ? ` [${p.kind}]` : ''}${p.scope === 'private' ? ' 🔒' : ''} ${p.id}` +",
     ])
     const RAW = /\$\{[^}]*\.(title|name|headingPath|pageTitle|actorName)\b[^}]*\}/
-    const CLEAN = /cleanText\(|attr\(|titleOf\(|wsLabel\(/
+    const CLEAN = /cleanText\(|quoted\(|attr\(|titleOf\(|wsLabel\(/
     const bad: string[] = []
     for (const f of files) {
       readFileSync(path.join(src, f), 'utf8')

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import * as Y from 'yjs'
+import { INLINE_IMAGE_TYPE } from '@inkling/shared'
 import type { AnyBlock } from './convert'
 
 // ---------------------------------------------------------------------------
@@ -104,6 +105,8 @@ function inlineText(content: unknown): string {
       out += (inl as StyledText).text
     } else if (inl.type === 'link' && Array.isArray((inl as LinkInline).content)) {
       out += (inl as LinkInline).content.map((c) => c.text ?? '').join('')
+    } else if (inl.type === INLINE_IMAGE_TYPE) {
+      out += String((inl as { props?: { name?: unknown } }).props?.name || '')
     }
   }
   return out

@@ -920,6 +920,7 @@ function fromProp(f: CollectionField | undefined, raw: unknown): V {
     case 'relation':
     case 'createdBy':
     case 'editedBy':
+    case 'files':
       return null
     default:
       return typeof raw === 'string' ? raw : typeof raw === 'number' ? raw : null

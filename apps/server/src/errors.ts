@@ -57,7 +57,7 @@ function paramText(p: unknown): string {
  * DrizzleQueryError whose message, stack and `params` field carry the query's bound values: emails,
  * page text, webhook URLs stored unsealed without APP_SECRET_KEY, tokens. For such an error this
  * returns a new Error with the SQL text (placeholders only), the Postgres error code and its message
- * with any bound value cut out (an input-syntax error quotes the value), and the original stack
+ * with any bound value cut out (an input-syntax error quotes the value, or part of a JSON one), and the original stack
  * frames. `detail` and `where` of the Postgres error (a unique violation's key value) are left out.
  * Any other value is returned as it is.
  */
@@ -67,7 +67,9 @@ export function logSafeError(err: unknown): unknown {
   const scrub = (s: string) => values.reduce((acc, v) => acc.split(v).join('***'), s)
   const cause = (err.cause ?? null) as { code?: unknown; message?: unknown; constraint_name?: unknown; table_name?: unknown; column_name?: unknown } | null
   const code = typeof cause?.code === 'string' ? cause.code : undefined
-  const causeText = cause ? `${code ?? ''} ${scrub(String(cause.message ?? ''))}`.trim() : ''
+  // class 22, a value that does not fit: Postgres quotes it, also when it came out of a JSON parameter and is none of `values`
+  const said = scrub(String(cause?.message ?? ''))
+  const causeText = cause ? `${code ?? ''} ${code?.startsWith('22') ? said.replace(/"[\s\S]*"/, '"***"') : said}`.trim() : ''
   const safe = new Error(`Failed query: ${err.query}${causeText ? `\ncause: ${causeText}` : ''}`) as Error & Record<string, unknown>
   safe.name = 'DrizzleQueryError'
   const frames = (err.stack ?? '').split('\n').filter((l) => /^\s+at /.test(l))
@@ -77,6 +79,21 @@ export function logSafeError(err: unknown): unknown {
     if (typeof cause?.[k] === 'string') safe[k] = cause[k]
   }
   return safe
+}
+
+/** The SQLSTATE of a failed query comes first: these texts are cut, and the query is long. */
+const withCode = (err: unknown, text: string): string => {
+  const code = isQueryError(err) ? (err.cause as { code?: unknown } | undefined)?.code : undefined
+  return typeof code === 'string' ? `${code} ${text}` : text
+}
+
+/** `String(err)` for a log line or a stored error: a line built from text has no error left for installLogSafeConsole to clean. */
+export const errorText = (err: unknown): string => withCode(err, String(logSafeError(err)))
+
+/** The message alone, as safe. */
+export function errorMessage(err: unknown): string {
+  const safe = logSafeError(err)
+  return withCode(err, safe instanceof Error ? safe.message : String(safe))
 }
 
 /**
@@ -96,13 +113,15 @@ const LOCK_BUSY_RETRY_SEC = 5
 
 /**
  * A statement that waited lock_timeout for a lock (SQLSTATE 55P03: the page-tree or member lock of one
- * workspace, held by a long move, import or delete) as an answer a client can act on: 503 with
- * Retry-After. Nothing was written, so sending the request again is safe. null for any other error.
+ * workspace, held by a long move, import or delete), or that Postgres picked as the victim of a deadlock
+ * more often than writeTx tries (40P01), as an answer a client can act on: 503 with Retry-After. Nothing
+ * was written, so sending the request again is safe. null for any other error.
  */
 export function lockTimeoutError(err: unknown): AppError | null {
   // drizzle wraps the Postgres error (DrizzleQueryError.cause); raw postgres.js errors carry the code themselves
   for (let e: unknown = err, i = 0; e && i < 4; e = (e as { cause?: unknown }).cause, i++) {
-    if ((e as { code?: unknown }).code === '55P03') {
+    const code = (e as { code?: unknown }).code
+    if (code === '55P03' || code === '40P01') {
       return new AppError(503, 'WORKSPACE_BUSY', 'Another large change is running in this workspace; nothing was changed. Try again in a few seconds.', LOCK_BUSY_RETRY_SEC)
     }
   }

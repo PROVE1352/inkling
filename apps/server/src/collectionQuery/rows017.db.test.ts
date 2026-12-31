@@ -12,7 +12,8 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { after, before, describe, it } from 'node:test'
 import type { FastifyInstance } from 'fastify'
-import type { CollectionField, RowDTO } from '@inkling/shared'
+import { matchesViewFilter, taskBoardOf, viewFilterOf } from '@inkling/shared'
+import type { CollectionField, CollectionViewDTO, RowDTO } from '@inkling/shared'
 
 const HAS_DB = !!process.env.DATABASE_URL
 mkdirSync(path.join(process.env.DATA_DIR!, 'uploads'), { recursive: true })
@@ -92,7 +93,7 @@ describe('[db] 0.17 collection rows: automatic values, IDs, sub-items, guests', 
   }
   const newRow = async (u: U, coll: string, title: string, props: Record<string, unknown> = {}): Promise<RowDTO> =>
     (await ok(u, 'POST', `/api/pages/${coll}/collection/rows`, { title, props, template: null })).row as RowDTO
-  const rowsOf = async (u: U, coll: string) => (await ok(u, 'GET', `/api/pages/${coll}/collection`)) as { rows: RowDTO[]; refs: Record<string, unknown>; people?: Record<string, string>; collection: { fields: CollectionField[] } }
+  const rowsOf = async (u: U, coll: string) => (await ok(u, 'GET', `/api/pages/${coll}/collection`)) as { rows: RowDTO[]; refs: Record<string, unknown>; people?: Record<string, string>; collection: { fields: CollectionField[]; views: CollectionViewDTO[] } }
   const numbers = async (coll: string) =>
     (await db.select({ id: schema.pages.id, n: schema.pages.rowNumber, title: schema.pages.title }).from(schema.pages).where(eq(schema.pages.parentId, coll)))
 
@@ -367,7 +368,7 @@ describe('[db] 0.17 collection rows: automatic values, IDs, sub-items, guests', 
   })
 
   describe('agent task board template (docs/adr/2147-*)', () => {
-    it('instantiates with TASK IDs and sub-tasks linked to their parent in the new collection', async () => {
+    it('instantiates empty, with TASK IDs, sub-tasks inside the new collection, and views that keep decisions and tasks apart', async () => {
       const res = await as(O, 'POST', '/api/pages/from-template', { workspaceId: ws.id, builtinKey: 'agentBoard' })
       assert.equal(res.statusCode, 200, res.body)
       const root = res.json().page as { id: string; kind: string }
@@ -375,13 +376,56 @@ describe('[db] 0.17 collection rows: automatic values, IDs, sub-items, guests', 
       const d = await rowsOf(O, root.id)
       const parentField = d.collection.fields.find((f) => f.relation?.subItems)!
       assert.equal(parentField.relation!.targetPageId, root.id, 'the Parent task points at the new collection')
-      const ids = d.rows.map((r) => r.props.taskId as number).sort()
-      assert.deepEqual(ids, [1, 2, 3])
-      const top = d.rows.find((r) => !(r.props[parentField.id] as string[] | undefined)?.length)!
-      const subs = d.rows.filter((r) => r.id !== top.id)
-      assert.equal(subs.length, 2)
-      for (const r of subs) assert.deepEqual(r.props[parentField.id], [top.id])
-      assert.ok(d.collection.fields.some((f) => f.type === 'uniqueId' && f.uniqueId?.prefix === 'TASK'))
+      assert.deepEqual(d.rows, [], 'no example rows: agents count the rows')
+      const top = await newRow(O, root.id, 'Goal', { status: 'doing' })
+      await newRow(O, root.id, 'Part', { status: 'todo', [parentField.id]: [top.id] })
+      await newRow(O, root.id, 'Grade A from', { decision: '5.5%' })
+      await newRow(O, root.id, 'Task with a decision', { status: 'done', decision: 'yes' })
+      const now = await rowsOf(O, root.id)
+      assert.deepEqual(now.rows.map((r) => r.props.taskId as number).sort(), [1, 2, 3, 4])
+      assert.ok(now.collection.fields.some((f) => f.type === 'uniqueId' && f.uniqueId?.prefix === 'TASK'))
+      const board = taskBoardOf(now.collection.fields, root.id)!
+      assert.deepEqual([board.status.id, board.parent.id, board.decision?.id], ['status', parentField.id, 'decision'])
+      const titles = (name: string) => {
+        const v = now.collection.views.find((x) => x.name === name)!
+        return now.rows.filter((r) => matchesViewFilter(r.props, now.collection.fields, viewFilterOf(v.config))).map((r) => r.title).sort()
+      }
+      for (const v of ['By status', 'Task tree', 'List']) assert.deepEqual(titles(v), ['Goal', 'Part', 'Task with a decision'], v)
+      assert.deepEqual(titles('Decisions'), ['Grade A from', 'Task with a decision'])
+    })
+  })
+
+  describe('PATCH …/rows/batch with `was`: a cell that holds something else is left alone', () => {
+    type Found = { updated: number; rows: { id: string; title: string; props: Record<string, unknown> }[] }
+    it('writes what still holds, says what it found, and touches no row it has nothing to write to', async () => {
+      const id = await newCollection(O, `Was ${W}`, [{ id: 'a', name: 'A', type: 'text' }, { id: 'b', name: 'B', type: 'text' }])
+      const [one, two] = [(await newRow(O, id, 'One', { a: 'x', b: 'y' })).id, (await newRow(O, id, 'Two', { a: 'x' })).id]
+      await ok(M, 'PATCH', `/api/pages/${one}/props`, { props: { b: 'theirs' } })
+      await ok(M, 'PATCH', `/api/pages/${two}`, { title: 'Renamed' })
+      const [{ updatedAt }] = await db.select({ updatedAt: schema.pages.updatedAt }).from(schema.pages).where(eq(schema.pages.id, two))
+      const send = { rows: [{ id: one, props: { a: null, b: null }, was: { props: { a: 'x', b: 'y' } } }, { id: two, title: 'Before', props: { b: 'q' }, was: { title: 'Two', props: { b: 'was' } } }] }
+      const r = (await ok(O, 'PATCH', `/api/pages/${id}/collection/rows/batch`, send)) as Found
+      assert.deepEqual(r, { updated: 1, rows: [{ id: one, title: 'One', props: { a: 'x', b: 'theirs' } }, { id: two, title: 'Renamed', props: { b: null } }] })
+      const now = (await rowsOf(O, id)).rows
+      assert.deepEqual([now.find((x) => x.id === one)!.props, now.find((x) => x.id === two)!.title], [{ b: 'theirs' }, 'Renamed'])
+      const [after] = await db.select({ updatedAt: schema.pages.updatedAt }).from(schema.pages).where(eq(schema.pages.id, two))
+      assert.deepEqual(after.updatedAt, updatedAt)
+      // without `was` the answer and the write are what they were
+      assert.deepEqual(await ok(O, 'PATCH', `/api/pages/${id}/collection/rows/batch`, { rows: [{ id: one, title: 'New', props: { b: 'z' } }] }), { updated: 1 })
+    })
+    it('a value written at the same moment is never lost', async () => {
+      const id = await newCollection(O, `Race ${W}`, [{ id: 'a', name: 'A', type: 'text' }])
+      const ids: string[] = []
+      for (let i = 0; i < 12; i++) ids.push((await newRow(O, id, `R${i}`, { a: 'mine' })).id)
+      for (let round = 0; round < 6; round++) {
+        await ok(O, 'PATCH', `/api/pages/${id}/collection/rows/batch`, { rows: ids.map((x) => ({ id: x, title: 'mine', props: { a: 'mine' } })) })
+        const undo = ok(O, 'PATCH', `/api/pages/${id}/collection/rows/batch`, { rows: ids.map((x) => ({ id: x, title: 'before', props: { a: 'before' }, was: { title: 'mine', props: { a: 'mine' } } })) })
+        await Promise.all([undo, ...ids.map((x, i) => (i % 2 ? ok(M, 'PATCH', `/api/pages/${x}/props`, { props: { a: 'theirs' } }) : ok(M, 'PATCH', `/api/pages/${x}`, { title: 'theirs' })))])
+        for (const [i, x] of ids.entries()) {
+          const row = (await rowsOf(O, id)).rows.find((r) => r.id === x)!
+          assert.equal(i % 2 ? row.props.a : row.title, 'theirs', `round ${round}, row ${i}`)
+        }
+      }
     })
   })
 
@@ -390,13 +434,15 @@ describe('[db] 0.17 collection rows: automatic values, IDs, sub-items, guests', 
     let row = ''
     let hiddenLink = ''
     let openLink = ''
-    type Raw = { fields: CollectionField[]; row: { id: string; title: string; props: Record<string, unknown> }; refs: Record<string, unknown>; view: unknown; people?: unknown }
+    type Raw = { fields: CollectionField[]; row: { id: string; title: string; props: Record<string, unknown>; version?: string }; refs: Record<string, unknown>; view: unknown; people?: unknown }
     type Full = Awaited<ReturnType<typeof rowsOf>>
     const raw = async (u: U, id: string) => (await ok(u, 'GET', `/api/pages/${id}/row?raw=1`)) as Raw
     /** The full read is the reference: the same row, field definitions and people; refs of this row's links. */
     const same = (one: Raw, full: Full) => {
       const r = full.rows.find((x) => x.id === one.row.id)!
-      assert.deepEqual(one.row, { id: r.id, title: r.title, props: r.props })
+      const { version, ...shown } = one.row
+      assert.deepEqual(shown, { id: r.id, title: r.title, props: r.props })
+      assert.equal(typeof version, one.people ? 'undefined' : 'string', 'a guest is told nothing of the cells they do not see')
       assert.deepEqual(one.fields, full.collection.fields)
       assert.deepEqual(one.people, full.people)
       for (const [id, ref] of Object.entries(one.refs)) assert.deepEqual(ref, full.refs[id])

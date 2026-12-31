@@ -2,9 +2,8 @@ import type en from '../en/pages'
 
 // Korean translations. Keys must exist in ../en/pages.ts; missing ones fall back to English.
 export default {
-  'home.toggleSidebar': '사이드바 접기/펼치기',
-  'home.emptyTitle': '선택된 페이지가 없습니다',
-  'home.emptyHint': '왼쪽에서 페이지를 선택하거나 새 페이지를 만들어 보세요.',
+  'home.emptyTitle': '아직 페이지가 없습니다',
+  'home.emptyHint': '새 페이지를 만들면 여기에서 이어 쓸 수 있습니다.',
   'home.newPage': '새 페이지',
   'home.recent': '최근에 고친 페이지',
   'home.dueToday': '오늘 마감',
@@ -17,6 +16,7 @@ export default {
   'page.statusDisconnected': '연결 끊김',
   'page.statusUnsaved': '아직 저장되지 않음',
   'page.statusUnsavedHint': '서버에 아직 닿지 않은 편집이 있습니다. 저장될 때까지 이 탭을 닫지 마세요.',
+  'page.valueTooLarge': '방금 넣은 것 하나가 2 MB를 넘어 서버에 올라가지 않았습니다. 실행 취소하기 전까지 이 페이지의 다음 편집도 저장되지 않습니다. 사진은 파일로 넣어 주세요.',
   'page.addIcon': '아이콘 추가',
   'page.changeIcon': '아이콘 변경',
   'page.toggleSidebar': '사이드바 접기/펼치기',
@@ -40,10 +40,9 @@ export default {
   'page.dropHint': '놓으면 문서 끝에 추가됩니다',
   'page.notFound': '페이지를 찾을 수 없습니다.',
 
-  'folder.summary_other': '폴더 · 페이지 {count}개',
   'folder.newPage': '새 페이지',
   'folder.newFolder': '새 폴더',
-  'folder.empty': '비어 있는 폴더입니다.',
+  'folder.empty': '비어 있는 폴더입니다',
 
   'breadcrumb.label': '경로',
   'breadcrumb.shared': '공유',
@@ -59,7 +58,6 @@ export default {
   'exportPdf.preparing': '인쇄할 내용을 불러오는 중입니다',
 
   'calendar.title': '캘린더',
-  'calendar.toggleSidebar': '사이드바 접기/펼치기',
   'calendar.prevMonth': '이전 달',
   'calendar.nextMonth': '다음 달',
   'calendar.prevWeek': '이전 주',
@@ -74,7 +72,6 @@ export default {
   'calendar.dayButton': '{date}, 할 일·페이지·데일리 노트 추가',
   'calendar.showWeek': '이 주를 주 보기로 전부 보기',
   'calendar.emptyDay': '일정 없음. 눌러서 추가',
-  'calendar.emptyRange': '이 기간에는 일정이 없습니다.',
   'calendar.taskAdded': '할 일을 추가했습니다: {title}',
   'calendar.openDoc': '문서 열기',
   'calendar.taskAddFailed': '할 일을 추가하지 못했습니다',
@@ -117,25 +114,16 @@ export default {
   'due.empty': '앞으로 30일 안에 마감인 항목이 없습니다.',
 
   'shared.title': '웹 공유',
-  'shared.toggleSidebar': '사이드바 접기/펼치기',
-  'shared.intro':
-    '이 워크스페이스에서 링크로 공개 중인 페이지와 폴더입니다. 링크를 가진 사람은 누구나 로그인 없이 읽을 수 있습니다. 폴더를 공개하면 개인 페이지를 뺀 하위 페이지 전체가 함께 공개됩니다.',
   'shared.loadFailed': '목록을 불러오지 못했습니다.',
-  'shared.empty': '공유 중인 페이지가 없습니다. 페이지 상단의 지구본 버튼이나 트리 메뉴의 “웹에 공유”로 공개할 수 있습니다.',
   'shared.linkCopied': '링크를 복사했습니다.',
   'shared.copyFailed': '복사하지 못했습니다. 링크를 직접 선택해 주세요.',
   'shared.exposedCount_other': '공개 페이지 {count}개',
   'shared.edited': '{time} 수정',
-  'shared.stop': '중지',
   'shared.stopSharing': '공유 중지',
   'shared.stopFailed': '공유를 중지하지 못했습니다.',
 
   'tags.title': '태그',
-  'tags.toggleSidebar': '사이드바 접기/펼치기',
-  'tags.emptyBefore': '아직 태그가 없습니다. 문서 본문에 ',
-  'tags.emptyExample': '#태그',
-  'tags.emptyAfter': ' 를 입력해 보세요.',
-  'tags.noPages': '이 태그의 페이지가 없습니다.',
+  'tags.noPages': '이 태그의 페이지가 없습니다',
 
   'public.notFoundTitle': '페이지를 찾을 수 없습니다',
   'public.notFoundBody': '없는 링크이거나 공유가 중단된 링크입니다.',

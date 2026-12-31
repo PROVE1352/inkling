@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { AUTO_ACCEPT_MODES, DEFAULT_AUTO_ACCEPT_RULES, type AutoAcceptMode, type AutoAcceptRules } from '@inkling/shared'
 import { useT, type TKey } from '../i18n'
-import { Spinner } from './Spinner'
+import { Button } from './ui/Button'
+import { Field, Input } from './ui/Field'
 
 // Auto-accept rules (docs/adr/1545-*): which agent edits are accepted without a person. Used by the
 // workspace default (Workspace settings › Connected agents) and by an "auto" lock node (lock dialog).
@@ -14,9 +15,6 @@ const MODE_LABEL: Record<AutoAcceptMode, TKey> = {
   replace: 'agentPolicy.mode.replace',
   delete: 'agentPolicy.mode.delete',
 }
-
-const inputClass =
-  'w-24 rounded-md border border-line bg-app px-2 py-1 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 
 export function AgentRulesEditor({
   rules,
@@ -45,13 +43,13 @@ export function AgentRulesEditor({
   const dirty = JSON.stringify(draft) !== JSON.stringify(rules ?? DEFAULT_AUTO_ACCEPT_RULES)
 
   return (
-    <div className="flex flex-col gap-3 text-xs" data-testid="agent-rules-editor">
-      <p className="text-sub">{t('agentPolicy.alwaysRule')}</p>
-      <fieldset className="flex flex-col gap-1.5" disabled={disabled}>
-        <legend className="mb-1 font-medium text-ink">{t('agentPolicy.modes')}</legend>
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+    <div className="flex flex-col gap-4 text-sm" data-testid="agent-rules-editor">
+      <p className="text-xs leading-relaxed text-sub">{t('agentPolicy.alwaysRule')}</p>
+      <fieldset className="flex flex-col" disabled={disabled}>
+        <legend className="mb-1 text-xs font-medium text-sub">{t('agentPolicy.modes')}</legend>
+        <div className="flex flex-wrap gap-x-5">
           {AUTO_ACCEPT_MODES.map((m) => (
-            <label key={m} className="flex items-center gap-1.5 text-ink">
+            <label key={m} className="flex min-h-8 items-center gap-2 text-ink pointer-coarse:min-h-11">
               <input
                 type="checkbox"
                 checked={draft.modes.includes(m)}
@@ -63,13 +61,13 @@ export function AgentRulesEditor({
           ))}
         </div>
       </fieldset>
-      <fieldset className="flex flex-col gap-1.5" disabled={disabled}>
-        <legend className="mb-1 font-medium text-ink">{t('agentPolicy.connections')}</legend>
-        <p className="text-sub">{t('agentPolicy.connectionsHint')}</p>
+      <fieldset className="flex flex-col" disabled={disabled}>
+        <legend className="mb-1 text-xs font-medium text-sub">{t('agentPolicy.connections')}</legend>
+        <p className="text-xs leading-relaxed text-sub">{t('agentPolicy.connectionsHint')}</p>
         {connections.length > 0 && (
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col">
             {connections.map((c) => (
-              <label key={c.key} className="flex min-w-0 items-center gap-1.5 text-ink">
+              <label key={c.key} className="flex min-h-8 min-w-0 items-center gap-2 text-ink pointer-coarse:min-h-11">
                 <input
                   type="checkbox"
                   checked={draft.connections.includes(c.key)}
@@ -81,58 +79,46 @@ export function AgentRulesEditor({
           </div>
         )}
         {draft.connections.length > 0 && connections.length === 0 && (
-          <p className="text-sub">{t('agentPolicy.connectionsCount', { count: draft.connections.length })}</p>
+          <p className="text-xs leading-relaxed text-sub">{t('agentPolicy.connectionsCount', { count: draft.connections.length })}</p>
         )}
       </fieldset>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label className="flex items-center gap-1.5 text-ink">
-          {t('agentPolicy.maxLines')}
-          <input
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Field label={t('agentPolicy.maxLines')}>
+          <Input
             type="number"
             min={1}
             disabled={disabled}
             value={draft.maxLines ?? ''}
             placeholder={t('agentPolicy.noLimit')}
             onChange={(e) => setDraft({ ...draft, maxLines: num(e.target.value) })}
-            className={inputClass}
           />
-        </label>
-        <label className="flex items-center gap-1.5 text-ink">
-          {t('agentPolicy.maxChars')}
-          <input
+        </Field>
+        <Field label={t('agentPolicy.maxChars')}>
+          <Input
             type="number"
             min={1}
             disabled={disabled}
             value={draft.maxChars ?? ''}
             placeholder={t('agentPolicy.noLimit')}
             onChange={(e) => setDraft({ ...draft, maxChars: num(e.target.value) })}
-            className={inputClass}
           />
-        </label>
-        <label className="flex items-center gap-1.5 text-ink">
-          {t('agentPolicy.grace')}
-          <input
+        </Field>
+        <Field label={t('agentPolicy.grace')}>
+          <Input
             type="number"
             min={0}
             disabled={disabled}
             value={draft.graceMinutes}
             onChange={(e) => setDraft({ ...draft, graceMinutes: Math.max(0, num(e.target.value) ?? 0) })}
-            className={inputClass}
           />
-        </label>
+        </Field>
       </div>
-      <p className="text-sub">{draft.graceMinutes > 0 ? t('agentPolicy.graceOn', { minutes: draft.graceMinutes }) : t('agentPolicy.graceOff')}</p>
+      <p className="text-xs leading-relaxed text-sub">{draft.graceMinutes > 0 ? t('agentPolicy.graceOn', { minutes: draft.graceMinutes }) : t('agentPolicy.graceOff')}</p>
       {!disabled && (
         <div className="flex items-center justify-end gap-2">
-          {saving && <Spinner size={12} />}
-          <button
-            type="button"
-            disabled={!dirty || saving}
-            onClick={() => onSave(draft)}
-            className="rounded-md bg-accent px-3 py-1.5 font-medium text-white hover:opacity-90 disabled:opacity-50"
-          >
+          <Button variant="primary" busy={saving} disabled={!dirty} onClick={() => onSave(draft)}>
             {t('agentPolicy.saveRules')}
-          </button>
+          </Button>
         </div>
       )}
     </div>

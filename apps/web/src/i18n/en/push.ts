@@ -20,7 +20,7 @@ export default {
   'push.kind.assigned': 'Assignments',
   'push.kind.reply': 'Replies',
   'push.kind.comment': 'Comments',
-  'push.kind.approval': 'Approvals',
+  'push.kind.approval': "Approvals and my AI's questions",
   'push.kind.reminder': 'Reminders and due dates',
   'push.kind.updates': 'Page edits and AI summaries',
   'push.backupAlways': 'Administrators are told about a failed backup whatever is chosen here.',

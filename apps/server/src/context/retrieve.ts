@@ -9,6 +9,7 @@ import { headingTail, shortAnchors } from './chunker'
 import { isCjkCode } from './tokens'
 import { pageInRangeSql, pageLimitedSql } from '../tokenRange'
 import { twoFactorBlockedSql } from '../twoFactorPolicy'
+import { seesPageSql } from '../sight'
 
 /**
  * find_context retrieval (docs/adr/0927-*, 1210-*–1212-*): candidate chunks from three index probes
@@ -74,7 +75,7 @@ export async function memberWorkspaceIds(userId: string): Promise<string[]> {
 
 /** The visibleTo() rule (pageDto.ts) for raw SQL over the alias `p`, connection range included (docs/adr/1200-*). */
 function visibleSql(userId: string): SQL {
-  return sql`(p.scope = 'shared' OR (p.scope = 'private' AND p.created_by = ${userId})) AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, userId)}`
+  return sql`${seesPageSql(sql`p`, userId)} AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, userId)}`
 }
 
 export async function findContext(opts: FindContextOptions): Promise<FindContextResult> {
@@ -175,9 +176,9 @@ export async function findContext(opts: FindContextOptions): Promise<FindContext
 
   // Candidates from three index probes; `bonus` marks trigram (infix) hits so they are not cut by
   // the coarse ORDER BY. N = chunks in the searched workspaces and df = chunks containing the word
-  // are workspace statistics (not filtered by who wrote a private page; they only weigh words). For a connection
+  // are workspace statistics (not filtered by who wrote a private page; they only weigh words). For a person or a connection
   // that some pages are hidden from, or that is limited to a subtree, they count what it sees: otherwise the order of the results tells whether a word is in what it cannot see (docs/adr/2761-*).
-  const limited = pageLimitedSql(sql`x.page_id`, opts.userId)
+  const limited = await pageLimitedSql(sql`x.page_id`, opts.userId)
   const rows = (await db.execute(sql`
     WITH q AS (SELECT to_tsquery('simple', ${tsq}) AS tsq, ${groupQ}),
     cand AS (

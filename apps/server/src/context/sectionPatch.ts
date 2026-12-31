@@ -1,10 +1,10 @@
 import * as Y from 'yjs'
-import { badRequest } from '../errors'
+import { badRequest, errorMessage } from '../errors'
 import { blocksToMarkdown, markdownToBlocks } from '../md/convert'
 import type { AnyBlock, ResolveTitle } from '../md/convert'
 import type { ParseNotationOptions } from '../md/notation'
 import { getServerEditor } from '../md/editor'
-import { blocksToLightMarkdown, findSection, inlinesText, splitSections } from './chunker'
+import { blocksToLightMarkdown, findSection, inlinesText, INTRO_ANCHOR, splitSections } from './chunker'
 import type { Section } from './chunker'
 import { myers } from './diff'
 
@@ -50,8 +50,17 @@ export interface PatchStats {
   deleted: number
 }
 
+/** A section that has text of the edit in it: for insert_after the new ones, not the one named (docs/adr/3160-*). */
+export interface WrittenSection {
+  /** Its heading block; INTRO_ANCHOR before the first heading. */
+  block: string
+  version: string
+  /** Its version before the edit; null = it was not there. */
+  was: string | null
+}
+
 export type PatchOutcome =
-  | { status: 'ok'; section: Section | null; sections: Section[]; stats: PatchStats }
+  | { status: 'ok'; section: Section | null; sections: Section[]; stats: PatchStats; written: WrittenSection[] }
   | { status: 'conflict'; section: Section; blocks: AnyBlock[] }
   | { status: 'not_found'; sections: Section[] }
 
@@ -1144,7 +1153,7 @@ function replaceRange(
         const res = editOn(work, strategy, r.from - lo)
         return validate(work, res.expect)
       } catch (err) {
-        return err instanceof Error ? err.message : String(err)
+        return errorMessage(err)
       } finally {
         work.destroy()
       }
@@ -1256,8 +1265,17 @@ export function applySectionPatch(
       (at >= 0 ? nextSections.find((s) => s.start <= at && at < s.end) : undefined) ??
       null
   }
-  return { status: 'ok', section: next, sections: nextSections, stats }
+  const upTo = after.length - (blocks.length - visB)
+  const written = nextSections.flatMap((s) => {
+    const block = blockOf(s)
+    if (s.start >= upTo || s.end <= visA || !block) return []
+    return [{ block, version: s.version, was: sections.find((x) => blockOf(x) === block)?.version ?? null }]
+  })
+  return { status: 'ok', section: next, sections: nextSections, stats, written }
 }
+
+/** What a section is known by while its heading changes; null = a heading without an id. */
+export const blockOf = (s: Section): string | null => (s.level === 0 ? INTRO_ANCHOR : s.blockId)
 
 /**
  * update_page(replace) as a minimal edit of the whole document (docs/adr/1500-*): the same block

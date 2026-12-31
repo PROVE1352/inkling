@@ -146,7 +146,7 @@ function Question({
           placeholder={t('agentView.ask')}
           aria-label={t('agentView.ask')}
           data-testid="agent-view-question"
-          className="w-full rounded-md border border-line bg-app py-1.5 pl-8 pr-2 text-base text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:text-sm"
+          className="nd-field w-full pl-8 sm:text-sm"
         />
       </form>
       {q && (
@@ -260,7 +260,7 @@ const SectionList = memo(function SectionList({
   return (
     <section className="flex min-w-0 flex-col gap-1">
       <h3 className="text-xs font-medium text-sub">{t('agentView.sections', { count: rows.length })}</h3>
-      <ul className="flex max-h-[45vh] min-w-0 flex-col overflow-y-auto rounded-lg border border-line p-1.5" data-testid="agent-view-sections">
+      <ul className="nd-scroll -mx-2 flex max-h-[45vh] min-w-0 flex-col" data-testid="agent-view-sections">
         {shown.map((r) => (
           <SectionRow
             key={r.anchor}
@@ -274,7 +274,7 @@ const SectionList = memo(function SectionList({
         ))}
       </ul>
       {!all && rows.length > FIRST_ROWS && (
-        <button type="button" onClick={() => setAll(true)} className="self-start rounded px-1.5 py-0.5 text-xs text-accent hover:bg-hover">
+        <button type="button" onClick={() => setAll(true)} className="nd-btn nd-btn-sm nd-tap self-start">
           {t('agentView.showAll', { count: rows.length })}
         </button>
       )}

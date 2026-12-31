@@ -6,6 +6,8 @@ import { connectionKey } from '../leases'
 import { countForPerson } from '../requestLimit'
 import { call } from './core'
 import type { ToolCtx } from './core'
+import { isLimited, isPrivate } from '../sight'
+import { whoCannotSee } from '../pageLimits'
 
 /**
  * `@Name` in a comment written through MCP (docs/adr/2912-*). The web app sends the ids of the people picked
@@ -107,7 +109,8 @@ export function namesIn(text: string, members: readonly Person[]): { named: Map<
   return { named, missed, body }
 }
 
-export async function commentMentions(ctx: ToolCtx, pageId: string, text: string): Promise<CommentMentions> {
+/** `asks`: a new thread, where naming the person the agent acts for asks them (docs/adr/3071-*). */
+export async function commentMentions(ctx: ToolCtx, pageId: string, text: string, asks = false): Promise<CommentMentions> {
   const none: CommentMentions = { body: text, userIds: [], answer: {} }
   if (!text.includes('@')) return none
   // Names cost a member list and a search, before the comment route counts the comment: counted alike here.
@@ -125,8 +128,10 @@ export async function commentMentions(ctx: ToolCtx, pageId: string, text: string
   if (named.size && (await demotionFor(key, page.workspaceId))) {
     return { body, userIds: [], answer: { notMentioned: [`${[...named.values()].slice(0, MAX).join(', ')}: this connection is suggest-only for now, so its comments notify nobody they name; the text is posted`] } }
   }
+  const blind = isLimited(page) && named.size ? await whoCannotSee(pageId, [...named.keys()]) : new Set<string>()
   for (const [id, label] of [...named]) {
-    const why = id === ctx.user.id ? 'you act for them, they get no notification of your comments' : page.scope === 'private' ? 'cannot see this private page' : null
+    if (id === ctx.user.id && asks) continue // the comment route decides, and says so
+    const why = id === ctx.user.id ? 'you act for them, they get no notification of a reply; to ask them, start a thread with add_comment' : isPrivate(page) ? 'cannot see this private page' : blind.has(id) ? 'cannot see this page' : null
     if (!why) continue
     named.delete(id)
     missed.set(label, why)
@@ -135,12 +140,13 @@ export async function commentMentions(ctx: ToolCtx, pageId: string, text: string
     named.delete(id)
     missed.set(label, `a comment names at most ${MAX} people`)
   }
+  const others = [...named].filter(([id]) => id !== ctx.user.id).map(([, label]) => label)
   const said = [...missed].map(([label, why]) => `${label}: ${why}`)
   return {
     body,
     userIds: [...named.keys()],
     answer: {
-      ...(named.size ? { mentioned: [...named.values()] } : {}),
+      ...(others.length ? { mentioned: others } : {}),
       ...(said.length ? { notMentioned: said.length > SAID ? [...said.slice(0, SAID), `… ${said.length - SAID} more`] : said } : {}),
     },
   }

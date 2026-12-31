@@ -10,6 +10,7 @@ import { env } from './env'
 import type { AuthUser } from './auth'
 import { agentMembershipsSql, rootWorkspaceSql, scopeFromColumns } from './tokenRange'
 import { forgetOwners } from './rateLimitKey'
+import { plainLine } from './notify/plainText'
 
 // ---------------------------------------------------------------------------
 // Shared OAuth 2.1 helpers for the remote MCP connector (routes in routes/oauth.ts, MCP in mcp.ts)
@@ -79,17 +80,16 @@ const MAX_CLIENT_NAME = 60
 
 /**
  * Display form of a client-registered name for "<user> (via <client>)" labels: C0/C1 controls,
- * bidi overrides/isolates and zero-width characters removed, whitespace collapsed, capped at
+ * bidi overrides/isolates and every other character that is not seen removed (notify/plainText.ts), whitespace collapsed, capped at
  * 60 code points (never splitting a surrogate pair). Empty → null. The web renders it as text
  * (React escapes it); it is never interpreted as HTML.
  */
 export function sanitizeClientName(raw: string | null | undefined): string | null {
   if (!raw) return null
-  const cleaned = raw
+  const cleaned = plainLine(
     // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+    raw.replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' '),
+  )
   if (!cleaned) return null
   const chars = Array.from(cleaned)
   return chars.length > MAX_CLIENT_NAME ? `${chars.slice(0, MAX_CLIENT_NAME - 1).join('').trimEnd()}…` : cleaned

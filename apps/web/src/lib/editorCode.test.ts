@@ -7,7 +7,14 @@ import { fileURLToPath } from 'node:url'
 import { CodeColors } from './codeColors'
 import { editorCode } from './editorCode'
 
-const tick = (ms = 40) => new Promise((r) => setTimeout(r, ms))
+/** Waits for what is asked for, however busy the machine is; the time limit only ends a test that would never pass. */
+const until = async (ready, what) => {
+  const end = Date.now() + 10_000
+  while (!ready()) {
+    if (Date.now() > end) assert.fail(`still waiting for ${what}`)
+    await new Promise((r) => setTimeout(r, 5))
+  }
+}
 /** Every character "a" is red; text with "slow" never comes back. */
 function setup(quiet = 60) {
   const asked = []
@@ -43,7 +50,7 @@ describe("the editor's code colors", () => {
     const e = setup()
     assert.equal(e.type(0, 'abca'), '')
     assert.equal(e.type(1, 'plain'), '')
-    await tick(80)
+    await until(() => e.page.removed.length >= 2, 'both blocks to be drawn again')
     assert.deepEqual(e.page.removed.sort(), [0, 1])
     assert.equal(e.type(0, 'abca'), 'aa')
   })
@@ -51,19 +58,19 @@ describe("the editor's code colors", () => {
   it('one key while nothing else is going on: the new text gets its own colors', async () => {
     const e = setup()
     e.type(0, 'abca bbbbbbbb')
-    await tick(80)
+    await until(() => e.page.redraws === 1, 'the first colors')
     e.type(0, 'abca bbbbbbbbxa')
-    await tick(80)
+    await until(() => e.page.redraws === 2, 'the colors of the new text')
     assert.equal(e.type(0, 'abca bbbbbbbbxa'), 'aaa')
   })
 
   it('typing never takes the colors away, and only the last text is read', async () => {
     const e = setup()
     e.type(0, 'abca bbbbbbbb')
-    await tick(80)
+    await until(() => e.page.redraws === 1, 'the first colors')
     e.asked.length = 0
     for (const t of ['abca bbbbbbbbx', 'abca bbbbbbbbxy', 'abca bbbbbbbbxya']) assert.ok(e.type(0, t).startsWith('aa'), t)
-    await tick(120)
+    await until(() => e.page.redraws === 2, 'the colors of the last text')
     assert.equal(e.type(0, 'abca bbbbbbbbxya'), 'aaa')
     assert.ok(e.asked.length <= 2, String(e.asked)) // the one under way, and the last
   })
@@ -71,10 +78,10 @@ describe("the editor's code colors", () => {
   it('a block that was given up stays plain while someone types in it and is tried again after a pause', async () => {
     const e = setup(200)
     e.type(0, 'slow aaaaaaaaaaaa')
-    await tick(200)
+    await until(() => e.page.redraws === 1, 'the block to be given up')
     for (const t of ['slow aaaaaaaaaaaab', 'slow aaaaaaaaaaaabb', 'slo aaaaaaaaaaaabb']) assert.equal(e.type(0, t), '')
     assert.equal(e.asked.length, 1)
-    await tick(350)
+    await until(() => e.page.redraws === 2, 'the second try')
     assert.equal(e.asked.length, 2)
     assert.equal(e.type(0, 'slo aaaaaaaaaaaabb'), 'aaaaaaaaaaaa')
   })
@@ -83,11 +90,11 @@ describe("the editor's code colors", () => {
     const e = setup()
     e.page.composing = true
     e.type(0, 'abca')
-    await tick(80)
+    await until(() => e.page.after.length > 0, 'the answer, held back until the syllable is done')
     assert.equal(e.page.redraws, 0)
     e.page.composing = false
     e.page.after.forEach((f) => f())
-    await tick(80)
+    await until(() => e.page.redraws > 0, 'the redraw after the syllable')
     assert.equal(e.page.redraws, 1)
   })
 
@@ -109,11 +116,11 @@ describe("the editor's code colors", () => {
     e.views.add(() => view)
     const red = () => (plugin.getState(view.state).decorations?.find() ?? []).filter((d) => d.type.attrs.style === 'RED').map((d) => view.state.doc.textBetween(d.from, d.to))
     assert.deepEqual(red(), [])
-    await tick(100)
+    await until(() => red().length > 0, 'the first colors')
     assert.deepEqual(red(), ['a', 'a'])
     view.dispatch(view.state.tr.insertText('a', 4))
     assert.deepEqual(red(), ['a', 'a'], 'the old ones stay')
-    await tick(100)
+    await until(() => red().length > 2, 'the colors of the new text')
     assert.deepEqual(red(), ['a', 'a', 'a'])
   })
 })

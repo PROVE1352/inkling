@@ -70,7 +70,7 @@ async function draw(role: 'guest' | 'member', type: string, level: 'view' | 'edi
 }
 
 /** Only in the page of someone who may set the database up, and of a member who may vote. */
-const FOR_MEMBERS = [/aria-label="New view"/, /aria-label="View menu"/, />Properties</, /Sort &amp; filter/, /aria-label="Edit properties"/, /title="Click to sort"/, /My votes/, /aria-label="Vote for/]
+const FOR_MEMBERS = [/aria-label="New view"/, /title="View menu"/, />Properties</, /Sort &amp; filter/, /aria-label="Edit properties"/, /title="Click to sort"/, /My votes/, /aria-label="Vote for/]
 
 describe('a guest on the page of a shared database', () => {
   for (const type of ['table', 'list', 'board', 'gallery', 'calendar', 'timeline']) {

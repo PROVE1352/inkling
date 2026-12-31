@@ -1,16 +1,17 @@
 import type { ReactNode } from 'react'
+import { searchTerms } from './searchText'
 
 // Escape regex metacharacters — queries can contain #, -, / and so on (tag search, …).
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-// Builds a node array with case-insensitive matches of query wrapped in <mark> (accent background,
+// Builds a node array with case-insensitive matches of query (the phrase, else each of its words) wrapped in <mark> (accent background,
 // dark-mode aware). Returns the original string when query is empty or nothing matches.
 export function highlight(text: string, query: string): ReactNode {
-  const q = query.trim()
-  if (!q) return text
-  const re = new RegExp(escapeRegExp(q), 'gi')
+  const terms = searchTerms(query)
+  if (!terms.length) return text
+  const re = new RegExp(terms.map(escapeRegExp).join('|'), 'gi')
   const parts: ReactNode[] = []
   let last = 0
   let key = 0
@@ -20,7 +21,8 @@ export function highlight(text: string, query: string): ReactNode {
     parts.push(
       <mark
         key={key++}
-        className="rounded-[2px] bg-accent-soft px-0.5 text-accent"
+        // no padding: Hangul particles follow the word, and a gap would part them
+        className="rounded-[2px] bg-accent-soft font-semibold text-accent"
       >
         {m[0]}
       </mark>,

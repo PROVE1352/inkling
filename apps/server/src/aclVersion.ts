@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { WorkspaceAccessRole, WorkspaceRole } from '@inkling/shared'
-import { db } from './db/index'
+import { db, writeTx } from './db/index'
 import { notAwaited } from './db/txGuard'
 import { forbidden } from './errors'
 import { isGuestIn } from './pageGrants'
@@ -207,7 +207,7 @@ export async function underWriteGate<T>(
   recheck: (fresh: { role: WorkspaceAccessRole; acl: AclState }, tx: Exec) => Promise<void>,
   apply: () => T,
 ): Promise<T> {
-  const box = await db.transaction(async (tx) => {
+  const box = await writeTx(async (tx) => {
     // A guest's write (docs/adr/1252-*) stays a guest's: the gate maps "no member row" to guest only then.
     const gate = checked.role === 'guest' ? await gateWrite(tx, workspaceId, userId, { guests: true }) : await gateWrite(tx, workspaceId, userId)
     if (gate.acl.version !== checked.acl.version || gate.role !== checked.role) {
@@ -228,11 +228,20 @@ export async function underWriteGate<T>(
  */
 export async function bumpAcl(tx: Exec, workspaceId: string): Promise<void> {
   bumpedTxs.add(tx)
-  await tx.execute(sql`
+  const [r] = (await tx.execute(sql`
     INSERT INTO workspace_acl_versions (workspace_id, version, locked_pages)
     SELECT ${workspaceId}::uuid, 1, count(*)::int FROM pages WHERE workspace_id = ${workspaceId} AND edit_locked
     ON CONFLICT (workspace_id) DO UPDATE SET version = workspace_acl_versions.version + 1
-  `)
+    RETURNING version::float8 AS v
+  `)) as unknown as { v: number }[]
+  bumped(workspaceId, r.v)
+}
+
+let bumped: (workspaceId: string, version: number) => void = () => {}
+
+/** Told of every bump, before its transaction commits (liveAccess.ts: open connections follow once it has). */
+export function onAccessBump(fn: typeof bumped): void {
+  bumped = fn
 }
 
 /** Recounts locked pages (after edit_locked changed in this transaction; bumpAcl must have run). */

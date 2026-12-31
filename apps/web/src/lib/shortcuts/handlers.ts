@@ -36,7 +36,21 @@ function top(id: string): CommandHandler | undefined {
   return list?.[list.length - 1]
 }
 
+// Something stands over the open page (cover and recall, docs/adr/3054-*): the commands it names do nothing.
+let held: ((id: string) => boolean) | null = null
+
+/** Holds back the commands `which` names, from the keys, the palette and the menus, until the returned function runs. */
+export function holdCommands(which: (id: string) => boolean): () => void {
+  held = which
+  listeners.forEach((l) => l())
+  return () => {
+    if (held === which) held = null
+    listeners.forEach((l) => l())
+  }
+}
+
 export function isAvailable(id: string): boolean {
+  if (held?.(id)) return false
   const h = top(id)
   if (!h) return false
   try {

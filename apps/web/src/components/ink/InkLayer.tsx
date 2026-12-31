@@ -8,8 +8,10 @@ import { ApiError, qk, usePageInk, useSaveInk } from '../../api'
 import { isDarkInk, pictureRects, strokeBox, touches } from '../../lib/inkColor'
 import type { Rect } from '../../lib/inkColor'
 import { strokeHit, strokePath } from '../../lib/inkStroke'
-import { canSaveInk, inkSaveDelay, mergeConflict, mergeLoaded, mergeNewer } from '../../lib/inkSync'
+import { canSaveInk, inkSaveDelay, mergeConflict, mergeLoaded, mergeNewer, unanswered } from '../../lib/inkSync'
 import type { InkBase } from '../../lib/inkSync'
+import { openInkJournal } from '../../lib/offline/inkJournal'
+import type { InkJournal } from '../../lib/offline/inkJournal'
 import { toast } from '../../lib/toast'
 import { InkToolbar } from './InkToolbar'
 import type { InkSettings } from './InkToolbar'
@@ -26,6 +28,12 @@ import { t } from '../../i18n'
 // as scroll gestures, so only the first point lands and pointercancel cuts the stroke.
 // With browser scrolling off, finger scrolling is driven manually below (with inertia).
 // The S Pen's back-end eraser (button 5 / buttons 32) erases regardless of the selected tool.
+
+/** Strokes whose save got no answer, for the next time the pen is out on that page (docs/adr/3007-*). With the queries: signing out clears it. */
+type Unsent = { strokes: InkStroke[]; base: InkBase; journal?: InkJournal }
+/** Pauses before a save without an answer is tried again: a server that restarts gives no `online`. */
+const RETRY_MS = [3_000, 6_000, 12_000, 30_000, 60_000]
+const unsentKey = (pageId: string) => ['inkUnsent', pageId]
 
 const ERASER_RADIUS = 10
 /** How long the pen writes before the page's ink has loaded; after that it waits (docs/adr/2781-*). */
@@ -66,6 +74,7 @@ export function InkLayer({
 }) {
   const ink = usePageInk(pageId)
   const saveInk = useSaveInk(pageId)
+  const queryClient = useQueryClient()
 
   const [strokes, setStrokes] = useState<InkStroke[]>([])
   const [settings, setSettings] = useState<InkSettings>({
@@ -97,12 +106,23 @@ export function InkLayer({
   useEffect(() => {
     if (loadedRef.current || !ink.data) return
     loadedRef.current = true
+    const unsent = queryClient.getQueryData<Unsent>(unsentKey(pageId))
+    if (unsent) {
+      strokesRef.current = mergeLoaded(unsent.strokes, strokesRef.current)
+      setStrokes(strokesRef.current)
+      baseRef.current = unsent.base
+      if (unsent.journal) journalRef.current = unsent.journal
+      queryClient.removeQueries({ queryKey: unsentKey(pageId) })
+      dirtyRef.current = true
+      saveTimerRef.current = window.setTimeout(() => flushRef.current(), 0) // after the effect below took newer ink
+      return
+    }
     const merged = mergeLoaded(ink.data.strokes, strokesRef.current)
     strokesRef.current = merged
     setStrokes(merged)
     baseRef.current = { updatedAt: ink.data.updatedAt, ids: new Set(ink.data.strokes.map((s) => s.id)) }
     if (dirtyRef.current) flushRef.current()
-  }, [ink.data])
+  }, [ink.data, pageId, queryClient])
   // Nothing is saved until a load succeeds (a save without the base version would overwrite the page's
   // strokes), so a pen that kept writing would only collect strokes that are lost when the layer closes.
   // A short gap is bridged: strokes of the first seconds are merged when the ink arrives.
@@ -119,8 +139,15 @@ export function InkLayer({
     const merged = mergeNewer(server, strokesRef.current, baseRef.current)
     if (!merged) return
     baseRef.current = merged.base
+    journalRef.current.settled()
     strokesRef.current = merged.strokes
     setStrokes(merged.strokes)
+    // What a failed save left behind: the server answers again
+    if (dirtyRef.current) {
+      keepRef.current()
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = window.setTimeout(() => flushRef.current(), 0)
+    }
   }, [])
   useEffect(() => {
     if (!loadedRef.current || !ink.data) return
@@ -140,7 +167,6 @@ export function InkLayer({
     const id = window.setInterval(() => void refetchInk(), LOAD_RETRY_MS)
     return () => window.clearInterval(id)
   }, [blocked, loadError, refetchInk])
-  const queryClient = useQueryClient()
   const retryLoad = async () => {
     // asked for by hand: drop a request that hangs and send a new one
     await queryClient.cancelQueries({ queryKey: qk.ink(pageId) })
@@ -207,35 +233,81 @@ export function InkLayer({
   // on. On 412 INK_CONFLICT the server's strokes are merged with the local changes since that base
   // (strokes added here are kept, strokes erased here are dropped) and the save is sent again.
   const inFlightRef = useRef(false)
+  const triesRef = useRef(0)
+  const mountedRef = useRef(true)
+  // Whose strokes these are. A save outlives the layer, and signing out does not wait for it: what is left of it may
+  // not be kept or sent once somebody else, or nobody, is signed in in this tab (docs/adr/3007-*).
+  const meRef = useRef(queryClient.getQueryData<{ id: string }>(qk.me)?.id)
   // undefined until the first load: nothing is sent before that (docs/adr/1340-*); the load effect
   // flushes what was drawn meanwhile.
   const baseRef = useRef<InkBase | undefined>(undefined)
   const conflictsRef = useRef(0)
+  // What the server has not answered for, on this device too (docs/adr/3112-*): a reload or a closed tab does not lose it.
+  const [firstJournal] = useState(() => openInkJournal(meRef.current, pageId))
+  const journalRef = useRef(firstJournal)
+  const keepRef = useRef(() => journalRef.current.keep(() => ({ strokes: strokesRef.current, base: baseRef.current })))
   const flush = useCallback(() => {
     window.clearTimeout(saveTimerRef.current)
     if (!dirtyRef.current || inFlightRef.current || !canSaveInk(baseRef.current)) return
+    const mine = () => queryClient.getQueryData<{ id: string }>(qk.me)?.id === meRef.current
+    if (!mine()) return
     dirtyRef.current = false
     inFlightRef.current = true
     let failed = false
     const sent = strokesRef.current
+    const journal = journalRef.current
+    const notDone = journal.trying({ strokes: sent, base: baseRef.current })
     saveInk
       .mutateAsync({ strokes: sent, expectedUpdatedAt: baseRef.current.updatedAt })
       .then((saved) => {
         conflictsRef.current = 0
+        triesRef.current = 0
+        if (mine()) queryClient.removeQueries({ queryKey: unsentKey(pageId) })
         baseRef.current = { updatedAt: saved.updatedAt, ids: new Set(sent.map((s) => s.id)) }
+        journal.drop()
+        if (dirtyRef.current) keepRef.current()
       })
       .catch((err) => {
-        const server = err instanceof ApiError && err.status === 412 ? (err.details.ink as InkDTO | undefined) : undefined
-        if (server && baseRef.current && conflictsRef.current++ < 3) {
-          const merged = mergeConflict(server.strokes, strokesRef.current, baseRef.current.ids)
+        const server = mine() && err instanceof ApiError && err.status === 412 ? (err.details.ink as InkDTO | undefined) : undefined
+        if (err instanceof ApiError && err.status > 0 && err.status < 500) notDone()
+        if (server && baseRef.current) {
+          // what was undone while this save was on its way counts as undone too (docs/adr/3007-*)
+          const { ids, unsure } = unanswered(baseRef.current, sent)
+          const merged = mergeConflict(server.strokes, strokesRef.current, ids, unsure)
           baseRef.current = { updatedAt: server.updatedAt, ids: new Set(server.strokes.map((s) => s.id)) }
+          journal.settled()
           strokesRef.current = merged
           setStrokes(merged)
           dirtyRef.current = true // the finally block sends the merged list right away
+          keepRef.current()
+          if (++conflictsRef.current > 3) {
+            // somebody writes faster than we do: a moment later, on the version we have now
+            failed = true
+            window.clearTimeout(saveTimerRef.current)
+            saveTimerRef.current = window.setTimeout(() => flushRef.current(), 1000)
+          }
           return
         }
         failed = true
         dirtyRef.current = true
+        if (!mine()) return
+        // No answer: the save may have been done all the same (docs/adr/3007-*). A refusal says that it was not, and "too
+        // many requests" passes.
+        const refused = err instanceof ApiError && err.status > 0 && err.status < 500
+        if (baseRef.current && (!refused || err.status === 429)) {
+          if (!refused) baseRef.current = unanswered(baseRef.current, sent)
+          queryClient.setQueryDefaults(['inkUnsent'], { gcTime: Infinity, structuralSharing: false })
+          const kept = queryClient.setQueryData<Unsent>(unsentKey(pageId), { strokes: strokesRef.current, base: baseRef.current, journal })
+          window.clearTimeout(saveTimerRef.current)
+          // goes on after the pen was put away, until another layer of this page has taken it over
+          saveTimerRef.current = window.setTimeout(
+            () => {
+              if (mountedRef.current || queryClient.getQueryData(unsentKey(pageId)) === kept) flushRef.current()
+            },
+            RETRY_MS[Math.min(triesRef.current, RETRY_MS.length - 1)],
+          )
+          if (triesRef.current++) return // said once
+        }
         toast({ message: t('ink.saveFailed') })
       })
       .finally(() => {
@@ -243,10 +315,11 @@ export function InkLayer({
         applyNewer()
         if (!failed && dirtyRef.current) flushRef.current()
       })
-  }, [saveInk, applyNewer])
+  }, [saveInk, applyNewer, queryClient, pageId])
 
   const markDirty = useCallback(() => {
     dirtyRef.current = true
+    keepRef.current()
     window.clearTimeout(saveTimerRef.current)
     saveTimerRef.current = window.setTimeout(flush, inkSaveDelay(strokesRef.current.length))
     // Load failed earlier: try again, the load effect then sends what is pending.
@@ -257,11 +330,15 @@ export function InkLayer({
   const flushRef = useRef(flush)
   flushRef.current = flush
   useEffect(() => {
+    mountedRef.current = true
     const onHide = () => flushRef.current()
     window.addEventListener('pagehide', onHide)
+    window.addEventListener('online', onHide) // what could not be sent goes when the connection is back
     return () => {
       window.removeEventListener('pagehide', onHide)
+      window.removeEventListener('online', onHide)
       window.clearTimeout(saveTimerRef.current)
+      mountedRef.current = false
       flushRef.current()
     }
   }, [])

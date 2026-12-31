@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, useMe, useVerifyEmail } from '../api'
 import { Spinner } from '../components/Spinner'
+import { AUTH_PANEL, AuthMessage, AuthScreen } from '../components/auth/AuthScreen'
+import { buttonClass } from '../components/ui/Button'
 import { useT } from '../i18n'
 
 // /verify?token= — the link in the verification email. Sends the confirm request once on open.
@@ -26,35 +28,27 @@ export function VerifyEmail() {
       ? verify.error.message
       : t('verify.failed')
 
+  const on = (
+    <Link to={me.data ? '/' : '/login'} className={buttonClass(verify.isSuccess ? 'primary' : 'default')}>
+      {me.data ? t('verify.toHome') : t('auth.toLogin')}
+    </Link>
+  )
   return (
-    <div className="flex min-h-full items-center justify-center bg-app px-4 py-12">
-      <div className="w-full max-w-sm rounded-lg border border-line bg-app p-6 text-center">
-        <img src="/icon.svg" alt="Inkling" className="mx-auto mb-3 h-12 w-12" />
-        {verify.isSuccess ? (
-          <>
-            <h1 className="mb-2 text-base font-semibold text-ink">{t('verify.doneTitle')}</h1>
-            <p className="text-sm text-sub">{t('verify.done', { email: verify.data.email })}</p>
-          </>
-        ) : failed ? (
-          <>
-            <h1 className="mb-2 text-base font-semibold text-ink">{t('verify.failedTitle')}</h1>
-            <p className="text-sm text-sub">{message}</p>
-            <p className="mt-2 text-xs text-sub">
-              {t('verify.resendHint')}
-            </p>
-          </>
-        ) : (
-          <div className="flex justify-center py-4">
-            <Spinner size={20} />
-          </div>
-        )}
-        <Link
-          to={me.data ? '/' : '/login'}
-          className="mt-4 inline-block text-xs text-accent hover:underline"
-        >
-          {me.data ? t('verify.toHome') : t('auth.toLogin')}
-        </Link>
-      </div>
-    </div>
+    <AuthScreen>
+      {verify.isSuccess ? (
+        <AuthMessage title={t('verify.doneTitle')} action={on}>
+          {t('verify.done', { email: verify.data.email })}
+        </AuthMessage>
+      ) : failed ? (
+        <AuthMessage title={t('verify.failedTitle')} action={on}>
+          <p>{message}</p>
+          <p className="mt-1">{t('verify.resendHint')}</p>
+        </AuthMessage>
+      ) : (
+        <div className={`${AUTH_PANEL} items-center`}>
+          <Spinner size={20} />
+        </div>
+      )}
+    </AuthScreen>
   )
 }

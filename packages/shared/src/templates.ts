@@ -76,6 +76,8 @@ export interface TemplateDTO {
 export interface TemplatePreviewBlockDTO {
   type: 'h1' | 'h2' | 'h3' | 'p' | 'bullet' | 'number' | 'check' | 'quote' | 'code' | 'table' | 'other'
   text: string
+  /** The first rows of a table, cell by cell (`text` holds the same as lines, for older apps). */
+  rows?: string[][]
   checked?: boolean
   /** Nesting level of list items (0 = top). */
   depth: number
@@ -108,7 +110,7 @@ export const createTemplateSchema = z.object({
   description: z.string().trim().max(300).optional(),
   icon: z.string().max(16).optional(),
   category: templateCategorySchema.optional(),
-  fromPageId: z.uuid(),
+  fromPageId: z.uuid().toLowerCase(),
   /** Include sub-pages, folders, canvases and collections under the page (default false). */
   includeSubpages: z.boolean().optional(),
   /** Keep collection rows as starter rows (default false: fields and views only). */
@@ -126,8 +128,8 @@ export const templateInputsSchema = z
 /** Create a page (tree) from a template: exactly one of templateId (custom) or builtinKey (built-in). */
 export const createPageFromTemplateSchema = z
   .object({
-    workspaceId: z.uuid(),
-    parentId: z.uuid().nullish(),
+    workspaceId: z.uuid().toLowerCase(),
+    parentId: z.uuid().toLowerCase().nullish(),
     /** Only meaningful without parentId: the section to create the root page in (children inherit the parent's scope) */
     scope: z.enum(['shared', 'private']).optional(),
     /** {{date}} and the date property of withDate templates (YYYY-MM-DD). Defaults to today in `tz`. */
@@ -137,7 +139,7 @@ export const createPageFromTemplateSchema = z
       .optional(),
     /** Root page title and the {{title}} value. Defaults to the template's root title. */
     title: z.string().max(300).optional(),
-    templateId: z.uuid().optional(),
+    templateId: z.uuid().toLowerCase().optional(),
     builtinKey: builtinTemplateKeySchema.optional(),
     /** Answers to {{input:…}} prompts. Missing ones use the prompt's default. */
     inputs: templateInputsSchema.optional(),

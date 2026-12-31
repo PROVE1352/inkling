@@ -1,10 +1,14 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { teamAgentsQuerySchema } from '@inkling/shared'
-import type { TeamAgentsDTO, WorkspaceConnectionDTO } from '@inkling/shared'
+import type { OldSuggestionDTO, TeamAgentsDTO, WorkspaceConnectionDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
+import { forbidden, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
+import { markRunSeen, readRuns } from '../agentRuns'
+import { findVisiblePage } from '../pageDto'
 import { readTeamAgents, workspaceConnections } from '../teamAgents'
 import { suggestOnlyStates } from '../agentTaint'
+import { oldSuggestions } from '../suggestions'
 
 /**
  * Team agents (docs/adr/1862-*). Members only (guests are refused by requireMembership).
@@ -13,7 +17,16 @@ import { suggestOnlyStates } from '../agentTaint'
  *   GET /workspaces/:id/team-agents?since=  the board: claims, open suggestions, what each person's agents
  *                                           did since `since` (default 24 hours, at most 7 days), by person;
  *                                           titles of pages the caller cannot see are left out
+ *   GET /workspaces/:id/old-suggestions     what has waited for a person too long (docs/adr/3140-*): people only
+ *   PUT /pages/:id/run-seen                 the caller has looked at a closed goal of their agents (docs/adr/3163-*): people only
  */
+const peopleOnly = (why: string) => [
+  requireUser,
+  async (req: FastifyRequest) => {
+    if (req.authVia !== 'cookie') throw forbidden(why)
+  },
+]
+
 export async function registerTeamAgentRoutes(app: FastifyInstance): Promise<void> {
   app.get('/workspaces/:id/agent-connections', { preHandler: requireUser }, async (req): Promise<{ connections: WorkspaceConnectionDTO[] }> => {
     const user = getUser(req)
@@ -35,11 +48,35 @@ export async function registerTeamAgentRoutes(app: FastifyInstance): Promise<voi
       await requireMembership(id, user.id)
       const now = Date.now()
       const since = q.since ? Date.parse(q.since) : now - 24 * 60 * 60 * 1_000
-      const board = await readTeamAgents(id, user.id, Math.min(since, now), now)
+      const [board, runs] = await Promise.all([readTeamAgents(id, user.id, Math.min(since, now), now), readRuns(id, user, Math.min(since, now), now)])
       // additive (docs/adr/2042-*): which of the members' live connections are suggest-only here now
       const keys = board.people.flatMap((p) => p.agents.flatMap((a) => a.connections))
       const states = await suggestOnlyStates([...new Set(keys)], id)
-      return { ...board, suggestOnly: Object.fromEntries([...states.entries()].sort(([a], [b]) => a.localeCompare(b))) }
+      return { ...board, runs, suggestOnly: Object.fromEntries([...states.entries()].sort(([a], [b]) => a.localeCompare(b))) }
+    },
+  )
+
+  app.get(
+    '/workspaces/:id/old-suggestions',
+    { preHandler: peopleOnly('Old suggestions are gone through in the web app'), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (req): Promise<{ suggestions: OldSuggestionDTO[] }> => {
+      const user = getUser(req)
+      const id = idParam(req.params)
+      const role = await requireMembership(id, user.id)
+      return { suggestions: await oldSuggestions(id, user.id, role) }
+    },
+  )
+
+  app.put(
+    '/pages/:id/run-seen',
+    { preHandler: peopleOnly('Only a person can say that they have seen a result'), config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const user = getUser(req)
+      const page = await findVisiblePage(idParam(req.params), user.id)
+      if (!page) throw notFound()
+      await requireMembership(page.workspaceId, user.id)
+      await markRunSeen(user.id, page.id)
+      return reply.code(204).send()
     },
   )
 }

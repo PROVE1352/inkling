@@ -33,6 +33,7 @@ import { buildFolderShare, findSharedPageByToken } from './public'
 import type { SharedPage } from './public'
 import { addressKey } from '../rateLimitKey'
 import { logSafeError } from '../errors'
+import { openToAll } from '../sight'
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{1,128}$/
 const REF_RE = /^[A-Za-z0-9_-]{22}$/
@@ -182,7 +183,7 @@ export async function registerShareMetaRoutes(app: FastifyInstance): Promise<voi
         target = share?.byRef.get(ref) ?? null
         fileBase = `/api/public/${token}/p/${ref}`
       }
-      if (!target || target.scope !== 'shared') return send(reply, base)
+      if (!target || !openToAll(target)) return send(reply, base)
 
       const pathOnly = ref === undefined ? `/s/${token}` : `/s/${token}/p/${ref}`
       const meta: UnfurlMeta = {

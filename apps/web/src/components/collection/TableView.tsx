@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   CollectionField,
   CollectionViewDTO,
@@ -11,6 +10,8 @@ import { COLUMN_WIDTH, isPersonLikeType, isReadOnlyFieldType } from '@inkling/sh
 import { useT } from '../../i18n'
 import { applyView, formatValue, isShownOnlyToGuests, orderedFields } from '../../lib/collection'
 import { viewTree } from '../../lib/collectionTree'
+import { TITLE_KEY } from '../../lib/cellUndo'
+import { mayTakeFocus } from '../../lib/databasePlace'
 import {
   FIELD_MIN,
   TITLE_MIN,
@@ -21,13 +22,16 @@ import {
 } from '../../lib/columnWidths'
 import { parseClipboardGrid, toHtmlTable, toTsv, viewGrid } from '../../lib/spreadsheet'
 import { matchCommand } from '../../lib/shortcuts'
+import { endsAtRight } from '../../lib/listColumns'
 import { toast } from '../../lib/toast'
 import { useIsGuest } from '../../lib/useGuest'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import { scrollParent, useWindowedRows } from '../../lib/useWindowedRows'
 import { ConfirmPopover } from '../ConfirmPopover'
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  ChevronRightIcon,
   MoreHorizontalIcon,
   PlusIcon,
   TrashIcon,
@@ -35,9 +39,13 @@ import {
 import { Popover, popoverAnchor } from '../Popover'
 import { ResizeHandle } from '../ResizeHandle'
 import { FieldCell } from './cells/FieldCell'
+import { useCellDraft } from './cells/useCellDraft'
+import { CollectionEmbedContext, useOpenRow, useWindowThreshold } from './embedContext'
 import { InGridContext } from './gridContext'
+import { MENU_ROW, MENU_ROW_DANGER } from './panel'
 import { useCollectionReadOnly, useCollectionSetupLocked } from './readOnlyContext'
 import { TreeToggle, useCollapsedRows } from './subItems'
+import { RowMarks } from './RowMarks'
 
 /** A row's place in the sub-items tree (nested table, docs/adr/2144-*). */
 type RowTree = {
@@ -56,6 +64,8 @@ type Handlers = {
   /** omitted: may not add options (a page guest) */
   onAddOption?: (fieldId: string, name: string) => string
   onUpdateTitle: (rowId: string, title: string) => void
+  /** cells of several rows at once, the title under TITLE_KEY (lib/cellUndo.ts) */
+  onCommitMany: (list: { rowId: string; patch: Record<string, unknown> }[]) => void
   /** omitted: may not delete rows (a page guest) */
   onDeleteRow?: (rowId: string) => void
   /** paste a copied spreadsheet range at (display row, table column); col 0 = title */
@@ -68,113 +78,39 @@ function TitleCell({
   wsId,
   onUpdateTitle,
   onDeleteRow,
+  onAsked,
   tree,
 }: {
   row: RowDTO
   wsId: string
   onUpdateTitle: (rowId: string, title: string) => void
   onDeleteRow?: (rowId: string) => void
+  /** the row menu or its question was closed with nothing done; the focus is on this cell now */
+  onAsked: () => void
   tree?: RowTree
 }) {
   const t = useT()
-  const navigate = useNavigate()
+  const openRow = useOpenRow(wsId)
   const readOnly = useCollectionReadOnly()
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(row.title)
+  const { draft, start, change, commit, cancel } = useCellDraft(row.title, (title) => onUpdateTitle(row.id, title))
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  const start = () => {
-    setDraft(row.title)
-    setEditing(true)
-  }
-  const commit = () => {
-    setEditing(false)
-    const next = draft.trim()
-    if (next !== row.title) onUpdateTitle(row.id, next)
-  }
-  const open = () => navigate(`/w/${wsId}/p/${row.id}`)
+  const open = () => openRow(row.id)
 
   return (
-    <div className="group/title flex min-h-[34px] items-center gap-1 px-1.5">
-      {/* row menu on the left (read-only: its only edit action, delete, is denied — keep the slot) */}
-      {readOnly ? (
-        <span className="h-5 w-5 shrink-0" />
-      ) : (
-        <div ref={menuRef} className="flex shrink-0">
-          <ConfirmPopover
-            open={confirmOpen}
-            onCancel={() => setConfirmOpen(false)}
-            onConfirm={() => {
-              setConfirmOpen(false)
-              onDeleteRow?.(row.id)
-            }}
-            message={t('table.deleteRowConfirm')}
-            align="start"
-          >
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-label={t('table.rowMenu')}
-              data-print-hide
-              className="flex h-5 w-5 items-center justify-center rounded text-sub opacity-0 hover:bg-hover hover:text-ink group-hover/title:opacity-100"
-            >
-              <MoreHorizontalIcon size={14} />
-            </button>
-          </ConfirmPopover>
-          {menuOpen && (
-            <Popover anchorRef={menuRef} onClose={() => setMenuOpen(false)} autoFocus className="w-36">
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false)
-                  open()
-                }}
-                className="nd-menu-row w-full py-1.5 text-left text-sm text-ink hover:bg-hover"
-              >
-                {t('common.open')}
-              </button>
-              {tree?.onAddSub && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    tree.onAddSub?.()
-                  }}
-                  className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover"
-                >
-                  <PlusIcon size={14} /> {t('subItems.add')}
-                </button>
-              )}
-              {onDeleteRow && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    setConfirmOpen(true)
-                  }}
-                  className="nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-red-600 hover:bg-hover"
-                >
-                  <TrashIcon size={14} /> {t('common.delete')}
-                </button>
-              )}
-            </Popover>
-          )}
-        </div>
-      )}
-
+    <div className="group/title relative flex min-h-[34px] items-center gap-1 px-2">
       {tree && (
         <TreeToggle depth={tree.depth} childCount={tree.childCount} collapsed={tree.collapsed} onToggle={tree.onToggle} />
       )}
 
-      {editing ? (
+      {draft !== null ? (
         <input
           autoFocus
           data-cell-input
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => change(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => {
             // Enter that ends a Korean/Japanese syllable is not "save"
@@ -184,7 +120,7 @@ function TitleCell({
               commit()
             } else if (e.key === 'Escape') {
               e.preventDefault()
-              setEditing(false)
+              cancel()
             }
           }}
           className="min-w-0 flex-1 rounded-sm bg-app px-1 py-0.5 text-sm text-ink outline-none ring-1 ring-inset ring-accent"
@@ -195,29 +131,100 @@ function TitleCell({
           data-cell-edit
           tabIndex={-1}
           onClick={readOnly ? open : start}
-          className="min-w-0 flex-1 truncate py-1 text-left text-sm font-medium text-ink"
+          className="min-w-0 flex-auto truncate py-1 text-left text-[length:var(--nd-row-text)] font-medium text-ink"
           title={row.title || t('common.untitled')}
         >
           {row.title || <span className="text-sub">{t('common.untitled')}</span>}
         </button>
       )}
 
-      <button
-        type="button"
-        tabIndex={-1}
-        onClick={open}
-        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-sub opacity-0 hover:bg-hover hover:text-ink group-hover/title:opacity-100"
-        title={t('table.openRowPage')}
-      >
-        {t('common.open')}
-      </button>
+      {draft === null && <RowMarks row={row} />}
+
+      {/* The row's own tools stand over the end of the title, on hover. Under a finger one arrow opens the row
+          (its page has the rest); the menu stays there only where sub-items are added from it. */}
+      {draft === null && (
+        <div className={`nd-grid-tools ${menuOpen || confirmOpen ? 'opacity-100!' : ''}`} data-print-hide>
+          {!readOnly && (
+            <div ref={menuRef} className={`flex shrink-0 ${tree?.onAddSub ? '' : 'pointer-coarse:hidden'}`}>
+              <ConfirmPopover
+                open={confirmOpen}
+                onCancel={() => {
+                  setConfirmOpen(false)
+                  onAsked()
+                }}
+                onConfirm={() => {
+                  setConfirmOpen(false)
+                  onDeleteRow?.(row.id)
+                }}
+                message={t('table.deleteRowConfirm')}
+                align="end"
+              >
+                <button type="button" tabIndex={-1} onClick={() => setMenuOpen((v) => !v)} aria-label={t('table.rowMenu')} title={t('table.rowMenu')} className="nd-grid-tool">
+                  <MoreHorizontalIcon size={15} />
+                </button>
+              </ConfirmPopover>
+              {menuOpen && (
+                <Popover
+                  anchorRef={menuRef}
+                  onClose={() => {
+                    setMenuOpen(false)
+                    onAsked()
+                  }}
+                  autoFocus
+                  className="w-36"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      open()
+                    }}
+                    className={MENU_ROW}
+                  >
+                    {t('common.open')}
+                  </button>
+                  {tree?.onAddSub && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        tree.onAddSub?.()
+                      }}
+                      className={MENU_ROW}
+                    >
+                      <PlusIcon size={14} /> {t('subItems.add')}
+                    </button>
+                  )}
+                  {onDeleteRow && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        setConfirmOpen(true)
+                      }}
+                      className={MENU_ROW_DANGER}
+                    >
+                      <TrashIcon size={14} /> {t('common.delete')}
+                    </button>
+                  )}
+                </Popover>
+              )}
+            </div>
+          )}
+          <button type="button" tabIndex={-1} onClick={open} className="nd-grid-tool" aria-label={t('common.open')} title={t('table.openRowPage')}>
+            <span className="px-0.5 text-xs font-medium pointer-coarse:hidden">{t('common.open')}</span>
+            <ChevronRightIcon size={16} className="hidden pointer-coarse:block" />
+          </button>
+        </div>
+      )}
     </div>
   )
 }
 
-/** Rows above this count are windowed (fixed 35px rows, single-line cells). */
+/** Rows above this count are windowed. Every row is one line of --nd-grid-row (collection.css): 36px, 44px under a finger. */
 const WINDOW_THRESHOLD = 150
-const ROW_H = 35
+const ROW_H = 36
+const ROW_H_TOUCH = 44
 
 type Sel = { r0: number; c0: number; r1: number; c1: number }
 
@@ -234,27 +241,30 @@ function TableRow({
   cols,
   gridStyle,
   handlers,
-  fixed,
   sel,
   tabCell,
   onCellDown,
+  onAsked,
   tree,
+  gap = 0,
+  gapBefore = 0,
 }: {
   row: RowDTO
   rowIndex: number
   cols: CollectionField[]
   gridStyle: React.CSSProperties
   handlers: Handlers
-  fixed: boolean
   sel: Sel | null
   /** the column whose cell is this row's Tab stop (roving tabindex), or null */
   tabCell: number | null
   onCellDown: (e: React.MouseEvent, r: number, c: number) => void
+  onAsked: () => void
   tree?: RowTree
+  /** px left out after or before a row kept outside the rows in sight */
+  gap?: number
+  gapBefore?: number
 }) {
-  const selCls = (c: number) => (inSel(sel, rowIndex, c) ? 'bg-accent-soft/60 ring-1 ring-inset ring-accent/50' : '')
-  // a grid cell (docs/adr/1407-*): one Tab stop for the whole table, the arrows move between cells; the
-  // scroll margins keep a focused cell clear of the sticky header strip and of the pane's bottom edge
+  // a grid cell (docs/adr/1407-*): one Tab stop for the whole table, the arrows move between cells
   const cell = (c: number) => ({
     role: 'gridcell',
     'aria-colindex': c + 1,
@@ -262,23 +272,20 @@ function TableRow({
     'data-cell': `${rowIndex}:${c}`,
     tabIndex: tabCell === c ? 0 : -1,
   })
-  const focusCls =
-    'scroll-mb-12 scroll-mt-10 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
   return (
     <div
       role="row"
       aria-rowindex={rowIndex + 2}
-      className={`grid border-b border-line/60 hover:bg-hover/40 ${
-        fixed ? '[&_.flex-wrap]:flex-nowrap [&_.flex-wrap]:overflow-hidden [&_.nd-vote]:min-h-0!' : ''
-      }`}
-      style={fixed ? { ...gridStyle, height: ROW_H } : gridStyle}
+      className="nd-grid-row"
+      style={gap || gapBefore ? { ...gridStyle, marginBottom: gap, marginTop: gapBefore } : gridStyle}
     >
-      <div {...cell(0)} className={`border-r border-line/60 ${focusCls} ${selCls(0)}`} onMouseDown={(e) => onCellDown(e, rowIndex, 0)}>
+      <div {...cell(0)} className="nd-grid-cell" onMouseDown={(e) => onCellDown(e, rowIndex, 0)}>
         <TitleCell
           row={row}
           wsId={handlers.wsId}
           onUpdateTitle={handlers.onUpdateTitle}
           onDeleteRow={handlers.onDeleteRow}
+          onAsked={onAsked}
           tree={tree}
         />
       </div>
@@ -286,11 +293,10 @@ function TableRow({
         <div
           key={f.id}
           {...cell(ci + 1)}
-          className={`min-w-0 border-r border-line/60 ${focusCls} ${selCls(ci + 1)}`}
-          // Windowed rows are one line high: wrapped values (multi-select chips, long text) are
-          // clipped, so expose the full value as a tooltip (docs/adr/0709-*).
+          className={`nd-grid-cell ${endsAtRight(f) ? 'nd-grid-num' : ''}`}
+          // Rows are one line high: what is cut off (many tags, long text) is whole in the tooltip (docs/adr/0709-*).
           title={
-            fixed && f.type !== 'votes'
+            f.type !== 'votes'
               ? formatValue(
                   f,
                   row.props[f.id],
@@ -346,6 +352,7 @@ export function TableView({
   onCreateSubItem,
   createdRow,
   onCreatedRowShown,
+  empty,
 }: {
   view: CollectionViewDTO
   fields: CollectionField[]
@@ -362,9 +369,11 @@ export function TableView({
   /** a row this screen just created: scrolled to, with its title open for typing, once it is in the rows */
   createdRow?: { id: string; until: number } | null
   onCreatedRowShown?: () => void
+  /** under the heading of a database without a row, instead of "No rows" and the new-row line */
+  empty?: React.ReactNode
 }) {
   const t = useT()
-  const navigate = useNavigate()
+  const openRow = useOpenRow(handlers.wsId)
   const readOnly = useCollectionReadOnly()
   const setupLocked = useCollectionSetupLocked()
   const guest = useIsGuest(handlers.wsId)
@@ -429,8 +438,7 @@ export function TableView({
   const widths = localWidths ?? serverWidths
   const tracks = useMemo(() => columnTracks(cols, widths), [cols, widths])
   const gridStyle: React.CSSProperties = { gridTemplateColumns: tracks.template }
-  // plus the table's own left and right border, so the columns keep the widths they were given
-  const gridMinWidth = `calc(var(--tc-min, ${tracks.minWidth}px) + 2px)`
+  const gridMinWidth = `var(--tc-min, ${tracks.minWidth}px)`
 
   const commitWidth = (fieldId: string | null, width: number | null) => {
     const next = withColumnWidth({ ...view.config, ...widths }, fieldId, width)
@@ -477,13 +485,19 @@ export function TableView({
 
   // ---- windowing (large tables) ----
   const listRef = useRef<HTMLDivElement>(null)
+  const threshold = useWindowThreshold(WINDOW_THRESHOLD)
+  const rowH = useMediaQuery('(pointer: coarse)') ? ROW_H_TOUCH : ROW_H
   const win = useWindowedRows({
     count: display.length,
-    rowHeight: ROW_H,
+    rowHeight: rowH,
     listRef,
-    threshold: WINDOW_THRESHOLD,
+    threshold,
   })
-  const fixed = display.length > WINDOW_THRESHOLD && !win.printing
+  const windowed = display.length > threshold && !win.printing
+  // the row with the focus stays drawn when it is scrolled out of sight: a field being typed in, or the cell the
+  // arrow keys go on from
+  const [heldId, setHeldId] = useState<string | null>(null)
+  const held = useMemo(() => (heldId && windowed ? display.findIndex((d) => d.id === heldId) : -1), [heldId, windowed, display])
 
   // ---- cell range selection + clipboard ----
   const [sel, setSel] = useState<Sel | null>(null)
@@ -500,6 +514,12 @@ export function TableView({
   const [focus, setFocus] = useState<{ r: number; c: number; seq: number } | null>(null)
   const seqRef = useRef(0)
   const pendingRef = useRef<{ seq: number; edit: boolean } | null>(null)
+  // A row menu, or its "delete this row?", was closed with nothing done: the cell has the focus again, but a Delete or
+  // Backspace now is about that question, not an order to empty the cell. Until the next step or press in the table.
+  const askedRef = useRef(false)
+  const onAsked = useCallback(() => {
+    askedRef.current = true
+  }, [])
   // the latest requested cell, ahead of the DOM focus while a windowed row is still being rendered: a
   // held arrow key keeps counting from here instead of from the cell that still has the focus
   const focusRef = useRef<{ r: number; c: number } | null>(null)
@@ -512,6 +532,7 @@ export function TableView({
       e.preventDefault()
       setSel({ ...cur, r1: r, c1: c })
     } else setSel({ r0: r, c0: c, r1: r, c1: c })
+    askedRef.current = false
     // a click moves the Tab stop too, so the arrows go on from here (the click itself keeps its focus)
     focusRef.current = { r, c }
     pendingRef.current = null
@@ -523,6 +544,7 @@ export function TableView({
     const rr = Math.max(0, Math.min(display.length - 1, r))
     const cc = Math.max(0, Math.min(colCount - 1, c))
     const seq = ++seqRef.current
+    askedRef.current = false
     pendingRef.current = { seq, edit: !!opts.edit }
     focusRef.current = { r: rr, c: cc }
     setFocus({ r: rr, c: cc, seq })
@@ -556,7 +578,7 @@ export function TableView({
       const list = listRef.current
       if (!list) return
       const sc = scrollParent(list)
-      const rowTop = list.getBoundingClientRect().top + focus.r * ROW_H
+      const rowTop = list.getBoundingClientRect().top + focus.r * rowH
       if (sc instanceof Window) window.scrollBy(0, rowTop - window.innerHeight / 2)
       else sc.scrollTop += rowTop - sc.getBoundingClientRect().top - sc.clientHeight / 2
       return
@@ -586,7 +608,7 @@ export function TableView({
       return
     }
     onCreatedRowShown?.()
-    focusCell(i, 0, { edit: true })
+    if (mayTakeFocus(rootRef.current)) focusCell(i, 0, { edit: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [display, createdRow])
 
@@ -595,11 +617,12 @@ export function TableView({
     const s = selRef.current ?? { r0: r, c0: c, r1: r, c1: c }
     const [ra, rb] = s.r0 <= s.r1 ? [s.r0, s.r1] : [s.r1, s.r0]
     const [ca, cb] = s.c0 <= s.c1 ? [s.c0, s.c1] : [s.c1, s.c0]
+    const list: { rowId: string; patch: Record<string, unknown> }[] = []
     for (const row of display.slice(ra, rb + 1)) {
       const patch: Record<string, unknown> = {}
       for (let col = ca; col <= cb; col++) {
         if (col === 0) {
-          if (row.title) handlers.onUpdateTitle(row.id, '')
+          if (row.title) patch[TITLE_KEY] = ''
           continue
         }
         const f = cols[col - 1]
@@ -608,9 +631,13 @@ export function TableView({
         const empty = f.type === 'checkbox' ? false : null
         if ((row.props[f.id] ?? null) !== empty && row.props[f.id] !== undefined) patch[f.id] = empty
       }
-      if (Object.keys(patch).length) handlers.onCommitProps(row.id, patch)
+      if (Object.keys(patch).length) list.push({ rowId: row.id, patch })
     }
+    if (list.length) handlers.onCommitMany(list)
   }
+
+  /** ⌘A: every cell of the table, and nothing around it (docs/adr/2954-*). */
+  const selectTable = () => setSel({ r0: 0, c0: 0, r1: Math.max(0, display.length - 1), c1: colCount - 1 })
 
   /** Next / previous cell in reading order (Tab), or null at the ends so Tab can leave the table. */
   const stepCell = (r: number, c: number, dir: 1 | -1): { r: number; c: number } | null => {
@@ -645,6 +672,16 @@ export function TableView({
       // from the field up to here): Enter saved, Esc cancelled or closed.
       const popup = target.closest<HTMLElement>('[data-cell-popup]')
       const input = target.matches('[data-cell-input]')
+      if (m('table.selectAll')) {
+        // the text of the field first; once it is all selected (or there is none), the table
+        const f = target as HTMLInputElement
+        const typed = target.matches('input, textarea')
+        if (typed && f.value !== '' && !(f.selectionStart === 0 && f.selectionEnd === f.value.length)) return
+        e.preventDefault()
+        focusCell(r, c)
+        selectTable()
+        return
+      }
       if (e.key === 'Escape') {
         focusCell(r, c)
         return
@@ -698,6 +735,12 @@ export function TableView({
     if (m('table.extendDown')) return go((selRef.current?.r1 ?? r) + 1, selRef.current?.c1 ?? c, true)
     if (m('table.extendLeft')) return go(selRef.current?.r1 ?? r, (selRef.current?.c1 ?? c) - 1, true)
     if (m('table.extendRight')) return go(selRef.current?.r1 ?? r, (selRef.current?.c1 ?? c) + 1, true)
+    if (m('table.selectAll')) {
+      e.preventDefault()
+      window.getSelection()?.removeAllRanges()
+      selectTable()
+      return
+    }
     if (m('table.rowStart')) return go(r, 0)
     if (m('table.rowEnd')) return go(r, colCount - 1)
     if (m('table.nextCell') || m('table.prevCell')) {
@@ -723,7 +766,7 @@ export function TableView({
     if (m('table.clear')) {
       if (readOnly) return
       e.preventDefault()
-      clearCells(r, c)
+      if (!askedRef.current) clearCells(r, c)
       return
     }
     if (m('table.newRow')) {
@@ -736,10 +779,13 @@ export function TableView({
       const row = display[r]
       if (!row) return
       e.preventDefault()
-      navigate(`/w/${handlers.wsId}/p/${row.id}`)
+      openRow(row.id)
       return
     }
-    if (e.key === 'Escape') setSel(null)
+    if (e.key === 'Escape') {
+      askedRef.current = false
+      setSel(null)
+    }
   }
 
   // the Tab stop: the focused cell while its row is rendered, else the first rendered row's title
@@ -756,10 +802,18 @@ export function TableView({
     const onKey = (e: KeyboardEvent) => {
       // inside the table the grid's own handler decides (Esc in a cell editor keeps the cell selected)
       if (e.key === 'Escape' && !isEditableTarget(e.target) && !inside(e.target)) setSel(null)
+      // cells are chosen and the focus is on nothing (a list has closed): still the table's
+      if (e.target === document.body && selRef.current && !e.defaultPrevented && matchCommand('table.selectAll', e)) {
+        e.preventDefault()
+        setSel({ r0: 0, c0: 0, r1: Math.max(0, display.length - 1), c1: cols.length })
+      }
     }
     const onCopy = (e: ClipboardEvent) => {
       const s = selRef.current
       if (!s || !e.clipboardData) return
+      // text copied in a dialog over the table, whose cells are still chosen
+      const over = e.target instanceof Element ? e.target.closest('[aria-modal="true"]') : null
+      if (over && !over.contains(rootRef.current)) return
       const multi = s.r0 !== s.r1 || s.c0 !== s.c1
       if (isEditableTarget(e.target) && !multi) return
       if (!multi && (window.getSelection()?.toString() ?? '') !== '') return
@@ -789,6 +843,8 @@ export function TableView({
       ;(document.activeElement as HTMLElement | null)?.blur?.()
       const r = Math.min(s.r0, s.r1)
       const c = Math.min(s.c0, s.c1)
+      // an open field was saved by the blur; the keyboard (undo, the arrows) goes on from the cell
+      rootRef.current?.querySelector<HTMLElement>(`[data-cell="${r}:${c}"]`)?.focus({ preventScroll: true })
       handlers.onPasteGrid(grid, display, cols, r, c)
     }
     document.addEventListener('mousedown', onDown)
@@ -803,7 +859,27 @@ export function TableView({
     }
   }, [cols, display, handlers])
 
-  const visible = display.slice(win.start, win.end)
+  const above = held >= 0 && held < win.start
+  const below = held >= win.end
+  const drawn = (above || below ? [held] : []).concat(Array.from({ length: Math.max(0, Math.min(win.end, display.length) - win.start) }, (_, i) => win.start + i))
+  if (below) drawn.push(drawn.shift()!)
+
+  // Inside a page the button stands under the table and shows on hover (index.css .nd-dbview): in the frame
+  // its hidden line would look like an empty row.
+  const embedded = !!useContext(CollectionEmbedContext) && !readOnly
+  const endsAtRows = readOnly || embedded
+  const newRow = (
+    <button
+      type="button"
+      onClick={onCreateRow}
+      disabled={creatingRow}
+      data-print-hide
+      data-new-row
+      className="nd-grid-new"
+    >
+      <PlusIcon size={15} /> {t('table.newRow')}
+    </button>
+  )
 
   return (
     <InGridContext.Provider value={true}>
@@ -815,6 +891,14 @@ export function TableView({
         aria-multiselectable="true"
         aria-readonly={readOnly || undefined}
         onKeyDown={onGridKeyDown}
+        onFocus={(e) => {
+          const at = (e.target as HTMLElement).closest<HTMLElement>('[data-cell]')?.dataset.cell
+          if (windowed) setHeldId((at && display[Number(at.split(':')[0])]?.id) || null)
+        }}
+        onBlur={(e) => {
+          // another window in front takes the focus from the page, not from the cell
+          if (heldId && !e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.contains(document.activeElement)) setHeldId(null)
+        }}
       >
         {/* Header in its own strip: sticky to the page while the rows scroll under it. It cannot sit in
             the rows' horizontal scroller (overflow-x makes that the sticky container, which never scrolls
@@ -831,14 +915,14 @@ export function TableView({
           <div
             role="row"
             aria-rowindex={1}
-            className="grid overflow-clip rounded-t-[var(--radius-md)] border border-line bg-side/40 text-xs font-medium text-sub"
+            className="nd-grid-head grid overflow-clip"
             style={{ ...gridStyle, minWidth: gridMinWidth }}
           >
             <div
               data-col={0}
               role="columnheader"
               aria-colindex={1}
-              className="relative flex min-w-0 items-center border-r border-line/60 px-2.5 py-1.5"
+              className="relative flex min-w-0 items-center px-2 py-1.5 pointer-coarse:min-h-11"
             >
               <span className="truncate">{t('table.title')}</span>
               {resizeHandle(0, t('table.title'))}
@@ -855,10 +939,10 @@ export function TableView({
                   role="columnheader"
                   aria-colindex={ci + 2}
                   aria-sort={s ? (s.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                  className="relative flex min-w-0 border-r border-line/60"
+                  className="relative flex min-w-0"
                 >
                   {setupLocked ? (
-                    <div className="flex min-w-0 flex-1 items-center gap-1 px-2.5 py-1.5">
+                    <div className={`flex min-w-0 flex-1 items-center gap-1 px-2 py-1.5 ${endsAtRight(f) ? 'justify-end' : ''}`}>
                       <span className="truncate">{f.name}</span>
                       {s && (s.dir === 'asc' ? <ArrowUpIcon size={12} className="shrink-0 text-accent" /> : <ArrowDownIcon size={12} className="shrink-0 text-accent" />)}
                     </div>
@@ -866,7 +950,7 @@ export function TableView({
                     <button
                       type="button"
                       onClick={() => toggleSort(f.id)}
-                      className="flex min-w-0 flex-1 items-center gap-1 px-2.5 py-1.5 text-left hover:bg-hover"
+                      className={`flex min-w-0 flex-1 items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1.5 -outline-offset-2 hover:bg-hover hover:text-ink ${endsAtRight(f) ? 'justify-end' : 'text-left'}`}
                       title={t('table.clickToSort')}
                     >
                       <span className="truncate">{f.name}</span>
@@ -887,7 +971,7 @@ export function TableView({
                   aria-label={t('fields.title')}
                   title={t('fields.title')}
                   data-print-hide
-                  className="flex w-full items-center justify-center py-1.5 hover:bg-hover hover:text-ink"
+                  className="flex w-full items-center justify-center rounded-[var(--radius-sm)] py-1.5 -outline-offset-2 hover:bg-hover hover:text-ink"
                 >
                   <PlusIcon size={15} />
                 </button>
@@ -903,56 +987,44 @@ export function TableView({
             if (headScrollRef.current) headScrollRef.current.scrollLeft = e.currentTarget.scrollLeft
           }}
         >
-          {/* The outer corners are round (the header has the top two); the cells stay square, so what is
-              outside a corner is cut off here. The border is on the content, not on the scroller, which runs
-              out into the page's margins. Read-only: no "new row" line at the end, so the last row meets the
-              corner. Its line would double the border, and its first cell follows the curve: the selection
-              and the focus ring stay whole. */}
-          <div className="overflow-clip rounded-b-[var(--radius-md)] border border-t-0 border-line" style={{ minWidth: gridMinWidth }}>
+          {/* the width is on the content, not on the scroller, which runs out into the page's margins */}
+          <div className="pt-0.5" style={{ minWidth: gridMinWidth }}>
             {/* rows */}
             <div
               ref={listRef}
               role="rowgroup"
-              className={readOnly ? '[&>:last-child]:border-b-0 [&>:last-child>:first-child]:rounded-bl-[calc(var(--radius-md)-1px)]' : undefined}
-              style={{ paddingTop: win.padTop, paddingBottom: win.padBottom }}
+              style={{ paddingTop: above ? held * rowH : win.padTop, paddingBottom: below ? (display.length - held - 1) * rowH : win.padBottom }}
             >
-              {visible.map((row, i) => (
+              {drawn.map((i) => (
                 <TableRow
-                  key={row.id}
-                  row={row}
-                  rowIndex={win.start + i}
+                  key={display[i].id}
+                  row={display[i]}
+                  rowIndex={i}
+                  gap={i === held && above ? (win.start - held - 1) * rowH : 0}
+                  gapBefore={i === held && below ? (held - win.end) * rowH : 0}
                   cols={cols}
                   gridStyle={gridStyle}
                   handlers={handlers}
-                  fixed={fixed}
                   sel={sel}
-                  tabCell={tabPos.r === win.start + i ? tabPos.c : null}
+                  tabCell={tabPos.r === i ? tabPos.c : null}
                   onCellDown={onCellDown}
-                  tree={rowTree(row)}
+                  onAsked={onAsked}
+                  tree={rowTree(display[i])}
                 />
               ))}
             </div>
 
-            {display.length === 0 && (
-              <div className={`px-3 py-4 text-sm text-sub ${readOnly ? '' : 'border-b border-line/60'}`}>
+            {rows.length === 0 && empty}
+            {display.length === 0 && !(rows.length === 0 && empty) && (
+              <div className="px-2 py-3 text-sm text-sub">
                 {rows.length === 0 ? t('table.noRows') : t('table.noMatches')}
               </div>
             )}
 
-            {/* new row */}
-            {!readOnly && (
-              <button
-                type="button"
-                onClick={onCreateRow}
-                disabled={creatingRow}
-                data-print-hide
-                className="flex w-full items-center gap-1.5 px-2.5 py-2 text-left text-sm text-sub hover:bg-hover hover:text-ink disabled:opacity-60"
-              >
-                <PlusIcon size={15} /> {t('table.newRow')}
-              </button>
-            )}
+            {!endsAtRows && !(rows.length === 0 && empty) && newRow}
           </div>
         </div>
+        {embedded && newRow}
       </div>
     </InGridContext.Provider>
   )

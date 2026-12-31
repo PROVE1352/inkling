@@ -28,11 +28,15 @@ import { NotificationBell } from './NotificationBell'
 import { SearchModal, type SearchMode } from './SearchModal'
 import { ConfirmDialog } from './ConfirmDialog'
 import { OfflineBanner } from '../lib/offline/OfflineBanner'
+import { OfflineUploads } from '../lib/offline/OfflineUploads'
+import { QuickNoteHost } from './quickNote/QuickNote'
 import { EmailVerifyBanner } from './EmailVerifyBanner'
 import { AdminStatusBanner } from '../status/AdminStatusBanner'
 import { TwoFactorBanner, TwoFactorGate, useTwoFactorRequiredListener } from './TwoFactorRequired'
 import { useAppCommands } from './appCommands'
 import { useVoteNotice } from '../lib/votesApi'
+import { refreshSight } from '../rolesApi'
+import { announce, INBOX, refresh, watchNotices } from '../lib/liveNotices'
 import { CommandPalette } from './CommandPalette'
 import { ShortcutsModal } from './ShortcutsModal'
 import { TemplateGalleryModal } from './TemplateGalleryModal'
@@ -48,6 +52,8 @@ import { AccountExpiry } from './AccountExpiry'
 
 export type LayoutContext = {
   onToggleSidebar: () => void
+  /** put away on a wide window; under the md breakpoint it is a drawer and never stands open beside the screen */
+  sidebarCollapsed: boolean
   openSearch: (q?: string, mode?: SearchMode) => void
 }
 
@@ -89,13 +95,15 @@ function InboxRealtime({ userId }: { userId: string }) {
           try {
             const msg = JSON.parse(payload)
             if (msg?.t === 'votes' && typeof msg.id === 'string') voteNotice(msg.id) // docs/adr/2904-*
+            // a role or a limit changed what this person sees (docs/adr/3015-*); not everyone at the same instant
+            if (msg?.t === 'access' && typeof msg.workspaceId === 'string') window.setTimeout(() => refreshSight(queryClient, msg.workspaceId), Math.random() * 300)
             if (msg?.t === 'notifications') {
-              queryClient.invalidateQueries({ queryKey: qk.notifications })
+              announce(INBOX, 'notifications')
               // A reply in a followed thread or a Later reminder (docs/adr/1411-*, 1412-*): badges in the sidebar.
-              queryClient.invalidateQueries({ queryKey: ['threads'] })
+              announce(INBOX, 'threads')
               // threads read by being seen (docs/adr/2653-*): nothing new for the two lists below
               if (msg.read === true) return
-              queryClient.invalidateQueries({ queryKey: ['later'] })
+              announce(INBOX, 'later')
               // It may be a "you were added to a workspace" notification → refresh the switcher list too
               queryClient.invalidateQueries({ queryKey: qk.workspaces })
             }
@@ -109,8 +117,17 @@ function InboxRealtime({ userId }: { userId: string }) {
         doc.destroy()
       }
     })
+    // What the server announces on this channel, by a message for one thing or by its watch (docs/adr/3125-*):
+    // both within a moment are one question.
+    const off = [
+      // also in a hidden tab, as ever: a message for the person
+      watchNotices(queryClient, INBOX, 'notifications', () => refresh(queryClient, qk.notifications, false)),
+      watchNotices(queryClient, INBOX, 'threads', () => refresh(queryClient, ['threads'])),
+      watchNotices(queryClient, INBOX, 'later', () => refresh(queryClient, ['later'])),
+    ]
     return () => {
       cancelled = true
+      for (const f of off) f()
       cleanup?.()
     }
   }, [userId, queryClient, voteNotice])
@@ -331,7 +348,7 @@ export function AppLayout() {
           <AppErrorBoundary inline resetKey={location.pathname}>
             <Outlet
               context={
-                { onToggleSidebar, openSearch } satisfies LayoutContext
+                { onToggleSidebar, sidebarCollapsed: collapsed, openSearch } satisfies LayoutContext
               }
             />
           </AppErrorBoundary>
@@ -372,6 +389,8 @@ export function AppLayout() {
       <ShortcutsModal open={helpOpen} onClose={() => setHelpOpen(false)} />
       <ConfirmDialog />
       <OnboardingHost wsId={wsId} />
+      <OfflineUploads />
+      <QuickNoteHost wsId={wsId} />
       <ToastContainer />
     </div>
     </AppDnd>

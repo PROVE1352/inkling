@@ -236,6 +236,166 @@ describe('[db] workspace list: groups, archive and the default search scope', { 
       await archive(me, gamma.id, false)
     })
 
+    describe('groups inside groups (docs/adr/3171-*)', () => {
+      let u: U
+      const ws: Record<string, { id: string }> = {}
+      const id: Record<string, string> = {}
+      const nameOf = (gid: string | undefined) => Object.keys(id).find((k) => id[k] === gid)
+      const make = async (name: string, parent?: string) => {
+        const r = await asCookie(u, 'POST', '/me/workspace-groups', { name, ...(parent ? { parentId: id[parent] } : {}) })
+        assert.equal(r.statusCode, 200, r.body)
+        const g = (r.json() as { group: { id: string; parentId?: string } }).group
+        id[name] = g.id
+        assert.equal(g.parentId, parent ? id[parent] : undefined)
+      }
+      const order = (parent: string | null | undefined, names: string[]) =>
+        asCookie(u, 'PUT', '/me/workspace-groups/order', { ids: names.map((n) => id[n]), ...(parent === undefined ? {} : { parentId: parent && id[parent] }) })
+      type G = { id: string; parentId?: string }
+      /** "A -A1 --A1x B": the list as it is answered */
+      const tree = async () => {
+        const { groups } = (await asCookie(u, 'GET', '/me/workspace-groups')).json() as { groups: G[] }
+        const depth = (g: G): number => (g.parentId ? 1 + depth(groups.find((x) => x.id === g.parentId)!) : 0)
+        return groups.map((g) => '-'.repeat(depth(g)) + nameOf(g.id)).join(' ')
+      }
+      type Listing = { archived?: true; groupId?: string; group?: string; groupPath?: string; position?: number }
+      const listing = async (name: string) =>
+        ((await asCookie(u, 'GET', '/workspaces')).json() as { workspaces: { id: string; listing?: Listing }[] }).workspaces.find((w) => w.id === ws[name].id)!.listing
+      const into = async (group: string | null, names: string[]) =>
+        assert.equal((await asCookie(u, 'PUT', '/me/workspace-order', { groupId: group && id[group], ids: names.map((n) => ws[n].id) })).statusCode, 204)
+
+      before(async () => {
+        u = await h.makeUser('Nester')
+        for (const n of ['one', 'two', 'three', 'four']) ws[n] = await h.makeWorkspace(u, [], `Nest ${n}`)
+        await make('A')
+        await make('B')
+        await make('A1', 'A')
+        await make('A2', 'A')
+        await make('A1x', 'A1')
+      })
+
+      it('made inside another one, listed under it, with the path in the listing and in list_workspaces', async () => {
+        assert.equal(await tree(), 'A -A1 --A1x -A2 B')
+        await into('A', ['one'])
+        await into('A1', ['two'])
+        await into('A1x', ['three', 'four'])
+        assert.deepEqual(await listing('one'), { groupId: id.A, group: 'A', position: 0 })
+        assert.deepEqual(await listing('three'), { groupId: id.A1x, group: 'A1x', groupPath: 'A / A1 / A1x', position: 0 })
+        const theirs = await h.connectMcp(app, u, await h.mintToken(u))
+        try {
+          const t = (await theirs.tool('list_workspaces')).text
+          assert.match(t, new RegExp(`"id":\\s*"${ws.three.id}"[^}]*"group":\\s*"A / A1 / A1x"`))
+          assert.match(t, new RegExp(`"id":\\s*"${ws.one.id}"[^}]*"group":\\s*"A"`))
+        } finally {
+          await theirs.close()
+        }
+      })
+
+      it('no fourth level, not into itself or into what is inside it, and a refused move changes nothing', async () => {
+        assert.equal((await asCookie(u, 'POST', '/me/workspace-groups', { name: 'deep', parentId: id.A1x })).statusCode, 400)
+        for (const [parent, moved] of [['A', 'A'], ['A1', 'A'], ['A1x', 'A'], ['A1x', 'B'], ['B', 'A']] as const) {
+          assert.equal((await order(parent, [moved])).statusCode, 400, `${moved} into ${parent}`)
+        }
+        assert.equal(await tree(), 'A -A1 --A1x -A2 B')
+      })
+
+      it('moves with what is inside it; the others there follow; without parentId (an older tab) only the order changes', async () => {
+        assert.equal((await order('B', ['A1'])).statusCode, 200)
+        assert.equal(await tree(), 'A -A2 B -A1 --A1x')
+        assert.equal((await order(null, ['B', 'A'])).statusCode, 200)
+        assert.equal(await tree(), 'B -A1 --A1x A -A2')
+        assert.equal((await order(undefined, ['A2', 'A', 'A1x', 'B', 'A1'])).statusCode, 200)
+        assert.equal(await tree(), 'A -A2 B -A1 --A1x')
+        assert.equal((await order('A', ['A1', 'A2'])).statusCode, 200)
+        assert.equal(await tree(), 'A -A1 --A1x -A2 B')
+        assert.equal((await listing('three'))!.groupPath, 'A / A1 / A1x')
+        // stored so that the plain order of a server without parents is the same list
+        const rows = await db.select().from(schema.workspaceListGroups).where(eq(schema.workspaceListGroups.userId, u.id))
+        assert.deepEqual(rows.sort((a, b) => a.position - b.position).map((r) => r.name), ['A', 'A1', 'A1x', 'A2', 'B'])
+      })
+
+      it("another person's group is not found, as the parent and as what is moved", async () => {
+        const theirs = ((await asCookie(mate, 'POST', '/me/workspace-groups', { name: 'Theirs' })).json() as { group: { id: string } }).group.id
+        assert.equal((await asCookie(u, 'POST', '/me/workspace-groups', { name: 'x', parentId: theirs })).statusCode, 404)
+        assert.equal((await asCookie(u, 'PUT', '/me/workspace-groups/order', { ids: [id.B], parentId: theirs })).statusCode, 404)
+        assert.equal((await asCookie(u, 'PUT', '/me/workspace-groups/order', { ids: [theirs], parentId: id.B })).statusCode, 404)
+        assert.equal((await asCookie(u, 'DELETE', `/me/workspace-groups/${theirs}`)).statusCode, 404)
+        const [g] = await db.select().from(schema.workspaceListGroups).where(eq(schema.workspaceListGroups.id, theirs))
+        assert.equal(g.parentId, null)
+        await asCookie(mate, 'DELETE', `/me/workspace-groups/${theirs}`)
+        assert.equal(await tree(), 'A -A1 --A1x -A2 B')
+      })
+
+      it('archive all takes the groups inside along, and brings them back', async () => {
+        await into('B', ['one'])
+        assert.deepEqual((await asCookie(u, 'POST', `/me/workspace-groups/${id.A}/archive`, { archived: true })).json(), { count: 3 })
+        assert.deepEqual([(await listing('two'))!.archived, (await listing('three'))!.archived, (await listing('one'))!.archived], [true, true, undefined])
+        assert.deepEqual((await asCookie(u, 'POST', `/me/workspace-groups/${id.A1}/archive`, { archived: false })).json(), { count: 3 })
+        assert.equal((await listing('four'))!.archived, undefined)
+        await into('A', ['one'])
+      })
+
+      it('two moves at the same moment cannot put two groups into each other, nor make a fourth level', async () => {
+        for (let i = 0; i < 6; i++) {
+          await order(null, ['A', 'B'])
+          // A holds two levels: at most one of these fits, whichever comes first
+          await order(null, ['A', 'A1', 'A2', 'B'])
+          const [x, y] = await Promise.all([order('B', ['A']), order('A', ['B'])])
+          assert.deepEqual([x.statusCode, y.statusCode].sort(), [200, 400], `${x.body} ${y.body}`)
+          assert.match(await tree(), /(^| )(A -B|B -A)( |$)/)
+        }
+        await order(null, ['A', 'B', 'A1', 'A2'])
+        const deep = await Promise.all([order('A', ['B']), order('B', ['A1'])])
+        // A1 holds A1x: under B it is the second and third level, so B may not go into A any more
+        assert.deepEqual(deep.map((r) => r.statusCode).sort(), [200, 400])
+        await order(null, ['A', 'B'])
+        await order('A', ['A1', 'A2'])
+        assert.equal(await tree(), 'A -A1 --A1x -A2 B')
+      })
+
+      it('made, moved and deleted at the same moment: every answer is a plain one and no workspace leaves the list', async () => {
+        await make('T', 'A')
+        await into('T', ['four'])
+        const all = await Promise.all([
+          asCookie(u, 'DELETE', `/me/workspace-groups/${id.T}`),
+          asCookie(u, 'POST', '/me/workspace-groups', { name: 'inT', parentId: id.T }),
+          order('T', ['B']),
+        ])
+        assert.equal(all[0].statusCode, 204)
+        for (const r of all.slice(1)) assert.ok([200, 404].includes(r.statusCode), r.body)
+        assert.equal((await listing('four'))!.groupId, id.A)
+        const made = all[1].statusCode === 200 ? (all[1].json() as { group: { id: string } }).group.id : null
+        const groups = ((await asCookie(u, 'GET', '/me/workspace-groups')).json() as { groups: G[] }).groups
+        if (made) {
+          assert.equal(groups.find((g) => g.id === made)!.parentId, id.A)
+          await asCookie(u, 'DELETE', `/me/workspace-groups/${made}`)
+        }
+        assert.ok(groups.some((g) => g.id === id.B))
+        await order(null, ['A', 'B'])
+        assert.equal(await tree(), 'A -A1 --A1x -A2 B')
+      })
+
+      it('deleted: what is inside goes up one level, in its place; at the top the workspaces are ungrouped', async () => {
+        await into('A', ['one', 'four'])
+        await asCookie(u, 'PATCH', `/me/workspaces/${ws.two.id}/listing`, { archived: true })
+        assert.equal((await asCookie(u, 'DELETE', `/me/workspace-groups/${id.A1}`)).statusCode, 204)
+        assert.equal(await tree(), 'A -A1x -A2 B')
+        assert.deepEqual(await listing('two'), { archived: true, groupId: id.A, group: 'A', position: 2 })
+        assert.deepEqual(await listing('three'), { groupId: id.A1x, group: 'A1x', groupPath: 'A / A1x', position: 0 })
+        assert.equal((await asCookie(u, 'DELETE', `/me/workspace-groups/${id.A}`)).statusCode, 204)
+        assert.equal(await tree(), 'A1x A2 B')
+        assert.deepEqual([(await listing('one'))!.groupId, (await listing('two'))!.archived], [undefined, true])
+        assert.deepEqual([(await listing('one'))!.position, (await listing('four'))!.position, (await listing('two'))!.position], [0, 1, 2])
+        assert.deepEqual(await listing('three'), { groupId: id.A1x, group: 'A1x', position: 0 })
+      })
+
+      it('a server without parents deletes a group: the ones inside stay, at the top', async () => {
+        await order('B', ['A1x'])
+        await db.delete(schema.workspaceListGroups).where(eq(schema.workspaceListGroups.id, id.B))
+        assert.deepEqual((await tree()).split(' ').sort(), ['A1x', 'A2'])
+        assert.equal((await listing('three'))!.group, 'A1x')
+      })
+    })
+
     it("another person's groups do not exist for you; tokens cannot change the list; bad input is refused", async () => {
       const theirs = ((await asCookie(mate, 'POST', '/me/workspace-groups', { name: 'Mine' })).json() as { group: { id: string } }).group.id
       assert.equal((await asCookie(me, 'PATCH', `/me/workspace-groups/${theirs}`, { name: 'Taken' })).statusCode, 404)

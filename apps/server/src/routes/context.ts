@@ -25,13 +25,16 @@ import { semanticExtraLists, semanticOn } from '../context/semanticFind'
 import { estimateTokens, truncateToTokens } from '../context/tokens'
 import { db } from '../db/index'
 import { pageDocs } from '../db/schema'
+import { fromBodySchema, resolveSources, staleSources, storeSectionBasis } from '../basis'
 import { badRequest, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { requestLocale } from '../i18n'
 import { liveDocState } from '../liveConnections'
-import { blocksToMarkdown, stateToBlocks, stripFrontmatter } from '../md/convert'
+import { stripFrontmatter } from '../md/convert'
+import { stateMarkdown } from '../md/stateMarkdown'
 import { exportPageCanvas, exportPageMd } from '../md/exporter'
-import { findVisiblePage, pageColumns, visibleTo } from '../pageDto'
+import { findVisiblePage, pageColumns, storedBytes, visibleTo } from '../pageDto'
+import { chargePage, PAGE_UNIT_BYTES, SECTION_WRITES } from '../requestLimit'
 import type { PageRow } from '../pageDto'
 import { pages } from '../db/schema'
 import { liveWorkspace } from '../workspaceLive'
@@ -60,7 +63,7 @@ const queryText = z.string().trim().min(1).max(300)
 const contextQuerySchema = z.object({
   // one value: a string (the single-query answer, unchanged); repeated: an array (docs/adr/1720-*)
   q: z.union([queryText, z.array(queryText).min(1).max(2 * MAX_QUERIES)]),
-  workspaceId: z.uuid().optional(),
+  workspaceId: z.uuid().toLowerCase().optional(),
   budget: z.coerce.number().int().min(1).max(MAX_BUDGET).optional(),
 })
 
@@ -77,7 +80,7 @@ const readQuerySchema = z.object({
   ids: z
     .string()
     .transform((s) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))])
-    .pipe(z.array(z.uuid()).min(1).max(READ_PAGES_MAX)),
+    .pipe(z.array(z.uuid().toLowerCase()).min(1).max(READ_PAGES_MAX)),
   // 30,000 was the limit until 0.29: still taken from older clients, and answered with what fits the new one
   budget: z.coerce.number().int().min(200).max(30_000).optional().transform((b) => b && Math.min(b, READ_PAGES_MAX_BUDGET)),
   // 1: a page too long for its share of the budget comes as its outline (docs/adr/2640-*)
@@ -247,7 +250,7 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
     }
   })
 
-  app.get('/pages/read', { preHandler: requireUser }, async (req) => {
+  app.get('/pages/read', { preHandler: requireUser }, async (req, reply) => {
     const user = getUser(req)
     const { ids, budget: b, known, outline } = readQuerySchema.parse(req.query)
     const budget = b ?? READ_PAGES_DEFAULT_BUDGET
@@ -266,10 +269,14 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
     const member = new Set(await memberWorkspaceIds(user.id))
     const byId = new Map(rows.filter((r) => member.has(r.workspaceId)).map((r) => [r.id, r]))
     const docIds = [...byId.values()].filter((p) => p.kind === 'doc').map((p) => p.id)
-    const states = docIds.length
-      ? await db.select({ pageId: pageDocs.pageId, state: pageDocs.state }).from(pageDocs).where(inArray(pageDocs.pageId, docIds))
-      : []
-    const stateById = new Map(states.map((s) => [s.pageId, s.state]))
+    // The open documents first: one that closes meanwhile is stored by then, the other way round its last words would be missing.
+    const stateById = new Map<string, Uint8Array>()
+    for (const id of docIds) {
+      const live = liveDocState(id)
+      if (live) stateById.set(id, live)
+    }
+    const closed = docIds.filter((id) => !stateById.has(id))
+    if (closed.length) for (const s of await db.select({ pageId: pageDocs.pageId, state: pageDocs.state }).from(pageDocs).where(inArray(pageDocs.pageId, closed))) stateById.set(s.pageId, s.state)
 
     let left = budget
     const out: {
@@ -290,9 +297,10 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
     const unchanged: { id: string; title: string; kind: string; updatedAt: string; version: string }[] = []
     const readBody = async (page: (typeof rows)[number]): Promise<string> => {
       if (page.kind === 'doc') {
-        const live = liveDocState(page.id)
-        const st = live ?? stateById.get(page.id)
-        return st ? (await blocksToMarkdown(stateToBlocks(st), { assetMode: 'absolute', notation: 'agent' })).markdown : ''
+        const st = stateById.get(page.id)
+        // large ones as in read_page; the small ones of a list are covered by the limit of requests (docs/adr/3060-*)
+        if (st && st.length >= PAGE_UNIT_BYTES) chargePage(req, reply, user, 'read', st.length)
+        return st ? stateMarkdown(st, 'agent') : ''
       }
       if (page.kind === 'canvas') return (await exportPageCanvas(page, user.id)).body
       // agent notation as read_page's export (docs/adr/1500-*), so both print the same page version (1540)
@@ -389,12 +397,15 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
 
   app.post(
     '/pages/:id/section',
-    { preHandler: requireUser, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    { preHandler: requireUser, config: { rateLimit: SECTION_WRITES } },
     async (req, reply) => {
       const user = getUser(req)
       const id = idParam(req.params)
       const body = patchBodySchema.parse(req.body)
+      const { from } = fromBodySchema.parse(req.body) // docs/adr/3160-*
+      const whole = body.mode === 'replace' && body.find === undefined
       const page = await guardPage(id, user.id)
+      chargePage(req, reply, user, 'section', await storedBytes(id))
       // Role + access version, kept for the write gate below (docs/adr/1071-*, 1150-*).
       const access = await pageAccess(db, id, user.id)
       if (!access) throw notFound()
@@ -422,6 +433,7 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
       if (suggestion) return reply.code(202).send({ suggestion })
       if (page.kind !== 'doc') throw badRequest('Only document pages have editable sections')
 
+      const sources = await resolveSources(user, from, (bytes) => chargePage(req, reply, user, 'read', bytes), page.id)
       // The patch itself (snapshot, echo, gate, rename follow-up, conflict) is shared with
       // accepting a suggestion (context/sectionWrite.ts, docs/adr/1533-*).
       const r = await patchSectionAs(user, page, access, body, () => requestLocale(req, user.id))
@@ -432,7 +444,8 @@ export async function registerContextRoutes(app: FastifyInstance): Promise<void>
         if (cur) await recordTokenRead(user.tokenId, [page.id], [{ pageId: page.id, anchor: cur.anchor }])
         return reply.code(409).send(r.body)
       }
-      return r.body
+      const kept = from ? await storeSectionBasis(user, page.id, r.written.map((w) => ({ ...w, replaced: whole })), from, sources) : {}
+      return { ...r.body, ...staleSources(sources), ...kept }
     },
   )
 

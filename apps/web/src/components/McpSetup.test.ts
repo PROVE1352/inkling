@@ -38,7 +38,7 @@ describe('McpSetup', () => {
 
   it('a token just made switches the settings to it, filled in, without choosing token sign-in first', () => {
     const html = render({ secret })
-    assert.match(html, /class="mt-0.5" name="mcp-auth" checked=""\/>\<span class="flex min-w-0 flex-col"><span class="font-medium text-ink">Agent connection token/)
+    assert.match(html, /name="mcp-auth" checked=""\/><span[^>]*><span>Agent connection token/)
     assert.match(configText(html), new RegExp(`--header 'Authorization: Bearer ${secret}'$`))
     assert.match(html, /Filled in with the token you just created/)
   })
@@ -82,7 +82,7 @@ describe('McpSetup', () => {
     const html = render({ initial: { client: 'vscode' } })
     assert.match(html, /<pre class="[^"]*overflow-auto[^"]*whitespace-pre/)
     assert.match(html, /data-testid="mcp-setup"/)
-    assert.match(html, /class="flex min-w-0 flex-col gap-3/)
+    assert.match(html, /<section class="min-w-0" data-testid="mcp-setup"/)
   })
 
   it('local http opens the help, https leaves it closed', () => {

@@ -155,7 +155,7 @@ describe('[db] 0.18 integration: automations, web push and archived workspaces',
 
   it('the outbox reports the push and automation topics next to the others', async () => {
     const pending = await outbox.pendingOutbox()
-    assert.deepEqual(Object.keys(pending).sort(), ['automation', 'change', 'notify', 'push', 'slack', 'webhook'])
+    assert.deepEqual(Object.keys(pending).sort(), ['automation', 'change', 'history', 'notify', 'push', 'slack', 'webhook'])
     assert.ok(outbox.OUTBOX_TOPICS.includes('push') && outbox.OUTBOX_TOPICS.includes('automation'))
   })
 })

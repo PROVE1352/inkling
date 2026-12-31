@@ -71,7 +71,7 @@ export const createRowTemplateSchema = z.object({
   title: z.string().max(300).optional(),
   props: rowTemplatePropsSchema.optional(),
   /** Start from an existing row of this collection: its body and property values are copied. */
-  fromRowId: z.uuid().optional(),
+  fromRowId: z.uuid().toLowerCase().optional(),
   isDefault: z.boolean().optional(),
 })
 export type CreateRowTemplateInput = z.infer<typeof createRowTemplateSchema>
@@ -104,7 +104,7 @@ export type UpdateRowTemplateInput = z.infer<typeof updateRowTemplateSchema>
  * over the template's defaults (board column, calendar date, explicit values).
  */
 export const createRowSchema = z.object({
-  template: z.uuid().nullable().optional(),
+  template: z.uuid().toLowerCase().nullable().optional(),
   /** Row title. Empty or missing → the template's title pattern. */
   title: z.string().max(300).optional(),
   props: z.record(z.string().max(40), z.unknown()).optional(),

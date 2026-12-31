@@ -3,7 +3,9 @@ import type { SuggestionDTO, SuggestionHunkDTO, SuggestionMergeDTO } from '@inkl
 import { ApiError } from '../api'
 import { useT } from '../i18n'
 import type { TKey } from '../i18n'
+import { relativeTime } from '../lib/time'
 import { toast } from '../lib/toast'
+import { DECIDE_BAR } from './ui/decide'
 import { useDecideSuggestion, usePageSuggestionHistory, usePageSuggestions } from '../suggestionsApi'
 import { DiffView } from './DiffView'
 import { Modal } from './Modal'
@@ -18,7 +20,7 @@ import { EditIcon } from './Icons'
 
 export const OPEN_SUGGESTIONS_EVENT = 'inkling:open-suggestions'
 
-const MODE_LABEL: Record<SuggestionDTO['mode'], TKey> = {
+export const MODE_LABEL: Record<SuggestionDTO['mode'], TKey> = {
   replace: 'suggestions.mode.replace',
   append: 'suggestions.mode.append',
   prepend: 'suggestions.mode.prepend',
@@ -51,9 +53,9 @@ export function SuggestionsNotice({ pageId }: { pageId: string }) {
         <div
           role="note"
           data-testid="suggestions-notice"
-          className="mb-2 flex items-center gap-2 rounded-md border border-accent/30 bg-accent/5 px-2.5 py-1 text-xs text-ink"
+          className="mb-2 flex items-center gap-2 rounded-md border border-transparent bg-hover px-2.5 py-1 text-xs text-ink"
         >
-          <EditIcon size={14} className="shrink-0 text-accent" />
+          <EditIcon size={14} className="shrink-0 text-sub" />
           <span className="min-w-0 flex-1">
             {list.length === 1 ? t('suggestions.noticeOne') : t('suggestions.notice', { count: list.length })}
           </span>
@@ -63,7 +65,7 @@ export function SuggestionsNotice({ pageId }: { pageId: string }) {
               setFocus(null)
               setOpen(true)
             }}
-            className="shrink-0 rounded px-1.5 py-0.5 font-medium text-accent transition-colors duration-150 hover:bg-hover"
+            className="nd-tap shrink-0 rounded px-1.5 py-0.5 font-medium text-accent transition-colors duration-150 hover:bg-hover"
           >
             {t('suggestions.review')}
           </button>
@@ -80,7 +82,7 @@ function SuggestionTabs({ pageId, focus, onEmpty }: { pageId: string; focus: str
   const t = useT()
   const [tab, setTab] = useState<'open' | 'history'>('open')
   const tabClass = (on: boolean) =>
-    `rounded-md px-2.5 py-1 text-xs transition-colors duration-150 ${on ? 'bg-hover font-medium text-ink' : 'text-sub hover:text-ink'}`
+    `nd-tap rounded-md px-2.5 py-1 text-[0.8125rem] transition-colors duration-150 ${on ? 'bg-hover font-medium text-ink' : 'text-sub hover:text-ink'}`
   return (
     <div className="flex flex-col gap-3">
       <div role="tablist" className="flex gap-1">
@@ -111,13 +113,13 @@ function SuggestionHistory({ pageId }: { pageId: string }) {
   const done = (q.data?.suggestions ?? []).filter((s) => s.status !== 'open')
   if (!done.length) return <p className="text-xs text-sub">{t('suggestions.historyEmpty')}</p>
   return (
-    <ul className="flex max-h-[60vh] flex-col divide-y divide-line overflow-y-auto rounded-md border border-line" data-testid="suggestions-history">
+    <ul className="nd-scroll -mx-2 flex max-h-[60vh] flex-col" data-testid="suggestions-history">
       {done.map((s) => (
-        <li key={s.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 py-2 text-xs">
+        <li key={s.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-2 py-2 text-xs">
           <span className="font-medium text-ink">{s.anchor === '' ? t('suggestions.wholePage') : s.headingPath || t('suggestions.intro')}</span>
           <span className="text-sub">· {t(MODE_LABEL[s.mode])}</span>
           <span className="text-sub">· {s.via ? t('suggestions.by', { name: s.author.name, client: s.via }) : s.author.name}</span>
-"          <span
+          <span
             className={`ml-auto rounded px-1.5 py-0.5 ${s.status === 'accepted' || s.status === 'accepted_partial' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-hover text-sub'}`}
           >
             {statusText(t, s)}
@@ -151,11 +153,11 @@ function SuggestionList({ pageId, focus, onEmpty }: { pageId: string; focus: str
   if (q.isLoading) return <Spinner size={16} />
   if (q.isError) return <p className="text-xs text-sub">{t('suggestions.loadError')}</p>
   const list = q.data?.suggestions ?? []
-  if (!list.length) return <p className="text-xs text-sub">{t('suggestions.empty')}</p>
+  if (!list.length) return <p className="text-sm text-sub">{t('suggestions.empty')}</p>
   // the section that was clicked first, the rest in the server's order
   const sorted = focus ? [...list.filter((s) => s.blockId === focus), ...list.filter((s) => s.blockId !== focus)] : list
   return (
-    <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto pr-1" data-testid="suggestions-list">
+    <div className="-mx-2 flex max-h-[70dvh] flex-col gap-3 overflow-y-auto max-sm:max-h-[calc(100dvh-11rem)]" data-testid="suggestions-list">
       {!q.data?.canDecide && <p className="text-xs text-sub">{t('suggestions.cannotDecide')}</p>}
       {sorted.map((s) => (
         <SuggestionItem key={s.id} s={s} pageId={pageId} canDecide={!!q.data?.canDecide} onDone={list.length === 1 ? onEmpty : undefined} />
@@ -218,14 +220,15 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
     else run('accept', !!p?.changed || confirming)
   }
   return (
-    <section className="flex flex-col gap-2 rounded-md border border-line p-3" data-testid="suggestion-item" data-suggestion-id={s.id}>
-      <header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
-        <span className="font-medium text-ink">{where}</span>
-        <span className="text-sub">· {t(MODE_LABEL[s.mode])}</span>
-        <span className="ml-auto text-sub">
-          {s.via ? t('suggestions.by', { name: s.author.name, client: s.via }) : s.author.name} ·{' '}
-          {new Date(s.createdAt).toLocaleString()}
-        </span>
+    <section className="flex flex-col gap-2 rounded-lg bg-hover p-3.5" data-testid="suggestion-item" data-suggestion-id={s.id}>
+      {/* where and what first; who and when is a line under it */}
+      <header className="flex flex-col gap-0.5">
+        <h3 className="text-sm font-medium text-ink">
+          {where} <span className="font-normal text-sub">· {t(MODE_LABEL[s.mode])}</span>
+        </h3>
+        <p className="text-xs text-sub" title={new Date(s.createdAt).toLocaleString()}>
+          {s.via ? t('suggestions.by', { name: s.author.name, client: s.via }) : s.author.name} · {relativeTime(s.createdAt)}
+        </p>
       </header>
       {s.origin === 'lock' && !s.reviewReason && !s.autoAt && <p className="text-xs text-sub">{t('suggestions.origin.lock')}</p>}
       {s.origin === 'taint' && (
@@ -234,7 +237,7 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
         </p>
       )}
       {s.autoAt && (
-        <p className="rounded bg-accent/10 px-2 py-1 text-xs text-accent" data-testid="suggestion-auto-at">
+        <p className="rounded-md bg-hover px-2.5 py-1.5 text-xs text-ink" data-testid="suggestion-auto-at">
           {t('suggestions.autoAt', { time: new Date(s.autoAt).toLocaleString() })}
         </p>
       )}
@@ -248,7 +251,7 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
       {merge ? (
         <>
           <HunkList merge={merge} chosen={chosen} canDecide={canDecide} onToggle={(id, on) => setChosen((c) => toggled(c, id, on))} />
-          <button type="button" onClick={() => setShowDiff((v) => !v)} className="self-start text-xs text-sub hover:text-ink hover:underline">
+          <button type="button" onClick={() => setShowDiff((v) => !v)} className="nd-btn nd-btn-sm nd-tap nd-btn-quiet -ml-2.5 self-start">
             {showDiff ? t('suggestions.hideFullDiff') : t('suggestions.showFullDiff')}
           </button>
           {showDiff && p && <DiffView ops={p.ops} large={p.large} before={p.before} after={p.after} />}
@@ -257,16 +260,15 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
         p && <DiffView ops={p.ops} large={p.large} before={p.before} after={p.after} />
       )}
       {canDecide && merge && (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {decide.isPending && <Spinner size={12} />}
-          <span className="mr-auto text-xs text-sub" data-testid="hunks-picked">
+        <div className={DECIDE_BAR}>
+          <span className="mr-auto text-xs text-sub max-sm:w-full" data-testid="hunks-picked">
             {t('suggestions.hunksPicked', { picked, total: effective.length })}
           </span>
           <button
             type="button"
             onClick={() => run('reject')}
             disabled={decide.isPending}
-            className="rounded-md border border-line px-3 py-1.5 text-xs text-ink hover:bg-hover disabled:opacity-60"
+            className="nd-btn max-sm:flex-1"
           >
             {t('suggestions.reject')}
           </button>
@@ -275,27 +277,27 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
             onClick={applyHunks}
             disabled={decide.isPending || picked === 0}
             data-testid="apply-hunks"
-            className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+            className="nd-btn max-sm:flex-1 nd-btn-primary"
           >
             {picked === effective.length && !p?.changed ? t('suggestions.accept') : t('suggestions.applySelected', { count: picked })}
           </button>
         </div>
       )}
       {canDecide && !merge && (
-        <div className="flex items-center justify-end gap-2">
-          {decide.isPending && <Spinner size={12} />}
+        <div className={DECIDE_BAR}>
           {confirming ? (
             <>
-              <button type="button" onClick={() => setConfirming(false)} className="rounded-md px-3 py-1.5 text-xs text-sub hover:bg-hover">
-                {t('suggestions.cancel')}
-              </button>
+              {/* not under the finger that has just pressed "accept" */}
               <button
                 type="button"
                 onClick={() => run('accept', true)}
                 disabled={decide.isPending}
-                className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+                className="nd-btn max-sm:flex-1 nd-btn-danger"
               >
                 {t('suggestions.acceptAnyway')}
+              </button>
+              <button type="button" onClick={() => setConfirming(false)} className="nd-btn max-sm:flex-1">
+                {t('suggestions.cancel')}
               </button>
             </>
           ) : (
@@ -304,7 +306,7 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
                 type="button"
                 onClick={() => run('reject')}
                 disabled={decide.isPending}
-                className="rounded-md border border-line px-3 py-1.5 text-xs text-ink hover:bg-hover disabled:opacity-60"
+                className="nd-btn max-sm:flex-1"
               >
                 {t('suggestions.reject')}
               </button>
@@ -312,7 +314,7 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
                 type="button"
                 onClick={accept}
                 disabled={decide.isPending || (p ? !p.found && s.anchor !== '' : false)}
-                className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+                className="nd-btn max-sm:flex-1 nd-btn-primary"
               >
                 {t('suggestions.accept')}
               </button>
@@ -384,7 +386,7 @@ function HunkItem({
           ) : (
           <div
             key={i}
-            className={`whitespace-pre-wrap break-words px-2 ${
+            className={`whitespace-pre-wrap break-words px-2.5 ${
               tone === 'del'
                 ? 'bg-red-500/10 text-red-700 line-through decoration-red-400/60 dark:text-red-300'
                 : tone === 'add'
@@ -401,9 +403,9 @@ function HunkItem({
     <li
       data-testid="suggestion-hunk"
       data-conflict={h.conflict ? '1' : '0'}
-      className={`overflow-hidden rounded-md border text-xs ${h.conflict ? 'border-amber-500/50' : 'border-line'} ${checked || h.same ? '' : 'opacity-70'}`}
+      className="overflow-hidden rounded-md bg-app text-[0.8125rem]"
     >
-      <label className={`flex items-center gap-2 border-b px-2 py-1 ${h.conflict ? 'border-amber-500/30 bg-amber-500/5' : 'border-line bg-hover/40'}`}>
+      <label className={`flex items-center gap-2 px-2.5 py-1.5 text-xs pointer-coarse:min-h-11 ${h.conflict ? 'bg-amber-500/10' : ''}`}>
         <input
           type="checkbox"
           checked={h.same || checked}
@@ -419,14 +421,14 @@ function HunkItem({
           <span className="ml-auto shrink-0 rounded bg-amber-500/15 px-1.5 text-amber-700 dark:text-amber-300">{t('suggestions.hunkConflict')}</span>
         ) : null}
       </label>
-      <div className="font-mono leading-relaxed">
+      <div className="pb-1 leading-relaxed">
         {lines(h.before, 'del')}
         {lines(h.after, 'add')}
       </div>
       {h.conflict && h.ours !== null && (
-        <div className="border-t border-amber-500/30">
+        <div>
           <div className="px-2 pt-1 text-xs text-amber-700 dark:text-amber-300">{t('suggestions.hunkNow')}</div>
-          <div className="font-mono leading-relaxed">{lines(h.ours, 'now')}</div>
+          <div className="pb-1 leading-relaxed">{lines(h.ours, 'now')}</div>
         </div>
       )}
     </li>

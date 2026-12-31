@@ -13,7 +13,9 @@
 /** What GET /api/pages/:id/sync-check answered (or why it did not). */
 export type ServerCheck =
   /** `needs`: the document schema the page needs (docs/adr/2425-*), only when the copy's edits are older than this build */
-  | { kind: 'ok'; gen: number; canEdit: boolean; trashed: boolean; sv: Uint8Array; needs?: number }
+  /** `stored`: state vector of its database, only when what it has in memory (`sv`) is ahead of that (docs/adr/3110-*) */
+  /** `state`: the document itself, where asked for: a canvas with edits that wait here (docs/adr/3146-*) */
+  | { kind: 'ok'; gen: number; canEdit: boolean; trashed: boolean; sv: Uint8Array; stored?: Uint8Array; needs?: number; state?: Uint8Array }
   /** 403 / 404: no access any more (member removed, page made private, guest row gone, purged) */
   | { kind: 'gone' }
 
@@ -28,6 +30,10 @@ export type LocalCopy = {
   localClients: ReadonlySet<number>
   /** document schema of the oldest app that made the unsent edits (docs/adr/2425-*); 1 for copies of 0.19 and older */
   schema?: number
+  /** state vector of what the server last said is in its database (null: it never did, 0.36 and older) */
+  stored?: Map<number, number> | null
+  /** a server had every pending edit in memory once; what it had not stored when it died is lost there (docs/adr/3110-*) */
+  sent?: boolean
 }
 
 export type Decision =
@@ -35,8 +41,8 @@ export type Decision =
   | { kind: 'merge' }
   /** do not sync this document: keep its unsent edits as a recovery item, start over from the server */
   | { kind: 'recover'; reason: 'replaced' | 'restored' | 'readonly' | 'trashed' | 'outdated' }
-  /** do not sync: nothing unsent and the page is in the trash — drop the copy, start over */
-  | { kind: 'reset'; reason: 'trashed' }
+  /** do not sync: nothing unsent and the page is in the trash, or no text is missing there: drop the copy, start over */
+  | { kind: 'reset'; reason: 'trashed' | 'stored' }
   /** no access: delete the copy (unsent edits included, ADR 2203) */
   | { kind: 'forget' }
 
@@ -49,12 +55,25 @@ export function serverHasHistory(server: Map<number, number>, local: Map<number,
   return true
 }
 
+/** Whether the server's database has everything the pending edits wrote. What they deleted it cannot say. */
+export function textIsStored(local: Pick<LocalCopy, 'sv' | 'localClients'>, stored: Map<number, number>): boolean {
+  if (!local.localClients.size) return false // an old copy that does not say who wrote them
+  for (const c of local.localClients) if ((stored.get(c) ?? 0) < (local.sv.get(c) ?? 0)) return false
+  return true
+}
+
 export function decide(local: LocalCopy, server: ServerCheck, decodeSv: (sv: Uint8Array) => Map<number, number>): Decision {
   if (server.kind === 'gone') return { kind: 'forget' }
-  if (server.trashed) return local.pending ? { kind: 'recover', reason: 'trashed' } : { kind: 'reset', reason: 'trashed' }
-  // Even without unsent marks: those ops were acknowledged once and the server lost them since.
-  if (!serverHasHistory(decodeSv(server.sv), local.sv, local.localClients)) return { kind: 'recover', reason: 'replaced' }
-  if (!local.pending) return { kind: 'merge' }
+  // The tab was closed between the last letter and the server's word that it is stored: nothing to keep or to ask about.
+  const known = local.pending && textIsStored(local, decodeSv(server.stored ?? server.sv))
+  if (server.trashed) return local.pending && !known ? { kind: 'recover', reason: 'trashed' } : { kind: 'reset', reason: 'trashed' }
+  // Even without unsent marks: those ops were acknowledged once and the server lost them since. Where it says what it has
+  // stored, only that counts: what it lost of the last seconds in a crash, anybody's, goes back up (docs/adr/3110-*).
+  if (local.stored ? !serverHasHistory(decodeSv(server.sv), local.stored, new Set()) : !serverHasHistory(decodeSv(server.sv), local.sv, local.localClients))
+    return { kind: 'recover', reason: 'replaced' }
+  if (!local.pending || (known && local.sent)) return { kind: 'merge' }
+  if (known && ((server.needs !== undefined && (local.schema ?? 1) < server.needs) || (local.gen !== null && server.gen !== local.gen) || !server.canEdit))
+    return { kind: 'reset', reason: 'stored' }
   // Made by an app that did not know every node type now on the page (docs/adr/2425-*): its editor
   // deleted what it could not show, and those deletions are among the unsent edits.
   if (server.needs !== undefined && (local.schema ?? 1) < server.needs) return { kind: 'recover', reason: 'outdated' }

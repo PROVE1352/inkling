@@ -15,7 +15,7 @@ export function LargePageNotice({ pageId }: { pageId: string }) {
     <div
       role="note"
       data-testid="large-page-notice"
-      className="mb-2 flex items-center gap-2 rounded-md border border-line bg-hover/60 px-2.5 py-1 text-xs text-sub"
+      className="mb-2 flex items-center gap-2 rounded-md border border-transparent bg-hover px-2.5 py-1 text-xs text-sub"
     >
       <span className="min-w-0 flex-1" title={details}>
         {t('largePage.notice')}
@@ -28,7 +28,7 @@ export function LargePageNotice({ pageId }: { pageId: string }) {
         }}
         aria-label={t('largePage.dismiss')}
         title={t('largePage.dismiss')}
-        className="shrink-0 rounded p-0.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
+        className="nd-tap shrink-0 rounded p-0.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
       >
         <XIcon size={12} />
       </button>

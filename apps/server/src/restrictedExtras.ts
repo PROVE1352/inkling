@@ -1,5 +1,6 @@
 import type { AuthModeDTO, UserDTO } from '@inkling/shared'
 import type { AuthUser } from './auth'
+import { errorText } from './errors'
 
 /**
  * Plug points of restricted mode (0.22, docs/adr/2503-*) that the pieces register from their own
@@ -73,7 +74,7 @@ export async function runRegisteredHousekeepingTasks(log: (msg: string) => void 
     try {
       await fn()
     } catch (err) {
-      log(`[inkling] housekeeping task ${name} failed: ${String(err)}`)
+      log(`[inkling] housekeeping task ${name} failed: ${errorText(err)}`)
     }
   }
 }

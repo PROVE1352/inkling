@@ -24,6 +24,9 @@ const ALLOWED_MIME = new Set([
   'text/plain',
 ])
 
+/** For `<input type="file">`: with a list of types a phone sends its photos as jpeg, not as heic. */
+export const UPLOAD_ACCEPT = [...ALLOWED_MIME].join(',')
+
 // Same value as the server's MAX_FILE_BYTES.
 const MAX_FILE_BYTES = 25 * 1024 * 1024
 

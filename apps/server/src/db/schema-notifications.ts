@@ -52,6 +52,8 @@ export const userNotificationSettings = pgTable('user_notification_settings', {
   threadReplies: boolean('thread_replies').notNull().default(true),
   /** Also list hand-offs and assignments to one of my agent connections in my bell (docs/adr/1863-*). */
   agentHandoffCopy: boolean('agent_handoff_copy').notNull().default(false),
+  /** My agent connections that may not ask me questions ('grant:<id>' / 'token:<id>', docs/adr/3071-*). */
+  questionsOff: text('questions_off').array().notNull().default(sql`'{}'::text[]`),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
 

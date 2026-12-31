@@ -73,6 +73,8 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     extraKeys: { other: ['Mod-n'] },
     reservedOk: ['Mod-n'],
   },
+  // ⌘J is "Jump to selection" in Chrome on a Mac and the downloads on Windows, both given up like ⌘P's print (3043)
+  { id: 'app.quickNote', scope: 'global', via: 'app', label: 'quick.title', keys: both('Mod-j') },
   {
     id: 'nav.back',
     scope: 'global',
@@ -114,6 +116,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'app.importNotion', scope: 'global', via: 'app', label: 'notionImport.menu' },
   { id: 'app.calendar', scope: 'global', via: 'app', label: 'palette.calendar' },
   { id: 'app.activity', scope: 'global', via: 'app', label: 'palette.activity' },
+  { id: 'app.teamAgents', scope: 'global', via: 'app', label: 'teamAgents.title' },
   { id: 'app.trash', scope: 'global', via: 'app', label: 'palette.openTrash' },
   { id: 'app.reload', scope: 'global', via: 'app', label: 'palette.reload' },
   { id: 'app.cycleTheme', scope: 'global', via: 'app', label: 'palette.cycleTheme' },
@@ -124,6 +127,8 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   // chords that came up were taken: ⌘⌥L Safari's downloads, Ctrl+Alt+L/T lock screen and terminal on Linux)
   { id: 'app.later', scope: 'global', via: 'app', label: 'sidebar.later' },
   { id: 'app.threads', scope: 'global', via: 'app', label: 'sidebar.threads' },
+  // only on "Team agents", and only while something waits there (docs/adr/3163-*)
+  { id: 'team.next', scope: 'global', via: 'app', label: 'teamRuns.nextLong', hint: 'teamRuns.nextHint', keys: both('n') },
 
   // --- page: while a page is open --------------------------------------------------------------
   {
@@ -150,6 +155,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'page.agentDefault', scope: 'page', via: 'app', label: 'rowMenu.agentDefault' },
   { id: 'page.split', scope: 'page', via: 'app', label: 'split.menu' },
   { id: 'page.present', scope: 'page', via: 'app', label: 'present.menu' },
+  { id: 'page.recall', scope: 'page', via: 'app', label: 'recall.menu' },
   { id: 'page.agentView', scope: 'page', via: 'app', label: 'agentView.menu' },
   // opens the right panel at its History, which is behind a closed fold there
   { id: 'page.history', scope: 'page', via: 'app', label: 'history.title' },
@@ -255,6 +261,8 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     extraKeys: { mac: ['Delete'], other: ['Backspace'] },
     palette: false,
   },
+  // the browser's own would take the whole page; in a field it is left alone until the text is all selected (docs/adr/2954-*)
+  { id: 'table.selectAll', scope: 'table', via: 'table', label: 'cmd.tableSelectAll', keys: both('Mod-a'), reservedOk: ['Mod-a'], palette: false },
   { id: 'table.newRow', scope: 'table', via: 'table', label: 'cmd.tableNewRow', keys: both('Mod-Enter'), palette: false },
   { id: 'table.openRow', scope: 'table', via: 'table', label: 'cmd.tableOpenRow', keys: both('Mod-Shift-Enter'), palette: false },
   { id: 'table.copy', scope: 'table', via: 'browser', label: 'cmd.tableCopy', keys: both('Mod-c'), palette: false },

@@ -1,8 +1,7 @@
 // English source strings for this area. Keys are 'screen.key' (see i18n/index.ts).
 export default {
-  'home.toggleSidebar': 'Toggle sidebar',
-  'home.emptyTitle': 'No page selected',
-  'home.emptyHint': 'Pick a page on the left or create a new one.',
+  'home.emptyTitle': 'No pages yet',
+  'home.emptyHint': 'Pages you make show up here.',
   'home.newPage': 'New page',
   'home.recent': 'Recently edited',
   'home.dueToday': 'Due today',
@@ -15,6 +14,7 @@ export default {
   'page.statusDisconnected': 'Disconnected',
   'page.statusUnsaved': 'Not saved yet',
   'page.statusUnsavedHint': 'Some edits have not reached the server yet. Keep this tab open until they are saved.',
+  'page.valueTooLarge': 'One thing you just added is over 2 MB and was not saved. Until you undo it, later edits here are not saved either. Add pictures as files.',
   'page.addIcon': 'Add icon',
   'page.changeIcon': 'Change icon',
   'page.toggleSidebar': 'Toggle sidebar',
@@ -39,11 +39,9 @@ export default {
   'page.dropHint': 'Drop to add at the end of the document',
   'page.notFound': 'Page not found.',
 
-  'folder.summary_one': 'Folder · {count} page',
-  'folder.summary_other': 'Folder · {count} pages',
   'folder.newPage': 'New page',
   'folder.newFolder': 'New folder',
-  'folder.empty': 'This folder is empty.',
+  'folder.empty': 'This folder is empty',
 
   'breadcrumb.label': 'Breadcrumb',
   'breadcrumb.shared': 'Shared',
@@ -63,7 +61,6 @@ export default {
   'exportPdf.preparing': 'Loading everything on the page…',
 
   'calendar.title': 'Calendar',
-  'calendar.toggleSidebar': 'Toggle sidebar',
   'calendar.prevMonth': 'Previous month',
   'calendar.nextMonth': 'Next month',
   'calendar.prevWeek': 'Previous week',
@@ -78,7 +75,6 @@ export default {
   'calendar.dayButton': '{date}, add a task, page or daily note',
   'calendar.showWeek': 'Show all in week view',
   'calendar.emptyDay': 'Nothing scheduled. Tap to add',
-  'calendar.emptyRange': 'Nothing scheduled in this period.',
   'calendar.taskAdded': 'Task added: {title}',
   'calendar.openDoc': 'Open document',
   'calendar.taskAddFailed': 'Couldn\'t add the task',
@@ -122,26 +118,17 @@ export default {
   'due.empty': 'Nothing due in the next 30 days.',
 
   'shared.title': 'Web shares',
-  'shared.toggleSidebar': 'Toggle sidebar',
-  'shared.intro':
-    'Pages and folders in this workspace that are published by link. Anyone with the link can read them without signing in. Sharing a folder publishes every page inside it, except private pages.',
   'shared.loadFailed': 'Couldn\'t load the list.',
-  'shared.empty': 'Nothing is shared yet. Publish a page with the globe button at the top of the page, or “Share to web” in the tree menu.',
   'shared.linkCopied': 'Link copied',
   'shared.copyFailed': 'Couldn\'t copy. Select the link and copy it manually.',
   'shared.exposedCount_one': '{count} public page',
   'shared.exposedCount_other': '{count} public pages',
   'shared.edited': 'edited {time}',
-  'shared.stop': 'Stop',
   'shared.stopSharing': 'Stop sharing',
   'shared.stopFailed': 'Couldn\'t stop sharing.',
 
   'tags.title': 'Tags',
-  'tags.toggleSidebar': 'Toggle sidebar',
-  'tags.emptyBefore': 'No tags yet. Type ',
-  'tags.emptyExample': '#tag',
-  'tags.emptyAfter': ' in a document to add one.',
-  'tags.noPages': 'No pages with this tag.',
+  'tags.noPages': 'No pages with this tag',
 
   'public.notFoundTitle': 'Page not found',
   'public.notFoundBody': 'The link doesn\'t exist or is no longer shared.',

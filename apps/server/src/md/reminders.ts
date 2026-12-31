@@ -9,6 +9,8 @@ import { plainExcerpt } from '../notify/engine'
 import { pushForInserted } from '../push/deliver'
 import { liveWorkspace } from '../workspaceLive'
 import { dueFieldsFirst, rowDone, rowDueDate } from './dateItems'
+import { whoCannotSee } from '../pageLimits'
+import { errorText } from '../errors'
 
 /**
  * M17 — due-date reminder scan.
@@ -116,6 +118,7 @@ export async function scanDueReminders(log: Logger): Promise<void> {
               for (const m of members) recipients.add(m.userId)
             }
 
+            for (const id of await whoCannotSee(row.id, [...recipients])) recipients.delete(id) // docs/adr/3012-*
             if (recipients.size === 0) continue
 
             const inserted = await db.insert(notifications).values(
@@ -134,11 +137,11 @@ export async function scanDueReminders(log: Logger): Promise<void> {
             emitWebhookEvent({ type: 'reminder', workspaceId: row.workspaceId, pageId: row.id })
             created += recipients.size
           } catch (err) {
-            log(`[inkling] reminder row failed ${row.id}: ${String(err)}`)
+            log(`[inkling] reminder row failed ${row.id}: ${errorText(err)}`)
           }
         }
       } catch (err) {
-        log(`[inkling] reminder collection failed ${col.pageId}: ${String(err)}`)
+        log(`[inkling] reminder collection failed ${col.pageId}: ${errorText(err)}`)
       }
     }
 
@@ -146,7 +149,7 @@ export async function scanDueReminders(log: Logger): Promise<void> {
 
     log(`[inkling] reminder scan done — ${created} sent`)
   } catch (err) {
-    log(`[inkling] reminder scan failed: ${String(err)}`)
+    log(`[inkling] reminder scan failed: ${errorText(err)}`)
   }
 }
 
@@ -200,17 +203,18 @@ async function scanTaskReminders(today: string, midnight: Date, log: Logger): Pr
           .where(and(eq(workspaceMembers.workspaceId, p.workspaceId), eq(workspaceMembers.userId, owner)))
           .limit(1)
         if (member.length === 0) continue
+        if ((await whoCannotSee(p.pageId, [owner])).size) continue // docs/adr/3012-*
         const inserted = await db.insert(notifications).values({ userId: owner, type: 'reminder', pageId: p.pageId, workspaceId: p.workspaceId, actorId: null, anchor: p.blockId, excerpt: plainExcerpt(p.text) }).returning({ id: notifications.id })
         void pushForInserted(inserted.map((r) => r.id)) // docs/adr/2222-*
         broadcastToUser(owner, { t: 'notifications' })
         emitWebhookEvent({ type: 'reminder', workspaceId: p.workspaceId, pageId: p.pageId })
         created++
       } catch (err) {
-        log(`[inkling] task reminder failed ${p.pageId}: ${String(err)}`)
+        log(`[inkling] task reminder failed ${p.pageId}: ${errorText(err)}`)
       }
     }
   } catch (err) {
-    log(`[inkling] task reminder scan failed: ${String(err)}`)
+    log(`[inkling] task reminder scan failed: ${errorText(err)}`)
   }
   return created
 }

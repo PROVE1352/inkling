@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { NotificationType } from './index'
+import type { OpenQuestionDTO } from './questions'
 
 // ---------------------------------------------------------------------------
 // Later list with reminders, followed comment threads (docs/adr/1410-* .. 1413-*)
@@ -23,9 +24,9 @@ const remindTzSchema = z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9_+\-/]
 export const saveLaterSchema = z
   .object({
     kind: z.enum(LATER_KINDS),
-    pageId: z.uuid().optional(),
-    threadId: z.uuid().optional(),
-    notificationId: z.uuid().optional(),
+    pageId: z.uuid().toLowerCase().optional(),
+    threadId: z.uuid().toLowerCase().optional(),
+    notificationId: z.uuid().toLowerCase().optional(),
     anchor: z.string().trim().min(1).max(200).optional(),
     remindAt: remindAtSchema.nullable().optional(),
     remindTz: remindTzSchema.optional(),
@@ -49,7 +50,7 @@ export type UpdateLaterInput = z.infer<typeof updateLaterSchema>
 
 /** GET /later?workspaceId=&state=open|done */
 export const laterQuerySchema = z.object({
-  workspaceId: z.uuid().optional(),
+  workspaceId: z.uuid().toLowerCase().optional(),
   state: z.enum(['open', 'done']).default('open'),
 })
 
@@ -93,11 +94,11 @@ export interface LaterListDTO {
 /** GET /later/target?pageId=|threadId=|notificationId=|id= — is this target saved, and its reminder. */
 export const laterTargetQuerySchema = z
   .object({
-    pageId: z.uuid().optional(),
-    threadId: z.uuid().optional(),
-    notificationId: z.uuid().optional(),
+    pageId: z.uuid().toLowerCase().optional(),
+    threadId: z.uuid().toLowerCase().optional(),
+    notificationId: z.uuid().toLowerCase().optional(),
     /** An item of the list by its own id. */
-    id: z.uuid().optional(),
+    id: z.uuid().toLowerCase().optional(),
   })
   .refine((d) => [d.pageId, d.threadId, d.notificationId, d.id].filter(Boolean).length === 1, {
     message: 'Pass exactly one of pageId, threadId, notificationId, id',
@@ -110,7 +111,7 @@ export const followThreadSchema = z.object({ following: z.boolean() })
 
 /** GET /threads?workspaceId=&all=1 */
 export const threadsQuerySchema = z.object({
-  workspaceId: z.uuid(),
+  workspaceId: z.uuid().toLowerCase(),
   /** Also followed threads without new replies (to review or unfollow). */
   all: z
     .enum(['0', '1'])
@@ -137,7 +138,7 @@ export interface PageThreadsDTO {
 /** POST /pages/:id/threads/read: what was on the screen, each thread up to the last comment shown (docs/adr/2653-*). */
 export const readPageThreadsSchema = z.object({
   threads: z
-    .array(z.object({ threadId: z.uuid(), lastCommentId: z.uuid() }))
+    .array(z.object({ threadId: z.uuid().toLowerCase(), lastCommentId: z.uuid().toLowerCase() }))
     .min(1)
     .max(THREADS_LIST_MAX),
 })
@@ -164,6 +165,8 @@ export interface ThreadSummaryDTO {
 
 export interface ThreadListDTO {
   threads: ThreadSummaryDTO[]
-  /** Followed threads with new replies in this workspace. */
+  /** Followed threads with new replies in this workspace, and the questions waiting for me. */
   unread: number
+  /** Questions of agents waiting for my answer, oldest first; not repeated in `threads`. Additive (docs/adr/3074-*). */
+  questions?: OpenQuestionDTO[]
 }

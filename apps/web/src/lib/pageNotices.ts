@@ -18,6 +18,9 @@ export function onPageNotice(name: string, fn: Listener): () => void {
   }
 }
 
+/** The names that begin with `prefix` and somebody listens to. */
+export const noticeNames = (prefix: string): string[] => [...listeners.keys()].filter((n) => n.startsWith(prefix))
+
 /** Called by openCollab for each stateless payload of `name`. A listener that throws is skipped. */
 export function emitPageNotice(name: string, payload: string): void {
   const set = listeners.get(name)
@@ -47,16 +50,26 @@ const realTimers: Timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => 
 /**
  * Runs `refresh(name, payload of the last one)` once, `delayMs` after the last notice of kind `kind` on that document
  * (trailing), however many arrive and however many callers watch the same name: one shared watch
- * per name, reference counted. Returns the unwatch.
+ * per name, reference counted. Returns the unwatch. `atOnce`: the first notice refreshes in that instant, and those that
+ * follow within `delayMs` do once more at its end.
  */
-export function createNoticeRefresher(kind: string, refresh: (name: string, payload: string) => void, delayMs: number, timers: Timers = realTimers) {
+export function createNoticeRefresher(kind: string, refresh: (name: string, payload: string) => void, delayMs: number, timers: Timers = realTimers, atOnce = false) {
   const watches = new Map<string, { refs: number; off: () => void; timer: unknown }>()
   return function watch(name: string): () => void {
     let w = watches.get(name)
     if (!w) {
-      const entry = { refs: 0, timer: null as unknown, off: () => {} }
+      const entry = { refs: 0, timer: null as unknown, more: null as string | null, off: () => {} }
       entry.off = onPageNotice(name, (payload) => {
         if (noticeKind(payload) !== kind) return
+        if (atOnce) {
+          if (entry.timer !== null) return void (entry.more = payload)
+          entry.more = null
+          entry.timer = timers.set(() => {
+            entry.timer = null
+            if (entry.more !== null) refresh(name, entry.more)
+          }, delayMs)
+          return refresh(name, payload)
+        }
         if (entry.timer !== null) timers.clear(entry.timer)
         entry.timer = timers.set(() => {
           entry.timer = null

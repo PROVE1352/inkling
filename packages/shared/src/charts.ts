@@ -103,9 +103,9 @@ export type ChartSettings = z.infer<typeof chartSettingsSchema>
 export const chartSourceSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('collection'),
-    collectionId: z.uuid(),
+    collectionId: z.uuid().toLowerCase(),
     /** apply this view's filters (a view of the same collection) */
-    viewId: z.uuid().optional(),
+    viewId: z.uuid().toLowerCase().optional(),
   }),
   z.strictObject({
     type: z.literal('query'),

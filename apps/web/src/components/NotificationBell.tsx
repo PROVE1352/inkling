@@ -5,8 +5,6 @@ import { useMarkRead, useWorkspaceRestoreDays } from '../api'
 import { useBellItems, useClearNotifications, useReadOpenPage } from '../notificationsApi'
 import { useDismiss } from '../lib/useDismiss'
 import { relativeTime } from '../lib/time'
-import { userColor } from '../lib/colors'
-import { avatarLetter } from '../lib/avatarLetter'
 import { COMMENT_TYPES, commentPreview } from '../lib/commentMarkup'
 import { focusAfter, isDueToday, isUnread, notificationPath } from '../lib/notificationItems'
 import { fmtDate, t, useT } from '../i18n'
@@ -14,6 +12,9 @@ import { AgentIcon, AlarmIcon, BellIcon, ClockIcon, DatabaseIcon, EditIcon, Plug
 import { useSaveLater } from '../laterApi'
 import { toast } from '../lib/toast'
 import { AgentPendingLine } from './AgentPendingLine'
+import { WorkspaceAvatar } from './WorkspaceAvatar'
+import { IconButton } from './ui/Button'
+import { EmptyState } from './ui/EmptyState'
 
 /** The bold line: the page, else the workspace the item is about. */
 function titleOf(n: NotificationDTO): string {
@@ -72,6 +73,11 @@ function describe(n: NotificationDTO, restoreDays: number): string {
       return t('notifications.largePage')
     case 'later_reminder':
       return t('notifications.laterReminder')
+    case 'agent_question':
+      return n.via ? t('notifications.agentQuestion', { client: n.via }) : t('notifications.agentQuestionUnnamed')
+    case 'question_answer':
+      // mine, kept because the connection that asked is gone (docs/adr/3073-*)
+      return n.ownAgent ? t('notifications.questionAnswerKept') : t('notifications.questionAnswer', { actor })
     default: {
       const never: never = n.type
       return String(never)
@@ -85,40 +91,31 @@ const RED = 'text-red-600 dark:text-red-400'
 /** `via` markers that are not an agent connection (apps/server/src/agentVia.ts). */
 const NOT_AGENTS = /^(public form$|automation: )/
 
-/** A person's doing shows that person (the colour they have in the editor); the rest has a line icon, one colour a kind. */
+/** Written through an agent connection, or by an agent of my own. */
+const byAgent = (n: NotificationDTO): boolean =>
+  n.type === 'agent_digest' || n.type === 'agent_workspace' || (!!n.via && !NOT_AGENTS.test(n.via)) || (n.type === 'approval_result' && !n.actorName)
+
+/** Three looks: the letter tile of a person (as on the activity screen), the agents' sign, a line icon for the app's own news. */
 function ItemIcon({ n }: { n: NotificationDTO }): ReactNode {
-  const line = (icon: ReactNode, color = 'text-sub') => <span className={color}>{icon}</span>
+  const tile = (icon: ReactNode, look = 'bg-hover text-sub') => <span className={`grid size-5 place-items-center rounded-[28%] ${look}`}>{icon}</span>
   switch (n.type) {
     case 'reminder':
-      return line(<AlarmIcon size={18} />, AMBER)
+      return tile(<AlarmIcon size={14} />, `bg-hover ${AMBER}`)
     case 'later_reminder':
-      return line(<ClockIcon size={18} />, AMBER)
+      return tile(<ClockIcon size={14} />, `bg-hover ${AMBER}`)
     case 'webhook_disabled':
-      return line(<PlugIcon size={18} />, RED)
+      return tile(<PlugIcon size={14} />, `bg-hover ${RED}`)
     case 'backup_failed':
-      return line(<DatabaseIcon size={18} />, RED)
+      return tile(<DatabaseIcon size={14} />, `bg-hover ${RED}`)
     case 'workspace_deleted':
-      return line(<TrashIcon size={18} />, RED)
+      return tile(<TrashIcon size={14} />, `bg-hover ${RED}`)
     case 'large_page':
-      return line(<SplitIcon size={18} />)
+      return tile(<SplitIcon size={14} />)
     case 'workspace_owner':
-      return line(<UsersIcon size={18} />)
-    case 'agent_digest':
-    case 'agent_workspace':
-      return line(<AgentIcon size={18} />, 'text-accent')
+      return tile(<UsersIcon size={14} />)
     default:
-      // written through an agent connection, or by someone whose account is gone
-      if ((n.via && !NOT_AGENTS.test(n.via)) || (n.type === 'approval_result' && !n.actorName)) return line(<AgentIcon size={18} />, 'text-accent')
-      if (!n.actorName) return line(<EditIcon size={18} />)
-      return (
-        <span
-          className="flex h-6 w-6 select-none items-center justify-center rounded-full text-xs font-semibold text-white"
-          // a little darker than in the editor, so that the white letter reads on every colour
-          style={{ backgroundColor: `color-mix(in oklab, ${userColor(n.actorId ?? n.actorName)} 75%, black)` }}
-        >
-          {avatarLetter(n.actorName)}
-        </span>
-      )
+      if (byAgent(n)) return tile(<AgentIcon size={14} />, 'bg-accent-soft text-accent')
+      return n.actorName ? <WorkspaceAvatar name={n.actorName} size={20} /> : tile(<EditIcon size={14} />)
   }
 }
 
@@ -129,12 +126,9 @@ function repeatSuffix(n: NotificationDTO): string | null {
   return t('notifications.times', { count: c })
 }
 
-/** The small buttons at an item's right end. */
-const ACTION = 'nd-tap flex h-6 w-6 items-center justify-center rounded text-sub hover:bg-app hover:text-ink pointer-coarse:h-8 pointer-coarse:w-8'
-
 /** "Mark all read", "Clear read". */
 const HEAD_ACTION =
-  'nd-tap shrink-0 rounded-md px-2 py-1 text-xs text-sub transition-colors enabled:hover:bg-hover enabled:hover:text-ink disabled:opacity-40'
+  'nd-tap shrink-0 rounded-md px-2 py-1 text-xs font-medium text-sub transition-colors enabled:hover:bg-hover enabled:hover:text-ink disabled:opacity-40'
 
 // Global notification bell (M13) — all my notifications regardless of workspace. Placed by AppLayout over the
 // screen below the banners, in the space every top bar leaves at its right end (pr-14).
@@ -233,25 +227,25 @@ export function NotificationBell({ wsId }: { wsId: string }) {
 
           <div className="nd-scroll max-h-[min(28rem,70dvh)]">
             {list.length === 0 ? (
-              <p className="px-3 py-6 text-center text-xs text-sub">{t('notifications.empty')}</p>
+              <EmptyState icon={<BellIcon size={20} />} title={t('notifications.empty')} />
             ) : (
-              <ul ref={listRef} className="flex flex-col gap-0.5">
+              <ul ref={listRef} className="flex flex-col">
                 {list.map((n) => {
                   // Quiet items (agent-written mentions, level "nothing") never count as unread.
                   const unreadItem = isUnread(n)
                   const repeat = repeatSuffix(n)
+                  const agentName = n.via && !n.ownAgent && byAgent(n) ? n.via : null
                   const excerpt = n.excerpt ? (COMMENT_TYPES.has(n.type) ? commentPreview(n.excerpt) : n.excerpt) : null
                   // Save for later (docs/adr/1410-*): page notifications only, the target must be a page.
                   const canSave = !!n.pageId && n.type !== 'later_reminder'
                   // A workspace someone added me to that my agents do not see yet (docs/adr/2580-*)
                   const pending = n.type === 'workspace_added' && n.agentsPending && n.workspaceId ? n.workspaceId : null
-                  // The unread tint is on the item, so the line about agents under it shares it.
                   return (
                     <li
                       key={n.id}
                       data-notif={n.id}
                       onKeyDown={(e) => onItemKey(e, n)}
-                      className={`group/notif relative rounded-[calc(var(--radius-lg)-0.375rem)] ${unreadItem ? 'bg-accent-soft/40' : ''}`}
+                      className="group/notif relative"
                     >
                       <button
                         type="button"
@@ -260,19 +254,19 @@ export function NotificationBell({ wsId }: { wsId: string }) {
                         data-quiet={n.quiet || undefined}
                         data-notif-open
                         aria-keyshortcuts="Delete"
-                        className="nd-menu-row flex w-full items-start gap-2.5 py-2 text-left hover:bg-hover"
+                        className="nd-menu-row flex w-full items-start gap-2.5 py-2 pr-9 text-left hover:bg-hover pointer-coarse:pr-12"
                       >
-                        <span aria-hidden className="relative flex h-6 w-6 shrink-0 items-center justify-center">
+                        <span aria-hidden className="relative mt-px flex shrink-0">
                           <ItemIcon n={n} />
-                          {unreadItem && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-app" />}
+                          {unreadItem && <span className="absolute -right-1 -top-1 size-2.5 rounded-full bg-accent ring-2 ring-app" />}
                         </span>
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className={`line-clamp-2 break-keep break-words text-[13px] font-semibold leading-[1.125rem] text-ink ${canSave ? 'pr-14 pointer-coarse:pr-20' : 'pr-7 pointer-coarse:pr-10'}`}>
-                            {titleOf(n)}
-                          </span>
+                          <span className={`line-clamp-2 break-keep break-words text-sm leading-[1.3125rem] text-ink ${unreadItem ? 'font-semibold' : ''}`}>{titleOf(n)}</span>
                           <span className="text-xs text-sub">
+                            {/* an agent is named first: it did it, for the person after it */}
+                            {agentName && <span className="font-medium text-ink">{agentName} · </span>}
                             {describe(n, restoreDays)}
-                            {n.via && !n.ownAgent && ` ${t('comments.via', { client: n.via })}`}
+                            {n.via && !n.ownAgent && !agentName && ` ${t('comments.via', { client: n.via })}`}
                             {n.forAgent && ` · ${t('notifications.forAgent', { client: n.forAgent })}`}
                             {repeat && ` ${repeat}`}
                             {' · '}
@@ -281,11 +275,12 @@ export function NotificationBell({ wsId }: { wsId: string }) {
                           {excerpt && <span className="truncate text-xs text-ink/80">{excerpt}</span>}
                         </span>
                       </button>
-                      {/* Always there on a touch screen, else when the pointer or the focus is on the item. */}
-                      <div className="absolute right-1.5 top-1.5 flex gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/notif:opacity-100 pointer-coarse:gap-2 pointer-coarse:opacity-100">
+                      {/* With the pointer or the focus on the item. Under a finger clearing alone is there, always: saving
+                          for later is in the page or the thread the item opens. */}
+                      <div className="absolute right-1.5 top-1.5 flex gap-0.5 rounded-md bg-app opacity-0 transition-opacity focus-within:opacity-100 group-hover/notif:opacity-100 pointer-coarse:bg-transparent pointer-coarse:opacity-100">
                         {canSave && (
-                          <button
-                            type="button"
+                          <IconButton
+                            label={t('later.saveNotification')}
                             onClick={() =>
                               saveLater.mutate(
                                 { kind: 'notification', notificationId: n.id },
@@ -295,28 +290,24 @@ export function NotificationBell({ wsId }: { wsId: string }) {
                                 },
                               )
                             }
-                            aria-label={t('later.saveNotification')}
-                            title={t('later.saveNotification')}
                             data-testid="notif-save-later"
-                            className={ACTION}
+                            className="size-6.5! pointer-coarse:hidden!"
                           >
                             <ClockIcon size={15} />
-                          </button>
+                          </IconButton>
                         )}
-                        <button
-                          type="button"
+                        <IconButton
+                          label={t('notifications.clear')}
                           // a press on it with the keyboard (detail 0) keeps the focus in the list
                           onClick={(e) => clearItem(n, e.detail === 0)}
-                          aria-label={t('notifications.clear')}
-                          title={t('notifications.clear')}
                           data-testid="notif-clear"
-                          className={ACTION}
+                          className="size-6.5! pointer-coarse:size-9!"
                         >
                           <XIcon size={15} />
-                        </button>
+                        </IconButton>
                       </div>
                       {pending && (
-                        <div className="pb-2 pl-[2.625rem] pr-2">
+                        <div className="pb-2 pl-[2.375rem] pr-2">
                           <AgentPendingLine
                             workspaceId={pending}
                             workspaceName={n.workspaceName ?? t('notifications.workspaceFallback')}

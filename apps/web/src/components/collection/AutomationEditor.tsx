@@ -21,14 +21,14 @@ import { ActionValuesEditor } from './ActionValuesEditor'
 import { FilterTree } from './FilterTree'
 import { useFeatureOff } from '../quota/features'
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from '../Icons'
+import { Button } from '../ui/Button'
 
 type ActionType = AutomationAction['type']
 const ACTION_TYPES: ActionType[] = ['setFields', 'assign', 'notify', 'webhook', 'addRow', 'assignAgent']
 
-const INPUT =
-  'w-full rounded-md border border-line bg-app px-2 py-1 text-sm text-ink outline-none focus:border-accent disabled:opacity-70'
-const SMALL = 'rounded border border-line bg-app px-1.5 py-1 text-xs text-ink outline-none focus-visible:border-accent'
-const LABEL = 'mb-0.5 block text-xs font-medium text-sub'
+const INPUT = 'nd-field nd-db-field w-full'
+const SMALL = 'nd-field nd-db-field'
+const LABEL = 'mb-1.5 block text-xs font-medium text-sub'
 
 export const automationActionKey = (type: ActionType): TKey => `automation.action.${type}` as TKey
 
@@ -139,8 +139,8 @@ function TriggerEditor({
               </option>
             ))}
           </select>
-          {field && (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-ink">
+          {field && field.type !== 'files' && (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
               <label className="flex items-center gap-1">
                 <input
                   type="checkbox"
@@ -183,7 +183,7 @@ function TriggerEditor({
                   </option>
                 ))}
               </select>
-              <label className="flex items-center gap-1 text-xs text-ink">
+              <label className="flex items-center gap-1.5 text-sm text-ink">
                 <input
                   type="number"
                   name="trigger-days-before"
@@ -232,7 +232,7 @@ function PeopleChecks({
   return (
     <div className="flex max-h-32 flex-wrap gap-x-3 gap-y-1 overflow-y-auto">
       {opts.map((o) => (
-        <label key={o.id} className="flex items-center gap-1 text-xs text-ink">
+        <label key={o.id} className="flex items-center gap-1.5 text-sm text-ink">
           <input
             type="checkbox"
             name={`${name}-${o.id}`}
@@ -311,7 +311,7 @@ function ActionEditor({
       const target = draft.fieldId !== undefined ? 'field' : draft.creator ? 'creator' : 'people'
       return (
         <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap gap-3 text-xs text-ink">
+          <div className="flex flex-wrap gap-3 text-sm text-ink">
             {(['field', 'creator', 'people'] as const).map((k) => (
               <label key={k} className="flex items-center gap-1">
                 <input
@@ -420,6 +420,7 @@ export function AutomationEditor({
   members,
   initial,
   onDone,
+  onDelete,
 }: {
   wsId: string
   collectionId: string
@@ -428,6 +429,8 @@ export function AutomationEditor({
   /** null: a new rule */
   initial: AutomationDTO | null
   onDone: () => void
+  /** a rule that exists already */
+  onDelete?: () => void
 }) {
   const t = useT()
   const hooksOff = useFeatureOff('automations-webhooks') // the webhook action is off on this server (docs/adr/2507-*)
@@ -483,7 +486,7 @@ export function AutomationEditor({
   }
 
   return (
-    <div className="flex flex-col gap-4 text-sm" data-automation-editor>
+    <div className="flex flex-col gap-5 text-sm" data-automation-editor>
       <label>
         <span className={LABEL}>{t('automation.name')}</span>
         <input className={INPUT} name="automation-name" maxLength={80} value={name} placeholder={t('automation.namePlaceholder')} onChange={(e) => setName(e.target.value)} />
@@ -500,7 +503,7 @@ export function AutomationEditor({
           fields={fields}
           members={members}
           forViewer={false}
-          title={<span className="text-xs font-medium text-sub">{t('automation.condition')}</span>}
+          title={t('automation.condition')}
           emptyText={t('automation.conditionNone')}
           addText={t('automation.conditionAdd')}
           onChange={setCondition}
@@ -511,9 +514,9 @@ export function AutomationEditor({
         <span className={LABEL}>{t('automation.actions')}</span>
         <ol className="flex flex-col gap-2">
           {drafts.map((d, i) => (
-            <li key={String(d._k ?? i)} className="rounded-md border border-line p-2" data-automation-action={d.type}>
-              <div className="mb-2 flex items-center gap-1">
-                <span className="text-xs font-medium text-ink">
+            <li key={String(d._k ?? i)} className="nd-db-inset" data-automation-action={d.type}>
+              <div className="flex items-center gap-1">
+                <span className="text-sm font-medium text-ink">
                   {i + 1}. {t(automationActionKey(d.type as ActionType))}
                 </span>
                 <span className="ml-auto flex items-center gap-0.5">
@@ -523,7 +526,7 @@ export function AutomationEditor({
                     onClick={() => move(i, -1)}
                     aria-label={t('button.moveUp')}
                     title={t('button.moveUp')}
-                    className="rounded p-1 text-sub hover:bg-hover hover:text-ink disabled:opacity-30"
+                    className="nd-icon-btn nd-tap disabled:opacity-30"
                   >
                     <ArrowUpIcon size={13} />
                   </button>
@@ -533,7 +536,7 @@ export function AutomationEditor({
                     onClick={() => move(i, 1)}
                     aria-label={t('button.moveDown')}
                     title={t('button.moveDown')}
-                    className="rounded p-1 text-sub hover:bg-hover hover:text-ink disabled:opacity-30"
+                    className="nd-icon-btn nd-tap disabled:opacity-30"
                   >
                     <ArrowDownIcon size={13} />
                   </button>
@@ -542,7 +545,7 @@ export function AutomationEditor({
                     onClick={() => setDrafts((list) => list.filter((_, j) => j !== i))}
                     aria-label={t('button.removeAction')}
                     title={t('button.removeAction')}
-                    className="rounded p-1 text-sub hover:bg-hover hover:text-red-600"
+                    className="nd-icon-btn nd-tap"
                   >
                     <TrashIcon size={13} />
                   </button>
@@ -555,7 +558,7 @@ export function AutomationEditor({
         {drafts.length < AUTOMATION_ACTIONS_MAX && (
           <div className="mt-2 flex items-center gap-1.5">
             <select
-              className={`${INPUT} w-auto text-xs`}
+              className={`${INPUT} w-auto`}
               name="new-automation-action-type"
               aria-label={t('button.actionType')}
               value={addType}
@@ -571,9 +574,9 @@ export function AutomationEditor({
               type="button"
               data-automation-add-action
               onClick={() => setDrafts((list) => [...list, newDraft(addType)])}
-              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-ink"
+              className="nd-btn nd-btn-sm nd-btn-quiet"
             >
-              <PlusIcon size={12} /> {t('button.addAction')}
+              <PlusIcon size={14} /> {t('button.addAction')}
             </button>
           </div>
         )}
@@ -585,18 +588,17 @@ export function AutomationEditor({
         </p>
       )}
       <div className="flex items-center justify-end gap-2">
-        <button type="button" onClick={onDone} className="rounded-md px-3 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink">
+        {onDelete && (
+          <Button variant="danger" className="mr-auto" onClick={onDelete}>
+            {t('automation.delete')}
+          </Button>
+        )}
+        <Button variant="quiet" onClick={onDone}>
           {t('button.cancel')}
-        </button>
-        <button
-          type="button"
-          data-automation-save
-          disabled={busy}
-          onClick={save}
-          className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
-        >
+        </Button>
+        <Button variant="primary" data-automation-save disabled={busy} onClick={save}>
           {t('button.save')}
-        </button>
+        </Button>
       </div>
     </div>
   )

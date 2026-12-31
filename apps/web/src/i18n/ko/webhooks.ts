@@ -1,5 +1,10 @@
 // 워크스페이스 웹훅: 범용(서명된 JSON) 웹훅, 서명 비밀, 전송 기록 (docs/adr/1190-*, 1191-*, 1192-*).
 export default {
+  'webhooks.removeConfirm': '{url} 웹훅을 제거할까요? 되돌릴 수 없습니다.\n\n멈추는 알림: {events}',
+  'webhooks.events': '보낼 소식',
+  'webhooks.neverPrivate': '개인 페이지는 보내지 않습니다.',
+  'webhooks.stateStopped': '계속 실패해 꺼짐',
+  'webhooks.stateFailing': '전송 실패 중',
   'webhooks.introAll':
     'Slack·Discord 채널에 짧은 요약과 링크를 보내거나, https 주소(n8n, Zapier, 직접 만든 서버)로 서명된 JSON 이벤트를 보냅니다. 개인 페이지는 보내지 않습니다.',
   'webhooks.kindLabel': '종류',

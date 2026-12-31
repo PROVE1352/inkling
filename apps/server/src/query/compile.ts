@@ -4,6 +4,7 @@ import { QUERY_LIMITS } from '@inkling/shared'
 import type { CmpOp, QExpr, QSource, QueryAst } from '@inkling/shared'
 import { visibleTo } from '../pageDto'
 import { pageInRangeSql } from '../tokenRange'
+import { seesPageSql } from '../sight'
 
 /**
  * Compiles a parsed Dataview-subset query (QueryAst) into ONE parameterized SQL statement.
@@ -398,7 +399,7 @@ export function compileQuery(ast: QueryAst, ctx: CompileContext): CompiledQuery 
                              AND "tp"."deleted_at" IS NULL
                              -- the target must be visible to the viewer (pageDto.visibleTo):
                              -- otherwise FROM [[title]] is an oracle for others' private titles
-                             AND ("tp"."scope" = 'shared' OR "tp"."created_by" = ${ctx.userId})
+                             AND ${seesPageSql(sql`tp`, ctx.userId)}
                              -- and in a limited connection's range (docs/adr/1200-*)
                              AND ${pageInRangeSql(sql`"tp"."id"`, sql`"tp"."workspace_id"`, ctx.userId)}
                              AND lower("tp"."title") = ${s.title.toLowerCase()})`
@@ -457,6 +458,8 @@ export function compileQuery(ast: QueryAst, ctx: CompileContext): CompiledQuery 
                   WHEN 'multiSelect' THEN (SELECT jsonb_agg("o"->'name') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${f}->'options') = 'array' THEN ${f}->'options' ELSE '[]'::jsonb END) "o"
                                        WHERE coalesce("pages"."props"->(${f}->>'id'), '[]'::jsonb) @> to_jsonb("o"->>'id'))
                   WHEN 'votes' THEN to_jsonb((SELECT count(*)::int FROM "row_votes" "rv" WHERE "rv"."page_id" = "pages"."id" AND "rv"."collection_id" = "pages"."parent_id" AND "rv"."field_id" = ${f}->>'id'))
+                  WHEN 'files' THEN (SELECT jsonb_agg("o"->'name') FROM jsonb_array_elements(CASE WHEN jsonb_typeof("pages"."props"->(${f}->>'id')) = 'array' THEN "pages"."props"->(${f}->>'id') ELSE '[]'::jsonb END) "o"
+                                       WHERE jsonb_typeof("o") = 'object')
                   ELSE "pages"."props"->(${f}->>'id') END`
   // first field of that name in the row's collection (none for rows outside a collection)
   const fieldDef = (name: string) => sql`(SELECT "f" FROM "collections" "c" CROSS JOIN LATERAL jsonb_array_elements("c"."fields") "f"

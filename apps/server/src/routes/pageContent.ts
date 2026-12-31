@@ -50,9 +50,9 @@ export async function registerPageContentRoutes(app: FastifyInstance): Promise<v
       if (suggestion) return reply.code(202).send({ suggestion })
       if (page.kind !== 'doc') throw badRequest('Only document pages have editable content')
 
-      await writePageContentAs(user, page, { role, acl }, body, () => requestLocale(req, user.id))
+      const tableLoss = await writePageContentAs(user, page, { role, acl }, body, () => requestLocale(req, user.id))
 
-      return { ok: true }
+      return { ok: true, ...(tableLoss ? { tableLoss } : {}) }
     },
   )
 }

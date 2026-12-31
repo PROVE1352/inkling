@@ -162,7 +162,11 @@ export async function readChangedSections(
     )
   }
   if (bodies.length) countReads([pageId])
-  const ac = await loadAgentContext(ctx, [pageId], { read: true })
+  // the caller has every section now: those of its versions, and those that come here
+  const cut = new Set(bodies.filter((b) => b.truncated).map((b) => b.section.anchor))
+  const came = new Map(bodies.map((b) => [b.section.anchor, b.section.version]))
+  const at = (part: boolean) => outline.sections.filter((s) => cut.has(s.anchor) === part).map((s) => ({ pageId, anchor: s.anchor, version: came.get(s.anchor) ?? s.version }))
+  const ac = await loadAgentContext(ctx, [pageId], { read: true, gave: [{ sections: at(false), gone: { pageId, anchors: gone.map(([a]) => a) } }, { sections: at(true), part: true }] })
   const f = pageFacts(ac, pageId)
   const large = largeLine(ac, pageId)
   const dates = await sectionDatesFor(bodies.map((b) => ({ pageId, anchor: b.section.anchor })))

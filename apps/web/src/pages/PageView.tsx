@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import './pageView.css'
 import { createPortal } from 'react-dom'
 import { useParams, useSearchParams } from 'react-router'
 import { useDroppable } from '@dnd-kit/core'
@@ -30,6 +31,7 @@ import {
 import { useUnsavedAtRisk, useUnsavedEdits } from '../lib/collabSocket'
 import { setActiveEditor } from '../lib/activeEditor'
 import { registerPageEditor } from '../lib/activeEditor'
+import { closeRowPeek, useRowPeek } from '../lib/rowPeek'
 import { LINE_WIDTH_FULL, setLastPage, usePrefs } from '../lib/prefs'
 import { appendFilesToEditor, useFileDropZone } from '../lib/fileDrop'
 import { InkLayer } from '../components/ink/InkLayer'
@@ -49,8 +51,11 @@ import {
 } from '../components/CollabEditor'
 import { FolderView } from '../components/FolderView'
 import { RightPanel } from '../components/RightPanel'
+import { RowPageHistory } from '../components/collection/RowPageHistory'
+import { RowClaimButton } from '../components/collection/RowMarks'
 import { RowProperties } from '../components/collection/RowProperties'
 import { ShareModal } from '../components/ShareModal'
+import { SidebarButton } from '../components/SidebarButton'
 import { PageLockModal } from '../components/PageLockModal'
 import { SuspiciousNotice } from '../components/SuspiciousNotice'
 import { LargePageNotice } from '../components/LargePageNotice'
@@ -64,10 +69,11 @@ import { useIsPhone, useMediaQuery } from '../lib/useMediaQuery'
 import { PageHeaderMenu } from '../components/PageHeaderMenu'
 import { PageProvenanceBadge } from '../components/PageProvenanceBadge'
 import { Modal } from '../components/Modal'
-import { agentRuleLine, editableByLine, lockRootOf } from '../lib/editLock'
+import { agentRuleLine, editableByLine, lockRootOf, readOnlyByLock } from '../lib/editLock'
+import { askPageHead, onPageHeadAsk, PEN_COLUMN, PEN_LEAD, PEN_ROW, PEN_SCROLL, READ_COLUMN } from '../lib/pageHead'
 import { useIsGuest } from '../lib/useGuest'
 import { levelLabel } from '../lib/pageAccess'
-import { GuestBadge } from '../components/GuestBadge'
+import { NoteParts } from '../components/NoteParts'
 import { CommentBadges } from '../components/comments/CommentBadges'
 import { goToBlock, sayBlockGone } from '../components/comments/goToBlock'
 import { OnlineUsers } from '../components/OnlineUsers'
@@ -90,26 +96,35 @@ import {
   BellIcon,
   ClockIcon,
   GlobeIcon,
+  HistoryIcon,
+  ImageIcon,
   LinkIcon,
   LockIcon,
-  MenuIcon,
   PanelRightIcon,
   PenIcon,
   SplitIcon,
   StarIcon,
   TextSearchIcon,
+  UserIcon,
+  XIcon,
 } from '../components/Icons'
 import { reloadOnceForStaleChunk } from '../lib/pwa'
 import { instructionLengthOf } from '../lib/instructionLength'
 import { useInstructionLengths } from '../lib/instructionLengthApi'
 import { InstructionLengthWarning } from '../components/InstructionLengthWarning'
 import { t as tr, useT, type TKey } from '../i18n'
+import { LimitNote } from '../components/LimitNote'
+import { holdsLimited } from '../lib/pageLimit'
 
 
 // Database views and the canvas (React Flow + d3) are separate chunks: a plain doc page never
 // downloads them (docs/adr/0704-route-and-feature-code-splitting.md).
 const CollectionView = lazy(() =>
   import('../components/collection/CollectionView').then((m) => ({ default: m.CollectionView }), reloadOnceForStaleChunk),
+)
+// a row opened from a database inside this page (docs/adr/2832-*)
+const RowPeek = lazy(() =>
+  import('../components/collection/RowPeek').then((m) => ({ default: m.RowPeek }), reloadOnceForStaleChunk),
 )
 const CanvasView = lazy(() =>
   import('../components/canvas/CanvasView').then((m) => ({ default: m.CanvasView }), reloadOnceForStaleChunk),
@@ -190,12 +205,24 @@ function TitleInput({
     document.title = `${title || tr('common.untitled')} · Inkling`
   }, [title])
 
-  useEffect(() => () => window.clearTimeout(timerRef.current), [])
+  // Leaving within the half second (Esc right after typing a new row's name) saves instead of dropping it.
+  const pending = useRef<(() => void) | null>(null)
+  useEffect(
+    () => () => {
+      window.clearTimeout(timerRef.current)
+      pending.current?.()
+    },
+    [],
+  )
 
   const onChange = (value: string) => {
     setTitle(value)
     window.clearTimeout(timerRef.current)
-    timerRef.current = window.setTimeout(() => onCommit(value), 500)
+    pending.current = () => {
+      pending.current = null
+      onCommit(value)
+    }
+    timerRef.current = window.setTimeout(() => pending.current?.(), 500)
   }
 
   // Long titles used to be clipped in a single-line input → wrapping textarea. Height is refitted whenever content/width changes.
@@ -247,7 +274,7 @@ function TitleInput({
 
 // Cover + emoji icon + title, together. Each kind branch renders this instead of TitleInput.
 // The outer wrapper remounts via key={page.id}, so state here (the emoji popover) resets too.
-function PageHeading({
+export function PageHeading({
   wsId,
   page,
   onCommit,
@@ -255,6 +282,7 @@ function PageHeading({
   readOnly = false,
   banner,
   compact = false,
+  pen = false,
 }: {
   wsId: string
   page: PageMetaDTO
@@ -266,10 +294,15 @@ function PageHeading({
   banner?: ReactNode
   /** Canvas: icon and title on one line, "Add cover / icon" over its right end instead of rows above it */
   compact?: boolean
+  /** The pen is on: the title stands where the stored strokes expect it (lib/pageHead.ts) */
+  pen?: boolean
 }) {
   const updatePage = useUpdatePage(wsId)
   const [emojiOpen, setEmojiOpen] = useState(false)
   const iconBtnRef = useRef<HTMLButtonElement>(null)
+  // The emoji picker opens at the icon's button; where that one is not shown (a touch screen), at the title.
+  const titleRef = useRef<HTMLDivElement>(null)
+  useEffect(() => (readOnly ? undefined : onPageHeadAsk((what) => what === 'icon' && setEmojiOpen(true))), [readOnly])
 
   const cover = <PageCover wsId={wsId} page={page} readOnly={readOnly} />
   const icon = page.icon ? (
@@ -293,7 +326,7 @@ function PageHeading({
       ref={iconBtnRef}
       type="button"
       onClick={() => setEmojiOpen((v) => !v)}
-      className={`-ml-1.5 mb-1 flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 text-xs text-sub transition-opacity duration-150 hover:bg-hover hover:text-ink focus-visible:opacity-100 group-hover/page:opacity-100 ${
+      className={`nd-head-add -ml-1.5 mb-1 flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 text-xs text-sub transition-opacity duration-150 hover:bg-hover hover:text-ink focus-visible:opacity-100 group-hover/page:opacity-100 ${
         emojiOpen ? 'opacity-100' : 'opacity-0'
       }`}
     >
@@ -304,7 +337,7 @@ function PageHeading({
   const title = <TitleInput page={page} onCommit={onCommit} onEnter={onEnter} readOnly={readOnly} compact={compact} />
   const picker = emojiOpen && !readOnly && (
     <EmojiPicker
-      anchorRef={iconBtnRef}
+      anchorRef={(iconBtnRef.current?.offsetParent ? iconBtnRef : titleRef) as RefObject<HTMLElement | null>}
       hasIcon={!!page.icon}
       onSelect={(icon) => updatePage.mutate({ id: page.id, input: { icon } })}
       onRemove={() => updatePage.mutate({ id: page.id, input: { icon: null } })}
@@ -319,7 +352,9 @@ function PageHeading({
         {banner}
         <div className="relative flex items-center gap-2">
           {page.icon && icon}
-          <div className="min-w-0 flex-1">{title}</div>
+          <div ref={titleRef} className="min-w-0 flex-1">
+            {title}
+          </div>
           {!readOnly && (!page.coverUrl || !page.icon) && (
             // out of the title's way (and of taps on it) until the line is hovered or tapped
             <div
@@ -340,11 +375,16 @@ function PageHeading({
   }
   return (
     <>
-      {!readOnly && !page.coverUrl && !page.icon ? (
-        // Both still to add: one quiet line above the title, not two. mt-7 is the height of the second one: the
-        // title and the text must not move, ink on the page is stored by its distance from the top.
-        <div className="mb-1 mt-7 flex items-center gap-3 *:mb-0">
-          {cover}
+      {pen ? (
+        // the same heights as when the first strokes were written, whatever is shown while reading
+        <>
+          {page.coverUrl ? cover : <div className={`${PEN_ROW} ${page.icon ? '' : PEN_LEAD}`} />}
+          {page.icon ? icon : page.coverUrl && <div className={PEN_ROW} />}
+        </>
+      ) : !page.coverUrl && !page.icon ? (
+        // both still to add: one quiet line above the title, not two
+        <div className="nd-head-add mb-1 flex h-6 items-center gap-3 *:mb-0">
+          {!readOnly && cover}
           {icon}
         </div>
       ) : (
@@ -354,7 +394,7 @@ function PageHeading({
         </>
       )}
       {banner}
-      {title}
+      <div ref={titleRef}>{title}</div>
       {picker}
     </>
   )
@@ -384,16 +424,20 @@ function LockBanner({
       type="button"
       onClick={onOpen}
       title={tr('lock.badgeTitle')}
-      className="mb-2 flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-line bg-hover/40 px-2.5 py-1 text-left text-xs text-sub transition-colors duration-150 hover:bg-hover"
+      className="nd-head-note"
     >
       <span className="flex items-center gap-1 font-medium text-ink">
         <LockIcon size={12} />
         {tr('lock.badge')}
       </span>
-      {lock && <span>{editableByLine(lock)}</span>}
-      {agentRule && <span>· {agentRule}</span>}
-      {inheritedFrom !== null && <span>· {tr('lock.inheritedFrom', { title: inheritedFrom || tr('common.untitled') })}</span>}
-      {readOnly && <span className="text-ink">· {tr('lock.readOnlyHint')}</span>}
+      <NoteParts
+        parts={[
+          ...(lock ? [{ key: 'who', text: editableByLine(lock) }] : []),
+          ...(agentRule ? [{ key: 'agents', text: agentRule, dot: true }] : []),
+          ...(inheritedFrom !== null ? [{ key: 'from', text: tr('lock.inheritedFrom', { title: inheritedFrom || tr('common.untitled') }), dot: true }] : []),
+          ...(readOnly ? [{ key: 'you', text: tr('lock.readOnlyHint'), dot: true, className: 'text-ink' }] : []),
+        ]}
+      />
       {lock?.instructions && <InstructionLengthWarning length={instructionLengthOf(lengths.data, pageId)} compact />}
       {lock?.canManage && <span className="text-accent">{tr('lock.manage')}</span>}
     </button>
@@ -405,9 +449,14 @@ function GuestAccessNote({ level }: { level: PageAccessLevel | undefined }) {
   return (
     <div
       data-testid="guest-access-note"
-      className="mb-2 flex max-w-full flex-wrap items-center gap-2 rounded-md border border-line bg-hover/40 px-2.5 py-1 text-xs text-sub"
+      className="nd-head-note gap-2"
     >
-      <GuestBadge />
+      {/* the size of the badge that stood here, 20px high and 14px wider than its word: the line breaks where it did
+          (lib/pageHead.ts) */}
+      <span className="flex shrink-0 items-center gap-[3px] py-0.5 text-ink">
+        <UserIcon size={11} className="shrink-0" />
+        {tr('access.guest')}
+      </span>
       {level && <span>{tr('access.yourLevel', { level: levelLabel(level) })}</span>}
     </div>
   )
@@ -424,10 +473,12 @@ function EditorDropZone({
   fullWidth,
   textWidth,
   columnRef,
+  pen,
   children,
 }: {
   fullWidth: boolean
   textWidth: number
+  pen: boolean
   /** The ink layer uses this element as its "paper" to measure position and scale */
   columnRef: RefObject<HTMLDivElement | null>
   children: ReactNode
@@ -440,7 +491,7 @@ function EditorDropZone({
         columnRef.current = el
       }}
       style={fullWidth ? undefined : { maxWidth: `calc(${textWidth}px + 108px + 3rem)` }}
-      className={`group/page nd-fade mx-auto py-6 sm:py-10 ${
+      className={`group/page nd-fade mx-auto ${pen ? `${PEN_COLUMN} ${PEN_SCROLL}` : READ_COLUMN} ${
         fullWidth ? 'max-w-none px-4 sm:px-10' : 'px-4 sm:px-6'
       } ${isOver ? 'rounded-md ring-2 ring-accent/40' : ''}`}
     >
@@ -453,7 +504,7 @@ export function PageView() {
   const { wsId, pageId } = useParams()
   // tooltips and the ⋯ menu carry the keys; re-render when the user changes one
   useShortcutKeys()
-  const { onToggleSidebar, openSearch } = useLayout()
+  const { openSearch } = useLayout()
   const me = useMe()
   const pages = usePages(wsId ?? '')
   const updatePage = useUpdatePage(wsId ?? '')
@@ -482,6 +533,8 @@ export function PageView() {
   const [shareOpen, setShareOpen] = useState(false)
   const [lockOpen, setLockOpen] = useState(false)
   useEffect(() => setLockOpen(false), [pageId])
+  const [rowHistoryOpen, setRowHistoryOpen] = useState(false)
+  useEffect(() => setRowHistoryOpen(false), [pageId])
   // Page notifications (in the ⋯ menu). `following` puts a check on the item and a dot on ⋯.
   const [followOpen, setFollowOpen] = useState(false)
   useEffect(() => setFollowOpen(false), [pageId])
@@ -516,8 +569,11 @@ export function PageView() {
   const pageSub = usePageSubscription(page?.id)
   const following = pageSub.data?.effective.level === 'all'
   const isPhone = useIsPhone()
+  const rowPeek = useRowPeek()
+  useEffect(() => closeRowPeek, [pageId])
   // a tablet or a phone: pen mode is one press away there, with a mouse it is among the page tools
   const hasPen = useMediaQuery('(any-pointer: coarse)')
+  const noHover = useMediaQuery('(hover: none)')
 
   const [collab, setCollab] = useState<CollabState>({
     status: 'connecting',
@@ -575,12 +631,41 @@ export function PageView() {
   // in the very first render of the new page, so no ink layer mounts for it in passing.
   const [penPageId, setPenPageId] = useState<string | null>(null)
   const penMode = !!pageId && penPageId === pageId
+  // The pen gives the title its old room back (lib/pageHead.ts): what is being read stays where it is on the screen.
+  const titleAt = useRef<number | null>(null)
+  const titleTop = () => bodyRef.current?.querySelector('[data-page-title]')?.getBoundingClientRect().top ?? null
+  const setPen = (next: string | null) => {
+    titleAt.current = titleTop()
+    setPenPageId(next)
+  }
+  useLayoutEffect(() => {
+    const was = titleAt.current
+    titleAt.current = null
+    const now = titleTop()
+    if (was !== null && now !== null && bodyRef.current) bodyRef.current.scrollTop += now - was
+  }, [penMode])
   // Turn pen mode off when switching pages — prevents accidental strokes on another page.
   useEffect(() => setPenPageId(null), [pageId])
   // Narrow screens: navigating to another page from the panel (backlinks etc.) closes the overlay panel to show the new body.
   useEffect(() => {
     if (window.matchMedia('(max-width: 767.98px)').matches) setRightOpen(false)
   }, [pageId])
+
+  // Is the title on the screen? (the bar of a phone says it only when it is not)
+  const [titleInSight, setTitleInSight] = useState(true)
+  const shownPage = page?.id
+  useEffect(() => {
+    const root = bodyRef.current
+    const title = root?.querySelector('[data-page-title], h1')
+    if (!isPhone || !root || !title) {
+      setTitleInSight(false)
+      return
+    }
+    setTitleInSight(true)
+    const io = new IntersectionObserver(([e]) => setTitleInSight(e.isIntersecting), { root })
+    io.observe(title)
+    return () => io.disconnect()
+  }, [isPhone, shownPage])
 
   const handleCollab = useCallback((s: CollabState) => setCollab(s), [])
 
@@ -595,15 +680,16 @@ export function PageView() {
   // it is not shown as a lock
   const schemaReadOnly = isDoc && collab.schemaNeeds !== undefined
   const scopeReadOnly = isDoc && !schemaReadOnly && collab.scope !== undefined && collab.scope !== 'read-write'
+  // the database this page is a row of; a guest has no change history (docs/adr/2822-*)
+  const rowOf = !guest && page?.parentId && pages.data?.find((p) => p.id === page.parentId)?.kind === 'collection' ? page.parentId : null
   const canLock = !!page && page.scope !== 'private' && !guest
   // A guest's level comes only from the lock answer (level / canEdit), so it is always asked.
   const lockEnabled = guest ? !!page : canLock && (!!treeLockRoot || scopeReadOnly)
   const lockQuery = usePageLock(page?.id, lockEnabled)
   const lockData = lockEnabled ? lockQuery.data : undefined
   const lockReadOnly =
-    scopeReadOnly ||
     schemaReadOnly ||
-    (lockData ? !lockData.canEdit : (guest || !!treeLockRoot) && lockQuery.isLoading)
+    readOnlyByLock({ lock: lockData, asked: lockQuery.isLoading, underLock: guest || !!treeLockRoot, scope: isDoc ? collab.scope : undefined })
   const isLocked = !!lockData?.locked || !!treeLockRoot || scopeReadOnly
   // A lock appeared/disappeared in the tree or the server changed this connection's scope:
   // refresh the lock (canEdit) right away instead of waiting for it to go stale.
@@ -618,7 +704,7 @@ export function PageView() {
   // Page commands of the shortcut registry (docs/adr/1400-*, 1401-*): ⌘⌥\\ panel, ⌘⌥S favorite,
   // ⌘⌥P pen mode. The same conditions as the buttons and menu items that do the same thing.
   const canPen = isDoc && !lockReadOnly && !guest
-  const togglePen = () => setPenPageId((v) => (v === pageId ? null : (pageId ?? null)))
+  const togglePen = () => setPen(penMode ? null : (pageId ?? null))
   const penItem = {
     id: 'pen',
     label: tr('page.penMode'),
@@ -651,8 +737,11 @@ export function PageView() {
   useCommand('page.exportPdf', print, () => canPrint)
   const lockBanner = guest ? (
     <GuestAccessNote level={lockData?.level} />
-  ) : isLocked ? (
-    <LockBanner wsId={wsId} pageId={pageId} lock={lockData} readOnly={lockReadOnly} onOpen={() => setLockOpen(true)} />
+  ) : isLocked || page?.limited || holdsLimited(pages.data, page) ? (
+    <>
+      {page && <LimitNote page={page} pages={pages.data} onOpen={() => setShareOpen(true)} />}
+      {isLocked && <LockBanner wsId={wsId} pageId={pageId} lock={lockData} readOnly={lockReadOnly} onOpen={() => setLockOpen(true)} />}
+    </>
   ) : null
   const handleEditorReady = useCallback((e: InklingEditor | null) => setEditor(e), [])
 
@@ -742,61 +831,36 @@ export function PageView() {
   }, [threadParam, page, searchParams, setSearchParams])
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // a folder is a list, on the ground of the other lists; the rest is a sheet (and only a doc has handwriting)
+    <div className={`flex h-full min-h-0 flex-col ${page?.kind === 'folder' ? 'nd-ground' : ''}`}>
       {/* Top bar */}
-      <header className="nd-bar flex h-12 shrink-0 items-center gap-1 pl-2 pr-14 sm:gap-2 sm:pl-3">
-        <button
-          type="button"
-          onClick={onToggleSidebar}
-          aria-label={tr('page.toggleSidebar')}
-          title={tr('page.toggleSidebarHint', { shortcut: shortcutLabel('app.toggleSidebar') ?? '' })}
-          className="rounded-md p-1.5 text-sub transition duration-150 hover:bg-hover hover:text-ink active:scale-[.98]"
-        >
-          <MenuIcon size={18} />
-        </button>
+      <header className="nd-bar nd-screen-bar flex h-12 shrink-0 items-center gap-1 pl-3 pr-14 sm:gap-2">
+        <SidebarButton title={tr('page.toggleSidebarHint', { shortcut: shortcutLabel('app.toggleSidebar') ?? '' })} />
         <NavButtons />
-        {page && wsId ? (
-          <Breadcrumb wsId={wsId} page={page} pages={pages.data ?? []} />
-        ) : (
-          <span className="min-w-0 flex-1" />
-        )}
-        {page && !guest && (
-          <button
-            type="button"
-            onClick={() => toggleBookmark.mutate(page)}
-            aria-pressed={isBookmarked}
-            aria-label={isBookmarked ? tr('page.unbookmark') : tr('page.bookmark')}
-            aria-keyshortcuts={ariaKeys('page.toggleFavorite')}
-            title={withShortcut(isBookmarked ? tr('page.unbookmark') : tr('page.bookmark'), 'page.toggleFavorite')}
-            className={`rounded-md p-1.5 transition duration-150 hover:bg-hover active:scale-[.98] ${
-              isBookmarked ? 'text-amber-500' : 'text-sub hover:text-ink'
-            }`}
-          >
-            <StarIcon size={18} fill={isBookmarked ? 'currentColor' : 'none'} />
-          </button>
-        )}
-        {/* Kept in the bar: bookmark (above), share, presence, right panel, ⋯ — and the global bell
-            (AppLayout, fixed in the pr-14 slot). On phones (<640px) share and the panel fold into ⋯ too. */}
-        <div className="hidden sm:contents">
-          {page && canShare && (
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          {page && wsId && (
+            // On a phone the title stands right under the bar: its name comes up here once that one has gone by.
+            <Breadcrumb wsId={wsId} page={page} pages={pages.data ?? []} hideName={isPhone && titleInSight} />
+          )}
+          {/* About the page, so beside its name; on a phone in the ⋯ menu */}
+          {page && !guest && !isPhone && (
             <button
               type="button"
-              onClick={() => setShareOpen(true)}
-              aria-label={tr('page.shareToWeb')}
-              title={isShared ? tr('page.sharedToWeb') : tr('page.shareToWeb')}
-              className={`rounded-md p-1.5 leading-none transition duration-150 hover:bg-hover active:scale-[.98] ${
-                isShared ? 'text-accent' : 'text-sub hover:text-ink'
-              }`}
+              onClick={() => toggleBookmark.mutate(page)}
+              aria-pressed={isBookmarked}
+              aria-label={isBookmarked ? tr('page.unbookmark') : tr('page.bookmark')}
+              aria-keyshortcuts={ariaKeys('page.toggleFavorite')}
+              title={withShortcut(isBookmarked ? tr('page.unbookmark') : tr('page.bookmark'), 'page.toggleFavorite')}
+              className={`nd-icon-btn ${isBookmarked ? 'text-amber-500!' : ''}`}
             >
-              {/* Same globe whether shared or not — accent color + small dot while shared */}
-              <span className="relative block">
-                <GlobeIcon size={18} />
-                {isShared && (
-                  <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-accent" />
-                )}
-              </span>
+              <StarIcon size={16} fill={isBookmarked ? 'currentColor' : 'none'} />
             </button>
           )}
+        </div>
+        {/* Kept in the bar: presence, share, the right panel, ⋯, and the bell for everything (AppLayout, fixed in the
+            pr-14 slot). On a phone all but ⋯ and the bell are in the ⋯ menu. */}
+        {page && rowOf && wsId && <RowClaimButton wsId={wsId} rowId={page.id} collectionId={rowOf} />}
+        <div className="hidden sm:contents">
           {(isDoc || isCanvas) && <OnlineUsers users={collab.users} statuses={memberStatuses} />}
         </div>
         {(isDoc || isCanvas) && (
@@ -804,15 +868,29 @@ export function PageView() {
             <StatusDot status={collab.status} />
           </span>
         )}
+        {page && canShare && !isPhone && (
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            aria-label={tr('page.shareToWeb')}
+            title={isShared ? tr('page.sharedToWeb') : tr('page.shareToWeb')}
+            className={`nd-icon-btn ${isShared ? 'text-accent!' : ''}`}
+          >
+            {/* Same globe whether shared or not — accent color + small dot while shared */}
+            <span className="relative block">
+              <GlobeIcon size={18} />
+              {isShared && <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-accent" />}
+            </span>
+          </button>
+        )}
         <button
           type="button"
           onClick={toggleRight}
           aria-label={tr('page.togglePanel')}
+          aria-pressed={rightOpen}
           aria-keyshortcuts={ariaKeys('page.toggleRightPanel')}
           title={withShortcut(tr('page.rightPanel'), 'page.toggleRightPanel')}
-          className={`hidden rounded-md p-1.5 transition duration-150 hover:bg-hover hover:text-ink active:scale-[.98] sm:block ${
-            rightOpen ? 'text-accent' : 'text-sub'
-          }`}
+          className={`nd-icon-btn max-sm:hidden! ${rightOpen ? 'bg-active! text-ink!' : ''}`}
         >
           <PanelRightIcon size={18} />
         </button>
@@ -820,6 +898,7 @@ export function PageView() {
           <PageHeaderMenu
             wsId={wsId}
             page={page}
+            editor={isDoc ? editor : null}
             badge={(isLocked && !guest) || following}
             readOnly={lockReadOnly}
             locked={isLocked}
@@ -835,11 +914,41 @@ export function PageView() {
                       icon: <PanelRightIcon size={16} />,
                       onSelect: toggleRight,
                     },
+                    ...(guest
+                      ? []
+                      : [
+                          {
+                            id: 'star',
+                            label: isBookmarked ? tr('page.unbookmark') : tr('page.bookmark'),
+                            icon: <StarIcon size={16} fill={isBookmarked ? 'currentColor' : 'none'} />,
+                            onSelect: () => toggleBookmark.mutate(page),
+                          },
+                        ]),
                   ]
                 : []),
               ...(canPen && hasPen ? [penItem] : []),
+              ...(rowOf
+                ? [{ id: 'row-history', label: tr('rowHistory.open'), icon: <HistoryIcon size={16} />, onSelect: () => setRowHistoryOpen(true), testId: 'row-history-item' }]
+                : []),
             ]}
             tools={[
+              // "Add cover / icon" over the title and the buttons on the cover come up under a pointer only
+              noHover && !lockReadOnly
+                ? [
+                    ...(page.kind !== 'folder' && !page.icon
+                      ? [{ id: 'icon', label: tr('page.addIcon'), icon: <KindIcon kind={page.kind} size={16} />, onSelect: () => askPageHead('icon') }]
+                      : []),
+                    {
+                      id: 'cover',
+                      label: tr(page.coverUrl ? 'cover.changeMenu' : 'cover.add'),
+                      icon: <ImageIcon size={16} />,
+                      onSelect: () => askPageHead('cover'),
+                    },
+                    ...(page.coverUrl
+                      ? [{ id: 'removeCover', label: tr('cover.removeMenu'), icon: <XIcon size={16} />, onSelect: () => askPageHead('removeCover') }]
+                      : []),
+                  ]
+                : [],
               [
                 ...(canPen && !hasPen ? [penItem] : []),
                 ...(guest
@@ -944,7 +1053,7 @@ export function PageView() {
             // own setting, or the device's "Line width: Full") drops the column's max width, as on docs.
             <div key={page.id} className="nd-enter @container">
               <div
-                className={`group/page nd-coll-page mx-auto py-6 sm:py-10 ${
+                className={`group/page nd-coll-page mx-auto pb-6 pt-2 sm:pb-10 sm:pt-6 ${
                   page.fullWidth || prefs.lineWidth === LINE_WIDTH_FULL ? 'max-w-none px-4 sm:px-10' : 'max-w-5xl px-4 sm:px-6'
                 }`}
               >
@@ -957,6 +1066,7 @@ export function PageView() {
                   onEnter={() => {}}
                   readOnly={lockReadOnly}
                   banner={lockBanner}
+                  compact
                 />
                 {!guest && <VerifyBadge pageId={page.id} onOpen={() => setVerifyOpen(true)} />}
                 <Suspense fallback={viewFallback}>
@@ -986,6 +1096,7 @@ export function PageView() {
                     pageId={page.id}
                     wsId={wsId ?? ''}
                     me={me.data}
+                    title={page.title}
                     onCollabChange={handleCollab}
                     readOnly={lockReadOnly}
                   />
@@ -1001,6 +1112,7 @@ export function PageView() {
               fullWidth={page.fullWidth || prefs.lineWidth === LINE_WIDTH_FULL}
               textWidth={prefs.lineWidth}
               columnRef={inkColumnRef}
+              pen={penMode}
             >
               {/* nd-doc-head: same side inset as the editor's block-handle gutter, so cover, icon,
                   title and notices start on the body text's line (index.css). */}
@@ -1014,6 +1126,7 @@ export function PageView() {
                   onEnter={focusEditor}
                   readOnly={lockReadOnly}
                   banner={lockBanner}
+                  pen={penMode}
                 />
                 <RowProperties wsId={wsId ?? ''} page={page} readOnly={lockReadOnly} mayVote={lockData?.canComment !== false} />
                 {!guest && <VerifyBadge pageId={page.id} onOpen={() => setVerifyOpen(true)} />}
@@ -1053,7 +1166,7 @@ export function PageView() {
             pageId={page.id}
             columnRef={inkColumnRef}
             containerRef={bodyRef}
-            onClose={() => setPenPageId(null)}
+            onClose={() => setPen(null)}
           />
         )}
 
@@ -1094,6 +1207,9 @@ export function PageView() {
       {page && canShare && (
         <ShareModal open={shareOpen} onClose={() => setShareOpen(false)} page={page} />
       )}
+      {page && wsId && rowOf && (
+        <RowPageHistory key={page.id} open={rowHistoryOpen} onClose={() => setRowHistoryOpen(false)} wsId={wsId} rowId={page.id} collectionId={rowOf} readOnly={lockReadOnly} />
+      )}
       {page && wsId && lockOpen && !guest && (
         <PageLockModal open={lockOpen} onClose={() => setLockOpen(false)} wsId={wsId} page={page} />
       )}
@@ -1130,6 +1246,11 @@ export function PageView() {
       )}
       {page && wsId && isDoc && !guest && (
         <AgentView key={`agent:${page.id}`} pageId={page.id} wsId={wsId} open={agentViewOpen} onClose={() => setAgentViewOpen(false)} />
+      )}
+      {rowPeek && rowPeek.wsId === wsId && (
+        <Suspense fallback={null}>
+          <RowPeek key={rowPeek.rowId} target={rowPeek} />
+        </Suspense>
       )}
       {page && followOpen && !guest && (
         <Modal open={followOpen} onClose={() => setFollowOpen(false)} title={tr('follow.button')}>

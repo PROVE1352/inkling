@@ -154,3 +154,20 @@ test('device label: browser and system from the user agent', () => {
   assert.equal(deviceLabel('Mozilla/5.0 (Linux; Android 15; SM-S931N) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36'), 'Samsung Internet · Android')
   assert.equal(deviceLabel(undefined), null)
 })
+
+test('a question of my agent: the title says so with the app, its tag is its own, and the text is one visible line', () => {
+  const T = '0b9b4f0e-6a0a-4b8e-9a57-0d7d2a3c4e5f'
+  const q = { ...item, type: 'agent_question', actor: null, via: 'Claude Code', title: 'Plan', threadId: T, excerpt: 'Which\u202E one?\u200B\nLine 2\u0085x', count: 1 }
+  const ko = notificationPayload(q, 'ko', false, 1)
+  assert.equal(ko.title, '내 AI의 질문(Claude Code): "Plan"')
+  assert.equal(ko.body, 'Which one? Line 2 x')
+  assert.equal(ko.tag, `q:${T}`)
+  assert.match(ko.url, new RegExp(`\\?thread=${T}$`))
+  // an app cannot write a second line, turn the title around or hide in it
+  const odd = notificationPayload({ ...q, via: 'Bank\n\u202Eapp\u{E0041}'.repeat(20), title: 'a\u2028b' }, 'en', false, 1)
+  assert.doesNotMatch(odd.title, /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e]|\uDB40/)
+  assert.ok([...odd.title].length <= PUSH_TITLE_MAX)
+  assert.ok(odd.title.startsWith('Question from your AI ('), odd.title)
+  const hidden = notificationPayload(q, 'ko', true, 1)
+  assert.deepEqual([hidden.title, hidden.body], ['Inkling', '새 알림'])
+})

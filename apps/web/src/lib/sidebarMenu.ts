@@ -47,14 +47,24 @@ export function resolveSidebarMenu(
   return order.map((id) => ({ id, hidden: hidden.has(id) }))
 }
 
+/**
+ * Search has a fixed place over the menus (docs/adr/2950-*): only shown or hidden, never ordered. A stored order that
+ * names it, from an earlier release or another device, is read as if it stood first.
+ */
+export function splitFixed(entries: readonly SidebarEntry[], fixedId: string): { fixed: SidebarEntry | null; rest: SidebarEntry[] } {
+  return { fixed: entries.find((e) => e.id === fixedId) ?? null, rest: entries.filter((e) => e.id !== fixedId) }
+}
+
 /** The menus the sidebar shows, in order. */
 export function visibleSidebarMenu(
   prefs: SidebarPrefsDTO | null | undefined,
   known: readonly string[],
   defaultHidden: readonly string[] = [],
+  /** Hidden ones that something waits in just now: shown at their place until it is done. */
+  waiting: readonly string[] = [],
 ): string[] {
   return resolveSidebarMenu(prefs, known, defaultHidden)
-    .filter((e) => !e.hidden)
+    .filter((e) => !e.hidden || waiting.includes(e.id))
     .map((e) => e.id)
 }
 

@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckIcon, DownloadIcon, CopyIcon, MoreHorizontalIcon, RefreshIcon, TemplateIcon, UploadIcon } from '../Icons'
+import { AgentIcon, CheckIcon, DownloadIcon, CopyIcon, HistoryIcon, MoreHorizontalIcon, PlugIcon, RefreshIcon, TemplateIcon, UploadIcon } from '../Icons'
 import { SettingsIcon } from '../Icons'
 import { useT } from '../../i18n'
+import { MENU_ROW } from './panel'
 import { S } from './strings'
 
 /** Collection toolbar "⋯" menu: row templates / import / export / copy / sheets sync (experimental). */
 export function CollectionMenu({
   onRowTemplates,
   onAutomations,
+  onConnect,
+  onHistory,
+  onAgentBrief,
   onImport,
   onExportCsv,
   onExportXlsx,
@@ -20,6 +24,12 @@ export function CollectionMenu({
   onRowTemplates?: () => void
   /** automations (docs/adr/2240-*); omitted for page guests */
   onAutomations?: () => void
+  /** another site that puts rows in here (docs/adr/3165-*); omitted when read-only and where public forms are off */
+  onConnect?: () => void
+  /** what was done to the rows, and undo (docs/adr/2820-*); omitted for page guests */
+  onHistory?: () => void
+  /** the text for the agent that directs others (docs/adr/3133-*); only for a board of tasks */
+  onAgentBrief?: () => void
   /** omitted when the collection is read-only (edit lock) */
   onImport?: () => void
   onExportCsv: () => void
@@ -54,7 +64,7 @@ export function CollectionMenu({
     }
   }, [open])
 
-  const item = 'nd-menu-row flex w-full items-center gap-2 py-1.5 text-left text-sm text-ink hover:bg-hover'
+  const item = MENU_ROW
   const run = (fn: () => void) => () => {
     setOpen(false)
     fn()
@@ -66,7 +76,7 @@ export function CollectionMenu({
         onClick={() => setOpen((v) => !v)}
         aria-label={S.more}
         title={S.more}
-        className="nd-tap flex items-center justify-center rounded-md p-1 text-sub hover:bg-hover hover:text-ink pointer-coarse:min-w-11"
+        className="nd-db-tool"
       >
         <MoreHorizontalIcon size={16} />
       </button>
@@ -84,6 +94,30 @@ export function CollectionMenu({
             <>
               <button type="button" className={item} onClick={run(onAutomations)} data-open-automations>
                 <SettingsIcon size={14} /> {t('automation.menu')}
+              </button>
+              <div role="separator" className="nd-menu-sep" />
+            </>
+          )}
+          {onConnect && (
+            <>
+              <button type="button" className={item} onClick={run(onConnect)} data-testid="connect-menu">
+                <PlugIcon size={14} /> {t('connect.menu')}
+              </button>
+              <div role="separator" className="nd-menu-sep" />
+            </>
+          )}
+          {onHistory && (
+            <>
+              <button type="button" className={item} onClick={run(onHistory)}>
+                <HistoryIcon size={14} /> {t('rowHistory.open')}
+              </button>
+              <div role="separator" className="nd-menu-sep" />
+            </>
+          )}
+          {onAgentBrief && (
+            <>
+              <button type="button" className={item} onClick={run(onAgentBrief)} data-testid="agent-brief-menu">
+                <AgentIcon size={14} /> {t('agentBrief.menu')}
               </button>
               <div role="separator" className="nd-menu-sep" />
             </>

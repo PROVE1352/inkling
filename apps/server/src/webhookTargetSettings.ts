@@ -8,6 +8,7 @@ import type { workspaceWebhooks } from './db/schema'
 import { badRequest } from './errors'
 import { findVisiblePage } from './pageDto'
 import type { HookTarget } from './webhookTargets'
+import { openToAll, seesOneCond } from './sight'
 
 /** Choosing and showing a webhook's target (docs/adr/2600-*); used by the settings routes only. */
 
@@ -31,7 +32,7 @@ export function assertEventsFitTarget(events: WebhookEvent[], target: HookTarget
 export async function targetColumns(workspaceId: string, userId: string, target: HookTarget | null) {
   if (!target) return { targetPageId: null, targetSubtree: '0' as const, targetBlockId: null, targetHeading: null }
   const page = await findVisiblePage(target.pageId, userId)
-  if (!page || page.workspaceId !== workspaceId || page.scope !== 'shared') {
+  if (!page || page.workspaceId !== workspaceId || !openToAll(page)) {
     throw badRequest('The target must be a page in the shared section of this workspace')
   }
   let heading: string | null = null
@@ -60,15 +61,15 @@ export async function targetDTOs(
   const targeted = hooks.filter((h) => h.targetPageId)
   if (targeted.length === 0) return out
   const rows = await db
-    .select({ id: pages.id, title: pages.title, scope: pages.scope, deletedAt: pages.deletedAt, workspaceId: pages.workspaceId, createdBy: pages.createdBy })
+    .select({ id: pages.id, title: pages.title, scope: pages.scope, deletedAt: pages.deletedAt, workspaceId: pages.workspaceId, seen: sql<boolean>`${seesOneCond(pages.id, userId)}` })
     .from(pages)
     .where(inArray(pages.id, [...new Set(targeted.map((h) => h.targetPageId!))]))
   const byId = new Map(rows.map((r) => [r.id, r]))
   for (const h of targeted) {
     const p = byId.get(h.targetPageId!)
     const inWorkspace = !!p && p.workspaceId === h.workspaceId
-    const readable = inWorkspace && (p.scope === 'shared' || p.createdBy === userId)
-    const live = inWorkspace && !p.deletedAt && p.scope === 'shared'
+    const readable = inWorkspace && p.seen
+    const live = inWorkspace && !p.deletedAt && openToAll(p)
     let heading = h.targetBlockId ? h.targetHeading : null
     let missing: PageTargetDTO['missing'] = live ? null : 'page'
     if (live && h.targetBlockId) {

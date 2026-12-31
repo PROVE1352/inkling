@@ -1,6 +1,6 @@
 # 1551. changes_since long-poll: wake-ups from the change log consumer, no new NOTIFY
 
-- Status: Accepted
+- Status: Accepted (limits changed by ADR 3062)
 - Date: 2026-11-09
 
 ## Context

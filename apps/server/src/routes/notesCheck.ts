@@ -17,7 +17,7 @@ import { findVisiblePage } from '../pageDto'
  */
 
 const querySchema = z.object({
-  parentId: z.uuid().optional(),
+  parentId: z.uuid().toLowerCase().optional(),
   limit: z.coerce.number().int().min(1).max(NOTES_CHECK_MAX_LIMIT).optional(),
 })
 

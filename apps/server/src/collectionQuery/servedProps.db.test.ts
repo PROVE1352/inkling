@@ -406,6 +406,63 @@ describe('[db] stored values that are not served', { skip: !HAS_DB }, async () =
     }
   })
 
+  it('a conditional batch write (`was`) answers and compares nothing the caller could not read', async () => {
+    const page = async (title: string, scope: string) => (await req(O, 'POST', '/pages', { workspaceId: ws.id, kind: 'doc', title, scope })).page.id as string
+    const target = (await req(O, 'POST', '/pages', { workspaceId: ws.id, kind: 'collection', title: `Target ${W}`, scope: 'shared', fields: [] })).page.id as string
+    const linked = async (title: string) => (await req(O, 'POST', `/pages/${target}/collection/rows`, { title, props: {}, template: null })).row.id as string
+    const [privateLink, hiddenLink] = [await linked(word('privatelink')), await linked(word('hiddenlink'))]
+    const fields: CollectionField[] = [
+      { id: 'note', name: 'Note', type: 'text' },
+      { id: 'lnk', name: 'Link', type: 'relation', relation: { targetPageId: target } },
+      { id: 'sum', name: 'Sum', type: 'rollup', rollup: { relationFieldId: 'lnk', targetFieldId: 'title', fn: 'count' } } as unknown as CollectionField,
+      { id: 'fx', name: 'Fx', type: 'formula', formula: { expression: '1' } } as CollectionField,
+      { id: 'v', name: 'Votes', type: 'votes', votes: { anonymous: true } },
+      { id: 'by', name: 'By', type: 'createdBy' },
+    ]
+    const c = (await req(O, 'POST', '/pages', { workspaceId: ws.id, kind: 'collection', title: `Was ${W}`, scope: 'shared', fields })).page.id as string
+    const make = async (title: string) => (await req(O, 'POST', `/pages/${c}/collection/rows`, { title, props: { note: 'seen', lnk: [privateLink, hiddenLink] }, template: null })).row.id as string
+    const [open, own, dark] = [await make('open'), await make(word('ownrow')), await make(word('darkrow'))]
+    const other = await page('elsewhere', 'shared')
+    await db.execute(sql`UPDATE pages SET props = props || ${JSON.stringify({ gone: LEFT })}::jsonb WHERE id = ${open}`)
+    await db.execute(sql`UPDATE pages SET scope = 'private' WHERE id IN (${privateLink}, ${own})`)
+    await req(O, 'PUT', `/pages/${hiddenLink}/ai-access`, { level: 'none' })
+    await req(O, 'PUT', `/pages/${open}/votes/v`, { voted: true, anonymous: true })
+
+    const url = `/pages/${c}/collection/rows/batch`
+    const ids = [open, own, dark, other]
+    const all = Object.fromEntries([...fields.map((f) => f.id), 'gone', 'title'].map((k) => [k, null]))
+    const secrets = (u: U | string) => [privateLink, LEFT, word('ownrow'), O.id, ...(typeof u === 'string' ? [hiddenLink] : [])]
+    for (const u of [M, token]) {
+      // asking without writing, and asking for more than is written
+      assert.equal((await raw(u, 'PATCH', url, { rows: ids.map((id) => ({ id, was: { props: all } })) })).statusCode, 400)
+      const r = await req(u, 'PATCH', url, { rows: ids.map((id) => ({ id, props: { note: 'x' }, was: { title: '?', props: all } })) })
+      for (const row of r.rows) assert.deepEqual(Object.keys(row.props), ['note'], 'only the cell that was sent')
+      // the private row is the owner's, whose token this is
+      assert.deepEqual(r.rows.map((x: { id: string }) => x.id).sort(), [open, dark, ...(typeof u === 'string' ? [own] : [])].sort())
+      for (const w of secrets(u).filter((w) => typeof u !== 'string' || ![privateLink, word('ownrow'), O.id].includes(w))) assert.ok(!JSON.stringify(r).includes(w), `${w} given away`)
+      // a right and a wrong guess look the same
+      const guess = async (k: string, value: unknown) => {
+        const g = await req(u, 'PATCH', url, { rows: [{ id: open, title: 'open', props: { [k]: null }, was: { title: 'open', props: { [k]: value } } }] })
+        return JSON.stringify(g)
+      }
+      for (const [k, right] of [['lnk', [privateLink, hiddenLink]], ['gone', LEFT], ['v', 1], ['sum', 2], ['by', O.id]] as const) {
+        const [a, b] = [await guess(k, right), await guess(k, 'no')]
+        assert.equal(a, b, k)
+        for (const w of [privateLink, hiddenLink, LEFT, O.id]) assert.ok(!a.includes(w), `${k} gives away ${w}`)
+      }
+    }
+    assert.deepEqual((await req(O, 'GET', `/pages/${c}/collection`)).rows.find((x: RowDTO) => x.id === open).props.lnk, [privateLink, hiddenLink], 'the relation is still there')
+    // a row hidden from AI: like every row the caller does not see, left alone and not spoken of (docs/adr/3012-*)
+    await req(O, 'PUT', `/pages/${dark}/ai-access`, { level: 'none' })
+    const refused = await raw(token, 'PATCH', url, { rows: [{ id: dark, props: { note: 'y' }, was: { props: { note: 'x' } } }] })
+    assert.deepEqual([refused.statusCode, refused.json()], [200, { updated: 0, rows: [] }])
+    assert.notEqual((await req(O, 'GET', `/pages/${c}/collection`)).rows.find((x: RowDTO) => x.id === dark).props.note, 'y')
+    await share(c, G, 'edit')
+    const g = await raw(G, 'PATCH', url, { rows: [{ id: open, props: { note: null }, was: { props: { note: 'x' } } }] })
+    assert.ok([403, 404].includes(g.statusCode), g.body)
+    assert.ok(!g.body.includes('seen'), g.body)
+  })
+
   it('nothing else keeps a copy: search index, change feed, notifications, webhooks, outbox', async () => {
     await (await import('../context/changeLog')).drainChangeLog()
     const cols = (await db.execute(sql`

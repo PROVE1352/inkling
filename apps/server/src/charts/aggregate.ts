@@ -47,6 +47,7 @@ import { runWorkspaceQuery } from '../routes/query'
 import { rangeCacheKey } from '../tokenRange'
 import { currentConnectionKey } from '../agentAccess'
 import { voteEpoch, workspaceVersion } from '../versions'
+import { openToAllCond } from '../sight'
 
 export const AGGREGATE_STATEMENT_TIMEOUT_MS = 3000
 const CACHE_MAX = 200
@@ -245,7 +246,7 @@ async function collectionItems(target: CollectionChartTarget, plan: ItemsPlan, v
   // automatic values (docs/adr/2140-*) come from the page itself, never from props
   const autoNeeded = withFormulas ? fields : needed
   const propsSql: SQL = autoNeeded.some((f) => isAutoFieldType(f.type)) ? sql`(${storedSql} || ${autoPropsSql(autoNeeded, viewer.kind === 'user' && viewer.ownVotes ? viewer.userId : null)})` : storedSql
-  const rowGate: SQL = viewer.kind === 'user' ? visibleTo(viewer.userId) : sql`${pages.scope} = 'shared'`
+  const rowGate: SQL = viewer.kind === 'user' ? visibleTo(viewer.userId) : openToAllCond(pages.scope)
 
   let raw: { id: string; title: string | null; props: Record<string, unknown> | null }[]
   try {

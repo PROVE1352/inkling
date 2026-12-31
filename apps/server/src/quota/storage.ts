@@ -14,7 +14,7 @@ import { fileStorageSql, pageBodyLimitBytes, storageLimitBytes, type QuotaExec }
  * version history (`page_snapshots` state, state vector, step), handwriting (`page_ink.strokes`),
  * comments, page rows themselves (title, row properties, page properties, aliases; trashed pages
  * included), collection schemas, views and row templates, custom templates, the change log's kept
- * texts (`page_changes`) and agent suggestions (`section_suggestions`).
+ * texts (`page_changes`), old cell values (`row_changes`) and agent suggestions (`section_suggestions`).
  *
  * With a storage limit, the search and section indexes derived from those bodies too (page_texts,
  * page_chunks, page_chunk_vectors, page_tasks, page_links, page_tags, page_former_titles; review N3,
@@ -75,6 +75,7 @@ const RECOUNT_SQL = (workspaceId: string) => sql`
          FROM templates WHERE workspace_id = ${workspaceId})
     + (SELECT coalesce(sum(coalesce(octet_length(before_text), 0) + coalesce(octet_length(after_text), 0)), 0)
          FROM page_changes WHERE workspace_id = ${workspaceId})
+    + (SELECT coalesce(sum(pg_column_size(cells)), 0) FROM row_changes WHERE page_id IN (SELECT id FROM p))
     + (SELECT coalesce(sum(octet_length(markdown)), 0) FROM section_suggestions WHERE workspace_id = ${workspaceId})
     ${storageLimitBytes() == null ? sql`` : DERIVED_SQL(workspaceId)}
     )::bigint AS other

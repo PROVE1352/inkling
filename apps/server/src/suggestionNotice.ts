@@ -19,5 +19,6 @@ export const SUGGESTIONS_NOTICE = { t: 'suggestions' } as const
 
 /** Tells the open clients of each page to read its suggestions and claims again. Never throws. */
 export function suggestionsChanged(...pageIds: (string | null | undefined)[]): void {
-  for (const id of new Set(pageIds)) if (id) broadcastToPage(id, SUGGESTIONS_NOTICE)
+  // not to page guests, who may not read them
+  for (const id of new Set(pageIds)) if (id) broadcastToPage(id, SUGGESTIONS_NOTICE, { membersOnly: true })
 }

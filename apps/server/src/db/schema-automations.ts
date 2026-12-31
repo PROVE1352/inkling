@@ -47,12 +47,17 @@ export const automationRuns = pgTable(
     automationId: uuid('automation_id')
       .notNull()
       .references(() => collectionAutomations.id, { onDelete: 'cascade' }),
-    /** The triggering row; no FK, a run outlives a purged row. */
+    /** The triggering row; no FK. A row deleted for good takes its runs along (inkling_limits_gone). */
     rowId: uuid('row_id'),
     /** ok | failed | skipped */
     status: text('status', { enum: ['ok', 'failed', 'skipped'] }).notNull(),
     failedAction: smallint('failed_action'),
+    /** What went wrong, in the words the rule's author was told: may name what only they see. For `ranAs` only (docs/adr/3018-*). */
     error: text('error'),
+    /** The same for everyone else who sees the run: a code and a sentence of ours. */
+    errorShown: text('error_shown'),
+    /** Whose rights the rule ran with; null: a run from before this column. */
+    ranAs: uuid('ran_as').references(() => users.id, { onDelete: 'set null' }),
     actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
     depth: smallint('depth').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

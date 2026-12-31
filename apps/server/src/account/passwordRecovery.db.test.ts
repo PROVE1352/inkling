@@ -110,6 +110,32 @@ describe('[db] password recovery on a server without mail', { skip: !HAS_DB }, a
     assert.equal(await login(old, (temp.json() as { password: string }).password), 200)
   })
 
+  it('the account says the password is temporary until its person chooses one, by either way', async () => {
+    const admin = await person(1, { admin: true })
+    const p = await person(1)
+    const me = async () =>
+      ((await app.inject({ method: 'GET', url: '/api/auth/me', headers: await cookie(p.id) })).json() as { user: { passwordTemporary?: boolean } }).user
+    const issue = async () => ((await post(`/admin/users/${p.id}/temp-password`, {}, await cookie(admin.id))).json() as { password: string }).password
+    assert.ok(!('passwordTemporary' in (await me())), 'absent for a password of their own')
+    const temp = await issue()
+    assert.equal((await me()).passwordTemporary, true)
+    // not by "changing" it to itself, and the wrong password does not say which it is
+    const change = async (currentPassword: string, newPassword: string) =>
+      post('/auth/change-password', { currentPassword, newPassword }, await cookie(p.id))
+    const same = await change(temp, temp)
+    assert.deepEqual([same.statusCode, codeOf(same)], [400, 'SAME_PASSWORD'])
+    assert.equal(codeOf(await change('not the password', temp)), 'INVALID_PASSWORD')
+    assert.equal((await me()).passwordTemporary, true)
+    assert.equal(await login(p, temp), 200)
+    const changed = await post('/auth/change-password', { currentPassword: temp, newPassword: 'chosen password' }, await cookie(p.id))
+    assert.equal(changed.statusCode, 200, changed.body)
+    assert.ok(!('passwordTemporary' in (await me())))
+    await issue()
+    const { code } = (await post(`/admin/users/${p.id}/reset-code`, {}, await cookie(admin.id))).json() as { code: string }
+    assert.equal((await reset(p, code)).statusCode, 200)
+    assert.ok(!('passwordTemporary' in (await me())), 'a reset code sets a password of their own')
+  })
+
   it('a verified address does not end the key while the server sends no mail', async () => {
     const p = await person(3)
     await db.update(schema.users).set({ emailVerifiedAt: new Date() }).where(eq(schema.users.id, p.id))

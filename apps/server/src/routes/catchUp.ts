@@ -15,7 +15,7 @@ import { requireMembership } from '../helpers'
  */
 const catchUpQuerySchema = z.object({
   since: z.string().trim().min(1).max(200).optional(),
-  workspaceId: z.uuid().optional(),
+  workspaceId: z.uuid().toLowerCase().optional(),
   budget: z.coerce.number().int().min(1).max(CATCH_UP_MAX_BUDGET).optional(),
   advance: z.enum(['0', '1']).optional(),
   /** 1 = add the team agents group (docs/adr/1865-*). */

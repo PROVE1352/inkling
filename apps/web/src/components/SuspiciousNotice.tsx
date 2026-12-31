@@ -20,7 +20,7 @@ export function SuspiciousNotice({ pageId }: { pageId: string }) {
   }
 
   return (
-    <div className="mb-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-700 dark:text-amber-400">
+    <div className="mb-2 rounded-md border border-transparent bg-amber-500/10 px-2.5 py-1 text-xs text-amber-700 dark:text-amber-400">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

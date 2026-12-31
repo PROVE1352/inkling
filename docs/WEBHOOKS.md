@@ -222,3 +222,20 @@ failures is at least 24 hours old. A short outage (a deploy, a restart) therefor
 while an endpoint that is gone stops being called after a day. Workspace owners get a notification;
 **Enabled** turns it back on and resets the count. Slack and Discord webhooks keep their rule: five
 failed events in a row.
+
+## The other way: rows from another site
+
+A site can put rows into a database without a webhook. In the database, **⋯ › Connect another site** makes an address and copies
+the text (or the code) that makes the site use it ([ADR 3165](adr/3165-another-site-sends-rows-through-a-public-form.md)):
+
+```js
+await fetch('https://notes.example.com/api/public/forms/<token>', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ byName: { title: 'The caption is cut off', Link: location.href } }),
+})
+```
+
+Anyone who knows the address can add rows and nobody can read with it; 10 a minute from one address, 300 an hour altogether.
+To tell the site what became of a card, let an automation of the database (**⋯ › Automations**) send a generic webhook when a property
+changes: its `type` is `automation`, `page` is the row and `message` the rule's text. The site needs a server to receive it.

@@ -1,209 +1,174 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { usePages, useSharedList, useUnshare } from '../api'
 import type { SharedItemDTO } from '../api'
-import { useLayout } from '../components/AppLayout'
-import { ThemeToggle } from '../components/ThemeToggle'
-import { NavButtons } from '../components/NavButtons'
 import { Spinner } from '../components/Spinner'
-import { CopyIcon, GlobeIcon, MenuIcon } from '../components/Icons'
+import { ClockIcon, ExternalLinkIcon, FileJumpIcon, GlobeIcon, LinkIcon, MoreHorizontalIcon, TrashIcon } from '../components/Icons'
+import { MENU_BOX, MenuList } from '../components/MenuList'
 import { PageIconGlyph } from '../components/PageIconGlyph'
-import { kindLabel } from '../lib/pageIcon'
+import { Popover } from '../components/Popover'
+import { ExpiryEditor } from '../components/ShareLinkOptions'
+import { Button, IconButton } from '../components/ui/Button'
+import { EmptyState } from '../components/ui/EmptyState'
+import { Group, RowText } from '../components/ui/Group'
+import { Notice } from '../components/ui/Notice'
+import { Screen } from '../components/ui/Screen'
+import { copyText } from '../lib/clipboard'
+import { askConfirm } from '../lib/confirm'
+import { pagePath } from '../lib/searchText'
 import { relativeTime } from '../lib/time'
 import { toast } from '../lib/toast'
 import { fmtDate, useT } from '../i18n'
 
-// Workspace web-share list: /w/:wsId/shared.
-// Gathers the pages/folders published via "Share to web" (page header or tree menu) in one place:
-// copy link / open in a new tab / (owner) stop sharing.
+// Workspace web-share list: /w/:wsId/shared. The pages and folders published via "Share to web" (page header or tree
+// menu) in one place: what is open to anyone now, first what stays open until somebody thinks of it (docs/adr/3141-*),
+// and links that do not open (expired, not started yet) apart from it. Copy a link, open it, or (owner) give it an end
+// or stop sharing.
 export function SharedView() {
   const { wsId } = useParams()
   const ws = wsId ?? ''
   const t = useT()
-  const { onToggleSidebar } = useLayout()
   const list = useSharedList(ws)
   const pages = usePages(ws)
-
-  // Parent path (Folder › Folder) — so you can tell where the page lives.
-  const pathOf = useMemo(() => {
-    const byId = new Map((pages.data ?? []).map((p) => [p.id, p]))
-    return (parentId: string | null) => {
-      const names: string[] = []
-      let cur = parentId ? byId.get(parentId) : undefined
-      while (cur && names.length < 6) {
-        names.unshift(cur.title || t('common.untitled'))
-        cur = cur.parentId ? byId.get(cur.parentId) : undefined
-      }
-      return names.join(' › ')
-    }
-  }, [pages.data, t])
+  const byId = useMemo(() => new Map((pages.data ?? []).map((p) => [p.id, p])), [pages.data])
 
   const items = list.data?.items ?? []
+  const closed = (it: SharedItemDTO) => it.expired || it.notStarted
+  const group = (title: string, of: SharedItemDTO[], testId: string) =>
+    of.length > 0 && (
+      <Group title={title} count={of.length} testId={testId}>
+        <ul>
+          {of.map((it) => (
+            <SharedRow
+              key={it.id}
+              wsId={ws}
+              item={it}
+              path={pagePath(byId, it.parentId, t('common.untitled'))}
+              canManage={list.data!.canManage}
+            />
+          ))}
+        </ul>
+      </Group>
+    )
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
-        <button
-          type="button"
-          onClick={onToggleSidebar}
-          aria-label={t('shared.toggleSidebar')}
-          className="rounded-md p-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-        >
-          <MenuIcon size={18} />
-        </button>
-        <NavButtons />
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink">
-          <GlobeIcon size={16} className="text-sub" />
-          <span className="font-medium">{t('shared.title')}</span>
-          {items.length > 0 && <span className="text-sub">{items.length}</span>}
+    <Screen title={t('shared.title')}>
+      {list.isLoading ? (
+        <div className="flex justify-center py-8">
+          <Spinner size={20} />
         </div>
-        <ThemeToggle />
-      </header>
-
-      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
-        <div className="nd-enter mx-auto max-w-3xl px-4 py-8 sm:px-6">
-          <p className="mb-5 text-sm text-sub">
-            {t('shared.intro')}
-          </p>
-          {list.isLoading ? (
-            <div className="flex justify-center py-8">
-              <Spinner size={20} />
-            </div>
-          ) : list.isError ? (
-            <p className="py-8 text-center text-sm text-sub">{t('shared.loadFailed')}</p>
-          ) : items.length === 0 ? (
-            <p className="py-8 text-center text-sm text-sub">
-              {t('shared.empty')}
-            </p>
-          ) : (
-            <ul className="divide-y divide-line rounded-lg border border-line">
-              {items.map((it) => (
-                <SharedRow
-                  key={it.id}
-                  wsId={ws}
-                  item={it}
-                  path={pathOf(it.parentId)}
-                  canManage={list.data!.canManage}
-                />
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// Expiry and password of a link (docs/adr/1170-*, 1171-*). Expired links stay listed so they can be
-// extended from the page's share dialog or stopped here.
-function LinkBadges({ item }: { item: SharedItemDTO }) {
-  const t = useT()
-  const badge = 'shrink-0 rounded border px-1.5 py-px text-xs leading-4'
-  return (
-    <>
-      {item.expired ? (
-        <span className={`${badge} border-red-600/40 text-red-600`}>{t('shareLink.expiredBadge')}</span>
-      ) : item.expiresAt ? (
-        <span className={`${badge} border-line text-sub`} title={item.expiresAt}>
-          {t('shareLink.expiresBadge', { date: fmtDate(item.expiresAt) })}
-        </span>
-      ) : null}
-      {item.notStarted && item.startsAt && (
-        <span className={`${badge} border-amber-600/40 text-amber-600`} title={item.startsAt}>
-          {t('shareLink.startsBadge', { date: fmtDate(item.startsAt, { dateStyle: 'medium', timeStyle: 'short' }) })}
-        </span>
+      ) : list.isError ? (
+        <Notice tone="danger" action={<Button size="sm" onClick={() => void list.refetch()}>{t('common.retry')}</Button>}>
+          {t('shared.loadFailed')}
+        </Notice>
+      ) : items.length === 0 ? (
+        <EmptyState icon={<GlobeIcon size={20} />} title={t('shared.empty')} hint={t('shared.emptyHint')} />
+      ) : (
+        <>
+          {/* who can see it: always in sight (docs/UI.md) */}
+          <Notice>{t('shared.intro')}</Notice>
+          {group(t('shared.noEndGroup'), items.filter((it) => !closed(it) && !it.expiresAt), 'shared-no-end')}
+          {group(t('shared.openGroup'), items.filter((it) => !closed(it) && it.expiresAt), 'shared-open')}
+          {group(t('shared.closedGroup'), items.filter(closed), 'shared-closed')}
+        </>
       )}
-      {item.hasPassword && <span className={`${badge} border-line text-sub`}>{t('shareLink.passwordBadge')}</span>}
-    </>
+    </Screen>
   )
 }
 
-function SharedRow({
-  wsId,
-  item,
-  path,
-  canManage,
-}: {
-  wsId: string
-  item: SharedItemDTO
-  path: string
-  canManage: boolean
-}) {
+function SharedRow({ wsId, item, path, canManage }: { wsId: string; item: SharedItemDTO; path: string; canManage: boolean }) {
   const navigate = useNavigate()
   const t = useT()
   const unshare = useUnshare(item.id)
-  const [confirming, setConfirming] = useState(false)
+  const moreRef = useRef<HTMLSpanElement>(null)
+  const [more, setMore] = useState<false | 'list' | 'first'>(false)
+  const endRef = useRef<HTMLSpanElement>(null)
+  const [ending, setEnding] = useState<false | 'button' | 'menu'>(false)
   const url = `${window.location.origin}/s/${item.token}`
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url)
-      toast({ message: t('shared.linkCopied') })
-    } catch {
-      toast({ message: t('shared.copyFailed') })
-    }
+  const title = item.title || t('common.untitled')
+  const copy = async () => toast({ message: (await copyText(url)) ? t('shared.linkCopied') : t('shared.copyFailed') })
+  const stop = async () => {
+    if (!(await askConfirm(t('shared.stopConfirm', { title }), t('shared.stopSharing')))) return
+    unshare.mutate(undefined, { onError: () => toast({ message: t('shared.stopFailed') }) })
   }
 
-  const btn =
-    'rounded-md border border-line px-2.5 py-1 text-xs text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60'
+  // How far it is open, then what it is (docs/adr/1170-*, 1171-*). A link without an end says so.
+  const start = item.notStarted && item.startsAt ? t('shareLink.startsBadge', { date: fmtDate(item.startsAt, { dateStyle: 'medium', timeStyle: 'short' }) }) : null
+  const state = [
+    item.expired ? t('shareLink.expiredBadge') : start,
+    !item.expired && (item.expiresAt ? t('shareLink.expiresBadge', { date: fmtDate(item.expiresAt) }) : !start && t('shared.noEnd')),
+    item.hasPassword ? t('shared.withPassword') : t('shared.noPassword'),
+  ].filter(Boolean)
+  const about = [
+    item.kind === 'folder' && item.exposedCount !== undefined && t('shared.exposedCount', { count: item.exposedCount }),
+    path,
+  ].filter(Boolean)
 
   return (
-    <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
-      <button
-        type="button"
-        onClick={() => navigate(`/w/${wsId}/p/${item.id}`)}
-        className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
-      >
-        <PageIconGlyph page={item} size={17} className="mt-0.5 shrink-0 text-[17px] leading-none" />
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-sm font-medium text-ink hover:underline">
-              {item.title || t('common.untitled')}
-            </span>
-            <LinkBadges item={item} />
-          </span>
-          <span className="block truncate text-xs text-sub">
-            {kindLabel(item.kind)}
-            {item.kind === 'folder' && item.exposedCount !== undefined
-              ? ` · ${t('shared.exposedCount', { count: item.exposedCount })}`
-              : ''}
-            {path ? ` · ${path}` : ''} · {t('shared.edited', { time: relativeTime(item.updatedAt) })}
-          </span>
-          <span className="mt-0.5 block truncate font-mono text-xs text-sub">{url}</span>
+    <li className="nd-row nd-row-press" data-testid="shared-item">
+      <button type="button" onClick={() => navigate(`/w/${wsId}/p/${item.id}`)} title={t('shared.edited', { time: relativeTime(item.updatedAt) })} className="nd-row-main gap-2.5">
+        <span className="flex w-5 shrink-0 justify-center text-[15px] leading-none text-sub">
+          <PageIconGlyph page={item} size={16} />
         </span>
+        <RowText
+          title={title}
+          sub={
+            // over two lines rather than cut: whether there is a password must be readable
+            <span className="line-clamp-2 whitespace-normal">
+              <span className={item.expired ? 'font-medium text-red-600' : 'text-ink'}>{state.join(' · ')}</span>
+              {about.length > 0 && ` · ${about.join(' · ')}`}
+            </span>
+          }
+        />
       </button>
-      <div className="flex shrink-0 items-center gap-1.5 pl-7 sm:pl-0">
-        <button type="button" onClick={copy} className={`${btn} inline-flex items-center gap-1`}>
-          <CopyIcon size={12} /> {t('common.copy')}
-        </button>
-        <a href={url} target="_blank" rel="noopener noreferrer" className={btn}>
-          {t('common.open')}
-        </a>
-        {canManage &&
-          (confirming ? (
-            <>
-              <button
-                type="button"
-                disabled={unshare.isPending}
-                onClick={() =>
-                  unshare.mutate(undefined, {
-                    onError: () => toast({ message: t('shared.stopFailed') }),
-                  })
-                }
-                className="rounded-md bg-red-600 px-2.5 py-1 text-xs text-white transition-opacity hover:opacity-90 disabled:opacity-60"
-              >
-                {t('shared.stop')}
-              </button>
-              <button type="button" onClick={() => setConfirming(false)} className={btn}>
-                {t('common.cancel')}
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={() => setConfirming(true)} className={btn}>
-              {t('shared.stopSharing')}
-            </button>
-          ))}
-      </div>
+      {canManage && !item.expiresAt && !item.notStarted && (
+        // on a phone it is in the menu: the name needs the room
+        <span ref={endRef} className="flex max-sm:hidden">
+          <Button size="sm" variant="quiet" aria-haspopup="dialog" aria-expanded={ending === 'button'} onClick={() => setEnding((v) => (v ? false : 'button'))} data-testid="shared-set-end">
+            {t('shared.setEnd')}
+          </Button>
+        </span>
+      )}
+      <IconButton label={t('shared.copyLink')} title={url} onClick={() => void copy()} className="pointer-coarse:size-9!">
+        <LinkIcon size={16} />
+      </IconButton>
+      <span ref={moreRef} className="flex">
+        <IconButton
+          label={t('shared.more', { title })}
+          aria-haspopup="menu"
+          aria-expanded={!!more}
+          onClick={(e) => setMore((v) => (v ? false : e.detail === 0 ? 'first' : 'list'))}
+          className="pointer-coarse:size-9!"
+        >
+          <MoreHorizontalIcon size={16} />
+        </IconButton>
+      </span>
+      {more && (
+        <Popover anchorRef={moreRef} align="end" onClose={() => setMore(false)} className={MENU_BOX}>
+          <MenuList
+            label={t('shared.more', { title })}
+            focus={more}
+            onClose={() => setMore(false)}
+            groups={[
+              [
+                { id: 'web', label: t('shared.openLink'), icon: <ExternalLinkIcon size={16} />, onSelect: () => window.open(url, '_blank', 'noopener,noreferrer') },
+                { id: 'page', label: t('shared.openPage'), icon: <FileJumpIcon size={16} />, onSelect: () => navigate(`/w/${wsId}/p/${item.id}`) },
+              ],
+              canManage
+                ? [
+                    { id: 'end', label: item.expiresAt ? t('shared.changeEnd') : t('shared.setEnd'), icon: <ClockIcon size={16} />, onSelect: () => setEnding('menu'), testId: 'shared-end' },
+                    { id: 'stop', label: t('shared.stopSharing'), icon: <TrashIcon size={16} />, danger: true, onSelect: () => void stop() },
+                  ]
+                : [],
+            ]}
+          />
+        </Popover>
+      )}
+      {ending && (
+        <Popover anchorRef={ending === 'button' ? endRef : moreRef} align="end" autoFocus onClose={() => setEnding(false)} className="flex w-max max-w-[calc(100vw-1.5rem)] flex-wrap items-center gap-2 p-3" role="dialog" aria-label={t('shared.setEnd')}>
+          <ExpiryEditor pageId={item.id} ends={!!item.expiresAt} extraDays={null} onDone={() => setEnding(false)} onError={(message) => toast({ message })} />
+        </Popover>
+      )}
     </li>
   )
 }

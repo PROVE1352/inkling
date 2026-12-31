@@ -9,6 +9,7 @@ import {
   CONNECTION_KEY_RE,
   formatAgentRef,
   parseAgentRef,
+  ROW_CLAIM_KEPT_S,
 } from '@inkling/shared'
 import type {
   ConnectionKey,
@@ -24,7 +25,8 @@ import type { Exec } from './outbox'
 import { AppError } from './errors'
 import { pageInRangeSql } from './tokenRange'
 import { agentViaSql } from './agentVia'
-import { EXAMPLE_CONNECTION } from './suggestions'
+import { EXAMPLE_CONNECTION, oldSuggestionSql } from './suggestions'
+import { notLimitedAwaySql, seesPageSql } from './sight'
 
 /**
  * Team agents (docs/adr/1860-* .. 1866-*).
@@ -243,7 +245,7 @@ const BODY_KINDS = ['added', 'modified', 'removed', 'moved', 'renamed', 'page_re
 
 /** SQL: the viewer may see page row `p` now (live page, shared or theirs, inside their connection range). */
 function visibleNowSql(viewerId: string): SQL {
-  return sql`(p.id IS NOT NULL AND p.deleted_at IS NULL AND (p.scope = 'shared' OR p.created_by = ${viewerId})
+  return sql`(p.id IS NOT NULL AND p.deleted_at IS NULL AND ${seesPageSql(sql`p`, viewerId)}
              AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, viewerId)})`
 }
 
@@ -253,38 +255,47 @@ const iso = (d: Date | string) => new Date(d).toISOString()
  * The workspace's agents right now: live claims, open suggestions and what each person's agents did
  * since `sinceMs` (at most 7 days back), grouped by person. Titles and anchors of pages the viewer
  * cannot see are left out (`hidden`); the counts still include them. Pages hidden from AI are not in an AI
- * connection's answer at all, counts included (docs/adr/2761-*).
+ * connection's answer at all, counts included (docs/adr/2761-*), and neither are pages a limit keeps from the viewer (docs/adr/3012-*).
  */
 export async function readTeamAgents(workspaceId: string, viewerId: string, sinceMs: number, nowMs = Date.now()): Promise<TeamAgentsDTO> {
   const since = new Date(Math.max(sinceMs, nowMs - TEAM_WINDOW_MAX_MS))
   const sinceSql = sql`${since.toISOString()}::timestamptz`
   const vis = visibleNowSql(viewerId)
-  const notHidden = (col: SQL) => aiVisibleOr(col, viewerId)
+  const notHidden = (col: SQL) => sql`(${aiVisibleOr(col, viewerId)} AND ${notLimitedAwaySql(col, viewerId)})`
+  // On a page in the trash nobody can decide: a suggestion there waits for nobody until the page is back (docs/adr/3140-*). One on a page
+  // the viewer cannot see counts all the same: the number must not say when somebody throws a private page away.
+  const waits = sql`(p.deleted_at IS NULL OR NOT ${seesPageSql(sql`p`, viewerId)})`
 
   const claims = (await db.execute(sql`
     SELECT l.page_id AS "pageId", l.anchor, l.user_id AS "userId", l.connection, coalesce(l.via, t.name, '') AS client,
            l.expires_at AS "expiresAt", greatest(0, floor(extract(epoch FROM l.expires_at - now())))::int AS ttl,
+           l.agent, l.run_id IS NOT NULL AS run, l.anchor = '(row)' AS "isRow", l.expires_at <= now() AS ended,
            CASE WHEN ${vis} THEN p.title END AS title, ${vis} AS visible
       FROM section_leases l
       LEFT JOIN pages p ON p.id = l.page_id
       LEFT JOIN api_tokens t ON l.connection = 'token:' || t.id::text
-     WHERE l.workspace_id = ${workspaceId} AND l.expires_at > now() AND ${notHidden(sql`l.page_id`)}
+     WHERE l.workspace_id = ${workspaceId} AND ${notHidden(sql`l.page_id`)}
+       AND (l.expires_at > now() OR (l.anchor = '(row)' AND l.expires_at > now() - make_interval(secs => ${ROW_CLAIM_KEPT_S}) AND ${vis}
+                                     AND ${connectionLiveSql(sql`l.connection`, sql`l.workspace_id`)}))
      ORDER BY l.expires_at, l.page_id, l.anchor
-  `)) as unknown as { pageId: string; anchor: string; userId: string; connection: string; client: string; expiresAt: Date | string; ttl: number; title: string | null; visible: boolean }[]
+  `)) as unknown as { pageId: string; anchor: string; userId: string; connection: string; client: string; expiresAt: Date | string; ttl: number; agent: string | null; run: boolean; isRow: boolean; ended: boolean; title: string | null; visible: boolean }[]
 
   const open = (await db.execute(sql`
     SELECT s.id, s.page_id AS "pageId", s.anchor, s.author_id AS "userId", s.mode, coalesce(s.via, t.name, '') AS client,
            s.created_at AS "createdAt", CASE WHEN ${vis} THEN p.title END AS title, ${vis} AS visible
       FROM section_suggestions s
-      LEFT JOIN pages p ON p.id = s.page_id
+      JOIN pages p ON p.id = s.page_id
       LEFT JOIN api_tokens t ON s.connection = 'token:' || t.id::text
-     WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${notHidden(sql`s.page_id`)}
+     WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${waits} AND ${notHidden(sql`s.page_id`)}
      ORDER BY s.created_at DESC, s.id
      LIMIT ${MAX_SUGGESTIONS}
   `)) as unknown as { id: string; pageId: string; anchor: string; userId: string; mode: string; client: string; createdAt: Date | string; title: string | null; visible: boolean }[]
-  const [{ n: openTotal }] = (await db.execute(sql`
-    SELECT count(*)::int AS n FROM section_suggestions WHERE workspace_id = ${workspaceId} AND status = 'open' AND connection <> ${EXAMPLE_CONNECTION} AND ${notHidden(sql`page_id`)}
-  `)) as unknown as { n: number }[]
+  const [{ n: openTotal, old: oldTotal }] = (await db.execute(sql`
+    SELECT count(*)::int AS n, count(*) FILTER (WHERE ${vis} AND ${oldSuggestionSql})::int AS old
+      FROM section_suggestions s
+      JOIN pages p ON p.id = s.page_id
+     WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${waits} AND ${notHidden(sql`s.page_id`)}
+  `)) as unknown as { n: number; old: number }[]
 
   const activity = (await db.execute(sql`
     SELECT actor_id AS "userId", via_client AS client,
@@ -292,7 +303,7 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
            count(*) FILTER (WHERE kind = 'page_added')::int AS created,
            max(changed_at) AS "lastAt"
       FROM page_changes
-     WHERE workspace_id = ${workspaceId} AND changed_at >= ${sinceSql} AND ${agentViaSql(sql`via_client`)} AND actor_id IS NOT NULL AND ${notHidden(sql`page_id`)}
+     WHERE workspace_id = ${workspaceId} AND changed_at >= ${sinceSql} AND ${agentViaSql(sql`via_client`)} AND actor_id IS NOT NULL AND scope <> 'closed' AND ${notHidden(sql`page_id`)}
      GROUP BY actor_id, via_client
   `)) as unknown as { userId: string; client: string; edits: number; created: number; lastAt: Date | string }[]
 
@@ -303,7 +314,7 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
           FROM (
             SELECT actor_id AS "userId", via_client AS client, page_id AS "pageId", max(changed_at) AS at
               FROM page_changes
-             WHERE workspace_id = ${workspaceId} AND changed_at >= ${sinceSql} AND ${agentViaSql(sql`via_client`)} AND actor_id IS NOT NULL AND ${notHidden(sql`page_id`)}
+             WHERE workspace_id = ${workspaceId} AND changed_at >= ${sinceSql} AND ${agentViaSql(sql`via_client`)} AND actor_id IS NOT NULL AND scope <> 'closed' AND ${notHidden(sql`page_id`)}
              GROUP BY actor_id, via_client, page_id
           ) x
       ) r
@@ -327,7 +338,7 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
       CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(e.before->'seqs', '[]'::jsonb)) s(seq)
       JOIN page_changes pc ON pc.seq = s.seq::bigint
      WHERE e.workspace_id = ${workspaceId} AND e.action = 'page.changes_reverted' AND e.created_at >= ${sinceSql}
-       AND ${agentViaSql(sql`pc.via_client`)} AND pc.actor_id IS NOT NULL AND ${notHidden(sql`pc.page_id`)}
+       AND ${agentViaSql(sql`pc.via_client`)} AND pc.actor_id IS NOT NULL AND pc.scope <> 'closed' AND ${notHidden(sql`pc.page_id`)}
      GROUP BY 1, 2
   `)) as unknown as { userId: string; client: string; n: number }[]
 
@@ -383,12 +394,15 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
     const c: TeamClaimDTO = {
       pageId: r.pageId,
       pageTitle: r.visible ? (r.title ?? '') : null,
-      anchor: r.visible ? r.anchor : null,
+      anchor: r.visible && !r.isRow ? r.anchor : null,
       hidden: !r.visible,
       connection: r.connection,
       client: r.client,
       expiresAt: iso(r.expiresAt),
       ttlSeconds: Number(r.ttl),
+      ...(r.isRow && r.visible ? { row: true as const } : {}),
+      ...(r.ended ? { ended: true as const } : {}),
+      ...(r.agent && r.visible ? { agent: r.agent, run: r.run } : {}),
     }
     person(r.userId).claims.push(c)
   }
@@ -417,8 +431,9 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
     now: new Date(nowMs).toISOString(),
     people: list,
     totals: {
-      claims: claims.length,
+      claims: claims.filter((c) => !c.ended).length,
       openSuggestions: openTotal,
+      oldSuggestions: oldTotal,
       edits: sum((a) => a.edits),
       created: sum((a) => a.created),
       suggestions: sum((a) => a.suggestions),

@@ -498,6 +498,69 @@
       "when": 1798139943286,
       "tag": "0071_flags_version",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798174323064,
+      "tag": "0072_password_temporary",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798199334845,
+      "tag": "0073_row_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798199348514,
+      "tag": "0074_row_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798202471032,
+      "tag": "0075_questions",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798202490661,
+      "tag": "0076_change_single_author",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798202937594,
+      "tag": "0077_page_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798630882074,
+      "tag": "0078_run_seen",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798637448143,
+      "tag": "0079_write_basis",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1798692412233,
+      "tag": "0080_workspace_group_parent",
+      "breakpoints": true
     }
   ]
 }

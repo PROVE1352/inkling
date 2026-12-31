@@ -7,6 +7,10 @@ import { useT } from '../i18n'
 import { ConfirmPopover } from './ConfirmPopover'
 import { UserMinusIcon } from './Icons'
 import { Spinner } from './Spinner'
+import { WorkspaceAvatar } from './WorkspaceAvatar'
+import { Button } from './ui/Button'
+import { Group } from './ui/Group'
+import { Notice } from './ui/Notice'
 
 // Guests of a workspace (docs/adr/1252-*): people outside it who were given some pages.
 // Owners and admins see them with their pages and remove several at once.
@@ -44,90 +48,96 @@ export function GuestsPanel({ wsId }: { wsId: string }) {
   }
 
   return (
-    <section className="mb-8 mt-8">
-      <div className="mb-1 flex items-center gap-2 px-1">
-        <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-sub">{t('guests.title')}</h2>
-        {picked.length > 0 && (
-          <ConfirmPopover
-            open={confirm}
-            onCancel={() => setConfirm(false)}
-            onConfirm={doRemove}
-            message={t('guests.removeConfirm', { count: picked.length })}
-            confirmLabel={t('guests.removeSelected', { count: picked.length })}
-          >
-            <button
-              type="button"
-              onClick={() => setConfirm(true)}
-              disabled={remove.isPending}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-red-600 transition-colors duration-150 hover:bg-hover disabled:opacity-50"
+    <div className="mt-6">
+      <Group
+        title={t('guests.title')}
+        count={guests.data ? list.length : undefined}
+        testId="guests"
+        action={
+          picked.length > 0 && (
+            <ConfirmPopover
+              open={confirm}
+              onCancel={() => setConfirm(false)}
+              onConfirm={doRemove}
+              message={t('guests.removeConfirm', { count: picked.length })}
+              confirmLabel={t('guests.removeSelected', { count: picked.length })}
             >
-              {remove.isPending ? <Spinner size={12} /> : <UserMinusIcon size={13} />}
-              {t('guests.removeSelected', { count: picked.length })}
-            </button>
-          </ConfirmPopover>
-        )}
-      </div>
-      <p className="mb-2 px-1 text-xs text-sub">{t('guests.desc')}</p>
-      <div className="rounded-lg border border-line p-1.5">
+              <Button size="sm" variant="danger" busy={remove.isPending} icon={<UserMinusIcon size={14} />} onClick={() => setConfirm(true)}>
+                {t('guests.removeSelected', { count: picked.length })}
+              </Button>
+            </ConfirmPopover>
+          )
+        }
+      >
         {guests.isLoading ? (
           <div className="flex justify-center py-6">
             <Spinner size={18} />
           </div>
         ) : guests.isError ? (
-          <p className="px-4 py-6 text-center text-sm text-red-600">
+          <p className="px-2 py-6 text-center text-sm text-red-600">
             {guests.error instanceof ApiError ? guests.error.message : t('common.unknownError')}
           </p>
         ) : list.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-sub">{t('guests.empty')}</p>
+          <p className="px-2 py-2 text-sm text-sub">{t('guests.empty')}</p>
         ) : (
           <>
-            <label className="flex cursor-pointer items-center gap-2 px-2 py-2 text-xs text-sub">
-              <input
-                type="checkbox"
-                checked={all}
-                onChange={() => setSelected(all ? new Set() : new Set(list.map((g) => g.userId)))}
-                aria-label={t('guests.selectAll')}
-               
-              />
-              {t('guests.selectAll')}
-            </label>
-            {list.map((g) => {
-              const shown = g.pages.slice(0, PAGES_SHOWN)
-              const more = g.pages.length - shown.length
-              return (
-                <label key={g.userId} className="nd-menu-row flex cursor-pointer items-start gap-2 py-2 text-sm hover:bg-hover">
-                  <input
-                    type="checkbox"
-                    checked={selected.has(g.userId)}
-                    onChange={() => toggle(g.userId)}
-                    aria-label={t('guests.select', { name: g.name || g.email })}
-                    className="mt-1"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-ink">{g.name || g.email}</div>
-                    <div className="truncate text-xs text-sub">{g.email}</div>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {shown.map((p) => (
-                        <Link
-                          key={p.pageId}
-                          to={`/w/${wsId}/p/${p.pageId}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex max-w-full items-center gap-1 rounded border border-line px-1.5 py-px text-xs text-ink hover:bg-app"
-                        >
-                          <span className="truncate">{p.title || t('common.untitled')}</span>
-                          <span className="shrink-0 text-sub">· {levelLabel(p.level)}</span>
-                        </Link>
-                      ))}
-                      {more > 0 && <span className="px-1 text-xs text-sub">{t('guests.morePages', { count: more })}</span>}
-                    </div>
-                  </div>
-                </label>
-              )
-            })}
+            {list.length > 1 && (
+              <label className="nd-row cursor-pointer text-sub!">
+                <input
+                  type="checkbox"
+                  checked={all}
+                  onChange={() => setSelected(all ? new Set() : new Set(list.map((g) => g.userId)))}
+                  aria-label={t('guests.selectAll')}
+                />
+                {t('guests.selectAll')}
+              </label>
+            )}
+            <ul>
+              {list.map((g) => {
+                const shown = g.pages.slice(0, PAGES_SHOWN)
+                const more = g.pages.length - shown.length
+                return (
+                  <li key={g.userId}>
+                    <label className="nd-row cursor-pointer py-1.5!">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(g.userId)}
+                        onChange={() => toggle(g.userId)}
+                        aria-label={t('guests.select', { name: g.name || g.email })}
+                      />
+                      <WorkspaceAvatar name={g.name || g.email} size={28} />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate">{g.name || g.email}</span>
+                        <span className="truncate text-xs leading-4 text-sub">{g.email}</span>
+                        <span className="mt-1 flex flex-wrap gap-1">
+                          {shown.map((p) => (
+                            <Link
+                              key={p.pageId}
+                              to={`/w/${wsId}/p/${p.pageId}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex max-w-full items-center gap-1 rounded-sm bg-hover px-1.5 py-0.5 text-xs text-ink hover:bg-active pointer-coarse:min-h-8"
+                            >
+                              <span className="truncate">{p.title || t('common.untitled')}</span>
+                              <span className="shrink-0 text-sub">· {levelLabel(p.level)}</span>
+                            </Link>
+                          ))}
+                          {more > 0 && <span className="px-1 py-0.5 text-xs text-sub">{t('guests.morePages', { count: more })}</span>}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                )
+              })}
+            </ul>
           </>
         )}
-      </div>
-      {error && <p className="mt-2 px-1 text-xs text-red-600">{error}</p>}
-    </section>
+      </Group>
+      <p className="mt-2 px-4 text-xs leading-relaxed text-sub">{t('guests.desc')}</p>
+      {error && (
+        <div className="mt-3">
+          <Notice tone="danger">{error}</Notice>
+        </div>
+      )}
+    </div>
   )
 }

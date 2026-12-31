@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-10
+- Amended by: ADR 3042 (pages the server never got outlive a session that ended by itself)
 
 ## Context
 Offline copies put page text on the device's disk, outside the session. On a personal phone or

@@ -171,7 +171,8 @@ accepted except to change its status; a new decision supersedes it.
    must agree on the BlockNote version or stored documents can be misread.
 
 `prosemirror-view` is forced to one version with a pnpm `overrides` entry so that BlockNote,
-Tiptap and y-prosemirror share a single copy. It moves together with BlockNote.
+Tiptap and y-prosemirror share a single copy. It moves together with BlockNote. It is patched as well
+(`patches/prosemirror-view@1.42.4.patch`, docs/adr/3149-*).
 
 ### Upgrading the editor
 

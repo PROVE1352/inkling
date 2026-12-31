@@ -12,6 +12,7 @@ import { pageInRangeSql } from '../tokenRange'
 import { escapeLike } from '../util'
 import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT, searchSnippet, wholeWordPattern } from './agentSearchText'
 import type { AgentSearchHit, AgentSearchResponse, SearchMatch } from './agentSearchText'
+import { seesPageSql } from '../sight'
 
 /**
  * Agent search (docs/adr/2183-*): GET /api/search?q&workspaceId&limit. One statement over every
@@ -33,7 +34,7 @@ import type { AgentSearchHit, AgentSearchResponse, SearchMatch } from './agentSe
 const querySchema = z.object({
   // blank after trimming: an empty answer, as the web search route gives (not a validation error)
   q: z.string().trim().max(200),
-  workspaceId: z.uuid().optional(),
+  workspaceId: z.uuid().toLowerCase().optional(),
   limit: z.coerce.number().int().min(1).max(SEARCH_MAX_LIMIT).optional(),
 })
 
@@ -77,7 +78,7 @@ export async function agentSearch(opts: { userId: string; q: string; workspaceId
   const ws = `{${opts.workspaceIds.join(',')}}`
   const pat = `%${escapeLike(term)}%`
   const re = wholeWordPattern(term)
-  const visible = sql`(p.scope = 'shared' OR (p.scope = 'private' AND p.created_by = ${opts.userId})) AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, opts.userId)}`
+  const visible = sql`${seesPageSql(sql`p`, opts.userId)} AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, opts.userId)}`
   // ≥ 3 characters: candidates from the two trigram-indexable probes (title, body); shorter terms
   // have no trigrams and the OR form is faster there (docs/adr/0755-*, same split as the web search).
   const matchIds: SQL =

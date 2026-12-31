@@ -345,5 +345,18 @@ describe('[db] access leaks: 2FA on cross-workspace reads, existence oracles, co
     const dToken = dShare.json().token as string
     assert.equal((await app2.inject({ method: 'GET', url: `/api/public/${dToken}/f/${docFile}` })).statusCode, 200)
     assert.equal((await app2.inject({ method: 'GET', url: `/api/public/${dToken}/f/${outsideFile}` })).statusCode, 404)
+
+    // the same rule for pictures inside table cells (docs/adr/2953-*)
+    const cell = (fileId: string) => ({ type: 'table', content: { type: 'tableContent' as const, rows: [{ cells: [[{ type: 'inlineImage', props: { url: `/files/${fileId}`, name: 'a' } }]] }] } })
+    const cellFile = fileOnDisk()
+    const unused = fileOnDisk()
+    const cells = await h.makeDocPage(ws.id, owner.id, 'Cells', [cell(cellFile), cell(outsideFile)])
+    for (const id of [cellFile, unused]) await db.insert(schema.files).values({ id, workspaceId: ws.id, pageId: cells.id, name: 'e.png', mime: 'image/png', size: 8 })
+    const cToken = (await ownerReq('POST', `/pages/${cells.id}/share`)).json().token as string
+    const status = async (id: string) => (await app2.inject({ method: 'GET', url: `/api/public/${cToken}/f/${id}` })).statusCode
+    assert.deepEqual([await status(cellFile), await status(outsideFile), await status(unused)], [200, 404, 404])
+    const shown = (await app2.inject({ method: 'GET', url: `/api/public/${cToken}` })).json().html as string
+    assert.match(shown, new RegExp(`<img [^>]*src="/api/public/${cToken}/f/${cellFile}"`))
+    assert.ok(!shown.includes('"/files/'))
   })
 })

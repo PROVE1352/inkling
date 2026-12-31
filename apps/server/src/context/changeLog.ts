@@ -13,6 +13,13 @@ import type { ChangeWhere } from './sectionLineage'
 import { changePassStarting, notifyChangesCommitted } from './changeWait'
 import { isAgentVia } from '../agentVia'
 import type { SectionChange, SectionChangeKind } from './sectionChanges'
+import { openToAll } from '../sight'
+import { currentWorker, runIn } from '../rowHistory/call'
+import { historyCells, historyOfOp, historyOp } from '../rowHistory/record'
+import type { HistoryOp } from '../rowHistory/record'
+import { dropLinesOf, heldPages, runHistoryBatch, storeLines } from '../rowHistory/store'
+import type { RowCells } from '@inkling/shared'
+import { errorText } from '../errors'
 
 /**
  * Change feed writer (docs/adr/0932-*, ordering and outbox: docs/adr/1080-*).
@@ -123,6 +130,8 @@ type ChangeOp =
       typing: string[]
       /** No request wrote it and one person typed it: the row is theirs (docs/adr/2935-*). */
       typedBy?: string | null
+      /** It is known who made these changes, and that nobody else had a part in them (docs/adr/2936-*). */
+      single?: boolean
       changes: StoredChange[]
     }
   | {
@@ -141,14 +150,19 @@ type ChangeOp =
       sections?: StoredChange[]
       typing?: string[]
       typedBy?: string | null
+      single?: boolean
     }
   | {
       op: 'events'
       workspaceId: string
       actor: EditActor | null
       events: { pageId: string; kind: PageEventKind; before: string | null; after: string | null; scope: string; ownerId: string | null; keys?: string[] | null; noAuto?: boolean | null }[]
+      /** Values for the row history (docs/adr/2820-*). `above`: the page above each event's page, once when all share it. `ords`: the events' places in `cells`, null = in order. */
+      history?: HistoryOp
+      above?: (string | null)[]
+      ords?: number[] | null
     }
-  | { op: 'relabel'; pageIds: string[]; via: string; userId: string }
+  | { op: 'relabel'; pageIds: string[]; via: string; userId: string; agent?: string; run?: string }
 
 function pagesOf(op: ChangeOp): string[] {
   switch (op.op) {
@@ -189,7 +203,8 @@ function mentionLines(s: string | null): string {
 }
 
 const actorJson = (a: EditActor | null | undefined): EditActor | null =>
-  a ? (a.auto ? { userId: a.userId, via: capVia(a.via), auto: a.auto } : { userId: a.userId, via: capVia(a.via) }) : null
+  a ? (a.auto ? { userId: a.userId, via: capVia(a.via), auto: a.auto } : { userId: a.userId, via: capVia(a.via), ...workerOf(a) }) : null
+const workerOf = (a: { agent?: string; run?: string }) => (a.agent ? { agent: a.agent, ...(a.run ? { run: a.run } : {}) } : {})
 
 type NewRow = typeof pageChanges.$inferInsert
 
@@ -234,6 +249,7 @@ export async function recordSectionChanges(delta: PageSectionDelta, exec?: Exec)
             sections: firstIndexSections(sections, wheres, isAgentVia(actor?.via)),
             typing: liveEditors(delta.pageId),
             typedBy,
+            single: !!(actor || typedBy),
           }
         : {}),
     })
@@ -260,6 +276,7 @@ export async function recordSectionChanges(delta: PageSectionDelta, exec?: Exec)
         actor,
         typing: liveEditors(delta.pageId),
         typedBy,
+        single: !!(actor || typedBy),
         changes: list.map((i) => storeChange(changes[i], wheres[i], isAgentVia(actor?.via))),
       })
       // body edits make their author the last editor (docs/adr/2141-*); the first index of a new page does not
@@ -329,6 +346,8 @@ export interface PageEvent {
   keys?: string[]
   /** page_added of a bulk write that starts no database automation (docs/adr/2240-*). */
   noAuto?: boolean
+  /** page_props of a database row: old and new values for the row history (docs/adr/2820-*). They go nowhere else. */
+  cells?: RowCells
 }
 
 /**
@@ -338,10 +357,14 @@ export interface PageEvent {
  */
 export async function recordPageEvents(events: PageEvent[], actor: EditActor | null, exec?: Exec): Promise<void> {
   if (events.length === 0) return
+  const cells: HistoryOp['cells'] = {} // by event: those that leave a line in the row history (docs/adr/2820-*)
   const data = events.map((e, i) => {
     const small = e.kind === 'page_renamed' || e.kind === 'page_props' ? capTitle : (s: string | null | undefined) => s ?? null
+    const kept = historyCells(e)
+    if (kept !== undefined) cells[i] = kept
     return { ord: i, page_id: e.pageId, kind: e.kind, before: small(e.before), after: small(e.after), keys: e.keys?.slice(0, 100) ?? null, no_auto: e.noAuto || null }
   })
+  const history = Object.keys(cells).length > 0
   const x = exec ?? db
   // A visibility change is stored with the union of both sides, so everyone who could see the
   // page before OR after gets the row (made-shared: new readers; made-private: "removed").
@@ -358,9 +381,10 @@ export async function recordPageEvents(events: PageEvent[], actor: EditActor | n
                'events', jsonb_agg(jsonb_build_object(
                   'pageId', ev.page_id, 'kind', ev.kind, 'before', ev.before, 'after', ev.after,
                   'scope', CASE WHEN ev.kind = 'page_visibility'
-                                THEN CASE WHEN ev.before = 'shared' OR ev.after = 'shared' THEN 'shared' ELSE 'private' END
+                                THEN CASE WHEN ev.before = 'shared' OR ev.after = 'shared' THEN 'shared'
+                                          WHEN ev.before = 'limited' OR ev.after = 'limited' THEN 'limited' ELSE 'private' END
                                 ELSE p.scope END,
-                  'ownerId', p.created_by, 'keys', ev.keys, 'noAuto', ev.no_auto) ORDER BY ev.ord))
+                  'ownerId', p.created_by, 'keys', ev.keys, 'noAuto', ev.no_auto) ORDER BY ev.ord)${history ? historyOfOp(historyOp(actor, cells), events.length) : sql``})
         FROM ev JOIN pages p ON p.id = ev.page_id
        GROUP BY p.workspace_id
       RETURNING id
@@ -443,7 +467,7 @@ export async function logPageEvents(events: PageEvent[], actor: EditActor | null
  */
 export async function recordCreatedVia(pageIds: string[], via: string, userId: string, exec?: Exec): Promise<void> {
   if (pageIds.length === 0) return
-  const op: ChangeOp = { op: 'relabel', pageIds, via, userId }
+  const op: ChangeOp = { op: 'relabel', pageIds, via, userId, ...currentWorker() }
   await enqueue(exec ?? db, [{ topic: 'change', payload: op }])
 }
 
@@ -493,7 +517,7 @@ export async function runChangeBatch(): Promise<number> {
   try {
     return await changePass(false)
   } catch (err) {
-    log(`[change-log] batch failed, isolating rows: ${String(err)}`)
+    log(`[change-log] batch failed, isolating rows: ${errorText(err)}`)
     return changePass(true)
   }
 }
@@ -510,6 +534,7 @@ async function changePass(isolate: boolean): Promise<number> {
   webhookForeign = false
   let notified = false
   let notifiedForeign = false
+  let linesQueued = false
   const logged = new Set<string>()
   const passEpoch = changePassStarting()
   const n = await db.transaction(async (tx) => {
@@ -526,10 +551,15 @@ async function changePass(isolate: boolean): Promise<number> {
     // Rows of one page are applied in order: a page with a failed or not-yet-due row waits.
     const blocked = new Set<string>()
     const done: string[] = []
+    // the row history leaves the op first (docs/adr/2820-*): the feed does not wait for it, nor it for the feed
+    const held = rows.some((r) => r.payload.op === 'events' && r.payload.history) ? await heldPages(tx) : new Set<string>()
     for (const r of rows) {
       const ids = pagesOf(r.payload)
+      const hadLines = r.payload.op === 'events' && !!r.payload.history
+      if (hadLines && (await storeLines(tx, r.payload as Extract<ChangeOp, { op: 'events' }>, held, isolate, log))) linesQueued = true
       if (!r.due || ids.some((id) => blocked.has(id))) {
         for (const id of ids) blocked.add(id)
+        if (hadLines) await dropLinesOf(tx, r.id)
         continue
       }
       if (!isolate) {
@@ -553,8 +583,9 @@ async function changePass(isolate: boolean): Promise<number> {
         if (w) logged.add(w)
       } catch (err) {
         for (const id of ids) blocked.add(id)
+        if (hadLines) await dropLinesOf(tx, r.id)
         const s = await failRow(tx, 'change', Number(r.id), r.attempts + 1, err, CHANGE_RETRY)
-        log(`[change-log] outbox row ${r.id} failed (${s}): ${String(err)}`)
+        log(`[change-log] outbox row ${r.id} failed (${s}): ${errorText(err)}`)
       }
     }
     if (done.length) await tx.execute(sql`DELETE FROM outbox WHERE id = ANY(${`{${done.join(',')}}`}::bigint[])`)
@@ -563,6 +594,7 @@ async function changePass(isolate: boolean): Promise<number> {
   })
   // Follower events carry the origin of their change row: another process is told (docs/adr/1150-*).
   if (notified) outboxCommitted(['notify'], { foreign: notifiedForeign })
+  if (linesQueued) outboxCommitted(['history'])
   if (automationQueued) outboxCommitted(['automation'], { foreign: automationForeign })
   if (webhookQueued) outboxCommitted(['webhook'], { foreign: webhookForeign })
   // Committed: changes_since calls waiting on these workspaces read again (docs/adr/1551-*).
@@ -571,6 +603,7 @@ async function changePass(isolate: boolean): Promise<number> {
 }
 
 registerOutboxHandler('change', runChangeBatch, CHANGE_BATCH)
+registerOutboxHandler('history', () => runHistoryBatch(sql`SELECT pg_advisory_xact_lock(${CHANGE_LOG_LOCK})`, log), CHANGE_BATCH)
 
 /** Process every committed change-log row (tests, shutdown, readers that need their own writes). */
 export function drainChangeLog(maxPasses = 50): Promise<number> {
@@ -624,7 +657,7 @@ export function setSectionEventHook(fn: SectionEventHook | null): void {
 }
 
 async function sectionEvents(tx: Tx, op: Extract<ChangeOp, { op: 'sections' | 'page_added' }>, changes: StoredChange[] | undefined, origin: string | null): Promise<void> {
-  if (!changes?.length || op.scope !== 'shared') return
+  if (!changes?.length || !openToAll(op)) return
   // A process that never loaded the webhook code (a CLI, a test) applies rows too, as above.
   if (!sectionHook) await import('../webhookUpdates')
   if (!sectionHook) return
@@ -654,7 +687,7 @@ async function applyOp(tx: Tx, op: ChangeOp, hwm: number, at: Date, origin: stri
       if (!op.sections?.length) return false
       return writeSectionChanges(
         tx,
-        { op: 'sections', pageId: op.pageId, workspaceId: op.workspaceId, scope: op.scope, ownerId: op.ownerId, actor: op.actor, typing: op.typing ?? [], typedBy: op.typedBy ?? null, changes: op.sections },
+        { op: 'sections', pageId: op.pageId, workspaceId: op.workspaceId, scope: op.scope, ownerId: op.ownerId, actor: op.actor, typing: op.typing ?? [], typedBy: op.typedBy ?? null, single: op.single, changes: op.sections },
         hwm,
         at,
         origin,
@@ -676,6 +709,8 @@ async function applyOp(tx: Tx, op: ChangeOp, hwm: number, at: Date, origin: stri
         ownerId: e.ownerId,
         actorId: op.actor?.userId ?? null,
         viaClient: capVia(op.actor?.via),
+        agent: op.actor?.agent ?? null,
+        runId: runIn(op.actor?.run, op.workspaceId),
         changedAt: at,
       }))
       if (rows.length) await insertRows(tx, rows)
@@ -693,7 +728,7 @@ async function applyOp(tx: Tx, op: ChangeOp, hwm: number, at: Date, origin: stri
     case 'relabel': {
       const ids = sql`${`{${op.pageIds.join(',')}}`}::uuid[]`
       await tx.execute(sql`
-        UPDATE page_changes SET via_client = ${capVia(op.via)}, actor_id = coalesce(actor_id, ${op.userId}::uuid)
+        UPDATE page_changes SET via_client = ${capVia(op.via)}, actor_id = coalesce(actor_id, ${op.userId}::uuid), agent = ${op.agent ?? null}, run_id = CASE WHEN workspace_id::text = ${op.run?.split('/')[0] ?? ''}::text THEN ${op.run?.split('/')[1] ?? null}::uuid END
          WHERE page_id = ANY(${ids}) AND kind = 'page_added' AND via_client IS NULL
       `)
       return false
@@ -706,13 +741,14 @@ async function writePageAdded(tx: Tx, op: Extract<ChangeOp, { op: 'page_added' }
   const actor = op.actor
   // One page_added per page, ever (a duplicate's copy is logged by the route, then indexed later).
   const rows = (await tx.execute(sql`
-    INSERT INTO page_changes (workspace_id, page_id, anchor, heading_path, kind, after_text, large, scope, owner_id, actor_id, via_client, changed_at)
+    INSERT INTO page_changes (workspace_id, page_id, anchor, heading_path, kind, after_text, large, scope, owner_id, actor_id, via_client, agent, run_id, changed_at)
     SELECT ${op.workspaceId}, ${op.pageId}, NULL, '', 'page_added', ${op.text}, ${op.text === null},
            ${op.scope}, ${op.ownerId},
            -- No in-flight writer (e.g. the page was created empty and filled later): the creator
            -- and the client it was created through (pages.created_via, docs/adr/1005-*).
            ${actor ? sql`${actor.userId}::uuid` : sql`(SELECT created_by FROM pages WHERE id = ${op.pageId})`},
            ${actor ? sql`${capVia(actor.via)}::text` : sql`(SELECT created_via FROM pages WHERE id = ${op.pageId})`},
+           ${actor?.agent ?? null}::text, ${runIn(actor?.run, op.workspaceId)}::uuid,
            ${at.toISOString()}::timestamptz
     WHERE NOT EXISTS (SELECT 1 FROM page_changes WHERE page_id = ${op.pageId} AND kind = 'page_added')
     RETURNING 1 AS x
@@ -742,6 +778,7 @@ async function writeSectionChanges(
     ownerId: string | null
     actorId: string | null
     viaClient: string | null
+    agent: string | null
     fresh: boolean
   }>()
   if (modified.length) {
@@ -755,6 +792,7 @@ async function writeSectionChanges(
         ownerId: pageChanges.ownerId,
         actorId: pageChanges.actorId,
         viaClient: pageChanges.viaClient,
+        agent: pageChanges.agent,
         fresh: sql<boolean>`${pageChanges.changedAt} > ${at.toISOString()}::timestamptz - make_interval(secs => ${MERGE_WINDOW_MS / 1000})`,
       })
       .from(pageChanges)
@@ -774,7 +812,8 @@ async function writeSectionChanges(
       prev.scope === op.scope &&
       prev.ownerId === op.ownerId &&
       prev.actorId === actorId &&
-      prev.viaClient === via
+      prev.viaClient === via &&
+      prev.agent === (op.actor?.agent ?? null)
     if (prev && mergeable) {
       const afterOk = !c.afterLarge
       if (prev.kind === 'modified' && prev.beforeText !== null && afterOk && prev.beforeText === c.after) {
@@ -789,7 +828,9 @@ async function writeSectionChanges(
         UPDATE page_changes
            SET seq = nextval(pg_get_serial_sequence('page_changes', 'seq')),
                after_text = ${afterOk ? c.after : null}, large = ${large},
-               heading_path = ${c.headingPath}, changed_at = ${at.toISOString()}::timestamptz
+               run_id = coalesce(run_id, ${runIn(op.actor?.run, op.workspaceId)}::uuid),
+               heading_path = ${c.headingPath}, changed_at = ${at.toISOString()}::timestamptz,
+               single_author = single_author AND ${op.single === true}
          WHERE seq = ${prev.seq}
       `)
       continue
@@ -808,7 +849,10 @@ async function writeSectionChanges(
       ownerId: op.ownerId,
       actorId,
       viaClient: via,
+      agent: op.actor?.agent ?? null,
+      runId: runIn(op.actor?.run, op.workspaceId),
       changedAt: at,
+      singleAuthor: op.single === true,
     })
   }
   if (inserts.length) await insertRows(tx, inserts)

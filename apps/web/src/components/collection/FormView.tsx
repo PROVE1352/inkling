@@ -26,9 +26,9 @@ import { toast } from '../../lib/toast'
 import { useIsGuest } from '../../lib/useGuest'
 import { useCollectionReadOnly, useCollectionSetupLocked } from './readOnlyContext'
 import { ArrowUpIcon, ArrowDownIcon } from '../Icons'
+import { Button } from '../ui/Button'
 
-const INPUT =
-  'w-full rounded border border-line bg-app px-2 py-1.5 text-sm text-ink outline-none focus-visible:border-accent'
+const INPUT = 'nd-field w-full'
 
 /** Public form address on this origin. */
 export function publicFormUrl(token: string): string {
@@ -103,21 +103,17 @@ export function FormFill({
 
   if (sent) {
     return (
-      <div className="mx-auto max-w-xl rounded-lg border border-line p-6 text-center">
+      <div className="mx-auto max-w-xl p-6 text-center">
         <p className="whitespace-pre-wrap text-sm text-ink">{successMessage || t('form.sent')}</p>
-        <button
-          type="button"
-          onClick={() => setSent(false)}
-          className="mt-4 rounded-md px-3 py-1.5 text-sm text-accent hover:bg-hover"
-        >
+        <Button className="mt-4" onClick={() => setSent(false)}>
           {t('form.sendAnother')}
-        </button>
+        </Button>
       </div>
     )
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="mx-auto flex max-w-xl flex-col gap-4 rounded-lg border border-line p-5" noValidate>
+    <form onSubmit={(e) => void submit(e)} className="mx-auto flex w-full max-w-xl flex-col gap-5" noValidate>
       <div>
         <h2 className="text-lg font-semibold text-ink">{title}</h2>
         {description && <p className="mt-1 whitespace-pre-wrap text-sm text-sub">{description}</p>}
@@ -125,7 +121,7 @@ export function FormFill({
       </div>
       {questions.length === 0 && <p className="text-sm text-sub">{t('form.noQuestions')}</p>}
       {questions.map((q) => (
-        <div key={q.key} className="flex flex-col gap-1">
+        <div key={q.key} className="flex flex-col gap-1.5">
           <label htmlFor={`fq-${q.key}`} className="text-sm font-medium text-ink">
             {q.name}
             {q.required && <span className="ml-0.5 text-red-600">*</span>}
@@ -151,13 +147,9 @@ export function FormFill({
         <p className="text-sm text-sub">{closedNote}</p>
       ) : (
         <div>
-          <button
-            type="submit"
-            disabled={sending || questions.length === 0}
-            className="rounded-md bg-accent px-4 py-1.5 text-sm text-white hover:opacity-90 disabled:opacity-60"
-          >
+          <Button type="submit" variant="primary" disabled={sending || questions.length === 0}>
             {sending ? t('form.sending') : submitLabel || t('form.submit')}
-          </button>
+          </Button>
         </div>
       )}
     </form>
@@ -282,13 +274,9 @@ export function FormView({
     <div className="flex flex-col gap-3 py-3">
       {!locked && (
         <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => setEditing((v) => !v)}
-            className="rounded-md px-2.5 py-1 text-sm text-sub hover:bg-hover hover:text-ink"
-          >
+          <Button size="sm" variant={editing ? 'default' : 'quiet'} onClick={() => setEditing((v) => !v)}>
             {editing ? t('form.preview') : t('form.edit')}
-          </button>
+          </Button>
         </div>
       )}
       {editing && !locked ? (
@@ -338,12 +326,12 @@ function FormEditor({
     onChange({ ...settings, fields: settings.fields.map((q, j) => (j === i ? { ...q, ...p } : q)) })
   // Text inputs save on blur, so typing does not send a view update per key.
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-3 rounded-lg border border-line p-4">
-      <label className="flex flex-col gap-1 text-xs text-sub">
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
+      <label className="flex flex-col gap-1.5 text-xs font-medium text-sub">
         {t('form.formTitle')}
         <input key={`t-${view.id}`} defaultValue={settings.title ?? ''} placeholder={view.name} maxLength={200} onBlur={(e) => onChange({ ...settings, title: e.target.value })} className={INPUT} />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-sub">
+      <label className="flex flex-col gap-1.5 text-xs font-medium text-sub">
         {t('form.formDescription')}
         <textarea key={`d-${view.id}`} defaultValue={settings.description ?? ''} rows={2} maxLength={2000} onBlur={(e) => onChange({ ...settings, description: e.target.value })} className={INPUT} />
       </label>
@@ -353,7 +341,7 @@ function FormEditor({
           const f = byId.get(q.fieldId)
           const notPublic = f && !PUBLIC_FORM_FIELD_TYPES.has(f.type)
           return (
-            <li key={q.fieldId} className="rounded-md border border-line p-2">
+            <li key={q.fieldId} className="nd-db-inset">
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-sm text-ink">
                   {nameOf(q.fieldId)}
@@ -363,12 +351,12 @@ function FormEditor({
                   <input type="checkbox" checked={!!q.required} onChange={(e) => patchQ(i, { required: e.target.checked })} />
                   {t('form.required')}
                 </label>
-                <button type="button" aria-label={t('form.moveUp')} onClick={() => onChange(moveQuestion(settings, i, -1))} className="rounded p-1 text-sub hover:bg-hover hover:text-ink"><ArrowUpIcon size={13} /></button>
-                <button type="button" aria-label={t('form.moveDown')} onClick={() => onChange(moveQuestion(settings, i, 1))} className="rounded p-1 text-sub hover:bg-hover hover:text-ink"><ArrowDownIcon size={13} /></button>
+                <button type="button" aria-label={t('form.moveUp')} onClick={() => onChange(moveQuestion(settings, i, -1))} className="nd-icon-btn nd-tap"><ArrowUpIcon size={13} /></button>
+                <button type="button" aria-label={t('form.moveDown')} onClick={() => onChange(moveQuestion(settings, i, 1))} className="nd-icon-btn nd-tap"><ArrowDownIcon size={13} /></button>
                 <button
                   type="button"
                   onClick={() => onChange({ ...settings, fields: settings.fields.filter((_, j) => j !== i) })}
-                  className="rounded px-1 text-xs text-sub hover:bg-hover hover:text-red-600"
+                  className="nd-btn nd-btn-sm nd-btn-quiet"
                 >
                   {t('form.remove')}
                 </button>
@@ -379,7 +367,7 @@ function FormEditor({
                 placeholder={t('form.helpText')}
                 maxLength={500}
                 onBlur={(e) => patchQ(i, { description: e.target.value || undefined })}
-                className={`${INPUT} mt-1.5 text-xs`}
+                className={INPUT}
               />
             </li>
           )
@@ -399,12 +387,12 @@ function FormEditor({
           ))}
         </select>
       )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-xs text-sub">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <label className="flex flex-col gap-1.5 text-xs font-medium text-sub">
           {t('form.submitLabel')}
           <input key={`s-${view.id}`} defaultValue={settings.submitLabel ?? ''} placeholder={t('form.submit')} maxLength={60} onBlur={(e) => onChange({ ...settings, submitLabel: e.target.value })} className={INPUT} />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-sub">
+        <label className="flex flex-col gap-1.5 text-xs font-medium text-sub">
           {t('form.successMessage')}
           <input key={`m-${view.id}`} defaultValue={settings.successMessage ?? ''} placeholder={t('form.sent')} maxLength={500} onBlur={(e) => onChange({ ...settings, successMessage: e.target.value })} className={INPUT} />
         </label>
@@ -438,26 +426,26 @@ function FormLinkPanel({ viewId, closesAt, onClosesAt }: { viewId: string; close
   const token = d?.shared ? d.token : null
   const past = formPastDeadline({ closesAt })
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-line p-3">
+    <div className="nd-db-inset p-3!">
       <div className="text-xs font-medium text-sub">{t('form.publicLink')}</div>
       <p className="text-xs text-sub">{!token ? t('form.publicOff') : past ? t('form.publicPast') : t('form.publicOn')}</p>
       {token ? (
         <div className="flex flex-wrap items-center gap-2">
-          <input readOnly value={publicFormUrl(token)} className={`${INPUT} min-w-0 flex-1 text-xs`} onFocus={(e) => e.target.select()} />
+          <input readOnly value={publicFormUrl(token)} className="nd-code flex-1" onFocus={(e) => e.target.select()} />
           <button
             type="button"
             onClick={() => void copyText(publicFormUrl(token)).then((ok) => ok && toast({ message: t('form.copied') }))}
-            className="rounded-md px-2.5 py-1 text-sm text-accent hover:bg-hover"
+            className="nd-btn"
           >
             {t('form.copyLink')}
           </button>
-          <button type="button" disabled={busy} onClick={() => void run('DELETE')} className="rounded-md px-2.5 py-1 text-sm text-sub hover:bg-hover hover:text-red-600">
+          <button type="button" disabled={busy} onClick={() => void run('DELETE')} className="nd-btn nd-btn-quiet">
             {t('form.unpublish')}
           </button>
         </div>
       ) : d?.canPublish ? (
         <div>
-          <button type="button" disabled={busy} onClick={() => void run('POST')} className="rounded-md bg-accent px-3 py-1 text-sm text-white hover:opacity-90 disabled:opacity-60">
+          <button type="button" disabled={busy} onClick={() => void run('POST')} className="nd-btn">
             {t('form.publish')}
           </button>
         </div>
@@ -486,15 +474,14 @@ function DeadlineField({ value, locked, onChange }: { value?: string; locked: bo
     const iso = deadlineIso(next.date, next.time)
     if (iso && iso !== value) onChange(iso)
   }
-  const box = 'rounded border border-line bg-app px-2 py-1.5 text-sm text-ink outline-none focus-visible:border-accent disabled:opacity-60'
   return (
     <fieldset disabled={locked} className="flex flex-col gap-1" data-testid="form-deadline">
       <legend className="mb-1 text-xs text-sub">{t('form.deadline')}</legend>
       <div className="flex flex-wrap items-center gap-2">
-        <input type="date" aria-label={t('form.deadlineDate')} value={parts.date} onChange={(e) => set({ ...parts, date: e.target.value })} className={box} />
+        <input type="date" aria-label={t('form.deadlineDate')} value={parts.date} onChange={(e) => set({ ...parts, date: e.target.value })} className="nd-field" />
         {parts.date && (
           <>
-            <input type="time" aria-label={t('form.deadlineTime')} value={parts.time} onChange={(e) => set({ ...parts, time: e.target.value })} className={box} />
+            <input type="time" aria-label={t('form.deadlineTime')} value={parts.time} onChange={(e) => set({ ...parts, time: e.target.value })} className="nd-field" />
             {!locked && (
               <button
                 type="button"
@@ -502,7 +489,7 @@ function DeadlineField({ value, locked, onChange }: { value?: string; locked: bo
                   setParts(deadlineParts(undefined))
                   if (value) onChange(undefined)
                 }}
-                className="rounded-md px-2.5 py-1.5 text-sm text-sub hover:bg-hover hover:text-ink"
+                className="nd-btn nd-btn-quiet"
               >
                 {t('form.deadlineClear')}
               </button>

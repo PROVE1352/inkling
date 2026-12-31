@@ -5,20 +5,19 @@ import { z } from 'zod'
 import { activityQuerySchema } from '@inkling/shared'
 import type { ActivityItemDTO, ActivityPageDTO, ChangeDiffDTO, PageProvenanceDTO, SnapshotDiffDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
-import { diffOps } from '../context/diff'
+import { displayOps } from '../context/diff'
 import { db } from '../db/index'
 import { pageDocs, pageSnapshots } from '../db/schema'
 import { badRequest, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { memberOrGuestSql } from '../pageGrants'
-import { blocksToMarkdown, stateToBlocks } from '../md/convert'
+import { snapshotMarkdown, stateMarkdown } from '../md/stateMarkdown'
 import { findVisiblePage } from '../pageDto'
 import { liveWorkspace } from '../workspaceLive'
-import { snapshotBlocks } from '../snapshotStore'
-import type { AnyBlock } from '../md/convert'
 import { pageInRangeSql } from '../tokenRange'
 import { revertInfo } from '../revert'
 import { agentViaSql, personViaSql } from '../agentVia'
+import { seesLogSql, seesPageSql } from '../sight'
 
 /**
  * Activity screen and diffs for people (docs/adr/1005-*). Reads the change log the agent feed
@@ -40,22 +39,13 @@ function kindFilter(kind: string | undefined): SQL {
 }
 
 const diffParamsSchema = z.object({ seq: z.string().regex(/^\d{1,19}$/) })
-const snapshotDiffParams = z.object({ id: z.uuid(), sid: z.uuid() })
-const snapshotDiffQuery = z.object({ against: z.union([z.literal('current'), z.uuid()]).optional() })
+const snapshotDiffParams = z.object({ id: z.uuid().toLowerCase(), sid: z.uuid().toLowerCase() })
+const snapshotDiffQuery = z.object({ against: z.union([z.literal('current'), z.uuid().toLowerCase()]).optional() })
 
 /** A diff for display: whole lines kept (people read context), capped like the agent feed. */
 function opsFor(before: string, after: string): { ops: ChangeDiffDTO['ops']; large: boolean } {
-  const ops = diffOps(before, after)
+  const ops = displayOps(before, after)
   return ops ? { ops, large: false } : { ops: null, large: true }
-}
-
-async function markdownOf(state: Uint8Array | Buffer): Promise<string> {
-  return markdownOfBlocks(stateToBlocks(state))
-}
-
-async function markdownOfBlocks(blocks: AnyBlock[]): Promise<string> {
-  const { markdown } = await blocksToMarkdown(blocks, { assetMode: 'absolute' })
-  return markdown
 }
 
 export async function registerActivityRoutes(app: FastifyInstance): Promise<void> {
@@ -66,7 +56,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
     await requireMembership(id, user.id)
     const q = activityQuerySchema.parse(req.query)
     const limit = q.limit ?? DEFAULT_LIMIT
-    const visibleNow = sql`(p.id IS NOT NULL AND p.deleted_at IS NULL AND (p.scope = 'shared' OR p.created_by = ${user.id}))`
+    const visibleNow = sql`(p.id IS NOT NULL AND p.deleted_at IS NULL AND ${seesPageSql(sql`p`, user.id)})`
     const rootFilter = q.rootId
       ? sql`AND c.page_id IN (
           WITH RECURSIVE sub AS (
@@ -86,7 +76,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
         LEFT JOIN users u ON u.id = c.actor_id
        WHERE c.workspace_id = ${id}
          AND ${liveWorkspace(sql`c.workspace_id`)}
-         AND (c.scope = 'shared' OR c.owner_id = ${user.id})
+         AND ${seesLogSql(sql`c`, user.id)}
          AND ${pageInRangeSql(sql`c.page_id`, sql`c.workspace_id`, user.id)}
          ${q.before ? sql`AND c.seq < ${q.before}::bigint` : sql``}
          ${q.actor === 'human' ? sql`AND ${personViaSql(sql`c.via_client`)}` : q.actor === 'ai' ? sql`AND ${agentViaSql(sql`c.via_client`)}` : sql``}
@@ -136,9 +126,9 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
     )
     for (const it of items) it.revert = info.get(it.seq)
     const clients = (await db.execute(sql`
-      SELECT DISTINCT via_client AS via FROM page_changes
-       WHERE workspace_id = ${id} AND ${agentViaSql(sql`via_client`)} AND (scope = 'shared' OR owner_id = ${user.id})
-         AND ${pageInRangeSql(sql`page_id`, sql`workspace_id`, user.id)}
+      SELECT DISTINCT c.via_client AS via FROM page_changes c
+       WHERE c.workspace_id = ${id} AND ${agentViaSql(sql`c.via_client`)} AND ${seesLogSql(sql`c`, user.id)}
+         AND ${pageInRangeSql(sql`c.page_id`, sql`c.workspace_id`, user.id)}
        ORDER BY 1 LIMIT 50
     `)) as unknown as { via: string }[]
     const dto: ActivityPageDTO = { items, next: more ? page[page.length - 1].seq : null, clients: clients.map((c) => c.via) }
@@ -154,11 +144,11 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
              c.actor_id AS "actorId", u.name AS "actorName", c.via_client AS via, c.changed_at AS "changedAt",
              c.before_text AS before, c.after_text AS after, c.large, p.title
         FROM page_changes c
-        JOIN pages p ON p.id = c.page_id AND p.deleted_at IS NULL AND (p.scope = 'shared' OR p.created_by = ${user.id})
+        JOIN pages p ON p.id = c.page_id AND p.deleted_at IS NULL AND ${seesPageSql(sql`p`, user.id)}
          AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, user.id)}
         LEFT JOIN users u ON u.id = c.actor_id
        WHERE c.seq = ${seq}::bigint
-         AND (c.scope = 'shared' OR c.owner_id = ${user.id})
+         AND ${seesLogSql(sql`c`, user.id)}
          AND ${liveWorkspace(sql`c.workspace_id`)}
          -- someone outside the workspace gets the same 404 as for a seq that does not exist (docs/adr/1301-*)
          AND ${memberOrGuestSql(sql`c.workspace_id`, user.id, false)}
@@ -220,20 +210,19 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
     let after: string
     if (against === 'current') {
       const cur = (await db.select({ state: pageDocs.state }).from(pageDocs).where(eq(pageDocs.pageId, id)).limit(1))[0]
-      after = cur?.state ? await markdownOf(cur.state) : ''
+      after = cur?.state ? await stateMarkdown(cur.state, 'plain') : ''
       to = { id: 'current', label: null, createdAt: null }
     } else {
       if (against === sid) throw badRequest('Pick a different version to compare with')
       const other = await meta(against)
       if (!other) throw notFound()
-      const otherBlocks = await snapshotBlocks(id, against)
-      if (!otherBlocks) throw notFound()
-      after = await markdownOfBlocks(otherBlocks)
+      const text = await snapshotMarkdown(id, against)
+      if (text === null) throw notFound()
+      after = text
       to = { id: against, label: other.label, createdAt: other.createdAt.toISOString() }
     }
-    const fromBlocks = await snapshotBlocks(id, sid)
-    if (!fromBlocks) throw notFound()
-    const before = await markdownOfBlocks(fromBlocks)
+    const before = await snapshotMarkdown(id, sid)
+    if (before === null) throw notFound()
     const d = opsFor(before, after)
     const dto: SnapshotDiffDTO = {
       from: { id: sid, label: snap.label, createdAt: snap.createdAt.toISOString() },
@@ -261,7 +250,7 @@ export async function registerActivityRoutes(app: FastifyInstance): Promise<void
            ORDER BY c.seq DESC LIMIT 1
         ) lc ON true
         LEFT JOIN users au ON au.id = lc.actor_id
-       WHERE p.id = ${id} AND (p.scope = 'shared' OR p.created_by = ${user.id})
+       WHERE p.id = ${id} AND ${seesPageSql(sql`p`, user.id)}
     `)) as unknown as { createdVia: string | null; createdByName: string | null; at: Date | string | null; via: string | null; actorName: string | null }[]
     if (!row) throw notFound()
     const dto: PageProvenanceDTO = {

@@ -370,7 +370,7 @@ describe('[db] what the screen does, through MCP', { skip: !HAS_DB }, async () =
       return (await db.select({ type: schema.notifications.type }).from(schema.notifications).where(and(eq(schema.notifications.userId, u.id), eq(schema.notifications.pageId, pageId)))).map((n) => n.type)
     }
     const comment = async (m: Mcp, pageId: string, text: string) =>
-      JSON.parse(await ok(m, 'add_comment', { pageId, text })) as { id: string; mentioned?: string[]; notMentioned?: string[] }
+      JSON.parse(await ok(m, 'add_comment', { pageId, text })) as { id: string; mentioned?: string[]; notMentioned?: string[]; asked?: string }
 
     it('a member named in a comment or reply is told; the text stays as written', async () => {
       const p = await newPage(A)
@@ -403,7 +403,13 @@ describe('[db] what the screen does, through MCP', { skip: !HAS_DB }, async () =
       const c = await comment(A, p.id, '@Sam or @Alice?')
       assert.equal(c.mentioned, undefined)
       assert.match(c.notMentioned![0], new RegExp(`^@Sam: 2 members have this name.*${twinA.id}`))
-      assert.match(c.notMentioned![1], /^@Alice: you act for them/)
+      // the person the agent acts for is asked by a new thread (docs/adr/3071-*); a reply tells them nothing
+      assert.equal(c.notMentioned!.length, 1)
+      assert.ok(c.asked)
+      assert.deepEqual(await told(alice, p.id), ['agent_question'])
+      const r = JSON.parse(await ok(A, 'reply_comment', { threadId: c.id, text: '@Alice?' })) as { notMentioned?: string[] }
+      assert.match(r.notMentioned![0], /^@Alice: you act for them/)
+      assert.deepEqual(await told(alice, p.id), ['agent_question'])
       const one = await comment(A, p.id, `@[Sam](user:${twinB.id})`)
       assert.deepEqual(one.mentioned, ['@Sam'])
       assert.deepEqual(await told(twinA, p.id), [])

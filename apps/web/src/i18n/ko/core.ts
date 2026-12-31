@@ -79,6 +79,7 @@ export default {
   'errors.PASSWORD_REQUIRED': '현재 비밀번호를 입력해 주세요.',
   'errors.ONLY_SIGN_IN': '이 계정에 로그인하는 유일한 방법이라 끊을 수 없습니다.',
   'errors.LOGIN_NOT_LINKED': '이미 연결이 끊긴 로그인 수단입니다.',
+  'errors.SAME_PASSWORD': '지금 쓰는 비밀번호와 같습니다. 다른 비밀번호를 정해 주세요.',
   'errors.INVALID_PASSWORD': '현재 비밀번호가 올바르지 않습니다.',
   'errors.INVALID_RESET': '재설정 코드가 올바르지 않거나 만료되었습니다.',
   'errors.INVALID_TOKEN': '링크가 올바르지 않거나 만료되었습니다.',

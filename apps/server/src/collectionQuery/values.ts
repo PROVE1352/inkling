@@ -7,7 +7,7 @@
  * route's sanitizer, but strict: an invalid value is an error that names the valid ones instead of
  * being dropped silently.
  */
-import { formatFormulaDate, formatFormulaNumber, formatUniqueId, formulaErrorText, isAutoFieldType, looksLikeEmail, looksLikePhone, parseFormulaDate, viaPropKey } from '@inkling/shared'
+import { fileIdOf, fileItems, FILES_MAX, formatFormulaDate, formatFormulaNumber, formatUniqueId, formulaErrorText, isAutoFieldType, looksLikeEmail, looksLikePhone, parseFormulaDate, viaPropKey } from '@inkling/shared'
 import type { CollectionField, FormulaErrorCode, VotesConfig } from '@inkling/shared'
 import { fieldResolver, findOption, optionNames, parseBool, parseDateValue } from './filter'
 import { agentPropKey } from '@inkling/shared'
@@ -107,6 +107,9 @@ export function formatCell(f: ResolvedField, title: string, props: Record<string
             ),
           )
         : ''
+    // the address is what read_file and update_row take; not cut in the middle of one (docs/adr/2952-*)
+    case 'files':
+      return list(fileItems(v).map((x) => `${cleanCell(x.name.slice(0, 60))} (${x.url})`))
     case 'rollup':
       if (Array.isArray(v)) return cleanCell(list(v.map(String)))
       return typeof v === 'number' ? formatNumber(v) : cleanCell(String(v))
@@ -166,6 +169,8 @@ export function describeField(f: FieldSummary, maxOptions = Infinity): string {
       return `${f.name} (votes: ${votesText(f.votes)}; people vote in the web app, read-only)`
     case 'uniqueId':
       return `${f.name} (ID ${f.prefix ? `${f.prefix}-N` : 'N'}, automatic, read-only)`
+    case 'files':
+      return `${f.name} (files: upload_file with the row's id as pageId, then set the whole list of file ids)`
     case 'rollup':
       return `${f.name} (rollup ${f.rollup ?? ''}, read-only)`
     case 'formula':
@@ -200,6 +205,8 @@ export interface MapCtx {
   members?: Member[]
   /** The caller's connection key, for "this connection" (docs/adr/1864-*). */
   connection?: string | null
+  /** The row does not exist yet: it can hold no files (docs/adr/2952-*). */
+  newRow?: boolean
 }
 
 export interface MappedWrite {
@@ -359,6 +366,14 @@ export function mapWrite(fields: CollectionField[], input: Record<string, unknow
         }
         if (id) out.props[field.id] = id
         else bad(`expects a workspace member (name, email, user id or "me")${members.some((m) => !m.unlisted) ? `; members: ${members.filter((m) => !m.unlisted).slice(0, 20).map((m) => m.name).join(', ')}` : ''}`)
+        break
+      }
+      case 'files': {
+        const ids = asList(value).map(fileIdOf)
+        if (ctx.newRow) errors.push(`"${field.name}" (files): files are uploaded to a row that exists; add the row without them, upload_file with its id as pageId, then update_row`)
+        else if (ids.some((x) => !x)) bad('expects file ids (or /files/<id>) from upload_file; the list replaces what is there')
+        else if (new Set(ids).size > FILES_MAX) errors.push(`"${field.name}" (files): at most ${FILES_MAX} files`)
+        else out.props[field.id] = ids.map((x) => ({ url: `/files/${x}` })) // the server adds name and type
         break
       }
       case 'relation': {

@@ -136,6 +136,8 @@ export default defineConfig({
             purpose: 'maskable',
           },
         ],
+        // Long press on the app's icon (docs/adr/3043-*). Named in English like the rest of the manifest.
+        shortcuts: [{ name: 'Quick note', url: '/quick', icons: [{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }] }],
         // "Share to Inkling" from the OS share sheet (installed PWA). GET on purpose: the /clip
         // page only prefills a form and saves on a click, so no service worker fetch handler and
         // no cross-site write.

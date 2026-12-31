@@ -494,14 +494,11 @@ select:disabled {
 }
 
 /* Lines that are there only while something goes on under them (docs/adr/2693-*). The bar over a screen (.nd-bar) has
-   its line once the part below it (.nd-under-bar) is scrolled; the foot of the sidebar (.nd-foot) has one while the
+   its line once the part below it (.nd-under-bar) is scrolled; the foot of the sidebar (.nd-side-foot, sidebar.css) has one while the
    page list (.nd-over-foot) goes on behind it. Standing still, the screen is one surface. No script: the line follows
    the scroll position. A browser without scroll timelines keeps the line, as before. */
 .nd-bar {
   border-bottom: 1px solid var(--color-line);
-}
-.nd-foot {
-  border-top: 1px solid var(--color-line);
 }
 @keyframes nd-bar-line {
   from {
@@ -509,14 +506,6 @@ select:disabled {
   }
   to {
     border-bottom-color: var(--color-line);
-  }
-}
-@keyframes nd-foot-line {
-  from {
-    border-top-color: var(--color-line);
-  }
-  to {
-    border-top-color: transparent;
   }
 }
 @supports (timeline-scope: --nd-bar) {
@@ -534,12 +523,6 @@ select:disabled {
     animation: nd-bar-line linear both;
     animation-timeline: --nd-bar;
     animation-range: 0 1rem;
-  }
-  .nd-foot {
-    border-top-color: transparent;
-    animation: nd-foot-line linear both;
-    animation-timeline: --nd-foot;
-    animation-range: calc(100% - 1rem) 100%;
   }
 }
 
@@ -745,6 +728,32 @@ select:disabled {
   padding-inline: 54px;
 }
 
+/* A database inside a page (docs/adr/2830-*) reads like part of the text: what adds, switches and opens
+   shows while the pointer or the focus is in it, and always where there is no pointer to hover with. The
+   room is kept, so nothing moves. */
+.nd-dbview-tools,
+.nd-dbview [data-new-row] {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.nd-dbview-pick {
+  border-color: transparent;
+}
+.nd-dbview:is(:hover, :focus-within) :is(.nd-dbview-tools, [data-new-row]) {
+  opacity: 1;
+}
+.nd-dbview:is(:hover, :focus-within) .nd-dbview-pick {
+  border-color: var(--color-line);
+}
+@media (hover: none) {
+  .nd-dbview :is(.nd-dbview-tools, [data-new-row]) {
+    opacity: 1;
+  }
+}
+.nd-present-body :is(.nd-dbview-tools, [data-new-row]) {
+  display: none;
+}
+
 /* Wide collection views on a collection page (docs/adr/1321-*): the board's and the table's scroll area
    reaches the edges of the page pane, and its content still starts on the column's left edge, as in
    Notion. PageView makes the page wrapper an inline-size container (cqw = pane width) and centres the
@@ -934,6 +943,53 @@ html[data-resizing] .nd-sidebar-shell {
 .bn-container .bn-editor[contenteditable='false'] [data-content-type='image'] img.bn-visual-media,
 .nd-public-body:not(.nd-present-body) [data-content-type='image'] img.bn-visual-media {
   cursor: zoom-in;
+}
+/* A picture in a table cell (docs/adr/2953-*): as wide as the cell at most. The size containment keeps a
+   large picture from widening its column; a column without a width of its own has room for a small one. */
+.nd-inline-image {
+  display: inline-block;
+  width: 100%;
+  contain: inline-size;
+  vertical-align: top;
+}
+.nd-inline-image-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+.bn-editor td:not([colwidth]) > p > .nd-inline-image,
+.bn-editor th:not([colwidth]) > p > .nd-inline-image,
+.nd-public-body :is(td, th) .nd-inline-image {
+  min-width: 10rem;
+}
+.bn-editor .nd-inline-image-img,
+.nd-public-body:not(.nd-present-body) .nd-inline-image-img {
+  cursor: zoom-in;
+}
+.nd-inline-image-off {
+  color: var(--color-sub);
+}
+/* while a picture goes up: only on the screen of the person who added it (lib/cellImages.ts) */
+.nd-cell-upload {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  max-width: 16rem;
+  overflow: hidden;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-pop);
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.nd-cell-upload[hidden] {
+  display: none;
 }
 @media print {
   .nd-img-zoom {
@@ -1886,5 +1942,442 @@ span.nd-math-error {
   .nd-public-body .bn-block-column,
   .nd-public-body .bn-block-column + .bn-block-column {
     padding: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Screens (components/ui, docs/UI.md). The workspace menu is the measure: content stands on a surface one     */
+/* step lighter than the ground, without lines; one row is an icon, a clear name and at most one grey note;    */
+/* what is chosen is a filled round face.                                                                      */
+/* ------------------------------------------------------------------ */
+@theme {
+  /* The ground of every screen that is a list or a form (pages of text stay on --color-app), and the surfaces
+     on it. Light: white on a warm grey, dark: a step lighter, about the same difference to the eye (1.12:1, 1.16:1). */
+  --color-ground: #f2f2f0;
+  --color-panel: #ffffff;
+}
+:root {
+  /* one line of a list: 36px with a mouse, 44px under a finger */
+  --nd-row-h: 2.25rem;
+  --nd-row-text: 0.875rem;
+  --nd-control-h: 2.125rem;
+}
+.dark {
+  --color-ground: #191919;
+  --color-panel: #262626;
+}
+@media (pointer: coarse) {
+  :root {
+    --nd-row-h: 2.75rem;
+    --nd-row-text: 0.9375rem;
+    --nd-control-h: 2.75rem;
+  }
+}
+
+@layer components {
+  .nd-ground {
+    background-color: var(--color-ground);
+  }
+  /* A surface with rows. 6px of air around them and the corner of a row is the surface's minus that air, as in
+     .nd-menu. What stands inside (sticky heads, checkboxes) is on this ground. */
+  .nd-panel {
+    padding: 0.375rem;
+    border-radius: var(--radius-lg);
+    background-color: var(--color-panel);
+    box-shadow: var(--nd-panel-edge);
+    --color-app: var(--color-panel);
+  }
+  :root {
+    --nd-panel-edge: 0 0 0 1px rgb(55 53 47 / 0.05), 0 1px 2px rgb(15 15 15 / 0.03);
+  }
+  .dark {
+    --nd-panel-edge: none;
+  }
+  .dark .nd-panel {
+    --color-line: #3a3a3a;
+  }
+  /* The small grey name over a surface starts where the rows' icons start. */
+  /* Dialogs: the box of a menu, larger. */
+  .nd-box {
+    border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
+    border-radius: var(--radius-xl);
+    background-color: var(--color-pop);
+    box-shadow: var(--shadow-xl);
+    --color-app: var(--color-pop);
+  }
+  .dark .nd-box {
+    --color-line: #3a3a3a;
+  }
+  .nd-label {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 1.75rem;
+    padding-inline: 0.875rem 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
+    color: var(--color-sub);
+  }
+  .nd-row {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: var(--nd-row-h);
+    padding: 0.3125rem 0.5rem;
+    border-radius: calc(var(--radius-lg) - 0.375rem);
+    font-size: var(--nd-row-text);
+    line-height: 1.25rem;
+    text-align: left;
+    color: var(--color-ink);
+    outline-offset: -2px;
+    transition: background-color 150ms var(--ease-out);
+  }
+  .nd-row[aria-current],
+  .nd-row[aria-pressed='true'] {
+    background-color: var(--color-active);
+    font-weight: 500;
+  }
+  /* The part of a row that opens it, beside a checkbox or buttons: pressed over the row's whole height. */
+  .nd-row-main {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    align-self: stretch;
+    text-align: left;
+  }
+  .nd-row-main::after {
+    content: '';
+    position: absolute;
+    inset: -0.3125rem 0;
+    border-radius: calc(var(--radius-lg) - 0.375rem);
+  }
+  .nd-row-main:focus-visible {
+    outline: none;
+  }
+  .nd-row-main:focus-visible::after {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+  /* What is used most: a face of its own, side by side at the top. */
+  .nd-tile {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: max(2.5rem, var(--nd-row-h));
+    padding: 0.5rem 0.875rem;
+    border-radius: var(--radius-lg);
+    background-color: var(--color-panel);
+    box-shadow: var(--nd-panel-edge);
+    font-size: var(--nd-row-text);
+    font-weight: 500;
+    line-height: 1.25rem;
+    text-align: left;
+    color: var(--color-ink);
+    transition: background-color 150ms var(--ease-out);
+  }
+
+  .nd-btn {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: var(--nd-control-h);
+    padding: 0.25rem 0.875rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background-color: var(--color-hover);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    color: var(--color-ink);
+  }
+  .nd-btn:disabled {
+    opacity: 0.5;
+  }
+  .nd-btn-sm {
+    min-height: 1.875rem;
+    padding: 0.125rem 0.625rem;
+    font-size: 0.8125rem;
+  }
+  .nd-btn-primary {
+    background-color: var(--color-accent-fill);
+    color: #fff;
+  }
+  .nd-btn-quiet {
+    background-color: transparent;
+    color: var(--color-sub);
+  }
+  .nd-btn-danger {
+    background-color: color-mix(in srgb, var(--color-red-600) 9%, transparent);
+    color: color-mix(in srgb, var(--color-red-600) 86%, #000);
+  }
+  .dark .nd-btn-danger {
+    background-color: color-mix(in srgb, var(--color-red-400, #ff6467) 9%, transparent);
+    color: var(--color-red-400, #ff6467);
+  }
+  .nd-btn-danger-fill {
+    background-color: #c81e1e;
+    color: #fff;
+  }
+  @media (pointer: coarse) {
+    .nd-btn-sm {
+      min-height: 2.25rem;
+      padding-inline: 0.75rem;
+    }
+  }
+  .nd-icon-btn {
+    display: inline-grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 1.875rem;
+    height: 1.875rem;
+    border-radius: var(--radius-sm);
+    color: var(--color-sub);
+  }
+
+  /* Inputs, selects and the date button: a filled face, no line around it. */
+  .nd-field {
+    min-height: var(--nd-control-h);
+    min-width: 0;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background-color: var(--color-hover);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--color-ink);
+  }
+  .nd-field:disabled {
+    opacity: 0.55;
+  }
+  .nd-field:focus-visible,
+  .nd-field:focus-within {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -1px;
+  }
+
+  /* A range (components/ui/Slider.tsx): the line fills up to the knob, --nd-at. The colours are the switch's. */
+  .nd-slider {
+    appearance: none;
+    height: 1.375rem;
+    min-width: 0;
+    background: transparent;
+    cursor: pointer;
+    --nd-track: linear-gradient(
+      to right,
+      var(--color-accent-fill) var(--nd-at, 0%),
+      color-mix(in srgb, var(--color-sub) 45%, transparent) var(--nd-at, 0%)
+    );
+  }
+  .nd-slider::-webkit-slider-runnable-track {
+    height: 0.25rem;
+    border-radius: 999px;
+    background: var(--nd-track);
+  }
+  .nd-slider::-moz-range-track {
+    height: 0.25rem;
+    border-radius: 999px;
+    background: var(--nd-track);
+  }
+  .nd-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-top: -0.4375rem;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.3);
+  }
+  .nd-slider::-moz-range-thumb {
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.3);
+  }
+  .nd-slider:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  @media (pointer: coarse) {
+    .nd-slider {
+      height: 2.75rem;
+    }
+  }
+
+  /* The three or four choices that are changed most, side by side */
+  .nd-seg {
+    display: inline-flex;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-hover);
+  }
+  .nd-seg > button {
+    position: relative;
+    min-height: calc(var(--nd-control-h) - 0.375rem);
+    padding: 0.125rem 0.75rem;
+    border-radius: calc(var(--radius-md) - 0.1875rem);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--color-sub);
+    white-space: nowrap;
+  }
+  .nd-seg > button::after {
+    content: '';
+    position: absolute;
+    inset: -0.1875rem 0;
+  }
+  .nd-seg > button[aria-checked='true'] {
+    background-color: var(--nd-seg-on);
+    box-shadow: var(--shadow-sm);
+    font-weight: 500;
+    color: var(--color-ink);
+  }
+  :root {
+    --nd-seg-on: #ffffff;
+  }
+  .dark {
+    --nd-seg-on: #3d3d3d;
+  }
+
+  /* One of a few, with a line that says what it means: the radio and a fuller face say which one is chosen. */
+  .nd-choice {
+    display: flex;
+    min-width: 0;
+    cursor: pointer;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--color-ink);
+  }
+  .nd-choice:has(:checked) {
+    background-color: var(--color-hover);
+  }
+  .nd-choice > input {
+    margin-top: 0.1875rem;
+    accent-color: var(--color-accent-fill);
+  }
+
+  /* An address or a command to copy */
+  .nd-code {
+    min-width: 0;
+    border-radius: var(--radius-md);
+    background-color: var(--color-hover);
+    padding: 0.4375rem 0.75rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    color: var(--color-ink);
+  }
+
+  /* One line of news over the content. The tint and the icon say how grave it is; no frame. */
+  .nd-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: var(--radius-lg);
+    background-color: color-mix(in srgb, var(--nd-tone) 9%, var(--color-panel));
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--color-ink);
+    --nd-tone: var(--color-accent);
+  }
+  .nd-notice[data-tone='warn'] {
+    --nd-tone: var(--color-amber-600);
+  }
+  .nd-notice[data-tone='danger'] {
+    --nd-tone: var(--color-red-600);
+  }
+  .dark .nd-notice[data-tone='warn'] {
+    --nd-tone: var(--color-amber-400, #ffb900);
+  }
+  .dark .nd-notice[data-tone='danger'] {
+    --nd-tone: var(--color-red-400, #ff6467);
+  }
+  .nd-notice > svg {
+    flex-shrink: 0;
+    margin-top: 0.125rem;
+    color: var(--nd-tone);
+  }
+
+  /* Only with a pointer that hovers: after a tap the shade would stay on the button. */
+  @media (hover: hover) {
+    :is(a, button, label).nd-row:hover:not([aria-current]),
+    .nd-row-press:hover {
+      background-color: var(--color-hover);
+    }
+    .nd-tile:hover {
+      background-color: color-mix(in srgb, var(--color-ink) 6%, var(--color-panel));
+    }
+    .nd-btn:hover:not(:disabled) {
+      background-color: var(--color-active);
+    }
+    .nd-btn-primary:hover:not(:disabled) {
+      background-color: color-mix(in srgb, var(--color-accent-fill) 90%, #000);
+    }
+    .nd-btn-quiet:hover:not(:disabled) {
+      background-color: var(--color-hover);
+      color: var(--color-ink);
+    }
+    .nd-btn-danger:hover:not(:disabled) {
+      background-color: color-mix(in srgb, var(--color-red-600) 15%, transparent);
+    }
+    .dark .nd-btn-danger:hover:not(:disabled) {
+      background-color: color-mix(in srgb, var(--color-red-400, #ff6467) 15%, transparent);
+    }
+    .nd-btn-danger-fill:hover:not(:disabled) {
+      background-color: #a91717;
+    }
+    .nd-icon-btn:hover:not(:disabled) {
+      background-color: var(--color-hover);
+      color: var(--color-ink);
+    }
+    .nd-field:hover:not(:disabled, [readonly]) {
+      background-color: var(--color-active);
+    }
+    .nd-seg > button:hover {
+      color: var(--color-ink);
+    }
+  }
+
+  @media (pointer: coarse) {
+    /* the bar over a screen: 30px buttons, 44px to press on both sides */
+    .nd-screen-bar button::after,
+    .nd-screen-bar a::after {
+      inset: -0.4375rem !important;
+    }
+    .nd-screen-bar button {
+      min-height: 1.875rem;
+    }
+    .nd-seg > button {
+      min-width: 2.75rem;
+    }
+    .nd-screen-bar a {
+      position: relative;
+    }
+    .nd-screen-bar a::after {
+      content: '';
+      position: absolute;
+    }
+  }
+}
+
+/* A finger scrolls without a bar: on a phone the bar lay over the chosen row as a grey block. The faded edge
+   (above) already says that the list goes on. With a mouse the bar stands in the menu's own padding. */
+@media (pointer: coarse) {
+  .nd-scroll {
+    scrollbar-width: none;
   }
 }

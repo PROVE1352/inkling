@@ -138,7 +138,7 @@ export async function registerAccountRoutes(api: FastifyInstance): Promise<void>
   api.delete('/workspaces/:id/permanent', { preHandler: requireUser }, async (req, reply) => {
     if (req.authVia !== 'cookie') throw forbidden('A workspace can only be deleted for good from a browser sign-in')
     const me = getUser(req)
-    const { id } = z.object({ id: z.uuid() }).parse(req.params)
+    const { id } = z.object({ id: z.uuid().toLowerCase() }).parse(req.params)
     const { name } = nameSchema.parse(req.body ?? {})
     const blobs = await purgeDeletedWorkspace(me.id, id, name)
     await afterLastMemberLeft(id, blobs, (m) => req.log.warn(m))
@@ -150,14 +150,14 @@ export async function registerAccountRoutes(api: FastifyInstance): Promise<void>
    * (`expiresAt: null`) or move one it has (an account without a date never gets one here). Admins only.
    */
   api.get('/admin/users/:id/expiry', { preHandler: requireAdmin }, async (req) => {
-    const { id } = z.object({ id: z.uuid() }).parse(req.params)
+    const { id } = z.object({ id: z.uuid().toLowerCase() }).parse(req.params)
     const [u] = await db.select({ expiresAt: users.expiresAt }).from(users).where(eq(users.id, id)).limit(1)
     if (!u) throw notFound('USER_NOT_FOUND', 'User not found')
     return { expiresAt: u.expiresAt ? u.expiresAt.toISOString() : null }
   })
 
   api.patch('/admin/users/:id/expiry', { preHandler: requireAdmin }, async (req) => {
-    const { id } = z.object({ id: z.uuid() }).parse(req.params)
+    const { id } = z.object({ id: z.uuid().toLowerCase() }).parse(req.params)
     const body = z.object({ expiresAt: z.iso.datetime({ offset: true }).nullable() }).parse(req.body)
     const at = body.expiresAt === null ? null : new Date(body.expiresAt)
     if (at && at.getTime() <= Date.now()) throw badRequest('Pick a date in the future, or lift the expiry')

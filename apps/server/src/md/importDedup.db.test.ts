@@ -103,6 +103,25 @@ describe('[db] import de-duplication', { skip: !HAS_DB }, async () => {
     assert.notEqual(two[1], one[0])
   })
 
+  it('an image in a table cell comes in with its file, from a zip and from Notion (docs/adr/2953-*)', async () => {
+    const { ws, cookie } = await setup()
+    const hp = 'cc33cc33cc33cc33cc33cc33cc33cc33'
+    const table = (src: string) => `| Shot | Note |\n| --- | --- |\n| ![a b.png](${src}) | text |\n`
+    for (const [query, files] of [
+      ['', { 'Cells.md': `# Cells\n\n${table('assets/a.png')}`, 'assets/a.png': PNG }],
+      ['?source=notion', { [`Cells ${hp}.md`]: `# Cells\n\n${table(`Cells%20${hp}/a%20b.png`)}`, [`Cells ${hp}/a b.png`]: PNG }],
+    ] as const) {
+      const res = await post(cookie, `/api/workspaces/${ws.id}/import${query}`, await zipOf(files as Record<string, string | Buffer>))
+      assert.equal(res.statusCode, 200, res.body)
+      const id = (res.json() as { pages: { id: string }[] }).pages[0].id
+      const [url] = await fileUrls(id)
+      const [file] = await db.select().from(schema.files).where(eq(schema.files.pageId, id))
+      assert.equal(url, `/files/${file.id}`, query)
+      const [d] = await db.select().from(schema.pageDocs).where(eq(schema.pageDocs.pageId, id))
+      assert.match(JSON.stringify(stateToBlocks(d.state)), /"type":"inlineImage","props":\{"url":"[^"]+","name":"a b\.png"\}/, query)
+    }
+  })
+
   it('Notion: one page from two export folders, its subpage under it, identical attachments once', async () => {
     const { ws, cookie } = await setup()
     const hp = 'aa11aa11aa11aa11aa11aa11aa11aa11'

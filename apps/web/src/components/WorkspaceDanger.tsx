@@ -16,19 +16,16 @@ import {
 import { intlLocale, useT } from '../i18n'
 import { DownloadIcon, RestoreIcon } from './Icons'
 import { Modal } from './Modal'
-import { Group, useSettingsFlat } from './SettingsRows'
+import { Group } from './SettingsRows'
 import { Spinner } from './Spinner'
 import { WorkspaceAvatar } from './WorkspaceAvatar'
 import { LeaveAloneModal, PurgeDeletedButton } from './account/LeaveAlone'
+import { Button } from './ui/Button'
+import { Field, Input, SelectInput } from './ui/Field'
+import { Notice } from './ui/Notice'
 
 // Workspace danger zone (docs/adr/0910-*, 0911-*): leave, transfer ownership, delete (soft, 30-day
 // restore) and the "Deleted workspaces" restore list used by Settings and the empty-state screen.
-
-const btn =
-  'flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition duration-150 disabled:opacity-60'
-const btnDanger = `${btn} bg-red-600 text-white hover:opacity-90 active:scale-[.98]`
-const btnPrimary = `${btn} bg-accent text-white hover:opacity-90 active:scale-[.98]`
-const btnPlain = `${btn} border border-line text-ink hover:bg-hover`
 
 export type DangerAction = 'leave' | 'transfer' | 'delete' | null
 
@@ -137,15 +134,13 @@ function LeaveWorkspaceModal({
         <div className="flex flex-col gap-4" data-testid="leave-sole-owner">
           <p className="text-sm text-sub">{t('wsDanger.soleOwnerBody')}</p>
           <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" className={btnPlain} onClick={onClose}>
-              {t('common.cancel')}
-            </button>
-            <button type="button" className={btnDanger} onClick={onDelete}>
+            <Button onClick={onClose}>{t('common.cancel')}</Button>
+            <Button variant="danger" onClick={onDelete}>
               {t('wsDanger.goDelete')}
-            </button>
-            <button type="button" className={btnPrimary} onClick={onTransfer}>
+            </Button>
+            <Button variant="primary" onClick={onTransfer}>
               {t('wsDanger.goTransfer')}
-            </button>
+            </Button>
           </div>
         </div>
       </Modal>
@@ -156,15 +151,12 @@ function LeaveWorkspaceModal({
     <Modal open onClose={onClose} title={t('wsDanger.leaveTitle', { name: workspace.name })}>
       <div className="flex flex-col gap-4">
         <p className="text-sm text-sub">{t('wsDanger.leaveBody')}</p>
-        {error && <p className="text-xs text-red-600">{error}</p>}
+        {error && <Notice tone="danger">{error}</Notice>}
         <div className="flex justify-end gap-2">
-          <button type="button" className={btnPlain} onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button type="button" className={btnDanger} onClick={leave} disabled={remove.isPending}>
-            {remove.isPending && <Spinner size={16} className="border-white/40 border-t-white" />}
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button variant="dangerFill" onClick={leave} busy={remove.isPending}>
             {t('wsDanger.leave')}
-          </button>
+          </Button>
         </div>
       </div>
     </Modal>
@@ -229,12 +221,10 @@ function TransferOwnershipModal({
         ) : others.length === 0 ? (
           <p className="text-sm text-sub">{t('wsDanger.transferNoMembers')}</p>
         ) : (
-          <label className="flex flex-col gap-1 text-xs text-sub">
-            {t('wsDanger.transferPick')}
-            <select
+          <Field label={t('wsDanger.transferPick')}>
+            <SelectInput
               value={target}
               onChange={(e) => setTarget(e.target.value)}
-              className="rounded-md border border-line bg-app px-2 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <option value="" disabled>
                 —
@@ -244,8 +234,8 @@ function TransferOwnershipModal({
                   {(m.name || m.email) + (m.name ? ` (${m.email})` : '')}
                 </option>
               ))}
-            </select>
-          </label>
+            </SelectInput>
+          </Field>
         )}
         {others.length > 0 && (
           <label className="flex items-center gap-2 text-sm text-ink">
@@ -253,15 +243,12 @@ function TransferOwnershipModal({
             {t('wsDanger.transferThenLeave')}
           </label>
         )}
-        {error && <p className="text-xs text-red-600">{error}</p>}
+        {error && <Notice tone="danger">{error}</Notice>}
         <div className="flex justify-end gap-2">
-          <button type="button" className={btnPlain} onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button type="submit" className={btnPrimary} disabled={!target || busy}>
-            {busy && <Spinner size={16} className="border-white/40 border-t-white" />}
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" variant="primary" busy={busy} disabled={!target}>
             {t('wsDanger.transferConfirm')}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -321,34 +308,19 @@ function DeleteWorkspaceModal({
         </p>
         <div className="flex flex-wrap items-center gap-2 text-sm text-sub">
           {t('wsDanger.deleteExportHint')}
-          <button
-            type="button"
-            onClick={() => triggerDownload(`/api/workspaces/${wsId}/export`)}
-            className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-ink hover:bg-hover"
-          >
-            <DownloadIcon size={14} /> {t('wsDanger.deleteExport')}
-          </button>
+          <Button size="sm" icon={<DownloadIcon size={14} />} onClick={() => triggerDownload(`/api/workspaces/${wsId}/export`)}>
+            {t('wsDanger.deleteExport')}
+          </Button>
         </div>
-        <label className="flex flex-col gap-1 text-xs text-sub">
-          {t('wsDanger.deleteTypeName')}
-          <input
-            autoFocus
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder={workspace.name}
-            aria-label={t('wsDanger.deleteTypeName')}
-            className="rounded-md border border-line bg-app px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-          />
-        </label>
-        {error && <p className="text-xs text-red-600">{error}</p>}
+        <Field label={t('wsDanger.deleteTypeName')}>
+          <Input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={workspace.name} autoComplete="off" />
+        </Field>
+        {error && <Notice tone="danger">{error}</Notice>}
         <div className="flex justify-end gap-2">
-          <button type="button" className={btnPlain} onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button type="submit" className={btnDanger} disabled={!matches || del.isPending}>
-            {del.isPending && <Spinner size={16} className="border-white/40 border-t-white" />}
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" variant="dangerFill" busy={del.isPending} disabled={!matches}>
             {t('wsDanger.deleteConfirm')}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -363,38 +335,32 @@ export function DeletedWorkspacesList({ compact = false }: { compact?: boolean }
   const restore = useRestoreWorkspace()
   const [error, setError] = useState<string | null>(null)
   const list = deleted.data ?? []
-  const flat = useSettingsFlat()
 
-  if (compact && list.length === 0) return null
+  // nothing deleted (nearly everybody): an empty list is not named
+  if (list.length === 0) return null
 
   const items = (
     <>
-      {deleted.isLoading ? (
-        <div className="flex justify-center py-4">
-          <Spinner size={18} />
-        </div>
-      ) : list.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-sub">{t('wsDanger.deletedEmpty')}</p>
-      ) : (
-        list.map((w) => {
-          const days = Math.max(0, Math.ceil((Date.parse(w.purgeAt) - Date.now()) / 86_400_000))
-          return (
-            <div key={w.id} className="flex items-center gap-3 px-4 py-3" data-testid="deleted-workspace">
-              <WorkspaceAvatar name={w.name} icon={w.icon} size={20} />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm text-ink">{w.name}</div>
-                <div className="text-xs text-sub">{t('wsDanger.daysLeft', { count: days })}</div>
-                {/* Other members: no "Delete now" in the first days (docs/adr/2810-*). */}
-                {w.permanentFrom && (
-                  <div className="break-keep text-xs text-sub" data-testid="purge-from">
-                    {t('wsDanger.graceUntil', {
-                      date: new Date(w.permanentFrom).toLocaleString(intlLocale(), { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
-                    })}
+      {list.map((w) => {
+        const days = Math.max(0, Math.ceil((Date.parse(w.purgeAt) - Date.now()) / 86_400_000))
+        return (
+          <div key={w.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5" data-testid="deleted-workspace">
+            <WorkspaceAvatar name={w.name} icon={w.icon} size={28} />
+            <div className="min-w-0 flex-1 basis-40">
+              <div className="truncate text-[length:var(--nd-row-text)] leading-5 text-ink">{w.name}</div>
+              <div className="text-xs text-sub">{t('wsDanger.daysLeft', { count: days })}</div>
+              {/* Other members: no "Delete now" in the first days (docs/adr/2810-*). */}
+              {w.permanentFrom && (
+                <div className="break-keep text-xs text-sub" data-testid="purge-from">
+                  {t('wsDanger.graceUntil', {
+                    date: new Date(w.permanentFrom).toLocaleString(intlLocale(), { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
+                })}
                   </div>
                 )}
               </div>
-              <button
-                type="button"
+              <Button
+                size="sm"
+                icon={<RestoreIcon size={14} />}
                 disabled={restore.isPending}
                 onClick={() => {
                   setError(null)
@@ -404,31 +370,25 @@ export function DeletedWorkspacesList({ compact = false }: { compact?: boolean }
                       setError(err instanceof ApiError ? err.message : t('wsDanger.restoreFailed')),
                   })
                 }}
-                className="flex shrink-0 items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-60"
               >
-                <RestoreIcon size={14} /> {t('wsDanger.restore')}
-              </button>
+                {t('wsDanger.restore')}
+              </Button>
               {!w.permanentFrom && <PurgeDeletedButton ws={w} />}
             </div>
           )
-        })
+        })}
+      {error && (
+        <p role="alert" className="px-4 pb-2 text-xs text-red-600">
+          {error}
+        </p>
       )}
-      {error && <p className="px-4 py-2 text-xs text-red-600">{error}</p>}
     </>
   )
-  // In the flat look the rows sit directly in the group's divided list (no wrapper of their own).
-  const rows = flat && !compact ? items : <div className="divide-y divide-line">{items}</div>
-
-  // Settings › Account: the flat row look of the personal settings screen.
-  if (flat && !compact) return <Group title={t('wsDanger.deletedTitle')} desc={t('wsDanger.deletedDesc')}>{rows}</Group>
-
   return (
-    <section className={compact ? 'w-full max-w-2xl' : 'mb-8'}>
-      <h2 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-sub">
-        {t('wsDanger.deletedTitle')}
-      </h2>
-      {!compact && <p className="mb-2 px-1 text-xs text-sub">{t('wsDanger.deletedDesc')}</p>}
-      <div className="rounded-lg border border-line">{rows}</div>
-    </section>
+    <div className={compact ? 'w-full max-w-2xl [&>section]:mb-0' : undefined}>
+      <Group title={t('wsDanger.deletedTitle')} desc={compact ? undefined : t('wsDanger.deletedDesc')}>
+        {items}
+      </Group>
+    </div>
   )
 }

@@ -35,7 +35,7 @@ async function requirePerson(req: FastifyRequest): Promise<void> {
 }
 
 const previewQuery = z.object({
-  parentId: z.union([z.literal('root'), z.uuid()]),
+  parentId: z.union([z.literal('root'), z.uuid().toLowerCase()]),
   sortOrder: z.coerce.number().refine(Number.isFinite).optional(),
 })
 

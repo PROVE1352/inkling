@@ -15,7 +15,7 @@ import { collectionAutomations, pageDocs, users, workspaceWebhooks } from '../db
 import { badRequest, forbidden, notFound, AppError } from '../errors'
 import { idParam, requireMembership, requireMembershipAcl } from '../helpers'
 import { assertPageEditable } from '../editLock'
-import { findVisiblePage } from '../pageDto'
+import { findVisiblePage, maskUnseenIds } from '../pageDto'
 import { enqueue } from '../outbox'
 import { stateToBlocks } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
@@ -36,8 +36,8 @@ import { assertWorkspaceWritable } from '../quota/room'
  *    hook only when that page's stored document has that button with that hook.
  */
 
-const ruleParams = z.object({ id: z.uuid(), ruleId: z.uuid() })
-const runsQuery = z.object({ automationId: z.uuid().optional(), limit: z.coerce.number().int().min(1).max(100).optional() })
+const ruleParams = z.object({ id: z.uuid().toLowerCase(), ruleId: z.uuid().toLowerCase() })
+const runsQuery = z.object({ automationId: z.uuid().toLowerCase().optional(), limit: z.coerce.number().int().min(1).max(100).optional() })
 
 async function requireBrowser(req: FastifyRequest): Promise<void> {
   if (req.authVia !== 'cookie') throw forbidden('Database automations are set up in the web app only')
@@ -81,7 +81,7 @@ export async function registerAutomationRoutes(app: FastifyInstance): Promise<vo
         canEdit = false
       }
     }
-    return { automations: await listRules(id), canEdit }
+    return { automations: await listRules(id, user.id), canEdit }
   })
 
   app.post('/collections/:id/automations', { preHandler: requireUser, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
@@ -108,7 +108,7 @@ export async function registerAutomationRoutes(app: FastifyInstance): Promise<vo
         createdBy: user.id,
       })
       .returning()
-    return { automation: toAutomationDTO(row, user.name, fields) }
+    return { automation: toAutomationDTO(row, user.name, fields) } // checked just now: it names pages its author sees
   })
 
   app.patch('/collections/:id/automations/:ruleId', { preHandler: requireUser }, async (req) => {
@@ -146,7 +146,8 @@ export async function registerAutomationRoutes(app: FastifyInstance): Promise<vo
       .where(eq(collectionAutomations.id, ruleId))
       .returning()
     const author = row.createdBy ? (await db.select({ name: users.name }).from(users).where(eq(users.id, row.createdBy)).limit(1))[0]?.name ?? null : null
-    return { automation: toAutomationDTO(row, author, fields) }
+    // it may still name a page only the rule's author sees
+    return { automation: await maskUnseenIds(db, toAutomationDTO(row, author, fields), user.id) }
   })
 
   app.delete('/collections/:id/automations/:ruleId', { preHandler: requireUser }, async (req, reply) => {
@@ -167,7 +168,7 @@ export async function registerAutomationRoutes(app: FastifyInstance): Promise<vo
     const id = idParam(req.params)
     await requireCollectionPage(id, user.id)
     const q = runsQuery.parse(req.query ?? {})
-    return { runs: await listRuns(id, q.automationId ?? null, q.limit ?? 50) }
+    return { runs: await listRuns(id, user.id, q.automationId ?? null, q.limit ?? 50) }
   })
 
   // Registered webhooks members may pick for buttons and rules: kind and host only.

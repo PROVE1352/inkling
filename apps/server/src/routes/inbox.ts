@@ -14,6 +14,7 @@ import type { NotifyKind } from '../notify/kinds'
 import { liveWorkspace } from '../workspaceLive'
 import { currentRange, pageInRangeSql } from '../tokenRange'
 import { twoFactorBlockedSql } from '../twoFactorPolicy'
+import { notLimitedAwaySql, seesPageSql } from '../sight'
 
 /**
  * Agent inbox (docs/adr/1003-*): the notifications addressed to the connecting person that an
@@ -46,7 +47,19 @@ export interface InboxItem {
   handoff?: boolean
   /** A hand-off made by someone other than the person (docs/adr/2576-*): their request, not the person's. Additive. */
   byOther?: boolean
+  /** question_answer only (docs/adr/3073-*): the question's thread and text; `excerpt` is the whole answer. Additive. */
+  threadId?: string
+  question?: string
 }
+
+/** Who answered, for an agent: a member who is not its person is said to be one. */
+export function answeredBy(i: Pick<InboxItem, 'byOther'>, by: string): string {
+  return i.byOther ? `answered by another person: ${by}` : by
+}
+
+/** How much of an answer and its question the inbox prints; the thread has the rest. */
+const ANSWER_MAX = 1500
+const QUESTION_MAX = 300
 
 const uuidArray = (ids: string[]) => sql`${`{${ids.join(',')}}`}::uuid[]`
 
@@ -78,7 +91,7 @@ export function inboxWhereSql(
   return sql`
     n.user_id = ${userId} AND n.acked_at IS NULL AND n.type IN (${typeList}) AND ${inboxConnectionSql(connection)}
     ${q.workspaceId ? sql`AND coalesce(n.workspace_id, p.workspace_id) = ${q.workspaceId}` : sql``}
-    AND (n.page_id IS NULL OR (p.id IS NOT NULL AND p.deleted_at IS NULL AND (p.scope = 'shared' OR p.created_by = ${userId})))
+    AND (n.page_id IS NULL OR (p.id IS NOT NULL AND p.deleted_at IS NULL AND ${seesPageSql(sql`p`, userId)}))
     AND (n.page_id IS NULL OR ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, userId)})
     AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = coalesce(n.workspace_id, p.workspace_id) AND m.user_id = ${userId})
     AND ${liveWorkspace(sql`coalesce(n.workspace_id, p.workspace_id)`)}
@@ -96,12 +109,16 @@ export async function readInbox(
   if (!where) return { items: [], more: false, unacked: 0, handoffs: 0 }
   const rows = (await db.execute(sql`
     SELECT n.seq::text AS seq, n.type, coalesce(n.workspace_id, p.workspace_id) AS "workspaceId", n.page_id AS "pageId",
-           p.title AS "pageTitle", n.anchor, a.name AS "actorName", n.via_client AS via, n.excerpt, n.count,
+           p.title AS "pageTitle", n.anchor, a.name AS "actorName", n.via_client AS via,
+           -- an answer is read from the thread: as it stands now, and whole
+           coalesce(left(ac.body, ${ANSWER_MAX}), n.excerpt) AS excerpt, ac.thread_id AS "threadId", left(aq.body, ${QUESTION_MAX}) AS question, n.count,
            n.created_at AS "createdAt", n.read, n.connection IS NOT NULL AS handoff,
-           (n.connection IS NOT NULL AND n.actor_id IS DISTINCT FROM ${userId}::uuid) AS "byOther"
+           ((n.connection IS NOT NULL OR n.type = 'question_answer') AND n.actor_id IS DISTINCT FROM ${userId}::uuid) AS "byOther"
       FROM notifications n
       LEFT JOIN pages p ON p.id = n.page_id
       LEFT JOIN users a ON a.id = n.actor_id
+      LEFT JOIN comments ac ON n.type = 'question_answer' AND ac.id = n.comment_id AND ac.page_id = n.page_id
+      LEFT JOIN comments aq ON aq.id = ac.thread_id
      WHERE ${where} ${q.cursor ? sql`AND n.seq > ${q.cursor}::bigint` : sql``}
      ORDER BY n.seq
      LIMIT ${INBOX_MAX_ITEMS + 1}
@@ -120,6 +137,8 @@ export async function readInbox(
     read: '0' | '1'
     handoff: boolean
     byOther: boolean
+    threadId: string | null
+    question: string | null
   }[]
   const [{ n: unacked, h: handoffs }] = (await db.execute(sql`
     SELECT count(*)::int AS n, count(*) FILTER (WHERE n.connection IS NOT NULL)::int AS h
@@ -167,6 +186,7 @@ export async function readInbox(
       can: c === undefined ? null : c & CAP_EDIT ? 'edit' : c & CAP_COMMENT ? 'comment' : 'read',
       handoff: r.handoff === true,
       ...(r.byOther === true ? { byOther: true } : {}),
+      ...(r.threadId ? { threadId: r.threadId, question: r.question ?? '' } : {}),
     }
   })
   return { items, more, unacked, handoffs }
@@ -200,11 +220,13 @@ export async function registerInboxRoutes(app: FastifyInstance): Promise<void> {
       ? sql`AND seq IN (SELECT n.seq FROM notifications n LEFT JOIN pages p ON p.id = n.page_id
              WHERE n.user_id = ${user.id}
                AND ${agentAllowedSql(sql`coalesce(n.workspace_id, p.workspace_id)`)}
-               AND (n.page_id IS NULL OR ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, user.id)}))`
+               AND (n.page_id IS NULL OR (${seesPageSql(sql`p`, user.id)} AND ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, user.id)})))`
       : sql``
+    // One about a page a limit keeps from the person is not there (docs/adr/3012-*), whichever number they name.
+    const there = sql`AND (page_id IS NULL OR ${notLimitedAwaySql(sql`page_id`, user.id)})`
     const rows = (await db.execute(sql`
       UPDATE notifications SET acked_at = now()
-       WHERE user_id = ${user.id} AND acked_at IS NULL AND type IN (${types}) AND (${byIds} OR ${byCursor}) ${inRange}
+       WHERE user_id = ${user.id} AND acked_at IS NULL AND type IN (${types}) AND (${byIds} OR ${byCursor}) ${inRange} ${there}
          AND ${inboxConnectionSql(connection, sql`connection`)}
       RETURNING seq
     `)) as unknown as { seq: string }[]

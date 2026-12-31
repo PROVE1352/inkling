@@ -5,6 +5,8 @@ import { isAiRequest } from './aiScope'
 import type { db } from './db/index'
 import { AppError } from './errors'
 import { lockTree } from './pageTree'
+import { isPrivate, sectionOf as placeOf } from './sight'
+import type { StoredScope } from './sight'
 
 /**
  * Which divider with a limit each page stands under (page_sections, docs/adr/2768-*). The database places a new
@@ -20,7 +22,8 @@ type Exec = Pick<typeof db, 'execute' | 'select'>
 export interface ListKey {
   workspaceId: string
   parentId: string | null
-  scope: 'shared' | 'private'
+  /** Every page that is not private stands in one list, limited or not (docs/adr/3012-*). */
+  scope: StoredScope
   /** whose private section (top level of scope 'private') */
   createdBy: string | null
 }
@@ -35,8 +38,8 @@ export async function siblingsOf(tx: Exec, l: ListKey, only?: string[]): Promise
     SELECT p.id, p.workspace_id AS "workspaceId", p.parent_id AS "parentId", p.scope, p.title, p.pinned, p.sort_order AS "sortOrder",
            p.created_at AS "createdAt", p.divider_before AS "dividerBefore", s.head_id AS "headId"
       FROM pages p LEFT JOIN page_sections s ON s.page_id = p.id
-     WHERE p.workspace_id = ${l.workspaceId} AND ${l.parentId ? sql`p.parent_id = ${l.parentId}::uuid` : sql`p.parent_id IS NULL`} AND p.scope = ${l.scope}
-       AND p.deleted_at IS NULL AND (${l.scope} = 'shared' OR p.created_by IS NOT DISTINCT FROM ${l.createdBy}::uuid)
+     WHERE p.workspace_id = ${l.workspaceId} AND ${l.parentId ? sql`p.parent_id = ${l.parentId}::uuid` : sql`p.parent_id IS NULL`} AND (p.scope = 'private') = (${l.scope} = 'private')
+       AND p.deleted_at IS NULL AND (${l.scope} <> 'private' OR p.created_by IS NOT DISTINCT FROM ${l.createdBy}::uuid)
        ${only ? sql`AND (p.divider_before OR p.id = ANY(${uuids(only)}::uuid[]))` : sql``}
   `)) as unknown as (Sibling & { createdAt: string | Date; sortOrder: number | string })[]
   const mode = await sortOf(tx, l)
@@ -95,8 +98,8 @@ export async function listOf(tx: Exec, pageId: string): Promise<ListKey | null> 
 export async function limitedHeads(tx: Exec, l: ListKey): Promise<Set<string>> {
   const rows = (await tx.execute(sql`
     SELECT DISTINCT d.id FROM pages d JOIN page_role_access a ON a.page_id = d.id AND a.role = 'ai' AND a.slot = 'section'
-     WHERE d.workspace_id = ${l.workspaceId} AND d.divider_before AND ${l.parentId ? sql`d.parent_id = ${l.parentId}::uuid` : sql`d.parent_id IS NULL`} AND d.scope = ${l.scope}
-       AND (${l.scope} = 'shared' OR d.created_by IS NOT DISTINCT FROM ${l.createdBy}::uuid)
+     WHERE d.workspace_id = ${l.workspaceId} AND d.divider_before AND ${l.parentId ? sql`d.parent_id = ${l.parentId}::uuid` : sql`d.parent_id IS NULL`} AND (d.scope = 'private') = (${l.scope} = 'private')
+       AND (${l.scope} <> 'private' OR d.created_by IS NOT DISTINCT FROM ${l.createdBy}::uuid)
   `)) as unknown as { id: string }[]
   return new Set(rows.map((r) => r.id))
 }
@@ -105,7 +108,7 @@ export async function limitedHeads(tx: Exec, l: ListKey): Promise<Set<string>> {
 async function listPoints(tx: Exec, l: ListKey): Promise<boolean> {
   const [r] = (await tx.execute(sql`
     SELECT EXISTS (SELECT 1 FROM page_sections s JOIN pages p ON p.id = s.page_id
-                    WHERE p.workspace_id = ${l.workspaceId} AND ${l.parentId ? sql`p.parent_id = ${l.parentId}::uuid` : sql`p.parent_id IS NULL`} AND p.scope = ${l.scope}) AS yes
+                    WHERE p.workspace_id = ${l.workspaceId} AND ${l.parentId ? sql`p.parent_id = ${l.parentId}::uuid` : sql`p.parent_id IS NULL`} AND (p.scope = 'private') = (${l.scope} = 'private')) AS yes
   `)) as unknown as { yes: boolean }[]
   return !!r?.yes
 }
@@ -141,8 +144,8 @@ async function settle(tx: Exec, l: ListKey, only?: string[], fresh?: Fresh): Pro
     // pages in the trash have no place, and come back to one: until then they keep the limits of a divider that is gone from here
     const lost = (await tx.execute(sql`
       SELECT s.page_id AS id FROM page_sections s JOIN pages p ON p.id = s.page_id
-       WHERE p.workspace_id = ${l.workspaceId} AND ${l.parentId ? sql`p.parent_id = ${l.parentId}::uuid` : sql`p.parent_id IS NULL`} AND p.scope = ${l.scope}
-         AND p.deleted_at IS NOT NULL AND (${l.scope} = 'shared' OR p.created_by IS NOT DISTINCT FROM ${l.createdBy}::uuid) AND s.head_id <> ALL(${uuids([...heads])}::uuid[])
+       WHERE p.workspace_id = ${l.workspaceId} AND ${l.parentId ? sql`p.parent_id = ${l.parentId}::uuid` : sql`p.parent_id IS NULL`} AND (p.scope = 'private') = (${l.scope} = 'private')
+         AND p.deleted_at IS NOT NULL AND (${l.scope} <> 'private' OR p.created_by IS NOT DISTINCT FROM ${l.createdBy}::uuid) AND s.head_id <> ALL(${uuids([...heads])}::uuid[])
     `)) as unknown as { id: string }[]
     for (const r of lost) {
       ids.push(r.id)
@@ -167,7 +170,7 @@ export const settleSection = (tx: Exec, l: ListKey): Promise<void> => settle(tx,
 export async function placed(tx: Exec, ids: string[], fresh?: Fresh): Promise<void> {
   const lists = new Map<string, { list: ListKey; ids: string[]; all: boolean }>()
   for (const p of await listsOf(tx, ids)) {
-    const key = JSON.stringify([p.workspaceId, p.parentId, p.scope, p.parentId || p.scope === 'shared' ? null : p.createdBy])
+    const key = JSON.stringify([p.workspaceId, p.parentId, placeOf(p), p.parentId || !isPrivate(p) ? null : p.createdBy])
     const at = lists.get(key) ?? { list: p, ids: [], all: false }
     at.ids.push(p.id)
     at.all ||= p.dividerBefore

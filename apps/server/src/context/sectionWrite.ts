@@ -19,9 +19,11 @@ import { actorOf, withEditActor } from './attribution'
 import { joinPath } from './chunker'
 import type { Section } from './chunker'
 import { applySectionPatch, buildEchoIndex } from './sectionPatch'
-import type { EchoIndex, PatchMode, PatchOutcome } from './sectionPatch'
+import type { EchoIndex, PatchMode, PatchOutcome, WrittenSection } from './sectionPatch'
 import { resolveMovedSection } from './sectionMoves'
 import { withPageLinks } from './pageLinks'
+import { countTables, tableLoss } from './tableLoss'
+import type { TableLoss } from './tableLoss'
 import { currentBlocks, pageMentionKeys, readSectionBlocks } from './sectionSource'
 import { isAgentVia } from '../agentVia'
 
@@ -46,7 +48,7 @@ export interface SectionPatchBody {
 }
 
 export type SectionPatchResult =
-  | { status: 200; body: { ok: true; section: { anchor: string; headingPath: string; version: string } | null; movedFrom?: string; sections: number } }
+  | { status: 200; body: { ok: true; section: { anchor: string; headingPath: string; version: string } | null; movedFrom?: string; sections: number; tableLoss?: TableLoss }; written: WrittenSection[] }
   | { status: 409; body: { error: { code: 'SECTION_CONFLICT'; message: string; movedFrom?: string; current: { anchor: string; headingPath: string; version: string; markdown: string } } } }
 
 /** "Before AI edit" snapshots for destructive section patches: at most one per page per 2 minutes. */
@@ -216,6 +218,7 @@ export async function patchSectionAs(
   // What the section held before, for the step's line counts (replace/delete only).
   const old = agent && (body.mode === 'replace' || body.mode === 'delete') ? await readSectionBlocks(id, body.ref) : null
 
+  let lost: TableLoss | null = null
   const attempt = async (ref: string): Promise<PatchOutcome> => {
     // What the agent saw of each block (Markdown round trip), so untouched blocks stay untouched.
     // Computed before the synchronous patch; blocks that changed in between are simply diffed.
@@ -231,7 +234,9 @@ export async function patchSectionAs(
         // The patch is applied under the write gate (docs/adr/1150-*); the store runs after it.
         const gate = pageEditGate(id, page.workspaceId, user.id, access)
         await gatedTransact(conn, (doc) => {
+          const before = countTables(doc)
           outcome = applySectionPatch(doc, ref, incoming, body.mode, body.baseVersion, echo)
+          lost = outcome.status === 'ok' ? tableLoss(before, countTables(doc)) : null
         }, gate)
       } finally {
         await conn.disconnect()
@@ -292,6 +297,8 @@ export async function patchSectionAs(
         : null,
       ...(movedFrom ? { movedFrom } : {}),
       sections: res.sections.length,
+      ...(lost ? { tableLoss: lost } : {}),
     },
+    written: res.written,
   }
 }

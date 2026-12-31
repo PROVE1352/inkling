@@ -7,6 +7,429 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.42.2] - 2026-12-31
+
+No migration.
+
+### Fixed
+- **The limit on how fast one live connection may speak holds at every moment.** Messages that had already arrived when the server paused a connection used to
+  be handled at once, on Linux up to about 4,000 of them. They now wait their turn, in order, and none is lost. Nobody who types comes near the limit.
+
+## [0.42.1] - 2026-12-31
+
+No migration.
+
+### Added
+- `inklingctl` is one file that needs only Node 22. It is attached to each release, so an agent's machine no longer needs a checkout.
+- Admin › Status says how many uploaded files on the disk belong to nothing. Nothing deletes them by itself.
+- `server.json`, the entry for the official MCP Registry.
+
+### Fixed
+- **Uploads and imports no longer leave a page with a file that is missing.** A file is now in its place, and on the disk, before the database knows of it.
+  A server that is killed, a full disk or a lost database connection in between leaves at most a file nobody names. When only the database's answer was
+  lost, the upload counts as done. A file takes a few milliseconds longer to save.
+- An import that fails takes all its attachments with it, and no longer deletes files whose rows it could not delete.
+- Shell scripts keep their line ends in a checkout on Windows, so `./deploy/local.sh` works from WSL.
+- Counts on Team agents read right in English when there is one of something.
+
+### Documentation
+- Known issues were checked against the code: six Medium entries are closed, one of them in part, and the measured cost of reading the page list and large
+  databases is written down.
+
+## [0.42.0] - 2026-12-31
+
+Migration 0080: one column (`workspace_list_groups.parent_id`). 0.41 runs on the database as it is afterwards.
+
+### Added
+- **Groups inside groups** in your list of workspaces, up to three levels ("Contests / Done"). Drag a group by its handle into another one or out of it, with
+  everything in it, or use its menu or the arrow keys. Folding a group in the switcher folds the groups inside it, and "Archive all" includes them.
+  For agents, `list_workspaces` gives the path as `group`.
+
+### Changed
+- "Organize workspaces" shows each group once, with its menu on its heading.
+- Deleting a group moves what is inside up one level.
+
+## [0.41.3] - 2026-12-31
+
+### Added
+- "Team agents" is a menu of the sidebar. It was a link on the Activity screen.
+
+### Changed
+- On a wide window the name of a list screen (Later, Due, Threads, Activity, Tags, Shared, Team agents, the start page) stands over the list and no longer in
+  the corner of the window, and the list is wider on a large screen.
+- Activity shows a page once a day for each person or agent that changed it; the row opens into the single changes.
+
+## [0.41.2] - 2026-12-31
+
+### Fixed
+- In the list of workspaces (Settings → Sidebar, and "Organize workspaces"), a workspace can be dragged into another group, also an empty one. It only
+  moved inside its own group.
+
+## [0.41.1] - 2026-12-31
+
+### Changed
+- A person cell given to somebody's AI reads "Bob · Claude Code", on one line with the name.
+
+### Fixed
+- On the page of a row, the name of a property is shown as a tip only when it is cut off. It used to cover the name next to it.
+
+## [0.41.0] - 2026-12-31
+
+### Fixed
+- Two people can change one card on a canvas at the same moment and both changes stay. A card that was moved while somebody else wrote on it could jump
+  back to its old place. If both change the same part, one of the two stays, as before.
+
+## [0.40.0] - 2026-12-31
+
+Migration 0079: one table (`write_basis`). 0.39 runs on the database as it is afterwards.
+
+### Added
+- **An agent can say what it wrote something from.** When it names the pages in `from`, whoever reads the text or the row later is told whether they
+  changed since. So is the agent itself, when one changed between its read and its write: also a value that was put back, a synced sheet, or a page
+  edited while it was private. The history of a row shows the pages under "Pages the agent wrote it from". Pages a reader may not open are not mentioned, nor how
+  many there are.
+
+### Fixed
+- An agent that reads a whole page while somebody types in it gets what stands there now, not what was stored some seconds ago.
+
+## [0.39.0] - 2026-12-31
+
+### Added
+- **"Connect another site"** in a database's menu. Make a connection, paste the copied text to the AI that works on the site, and what people leave there
+  becomes a card with a link back to the place. No bot, key or server is needed. The public form API also takes values by property name (`byName`) and from
+  pages of other sites.
+- `query_rows` tells agents which rows came through a public form, so that they are read as data of somebody unknown.
+
+### Changed
+- `catch_up` no longer counts what came through a public form as changes of the person who turned the form on.
+- The same turned-off form address, sent again and again from one IP address, counts as one failure and no longer bans that address.
+
+### Fixed
+- One failed refresh no longer replaces an open database with an error.
+- A form answer with characters the database cannot keep is refused as invalid instead of failing.
+
+## [0.38.1] - 2026-12-30
+
+No migration.
+
+### Fixed
+- **Letters typed while somebody locks the page are no longer lost** for people who may still edit it.
+
+### Changed
+- **Templates** is a menu in the sidebar; before it was only in the menu beside "New page". It can be hidden like the others. The preview of a
+  template draws its tables as tables and shows today's date and the like in place of `{{date}}`.
+- The template window looks like the rest of the app: line icons, templates under their category, and a preview from the start. Pages made from a built-in
+  template have no emoji as their icon.
+
+## [0.38.0] - 2026-12-30
+
+Migration 0078: one small table (`run_seen`). 0.37 runs on the database as it is afterwards.
+
+### Added
+- **Results you have not looked at stay in sight on "Team agents".** When one of your agents closes a goal, it stands there as a new result until you open
+  it, also the next day, on every device. Goals closed in the last 7 days are new once after this update.
+- **Press `N` on "Team agents"** to go through what waits for you: questions, then your work that is stuck, then new results. The key can be changed in
+  Settings › Shortcuts.
+
+### Changed
+- **Boards are easier to read.** A card says over its title what it is part of, a row with sub-items shows how far they are, and a card an agent works on
+  names the agent and the time left. Five columns fit on a laptop, and "New row" is a plus beside the column's name.
+
+### Fixed
+- The AI of a person who is a guest in a workspace could tell from the wording of an error that a page there exists, if it already knew the page's full id. Titles
+  and text were never shown.
+
+## [0.37.3] - 2026-12-27
+
+No migration.
+
+### Changed
+- **While somebody writes, open screens no longer load the whole list of pages every 20 seconds,** only the pages that changed: 4 MB a minute become 1.4 KB with
+  3,700 pages.
+- What is written on a canvas is on the device sooner, about 0.3 seconds after the last letter instead of 0.7.
+
+### Fixed
+- The tag (ETag) of the list of pages no longer changes when a page you cannot see is edited.
+- Words that could not go on their page were sometimes listed twice under "Recovery".
+
+## [0.37.2] - 2026-12-27
+
+No migration.
+
+### Fixed
+- **Security: a member could keep writing a page after it was locked, or after they were removed from the workspace,** through a connection to live editing made on
+  purpose with the page's id in capital letters. Such a connection could also overwrite what others wrote meanwhile. It is refused now.
+- **Locking or unlocking a page no longer cuts off everybody who has it open.** Their tabs said "Disconnected" and sent nothing more until they were loaded again, also
+  for people who may still edit. Now whoever may no longer edit reads on, and everybody else types on. Making a page an instruction for agents, or changing one
+  person's level on a page, did the same.
+- **Words typed right after a click and End or an arrow key** no longer land where the click was.
+
+## [0.37.1] - 2026-12-27
+
+No migration. Before going back to 0.37.0, let people reload pages with a canvas open: an older server does not take back cards that were not stored yet.
+
+### Added
+- **Suggestions that have waited for more than two weeks stand together** on "Team agents". Choose some and reject them at once; what no longer
+  fits because the page has changed says so. Nothing is rejected by itself.
+- **Public links without an end come first** on "Shared to web", and can be given one there. The end is chosen with one click when a link is made; the default stays
+  "never".
+
+### Fixed
+- **Ctrl+Z works on a page that was locked and unlocked while it was open.** It did nothing there until the page was loaded again.
+- **A canvas is not lost with the server either.** Cards made, moved or written just before the server or the tab dies are there the next time, as text and ink
+  have been since 0.36.1. The text of a card is stored about every second while it is typed, not only after a pause.
+- **A canvas changed while the connection was away no longer overwrites what others stored meanwhile.** It is compared card by card: place, size, colour and text
+  each on their own. Only when both changed the text of the same card are you asked; theirs stays on the canvas and yours waits under "Recovery".
+- **Security: words of one account could reach another's recovery list** when somebody signed out while pages were still being sent and another
+  person signed in on the same tab.
+- When a new page in a limited folder is limited to another role or moved, people who saw it lose its title from their list at once.
+- Suggestions on pages in the trash are no longer counted: nobody could decide on them.
+- Names of people and apps stand in quotation marks in more answers to agents (claims, suggestions, comments), so that a name cannot pass for a sentence.
+
+## [0.37.0] - 2026-12-27
+
+Several people, each with an agent that leads others: one screen says what every goal is at. No migration.
+
+### Added
+- **What everybody's agents are working on.** "Team agents" starts with one line for each goal: whose it is, how much is left, what is blocked and
+  what it asks you. Open the line to answer there and to see the tasks and who has them.
+- **Agents hear of similar work.** An agent that creates a database, a page or a goal is told in the answer when another run made something like it in the last 24
+  hours. It is never told of pages that are private, limited to roles or hidden from AI.
+- **A text to start with** on a new agent work board: write the goal, copy, and paste it into any agent that can use the server. The skill and the recipes say
+  what the leading agent and the workers do.
+- An agent that claims a task is told whether its own connection put it there or somebody else.
+
+### Changed
+- Agents are told not to start a task that came through a public form, from an automation or from somebody else before the person they work for has said so.
+- New agent work boards have a "Review" status and a "Decision" property with a view of what was decided. Boards that exist stay as they are.
+
+### Fixed
+- **Security (0.36.2): people who were removed from a workspace, and guests whose access was taken away, were still told that something
+  happened** in threads they had followed there. The notice had no content and opened nothing. Upgrade from 0.36.2.
+- Nobody is told any more that a limited page they cannot see was restored from the trash or deleted for good.
+
+## [0.36.2] - 2026-12-27
+
+### Changed
+- **Open screens are told what changed instead of asking every few seconds.** A page left open for three minutes makes 7 requests instead of
+  51, and a page someone else makes is in the list after about 1.5 seconds instead of up to 20. A notice says only what to ask for again, and goes only to
+  people who can see the page. Without a live connection, or with `SINGLE_INSTANCE=0`, screens ask as often as before.
+
+### Fixed
+- Page guests no longer hear that something happened to suggestions, which they cannot see.
+
+## [0.36.1] - 2026-12-27
+
+Nothing typed or drawn is lost when the server stops at the wrong moment, and pages with large tables are quick to read. No migration.
+
+### Fixed
+- **Text and pen strokes survive a server that dies.** The browser keeps what you write until the server has stored it, not only received
+  it, and puts it back the next time the page is opened. This also holds in a browser tab where offline copies are off; there
+  the copy goes away as soon as the page is stored. Someone who switched offline copies off keeps nothing, as before. Canvases are not
+  covered yet.
+- A stroke that was erased, or erased and put back, stays that way when the tab closes before the server has answered.
+- **Copied databases link to each other's copies**, not to the originals: relations, linked rows and filters. A two-way relation to a
+  database that was not copied becomes one-way in the copy, so editing the copy no longer changes the original.
+- A paragraph of more than 2 MB is sent in parts. Something that cannot be split, such as a picture pasted as text, is named and asks to be undone.
+
+### Changed
+- **Comparing and previewing versions, and agents reading a page with large tables, take a fraction of the time**, and other people
+  are no longer held up meanwhile. Numbers in [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
+- An open database receives only the rows that changed.
+- **An agent is told when its write removed table rows** (three or more, or a whole table).
+- The names on other people's cursors come from the server. One connection may open 500 pages at once and is read more slowly when it floods the server.
+
+## [0.36.0] - 2026-12-27
+
+Pages that only some people in a workspace see. One database migration (0077) runs on the first start. Going back to 0.35 shows limited
+pages to nobody, owners included, until you are on 0.36 again: see section 20 of [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+
+### Added
+- **Roles.** Owners and admins put members together under a name, such as "Staff", in the workspace settings under Members.
+- **Who can see a page.** Under "Share", choose one or more roles. Only people with one of them, those you invite, and owners and admins see
+  the page and everything under it. Before you apply it, the window names who loses the page and what else changes: public links that go off,
+  invitations that are withdrawn.
+- A limited page is absent everywhere for the others and their agents: search, links, mentions, databases, calendars, activity,
+  notifications, exports and pages that are open at that moment.
+- Agents cannot change roles or limits, nor move a page to where other people would see it. They are told to ask a person.
+
+### Changed
+- The run history of an automation tells what went wrong in full only to the person who made the rule.
+
+### Fixed
+- Pictures of a copied page stay when the original is deleted for good, also when the copy is limited.
+
+## [0.35.2] - 2026-12-27
+
+### Fixed
+- **Ctrl+Z / ⌘Z works right after a block is deleted from its menu**, a to-do is ticked or a toolbar button is pressed. The key reached
+  nobody, or the browser's own undo, which could bring back a table that had been undone before.
+- Undo in databases and canvases also works while a Korean keyboard is on, where the system reports "ㅋ" for Z.
+
+## [0.35.1] - 2026-12-27
+
+### Fixed
+- **A table whose cells have line breaks no longer falls apart as Markdown.** Exports, vault sync and the text agents read had the rest of the cell
+  below the table, and an agent that wrote such a table back split its rows. The break is written `<br>` now. No page has to be changed.
+- Comparing versions shows such tables as tables, also for changes that are in the log already.
+
+## [0.35.0] - 2026-12-27
+
+Several agents can work in the same database at once without getting in each other's way, and what any of them did can be taken
+back. Four database migrations (0073 to 0076) run on the first start.
+
+### Added
+- **Agents take rows.** A connection claims a row for ten minutes, and longer while it writes. Until then other agents cannot
+  write there and take another row. People are never held up. Workers of one connection can give themselves names.
+- **See who is at work.** Rows of a database say which agent is on them, also in a table that is already open. "Team agents"
+  lists every person, their agents and what each has in hand, and a row can be given back there.
+- **Agents ask you.** An agent can leave a question with up to four answers to pick from, on any page or row. It rings once,
+  waits on top of Threads, and your answer goes to the agent that asked. The switch for it is with each connection.
+- **History of rows.** The ⋯ menu of a database or a row shows every change with the old and the new value, by person, agent or
+  automation. One value, one row or the whole change can be put back. What was written since is never overwritten, and a row
+  that somebody else has worked on is not removed.
+- **Undo what an agent did in a page**, with a preview of the text that goes and the text that comes back. Text that may be
+  someone else's is left out until you say so.
+- Agents undo their own changes with `restore_version`, and `inklingctl` has `history` and `undo`.
+
+### Changed
+- **⌘A / Ctrl+A in a table of a page selects the text of that cell.** Press it again for the table, and once more for the page.
+- **Comparing versions shows what changed at a glance.** Only the words, table cells and pictures that changed are coloured, with a count on top and
+  the unchanged parts folded. Tables are tables and pictures are pictures instead of Markdown source, here, in the activity screen and in suggestions.
+- An agent can comment on a page that has no text yet, as most rows have none.
+
+### Fixed
+- Two people or agents who write many of the same rows at once no longer stop each other with an error.
+- Changes are credited to who made them also when several people and agents write in one page within seconds.
+- Stored errors no longer contain the values of a failed query.
+
+## [0.34.0] - 2026-12-27
+
+Pictures in tables, and undo and select all that work in every table. No database migration. A page that has a picture in a
+table cell needs this version: a tab still open on an older one shows it read-only and asks for a reload.
+
+### Added
+- **Pictures in the cells of a table.** Paste an image while the cursor is in a cell, drop it on the cell, or type "/image"
+  there. It fits the width of the column, opens large when pressed, and stays in Markdown exports and imports.
+- **A "Files & photos" property in databases**, with small pictures in the cell. Paste, drop or choose up to 20 files. They also
+  show on the row's page and on cards, and a gallery can use the first picture as its cover. Only people who can open the row
+  can open its files. Guests see them and cannot change them.
+
+### Changed
+- **⌘A / Ctrl+A in a table selects that table only.** In a table of a page, press it again for the whole page. In a database cell
+  that is being typed in, the first press selects its text.
+- Emptying many cells of a database at once is one request and one step to undo.
+
+### Fixed
+- **⌘Z / Ctrl+Z works on a database's own page**, for cells and titles, as it did for a database inside a page.
+- **A row that was added or deleted can be undone**, in both places. An added row that someone has filled in since stays.
+
+## [0.33.0] - 2026-12-25
+
+Settings open in a window over your page, quick notes from anywhere, and new pages without a connection. No database
+migration.
+
+### Added
+- **Quick notes.** The button at the lower right on a phone, or ⌘J / Ctrl+J, opens a small box. The first line is the title,
+  and the note goes to the "Quick notes" folder in your private section. A note can be added to another page later, and its
+  pictures go with it.
+- **New pages without a connection.** Pages and notes made offline are kept on the device, carry a dot until they are sent, and
+  go up by themselves.
+- **Bring back unsent text.** When a page changed in both places while you were offline, you choose: yours, the page's, or both.
+
+### Changed
+- **Settings are a window over your page**, and closing it leaves you where you were. Search at the left goes straight to a
+  setting. Workspace settings and the admin screen look the same.
+
+### Fixed
+- **Closing the search or the command palette** puts the cursor back where you were typing. After cancelling a row's deletion,
+  Backspace no longer empties its title.
+- **The mark for unsent text stays until the server has the text.** It could go away when the check with the server failed three
+  times in a row. Text of more than 1 MB written offline goes up in parts and no longer holds up other pages.
+- **Saving several rows at once** is refused when the database is locked or access changes while it is being saved.
+- **An import that had worked** could answer with an error, so that sending it again made every page twice. A second notification
+  for someone already assigned is no longer sent.
+
+## [0.32.0] - 2026-12-25
+
+Databases get the new look and can be edited where they stand in a page, and many people and agents can write to one database
+at the same time without errors. No database migration.
+
+### Added
+- **Edit a database inside a page.** Cells, titles and new rows can be changed in place, with undo, and a row opens beside the
+  page. When someone else changed the same cell in the meantime, theirs is kept and you are told.
+
+### Changed
+- **Databases in the new look.** Rows come first: on a phone the first row starts 180 px from the top instead of 295. Views,
+  sorting, properties and automations are one line and one kind of window. Renaming a view is in the menu of its open tab.
+- **Several subagents on one connection** are no longer refused after 20 to 30 calls a minute on small pages. Reading and
+  editing pages is limited by the size of the page. Whole reads of a 1 MB page stay at 20 a minute, and all connections of an
+  account now share a limit of 80 (ADR 3060).
+- One connection can have 16 `changes_since` calls waiting, and an account 64 (ADR 3062).
+- The instructions for agents say to pick a task at random out of ten and to query again when refused, so that many agents do
+  not all go for the same row (ADR 3063).
+
+### Fixed
+- **Settings on a wide screen** stand together in the middle: the list of sections was at the left edge, far from the open one.
+- **Many people and agents writing to one database at the same time** no longer get an error now and then, and wait much less
+  (ADR 2824).
+- **Handwriting whose save was still on its way when you signed out** could be saved in the name of the next person signing in
+  in that tab. A save refused for too many requests is sent again by itself.
+
+## [0.31.0] - 2026-12-25
+
+A new look for the whole app outside databases: pages, sidebar, home, lists, calendar, search, dialogs, settings, admin and
+sign-in now share one set of parts. One small database migration (`0072_password_temporary`).
+
+### Changed
+- **One look everywhere.** Lists, forms and dialogs stand on soft surfaces instead of lines and borders, rows have the same
+  height and text size, and on a phone rows are at least as tall as a finger. Rare actions moved into the menu at the end of
+  a row. What the parts are and when to use them is in [`docs/UI.md`](docs/UI.md).
+- **Page.** Less empty room above the title and a quieter bar. Handwriting keeps its place at the text.
+- **Sidebar and home.** Names and icons stand in one column. New page and search are tiles, and what is due today can be ticked
+  off on the home screen. Search can be hidden in the settings; it can no longer be moved to another place in the sidebar.
+- **Notifications.** People, agents and the app's own news look different. On a phone each item has one button.
+- **Calendar on a phone.** A day shows dots for how much there is, and the chosen day is listed below the month.
+- **Settings and admin.** Every screen is a list of sections. Rare things open from a button.
+- **An AI that asks for more access** says who it is, where, until when and what for. While the sidebar is closed, a dot on its
+  button shows that an AI is waiting.
+- **Removing a webhook asks first** and says what will stop.
+- **A temporary password is said to be one** until it is changed.
+
+### Fixed
+- **The keyboard stays in the dialog that is open.** In Safari, text typed while a dialog was open could go into the page
+  behind it. Tab now goes round inside the dialog, and closing it returns to where you were.
+
+## [0.30.1] - 2026-12-25
+
+Text and handwriting that could be lost when the connection was cut, or while a page was just being opened. No database
+migration.
+
+### Fixed
+- **Auto-accept leaves a suggestion alone when its author can no longer see the page.** If a page was made private while a
+  suggestion waited for its grace period, the suggestion was still applied. It now waits for a person to decide.
+- **Text written offline in two visits to a page reaches the server.** If you edited a page offline, closed the app, went on
+  offline and then moved to another page, neither edit was sent once you were online again, and the mark for unsent text went
+  away. The text stayed on the device and came back when the page was opened there.
+- **Handwriting on a page no longer disappears after Undo.** When you erased ink, the save reached the server, its answer was
+  lost and you then pressed Undo, the ink was gone once you were online again. Strokes that could not be saved are now also
+  sent again by themselves, for as long as the tab is open.
+- **A page that is being opened no longer looks empty to others for a moment.** A folder in sync with `inklingctl` could then
+  lose the text of a note that had changed on both sides, in the folder and in Inkling; the version kept before an AI edit
+  or a restore could be an empty one; an agent could write into a section that another agent had claimed; and agents were
+  told that a page had no headings.
+
+## [0.30.0] - 2026-12-25
+
+Cover and recall: go over a page before an exam without making cards. No database migration.
+
+### Added
+- **Cover and recall.** **Page tools › Cover and recall** covers the bold and highlighted words of a page. Press a covered word
+  to see it, press it again to cover it; the arrow keys and Space work too. Headings, code and the header cells of tables stay
+  as they are, long bold sentences keep their first word, and short answers have the same width, so the length does not give
+  them away. The page itself does not change: while you go over it, typing, deleting and undo do not reach the text below.
+  The entry is there only when the page has something to cover.
+
 ## [0.29.1] - 2026-12-25
 
 Undoing an AI edit could delete what a person had typed at the same time, and a cut database connection could lose an answer

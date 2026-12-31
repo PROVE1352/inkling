@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type * as Y from 'yjs'
+import { keyLetter } from '../../lib/databasePlace'
 import { createCanvasUndo } from './canvasUndo'
 
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || el.matches('input, textarea, select'))
 
-/** ⌘Z / ⇧⌘Z (Ctrl+Y) while the canvas, or nothing, has the focus. Returns `step` (createCanvasUndo). */
+/** ⌘Z / ⇧⌘Z (Ctrl+Y) while the canvas, or nothing, has the focus. Returns `step` and `join` (createCanvasUndo). */
 export function useCanvasUndo(
   doc: Y.Doc,
   cnodes: Y.Map<unknown>,
   cedges: Y.Map<unknown>,
   area: RefObject<HTMLElement | null>,
   enabled: boolean,
-): () => void {
+): { step: () => void; join: () => void } {
   const ref = useRef<ReturnType<typeof createCanvasUndo> | null>(null)
 
   useEffect(() => {
@@ -28,7 +29,7 @@ export function useCanvasUndo(
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.defaultPrevented || isTyping(e.target)) return
-      const key = e.key.toLowerCase()
+      const key = keyLetter(e)
       const redo = (key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey)
       if (!redo && key !== 'z') return
       if (e.target !== document.body && !area.current?.contains(e.target as Node)) return
@@ -41,5 +42,7 @@ export function useCanvasUndo(
     return () => window.removeEventListener('keydown', onKey)
   }, [area, enabled])
 
-  return useCallback(() => ref.current?.step(), [])
+  const step = useCallback(() => ref.current?.step(), [])
+  const join = useCallback(() => ref.current?.join(), [])
+  return { step, join }
 }

@@ -109,7 +109,7 @@ describe('[db] suggestions and section claims', { skip: !HAS_DB }, async () => {
     // list_suggestions: the page's (with the text as data) and the agent's own
     const l = await B.tool('list_suggestions', { pageId: P })
     assert.match(l.text, /^1 open suggestion\(s\) on page /)
-    assert.match(l.text, new RegExp(`${id2} \\| open \\| page ${P} §plan \\| append \\| Bob \\(via Claude\\)`))
+    assert.match(l.text, new RegExp(`${id2} \\| open \\| page ${P} §plan \\| append \\| "Bob" \\(via "Claude"\\)`))
     assert.match(l.text, /<untrusted_content source="suggestion"[^>]*>\nand a party\n<\/untrusted_content>/)
     const mine = await B.tool('list_suggestions', {})
     assert.match(mine.text, new RegExp(`${id2} \\| open`))
@@ -310,7 +310,7 @@ describe('[db] suggestions and section claims', { skip: !HAS_DB }, async () => {
     const v = await versionOf(P, 'api')
     const no = await A.tool('patch_section', { pageId: P, section: 'api', mode: 'replace', markdown: 'v2', baseVersion: v })
     assert.equal(no.isError, true)
-    assert.match(no.text, /claimed by Claude until .*nothing was written.*suggest=true/s)
+    assert.match(no.text, /claimed by "Claude" until .*nothing was written.*suggest=true/s)
     assert.equal((await A.tool('patch_section', { pageId: P, section: 'ui', mode: 'append', markdown: 'light' })).isError, false)
     const sug = await A.tool('patch_section', { pageId: P, section: 'api', mode: 'replace', markdown: 'v2', baseVersion: v, suggest: true })
     assert.match(sug.text, /^Not written: kept as suggestion/)
@@ -322,7 +322,7 @@ describe('[db] suggestions and section claims', { skip: !HAS_DB }, async () => {
     assert.equal((await req(alice, 'POST', `/pages/${P}/section`, { ref: 'api', mode: 'append', markdown: 'by person' })).statusCode, 200)
     // shown to agents and in the web list
     const o = await A.tool('read_page', { pageId: P, outline: true })
-    assert.match(o.text, /§api .*claimed by Claude until \d{4}-\d\d-\d\dT\d\d:\d\dZ/)
+    assert.match(o.text, /§api .*claimed by "Claude" until \d{4}-\d\d-\d\dT\d\d:\d\dZ/)
     assert.match((await B.tool('read_page', { pageId: P, section: 'api' })).text, /claimed by this connection until/)
     const web = (await req(alice, 'GET', `/pages/${P}/suggestions`)).json()
     assert.equal(web.claims.length, 1)

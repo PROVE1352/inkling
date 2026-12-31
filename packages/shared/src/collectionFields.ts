@@ -188,6 +188,8 @@ export const FIELD_CAPS: Record<FieldType, { sort: boolean; filter: boolean; gro
   editedBy: { sort: true, filter: true, group: true, form: false, write: false },
   uniqueId: { sort: true, filter: true, group: false, form: false, write: false },
   votes: { sort: true, filter: true, group: false, form: false, write: false },
+  // by the first file's name; empty / not empty; in no form yet (docs/adr/2952-*)
+  files: { sort: true, filter: true, group: false, form: false, write: true },
 }
 
 /** Raw page columns the automatic values come from. */

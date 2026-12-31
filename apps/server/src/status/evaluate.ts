@@ -50,7 +50,8 @@ export interface StatusFacts {
   }
   disks: { data: DiskFact | null; backups: DiskFact | null; sameDisk: boolean }
   dbBytes: number | null
-  uploads: { bytes: number; files: number } | null
+  /** `stray`: files on the disk that no row names (docs/adr/3190-*); null = could not be counted. */
+  uploads: { bytes: number; files: number; stray: { files: number; bytes: number } | null } | null
   largePages: number | null
   /**
    * The instance storage fuse (LIMIT_INSTANCE_STORAGE_MB, docs/adr/2532-*): what it measured, its limit,
@@ -376,7 +377,7 @@ function storageItems(f: StatusFacts): StatusItem[] {
     key: 'storage.uploads',
     group: g,
     level: f.uploads ? 'ok' : 'off',
-    data: { bytes: f.uploads?.bytes ?? null, files: f.uploads?.files ?? null },
+    data: { bytes: f.uploads?.bytes ?? null, files: f.uploads?.files ?? null, strayFiles: f.uploads?.stray?.files ?? null, strayBytes: f.uploads?.stray?.bytes ?? null },
   })
   // Large pages (docs/adr/1103-*): a fact with a pointer to workspace settings, never a warning —
   // it is how people write, not a server fault.

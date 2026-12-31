@@ -45,7 +45,7 @@ export const BACKUP_STRINGS = {
   get never() { return t('backup.never') },
   none: '—',
   get manualOnly() { return t('backup.manualOnly') },
-  get ok() { return t('common.ok') },
+  get ok() { return t('backup.passed') },
   get failed() { return t('common.failed') },
   retentionValue: (d: number, w: number, m: number, count: number) =>
     t('backup.retentionValue', { d, w, m, count }),

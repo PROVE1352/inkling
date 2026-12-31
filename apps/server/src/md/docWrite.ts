@@ -6,7 +6,10 @@ import { getServerEditor } from './editor'
 import { applyDocumentReplace, readBlocks } from '../context/sectionPatch'
 import type { EchoIndex } from '../context/sectionPatch'
 import type { DocGate } from '../docWriteGate'
+import { countTables, tableLoss } from '../context/tableLoss'
+import type { TableLoss } from '../context/tableLoss'
 import { bumpDocGen } from '../docGen'
+import { errorMessage } from '../errors'
 
 type DirectConnection = Awaited<ReturnType<typeof hocuspocus.openDirectConnection>>
 
@@ -48,6 +51,7 @@ export async function gatedTransact(conn: DirectConnection, fn: (doc: Y.Doc) => 
  *   - Full convertibility is checked first on a throwaway doc → on failure the live doc is untouched.
  * One DirectConnection per call (docs/adr/1042-*): the emptiness check, the edit and the store
  * share it. The store hook indexes the result before this returns.
+ * Returns the table rows a replace took out, when that is worth saying (docs/adr/3122-*).
  */
 export async function writeBlocksToDoc(
   pageId: string,
@@ -55,7 +59,8 @@ export async function writeBlocksToDoc(
   mode: 'replace' | 'append',
   gate?: DocGate,
   echo: EchoIndex | null = null,
-): Promise<void> {
+): Promise<TableLoss | null> {
+  let lost: TableLoss | null = null
   const conn = await hocuspocus.openDirectConnection(pageId)
   // a full rewrite of a non-empty body bumps the generation once it is applied (docs/adr/2201-*)
   let rewrote = false
@@ -65,9 +70,9 @@ export async function writeBlocksToDoc(
     // Append must never rewrite existing blocks: reading them through the server schema and writing
     // them back drops callouts, page embeds and @mentions. Only an empty doc is replaced.
     if (mode === 'append' && !isEffectivelyEmpty(live)) {
-      if (incoming.length === 0) return
+      if (incoming.length === 0) return null
       await appendOnConnection(conn, incoming, false, gate)
-      return
+      return null
     }
     await gatedTransact(conn, (doc) => {
       const frag = doc.getXmlFragment('document')
@@ -75,13 +80,15 @@ export async function writeBlocksToDoc(
       if (next.length === 0) next = [{ type: 'paragraph', content: [] }]
       // Check full conversion first (throwaway doc) — if this throws, the live doc is untouched.
       blocksToStateBuffer(next)
+      const before = countTables(doc)
       if (mode === 'replace' && frag.length > 0) {
         try {
           applyDocumentReplace(doc, next, echo)
+          lost = tableLoss(before, countTables(doc))
           return
         } catch (err) {
           // nothing was written (the edit is validated on a copy first); rewrite as before
-          console.warn(`[update_page] minimal replace not applied (${err instanceof Error ? err.message : String(err)}); rewriting the document`)
+          console.warn(`[update_page] minimal replace not applied (${errorMessage(err)}); rewriting the document`)
         }
       }
       // Delete + insert in one Yjs transaction so clients receive a single update
@@ -90,11 +97,13 @@ export async function writeBlocksToDoc(
         frag.delete(0, frag.length)
         blocksToXmlFragment(next, frag)
       })
+      lost = tableLoss(before, countTables(doc))
     }, gate)
   } finally {
     await conn.disconnect()
   }
   if (rewrote) await bumpDocGen(pageId)
+  return lost
 }
 
 function isBlockGroup(x: unknown): x is Y.XmlElement {

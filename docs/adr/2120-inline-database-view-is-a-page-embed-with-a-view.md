@@ -1,6 +1,6 @@
 # 2120. An inline database view is a page embed of a collection with a view
 
-- Status: Accepted
+- Status: Accepted; the read-only part is replaced by [2830](2830-databases-inside-a-page-are-edited-in-place.md)
 - Date: 2026-11-10
 
 ## Context

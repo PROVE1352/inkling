@@ -273,7 +273,7 @@ export function commentPreview(body: string): string {
 }
 
 /** Notifications whose excerpt is a comment. */
-export const COMMENT_TYPES: ReadonlySet<NotificationDTO['type']> = new Set(['comment', 'comment_reply', 'comment_mention'])
+export const COMMENT_TYPES: ReadonlySet<NotificationDTO['type']> = new Set(['comment', 'comment_reply', 'comment_mention', 'agent_question', 'question_answer'])
 
 /** The preview of a Later item: a comment without its marks, anything else as it is. */
 export function laterPreview(item: Pick<LaterItemDTO, 'kind' | 'preview' | 'notificationType'>): string | null {

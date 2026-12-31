@@ -5,7 +5,7 @@ export default {
   'shareLink.expires': '만료',
   'shareLink.never': '만료 없음',
   'shareLink.days_other': '{count}일 뒤',
-  'shareLink.pickDate': '날짜 지정…',
+  'shareLink.pickDate': '날짜',
   'shareLink.dateLabel': '링크를 열 수 있는 마지막 날',
   'shareLink.apply': '적용',
   'shareLink.expiresOn': '{date}까지 열립니다',

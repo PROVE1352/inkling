@@ -9,9 +9,13 @@ import {
   useUpdateNotificationSettings,
 } from '../notificationsApi'
 import { useT } from '../i18n'
-import { Group, Row, ROW_BUTTON, Select, Toggle } from './SettingsRows'
+import { CheckIcon, RestoreIcon, XIcon } from './Icons'
+import { RowMenu } from './RowMenu'
+import { Group, Row, Select, Toggle } from './SettingsRows'
 import { levelDesc, levelLabel, levelOptions } from './notifLevel'
 import { Spinner } from './Spinner'
+import { RowText } from './ui/Group'
+import { Notice } from './ui/Notice'
 
 // Settings → Notifications (docs/adr/1000-*, 1001-*): mail choices (stored on the server) and the
 // list of pages/workspaces I set a notification level on.
@@ -28,98 +32,88 @@ export function NotificationSettings() {
   }
 
   const data = settings.data
+  if (settings.isLoading) {
+    return (
+      <div className="flex justify-center py-8">
+        <Spinner size={18} />
+      </div>
+    )
+  }
+  if (!data) {
+    return (
+      <div className="mb-6">
+        <Notice tone="danger">{t('notifSettings.loadFailed')}</Notice>
+      </div>
+    )
+  }
   return (
-    <Group title={t('notifSettings.title')}>
-      {settings.isLoading ? (
-        <div className="flex justify-center py-6">
-          <Spinner size={18} />
+    <>
+      {error && (
+        <div className="mb-6">
+          <Notice tone="danger">{error}</Notice>
         </div>
-      ) : !data ? (
-        <p className="px-4 py-3 text-xs text-red-600">{t('notifSettings.loadFailed')}</p>
-      ) : (
-        <>
-          <Row
-            id="emailInstant"
-            title={t('notifSettings.emailInstant')}
-            desc={data.mailAvailable ? t('notifSettings.emailInstantDesc') : t('notifSettings.noMail')}
-          >
-            <Toggle
-              label={t('notifSettings.emailInstant')}
-              checked={data.mailAvailable && data.emailInstant}
-              disabled={!data.mailAvailable}
-              onChange={(v) => patch({ emailInstant: v })}
-            />
-          </Row>
-          <Row
-            id="emailDigest"
-            title={t('notifSettings.emailDigest')}
-            desc={data.mailAvailable ? t('notifSettings.emailDigestDesc') : t('notifSettings.noMail')}
-          >
-            <Select<EmailDigestMode>
-              label={t('notifSettings.emailDigest')}
-              value={data.mailAvailable ? data.emailDigest : 'off'}
-              disabled={!data.mailAvailable}
-              onChange={(v) => patch({ emailDigest: v })}
-              options={[
-                { value: 'off', label: t('notifSettings.digestOff') },
-                { value: 'daily', label: t('notifSettings.digestDaily') },
-                { value: 'weekly', label: t('notifSettings.digestWeekly') },
-              ]}
-            />
-          </Row>
-          {/* Followed comment threads (docs/adr/1412-*) */}
-          <Row id="threadAutoFollow" title={t('notifSettings.threadAutoFollow')} desc={t('notifSettings.threadAutoFollowDesc')}>
-            <Toggle
-              label={t('notifSettings.threadAutoFollow')}
-              checked={data.threadAutoFollow}
-              onChange={(v) => patch({ threadAutoFollow: v })}
-            />
-          </Row>
-          <Row id="threadReplies" title={t('notifSettings.threadReplies')} desc={t('notifSettings.threadRepliesDesc')}>
-            <Toggle
-              label={t('notifSettings.threadReplies')}
-              checked={data.threadReplies}
-              onChange={(v) => patch({ threadReplies: v })}
-            />
-          </Row>
-          {/* copies of hand-offs to my agent connections (docs/adr/1863-*) */}
-          <Row id="agentHandoffCopy" title={t('notifSettings.agentHandoffCopy')} desc={t('notifSettings.agentHandoffCopyDesc')}>
-            <Toggle
-              label={t('notifSettings.agentHandoffCopy')}
-              checked={data.agentHandoffCopy === true}
-              onChange={(v) => patch({ agentHandoffCopy: v })}
-            />
-          </Row>
-
-          <div className="px-4 py-3">
-            <div className="text-sm text-ink">{t('notifSettings.subscriptions')}</div>
-            <div className="mt-0.5 text-xs leading-relaxed text-sub">{t('notifSettings.subscriptionsDesc')}</div>
-            {data.subscriptions.length === 0 ? (
-              <p className="mt-3 text-xs text-sub">{t('notifSettings.noSubscriptions')}</p>
-            ) : (
-              <ul className="mt-3 divide-y divide-line rounded-md border border-line" data-testid="notif-subscriptions">
-                {data.subscriptions.map((s) => (
-                  <SubscriptionRow key={`${s.workspaceId}:${s.rootPageId ?? ''}`} sub={s} onError={onError} />
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="px-4 py-3">
-            <div className="text-sm text-ink">{t('notifSettings.levelsTitle')}</div>
-            <dl className="mt-1.5 grid gap-1 text-xs leading-relaxed">
+      )}
+      {/* nothing to choose on a server without mail: one line instead of two dead controls */}
+      <Group title={t('notifSettings.groupMail')} empty={data.mailAvailable ? undefined : t('notifSettings.noMail')}>
+        {data.mailAvailable && (
+          <>
+            <Row id="emailInstant" title={t('notifSettings.emailInstant')} help={t('notifSettings.emailInstantDesc')}>
+              <Toggle label={t('notifSettings.emailInstant')} checked={data.emailInstant} onChange={(v) => patch({ emailInstant: v })} />
+            </Row>
+            <Row id="emailDigest" title={t('notifSettings.emailDigest')} help={t('notifSettings.emailDigestDesc')} stack>
+              <Select<EmailDigestMode>
+                label={t('notifSettings.emailDigest')}
+                value={data.emailDigest}
+                onChange={(v) => patch({ emailDigest: v })}
+                options={[
+                  { value: 'off', label: t('notifSettings.digestOff') },
+                  { value: 'daily', label: t('notifSettings.digestDaily') },
+                  { value: 'weekly', label: t('notifSettings.digestWeekly') },
+                ]}
+              />
+            </Row>
+          </>
+        )}
+      </Group>
+      <Group title={t('notifSettings.groupThreads')}>
+        {/* Followed comment threads (docs/adr/1412-*) */}
+        <Row id="threadAutoFollow" title={t('notifSettings.threadAutoFollow')} help={t('notifSettings.threadAutoFollowDesc')}>
+          <Toggle label={t('notifSettings.threadAutoFollow')} checked={data.threadAutoFollow} onChange={(v) => patch({ threadAutoFollow: v })} />
+        </Row>
+        <Row id="threadReplies" title={t('notifSettings.threadReplies')} help={t('notifSettings.threadRepliesDesc')}>
+          <Toggle label={t('notifSettings.threadReplies')} checked={data.threadReplies} onChange={(v) => patch({ threadReplies: v })} />
+        </Row>
+        {/* copies of hand-offs to my agent connections (docs/adr/1863-*) */}
+        <Row id="agentHandoffCopy" title={t('notifSettings.agentHandoffCopy')} help={t('notifSettings.agentHandoffCopyDesc')}>
+          <Toggle label={t('notifSettings.agentHandoffCopy')} checked={data.agentHandoffCopy === true} onChange={(v) => patch({ agentHandoffCopy: v })} />
+        </Row>
+      </Group>
+      <Group
+        title={t('notifSettings.subscriptions')}
+        empty={data.subscriptions.length === 0 ? t('notifSettings.noSubscriptions') : undefined}
+        help={
+          <>
+            <p>{t('notifSettings.subscriptionsDesc')}</p>
+            <dl className="mt-2 flex flex-col gap-1.5">
               {NOTIFICATION_LEVELS.map((l) => (
-                <div key={l} className="flex gap-2">
-                  <dt className="w-36 shrink-0 font-medium text-ink">{levelLabel(l)}</dt>
-                  <dd className="min-w-0 flex-1 text-sub">{levelDesc(l)}</dd>
+                <div key={l}>
+                  <dt className="font-medium text-ink">{levelLabel(l)}</dt>
+                  <dd>{levelDesc(l)}</dd>
                 </div>
               ))}
             </dl>
-          </div>
-          {error && <p className="px-4 py-2 text-xs text-red-600">{error}</p>}
-        </>
-      )}
-    </Group>
+          </>
+        }
+      >
+        {data.subscriptions.length > 0 && (
+          <ul className="px-2 py-0.5" data-testid="notif-subscriptions">
+            {data.subscriptions.map((s) => (
+              <SubscriptionRow key={`${s.workspaceId}:${s.rootPageId ?? ''}`} sub={s} onError={onError} />
+            ))}
+          </ul>
+        )}
+      </Group>
+    </>
   )
 }
 
@@ -154,35 +148,39 @@ function SubscriptionRow({ sub, onError }: { sub: SubscriptionDTO; onError: (err
     sub.agentDigest ? t('notifSettings.agentDigest') : null,
   ].filter(Boolean)
 
+  const name = isWorkspace ? t('notifSettings.wholeWorkspace') : sub.rootTitle || t('common.untitled')
+  const canRemove = !(isWorkspace && sub.level === 'mentions' && !sub.agentDigest)
+  const text = <RowText title={name} sub={<span className="truncate">{details.join(' · ')}</span>} />
   return (
-    <li className="flex items-center gap-3 px-3 py-2">
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm text-ink">
-          {isWorkspace ? (
-            t('notifSettings.wholeWorkspace')
-          ) : (
-            <Link to={`/w/${sub.workspaceId}/p/${sub.rootPageId}`} className="hover:underline">
-              {sub.rootTitle || t('common.untitled')}
-            </Link>
-          )}
-        </div>
-        <div className="truncate text-xs text-sub">{details.join(' · ')}</div>
-      </div>
-      <Select<NotificationLevel>
-        label={t('notifSettings.level')}
-        value={sub.level}
-        disabled={busy}
-        onChange={changeLevel}
-        options={levelOptions()}
-      />
-      <button
-        type="button"
-        onClick={remove}
-        disabled={busy || (isWorkspace && sub.level === 'mentions' && !sub.agentDigest)}
-        className={ROW_BUTTON}
-      >
-        {isWorkspace ? t('notifSettings.resetDefault') : t('common.remove')}
-      </button>
+    <li className="nd-row nd-row-press py-1.5!">
+      {isWorkspace ? (
+        text
+      ) : (
+        <Link to={`/w/${sub.workspaceId}/p/${sub.rootPageId}`} className="nd-row-main">
+          {text}
+        </Link>
+      )}
+      <span className="relative">
+        <RowMenu
+          label={`${t('notifSettings.level')}: ${name}`}
+          disabled={busy}
+          groups={[
+            levelOptions().map((o) => ({
+              id: o.value,
+              label: o.label,
+              icon: o.value === sub.level ? <CheckIcon size={16} /> : null,
+              checked: o.value === sub.level,
+              state: '',
+              onSelect: () => o.value !== sub.level && changeLevel(o.value),
+            })),
+            canRemove
+              ? [{ id: 'remove', label: t(isWorkspace ? 'notifSettings.resetDefault' : 'common.remove'), icon: isWorkspace ? <RestoreIcon size={16} /> : <XIcon size={16} />, onSelect: remove }]
+              : [],
+          ]}
+        >
+          {levelLabel(sub.level)}
+        </RowMenu>
+      </span>
     </li>
   )
 }

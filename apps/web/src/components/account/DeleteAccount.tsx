@@ -3,8 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, triggerDownload } from '../../api'
 import { useT } from '../../i18n'
 import { Modal } from '../Modal'
-import { Row, ROW_BUTTON_SIZE } from '../SettingsRows'
+import { Row } from '../SettingsRows'
 import { Spinner } from '../Spinner'
+import { buttonClass } from '../ui/Button'
 import { DownloadIcon } from '../Icons'
 import * as offline from '../../lib/offline/runtime'
 
@@ -21,12 +22,9 @@ interface DeletePreview {
   lastAdmin: boolean
 }
 
-const btn =
-  'flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition duration-150 disabled:opacity-60'
-const btnDanger = `${btn} bg-red-600 text-white hover:opacity-90 active:scale-[.98]`
-const btnPlain = `${btn} border border-line text-ink hover:bg-hover`
-const input =
-  'w-full rounded-md border border-line bg-app px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const btnDanger = buttonClass('dangerFill')
+const btnPlain = buttonClass()
+const input = 'nd-field w-full'
 
 /**
  * Settings › Account › Delete account (docs/adr/2514-*): what goes and what stays, "cannot be
@@ -42,7 +40,7 @@ export function DeleteAccount() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className={`${ROW_BUTTON_SIZE} border-red-500/40 text-red-600 hover:bg-red-500/10`}
+          className={buttonClass('danger', 'sm')}
         >
           {t('accountLifecycle.deleteButton')}
         </button>
@@ -111,7 +109,7 @@ export function DeleteAccountModal({ onClose, beforeConsent = false }: { onClose
         <form onSubmit={submit} className="flex flex-col gap-4" data-testid="delete-account">
           <p className="text-sm font-medium text-red-600">{t('accountLifecycle.irreversible')}</p>
           <section className="flex flex-col gap-2 text-sm">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-sub">{t('accountLifecycle.goes')}</h3>
+            <h3 className="text-xs font-medium text-sub">{t('accountLifecycle.goes')}</h3>
             <ul className="flex flex-col gap-1 text-ink">
               {p.deleted.map((w) => (
                 <li key={w.id} className="flex items-center gap-2">
@@ -122,7 +120,7 @@ export function DeleteAccountModal({ onClose, beforeConsent = false }: { onClose
                     <button
                       type="button"
                       onClick={() => triggerDownload(`/api/workspaces/${w.id}/export`)}
-                      className="flex shrink-0 items-center gap-1 rounded-md border border-line px-2 py-0.5 text-xs text-ink hover:bg-hover"
+                      className={buttonClass('default', 'sm')}
                     >
                       <DownloadIcon size={12} /> {t('accountLifecycle.export')}
                     </button>
@@ -136,7 +134,7 @@ export function DeleteAccountModal({ onClose, beforeConsent = false }: { onClose
           </section>
           {(p.transferred.length > 0 || p.kept.length > 0) && (
             <section className="flex flex-col gap-2 text-sm">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-sub">{t('accountLifecycle.stays')}</h3>
+              <h3 className="text-xs font-medium text-sub">{t('accountLifecycle.stays')}</h3>
               <ul className="flex flex-col gap-1 text-ink">
                 {p.transferred.map((w) => (
                   <li key={w.id}>{t('accountLifecycle.staysTransferred', { name: w.name, to: w.to.name })}</li>

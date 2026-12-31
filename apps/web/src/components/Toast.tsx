@@ -12,12 +12,12 @@ export function ToastContainer() {
   if (typeof document === 'undefined') return null
 
   return createPortal(
-    <div className="pointer-events-none fixed bottom-[calc(1rem+var(--nd-foot,0px))] right-4 z-[60] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+    <div className="nd-toasts pointer-events-none fixed bottom-[calc(1rem+var(--nd-foot,0px))] right-4 z-[60] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
       {toasts.map((t) => (
         <div
           key={t.id}
           role="status"
-          className={`nd-toast pointer-events-auto flex items-center gap-3 rounded-lg border border-line bg-app px-3 py-2.5 text-sm text-ink shadow-xl ${t.leaving ? 'nd-out' : ''}`}
+          className={`nd-toast pointer-events-auto flex items-center gap-2 nd-menu py-1.5! pl-3.5! pr-1.5! text-sm text-ink ${t.leaving ? 'nd-out' : ''}`}
         >
           <span className={`min-w-0 flex-1 ${t.wrap ? 'line-clamp-4 break-keep break-words' : 'truncate'}`}>{t.message}</span>
           {t.actionLabel && (
@@ -27,7 +27,7 @@ export function ToastContainer() {
                 t.onAction?.()
                 dismissToast(t.id)
               }}
-              className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-accent transition-colors duration-150 hover:bg-accent-soft"
+              className="nd-btn nd-btn-sm nd-tap"
             >
               {t.actionLabel}
             </button>
@@ -36,7 +36,7 @@ export function ToastContainer() {
             type="button"
             onClick={() => dismissToast(t.id)}
             aria-label={tr('common.close')}
-            className="shrink-0 rounded-md p-1 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
+            className="nd-icon-btn nd-tap"
           >
             <XIcon size={14} />
           </button>

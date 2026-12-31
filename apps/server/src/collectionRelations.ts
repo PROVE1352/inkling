@@ -273,7 +273,7 @@ export function computeRollup(
   if (cfg.fn === 'count') return targets.length
   // depth-1 rule: never aggregate another computed/relation field (cycle-free by construction);
   // a formula of the target is not computed for linked rows either (docs/adr/1824-*)
-  if (!tf || tf.type === 'rollup' || tf.type === 'relation' || tf.type === 'formula' || isAutoFieldType(tf.type)) return null
+  if (!tf || tf.type === 'rollup' || tf.type === 'relation' || tf.type === 'formula' || tf.type === 'files' || isAutoFieldType(tf.type)) return null
   const raw = targets.map((t) => (tf.id === 'title' ? t.title : t.props[tf.id]))
   switch (cfg.fn) {
     case 'sum':
@@ -537,8 +537,8 @@ export async function applyFieldsUpdate(
     if (cfg.targetFieldId !== 'title') {
       const tf = defsOf(rel.relation!.targetPageId).find((x) => x.id === cfg.targetFieldId)
       if (!tf) throw new FieldConfigError(`Rollup "${f.name}": target property not found`)
-      if ((tf.type === 'rollup' || tf.type === 'relation' || tf.type === 'formula' || isAutoFieldType(tf.type)) && cfg.fn !== 'count')
-        throw new FieldConfigError(`Rollup "${f.name}" cannot aggregate a relation, rollup, formula or automatic property (count only)`)
+      if ((tf.type === 'rollup' || tf.type === 'relation' || tf.type === 'formula' || tf.type === 'files' || isAutoFieldType(tf.type)) && cfg.fn !== 'count')
+        throw new FieldConfigError(`Rollup "${f.name}" cannot aggregate a relation, rollup, formula, files or automatic property (count only)`)
     }
   }
 

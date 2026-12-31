@@ -17,7 +17,8 @@ const BOX: Record<Place, string> = {
   cell: 'nd-vote flex h-full min-h-[34px] w-full px-2 pointer-coarse:min-h-11',
   card: 'flex min-h-7 w-full rounded-md px-1.5 pointer-coarse:min-h-11',
   line: 'inline-flex h-7 max-w-full shrink-0 rounded-md px-1.5 pointer-coarse:h-11',
-  page: 'flex min-h-[34px] w-full flex-wrap rounded-md px-2 py-1 pointer-coarse:min-h-11',
+  // the first line stands beside the property's name; the box keeps its height (scripts/row-page-head)
+  page: 'flex min-h-[34px] w-full flex-wrap content-start rounded-md px-2 py-1 pointer-coarse:min-h-11',
 }
 
 /**
@@ -64,8 +65,8 @@ export function VoteCell({
   const content = (
     <>
       <span
-        className={`inline-flex h-6 min-w-7 shrink-0 items-center justify-center gap-0.5 rounded-full border px-1.5 text-xs font-semibold tabular-nums ${
-          mine ? 'border-accent bg-accent text-white' : `border-line bg-app ${count ? 'text-ink' : 'text-sub'}`
+        className={`inline-flex h-6 min-w-7 shrink-0 items-center justify-center gap-0.5 rounded-full px-1.5 text-xs font-semibold tabular-nums ${
+          mine ? 'bg-accent-fill text-white' : `${count ? 'bg-active text-ink' : 'bg-hover text-sub'}`
         }`}
       >
         {mine && <CheckIcon size={12} />}
@@ -73,7 +74,7 @@ export function VoteCell({
       </span>
       {shown.map((n) => (
         <span key={n.id} className="inline-flex min-w-0 items-center gap-1">
-          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-line bg-app text-xs font-medium text-ink">{avatarLetter(n.name)}</span>
+          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-medium text-accent">{avatarLetter(n.name)}</span>
           {place !== 'line' && <span className={`truncate text-[13px] text-ink ${nameFits}`}>{n.name}</span>}
         </span>
       ))}
@@ -81,7 +82,7 @@ export function VoteCell({
       {unnamed > 0 && place === 'page' && <span className="text-xs text-sub">{t('votes.unnamed', { count: unnamed })}</span>}
     </>
   )
-  const cls = `${BOX[place]} items-center gap-1.5 overflow-hidden text-left ${mine ? 'bg-accent-soft' : ''}`
+  const cls = `${BOX[place]} items-center gap-1.5 overflow-hidden text-left`
   const cell = open ? (
     <button
       type="button"
@@ -97,7 +98,7 @@ export function VoteCell({
       // a card is dragged and opened by the same press
       onMouseDown={place === 'cell' ? undefined : (e) => e.stopPropagation()}
       onTouchStart={place === 'cell' ? undefined : (e) => e.stopPropagation()}
-      className={`${cls} ${mine ? '' : 'hover:bg-hover'}`}
+      className={`${cls} hover:bg-hover`}
     >
       {content}
     </button>

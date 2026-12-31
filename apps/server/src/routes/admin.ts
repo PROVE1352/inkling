@@ -27,6 +27,7 @@ import { adminDeletePreview, deleteAccount } from '../account/deletion'
 import { ipBans, passwordResetRequests, signupKeys, users, userTotp } from '../db/schema'
 import { env, mailEnabled } from '../env'
 import { AppError, badRequest, forbidden, notFound } from '../errors'
+import { idParam } from '../helpers'
 import { appOrigin, inviteMail, resetCodeMail, sendMail, tempPasswordMail, verifyMail } from '../mail'
 import { newSignupKey, newTempPassword } from '../util'
 import { resolveLocale } from '../i18n'
@@ -268,7 +269,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
    * (counted under an advisory lock so concurrent demotions cannot race).
    */
   app.patch('/admin/users/:id', admin, async (req) => {
-    const { id } = req.params as { id: string }
+    const id = idParam(req.params)
     const body = setAdminSchema.parse(req.body)
     const me = getUser(req)
 
@@ -305,7 +306,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
    * goes back by 1 (never below 0). Not allowed for yourself or the last admin.
    */
   app.delete('/admin/users/:id', admin, async (req) => {
-    const { id } = req.params as { id: string }
+    const id = idParam(req.params)
     const me = getUser(req)
     if (id === me.id) throw badRequest('You cannot delete your own account here')
     await loadUser(id)
@@ -324,18 +325,18 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
    * owner; while non-empty, DELETE answers 409 SOLE_OWNER with the same list.
    */
   app.get('/admin/users/:id/delete-preview', admin, async (req) => {
-    const { id } = req.params as { id: string }
+    const id = idParam(req.params)
     await loadUser(id)
     return adminDeletePreview(id)
   })
 
   /** Issue a temporary password, returned once in the response. All of the user's sessions are deleted. */
   app.post('/admin/users/:id/temp-password', admin, async (req) => {
-    const { id } = req.params as { id: string }
+    const id = idParam(req.params)
     const me = getUser(req)
     const u = await passwordTarget(id, me.id)
     const password = newTempPassword()
-    const disconnected = await setPassword(u.id, password, { resolvedBy: me.id, reset: true, req })
+    const disconnected = await setPassword(u.id, password, { resolvedBy: me.id, reset: true, temporary: true, req })
     return { password, ...(disconnected.length ? { disconnected } : {}) }
   })
 
@@ -344,7 +345,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
    * Their sessions are signed out too; they sign in with the password alone and can set 2FA up again.
    */
   app.delete('/admin/users/:id/2fa', admin, async (req) => {
-    const { id } = req.params as { id: string }
+    const id = idParam(req.params)
     const me = getUser(req)
     const u = await loadUser(id)
     if (u.id === me.id) throw badRequest('Turn off your own two-step verification in Settings')
@@ -355,7 +356,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
 
   /** Issue a one-time reset code (24 hours). Only its hash is stored. All of the user's sessions are deleted. */
   app.post('/admin/users/:id/reset-code', admin, async (req) => {
-    const { id } = req.params as { id: string }
+    const id = idParam(req.params)
     const me = getUser(req)
     const u = await passwordTarget(id, me.id)
     const { code, expiresAt } = await issueResetCode(u.id, me.id)
@@ -371,7 +372,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
    */
   app.post('/admin/users/:id/send-credential', adminMail, async (req) => {
     requireMail()
-    const { id } = req.params as { id: string }
+    const id = idParam(req.params)
     const me = getUser(req)
     const body = sendCredentialMailSchema.parse(req.body)
     const u = await passwordTarget(id, me.id)
@@ -404,7 +405,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
   /** Send the email verification mail. It always goes to the account email (that is what is being verified). */
   app.post('/admin/users/:id/send-verification', adminMail, async (req) => {
     requireMail()
-    const { id } = req.params as { id: string }
+    const id = idParam(req.params)
     const u = await loadUser(id)
     if (u.origin !== 'local') {
       throw new AppError(400, 'DELEGATED_ACCOUNT', `Delegated sign-in (${env.delegatedAuthName}) accounts do not use email verification`)
@@ -417,7 +418,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
 
   /** Admin manually marks the email as verified (verified=false unverifies it) */
   app.post('/admin/users/:id/verify', admin, async (req) => {
-    const { id } = req.params as { id: string }
+    const id = idParam(req.params)
     const verified = (req.body as { verified?: unknown } | undefined)?.verified !== false
     const u = await loadUser(id)
     if (u.origin !== 'local') {
@@ -462,7 +463,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
 
   /** Dismiss a request */
   app.post('/admin/reset-requests/:id/dismiss', admin, async (req) => {
-    const { id } = req.params as { id: string }
+    const id = idParam(req.params)
     const me = getUser(req)
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound('REQUEST_NOT_FOUND', 'Request not found')
     const rows = await db
@@ -517,7 +518,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
 
   /** Unban (by ip_bans.id; lifts every active ban on that IP) */
   app.delete('/admin/ip-bans/:id', admin, async (req) => {
-    const { id } = req.params as { id: string }
+    const id = idParam(req.params)
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound('BAN_NOT_FOUND', 'Ban not found')
     const [row] = await db.select({ ip: ipBans.ip }).from(ipBans).where(eq(ipBans.id, id)).limit(1)
     if (!row) throw notFound('BAN_NOT_FOUND', 'Ban not found')

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import * as Y from 'yjs'
@@ -9,23 +9,21 @@ import { useCreateBlockNote } from '@blocknote/react'
 import { BlockNoteView } from '@blocknote/mantine'
 import '@blocknote/mantine/style.css'
 import type { UserDTO } from '@inkling/shared'
-import { qk, uploadFile } from '../api'
+import { uploadFile } from '../api'
 import { noticeSecretFile, noticeSecretPaste } from '../lib/aiAsk'
 import { userColor } from '../lib/colors'
-import { openCollab, readStatus, readUsers, sameUsers } from '../lib/collabSocket'
-import { createGate, fetchSyncCheck } from '../lib/offline/gate'
 import { nothingToShow } from '../lib/offline/decide'
-import type { PageCopy } from '../lib/offline/pageCopy'
-import { deviceStateWith, forgetCopy, keepRecovery, openPageCopy, useOfflineStatus } from '../lib/offline/runtime'
-import { toast } from '../lib/toast'
-import type { TKey } from '../i18n'
+import { useOfflineStatus } from '../lib/offline/runtime'
+import { useCollabDoc, type BlockedReason } from '../lib/useCollabDoc'
+import { useReopen } from './useReopen'
 import { capUndoHistory } from '../lib/undoCap'
 import { pinAnchor } from '../lib/pinAnchor'
 import { revealBlock } from '../lib/headingFolds'
-import { qkLater } from '../laterApi'
 import { inklingShortcuts, useEditorPaletteCommands } from '../lib/shortcuts/editorKeys'
 import { tableQuickInput } from '../lib/tableQuickInput'
+import { tableSelectAll } from '../lib/tableSelectAll'
 import { selectPickerGuard } from '../lib/selectPickerGuard'
+import { databaseEntry } from '../lib/databaseKeys'
 import { editableLinkAuxClick, editorLinkClick, internalLinkClick } from '../lib/internalLinks'
 import { useTheme } from '../lib/theme'
 import { editorSchemaSpecs, pageEmbedSpec } from './blocks/PageEmbed'
@@ -38,6 +36,7 @@ import { withInklingPaste } from '../lib/paste/pasteMarkdown'
 import { useDisabledFeatures } from './quota/features'
 import { columnsExtension, pasteFlatInColumn } from './blocks/Columns'
 import { BlockSideMenu } from './blocks/BlockMenu'
+import { LiveDatabasesContext } from './collection/embedContext'
 import { EditorComments } from './editorComments'
 import { FormatBar } from './FormatBar'
 import type { CollabUser } from './OnlineUsers'
@@ -45,7 +44,8 @@ import { WikilinkMenu } from './WikilinkMenu'
 import { MentionMenu } from './MentionMenu'
 import { SlashMenu } from './SlashMenu'
 import { createZoomableImageSpec } from './imageViewer/zoomableImage'
-import { imageTarget, openFromImage } from './imageViewer/openImageViewer'
+import { CELL_IMAGE_SELECTOR, imageTarget, openFromImage } from './imageViewer/openImageViewer'
+import { caretBehindPicture, cellImages, pastePicturesInCell } from '../lib/cellImages'
 import { PdfPortals, pdfFileSpec } from './pdfPreview/PdfFileBlock'
 import { getLocale, t, useT } from '../i18n'
 
@@ -103,17 +103,6 @@ const schema = BlockNoteSchema.create(
 // image, so the viewer's button appears only in page bodies (docs/adr/2386-*).
 const localSchema = BlockNoteSchema.create(editorSchemaSpecs({ pageEmbed: pageEmbedSpec, codeBlock: mermaidCodeBlockSpec }))
 
-/** Why the device copy was not merged (docs/adr/2201-*): shown above the editor that reopened from the server. */
-type BlockedNotice = 'restored' | 'replaced' | 'readonly' | 'trashed' | 'outdated' | 'gone'
-const BLOCKED_TEXT: Record<BlockedNotice, TKey> = {
-  outdated: 'offline.blocked.outdated',
-  restored: 'offline.blocked.restored',
-  replaced: 'offline.blocked.replaced',
-  readonly: 'offline.blocked.readonly',
-  trashed: 'offline.blocked.trashed',
-  gone: 'offline.blocked.gone',
-}
-
 type CollabEditorProps = {
   pageId: string
   wsId: string
@@ -126,6 +115,8 @@ type CollabEditorProps = {
   readOnly?: boolean
   /** Pen mode is on: no PDF previews in the body (docs/adr/2481-*) */
   penMode?: boolean
+  /** false: no "Comment" in the block menu and the text toolbar (a page beside another has no comment panel) */
+  comments?: boolean
 }
 
 /**
@@ -133,25 +124,12 @@ type CollabEditorProps = {
  * session is thrown away and a new one opens from the server (`epoch`), with a notice saying why.
  */
 export function CollabEditor(props: CollabEditorProps) {
-  const t = useT()
   // the paste handler reads the server's turned-off features outside React (featureOffNow)
   useDisabledFeatures()
-  const [epoch, setEpoch] = useState(0)
-  const [notice, setNotice] = useState<BlockedNotice | null>(null)
-  const onReopen = useCallback((why: BlockedNotice | null, delayMs = 0) => {
-    if (why) setNotice(why)
-    window.setTimeout(() => setEpoch((e) => e + 1), delayMs)
-  }, [])
+  const { epoch, notice, onReopen } = useReopen()
   return (
     <>
-      {notice && (
-        <div role="status" data-testid="offline-blocked" className="mb-3 flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-ink">
-          <span className="min-w-0 flex-1">{t(BLOCKED_TEXT[notice])}</span>
-          <button type="button" onClick={() => setNotice(null)} className="shrink-0 text-xs text-sub hover:text-ink">
-            {t('common.close')}
-          </button>
-        </div>
-      )}
+      {notice}
       <CollabEditorSession key={epoch} {...props} onReopen={onReopen} />
     </>
   )
@@ -166,195 +144,14 @@ function CollabEditorSession({
   onEditorReady,
   readOnly = false,
   penMode = false,
+  comments = true,
   onReopen,
-}: CollabEditorProps & { onReopen: (why: BlockedNotice | null, delayMs?: number) => void }) {
-  // M16: on a stateless broadcast ({t:'comments'}) invalidate the comments cache so it shows at once.
-  const queryClient = useQueryClient()
+}: CollabEditorProps & { onReopen: (why: BlockedReason | null) => void }) {
   const t = useT()
 
-  // The component is fully remounted per pageId (key), so there is one doc per mount.
-  const [doc] = useState(() => new Y.Doc())
-  // The provider is created in an effect on the tab-wide socket (lib/collabSocket.ts,
-  // docs/adr/0702-*): never during render, so a discarded render cannot leak a live provider.
-  const [provider, setProvider] = useState<HocuspocusProvider | null>(null)
-  const [status, setStatus] = useState<ConnStatus>('connecting')
-  const [synced, setSynced] = useState(false)
-  const [users, setUsers] = useState<CollabUser[]>([])
-  const [scope, setScope] = useState<string | undefined>(undefined)
   // The page needs a newer document schema than this build knows (docs/adr/2425-*): read-only + banner.
   const [schemaNeeds, setSchemaNeeds] = useState<number | null>(null)
-  // The device copy (docs/adr/2200-*): undefined while it loads, null when there is none to keep
-  // (setting off, storage unusable). Loaded into `doc` before the provider exists.
-  const [copy, setCopy] = useState<PageCopy | null | undefined>(undefined)
-  const [hadCopy, setHadCopy] = useState(false)
-  // The server's document has been in this editor since it opened (stays true when the line drops).
-  const [loaded, setLoaded] = useState(false)
-  useEffect(() => {
-    let alive = true
-    let c: PageCopy | null = null
-    void (async () => {
-      try {
-        c = await openPageCopy({ pageId, wsId, doc, session: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, title })
-        if (c && (await c.load())) setHadCopy(true)
-      } catch {
-        c = null
-      }
-      if (!alive) {
-        c?.dispose()
-        return
-      }
-      setCopy(c)
-    })()
-    return () => {
-      alive = false
-      // a copy handed to a provider lives until that provider is destroyed (onDestroy below)
-      if (c && !c.started()) c.dispose()
-    }
-    // the title only labels the copy; a rename must not reopen it
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, pageId, wsId])
-  useEffect(() => {
-    if (copy && title) copy.setTitle(title)
-  }, [copy, title])
-
-  useEffect(() => {
-    if (copy === undefined) return
-    let blocked = false
-    // The sync gate runs before every Auth (docs/adr/2201-*). Without a device copy (setting off,
-    // storage unusable) there is nowhere to keep a recovery item, so the page syncs as in 0.17.
-    const token = copy && createGate({
-      doc,
-      copy,
-      check: () => fetchSyncCheck(pageId, fetch, copy.schema()),
-      onBlocked: async (d) => {
-        if (d.kind === 'retry') {
-          onReopen(null, 10_000)
-          return
-        }
-        blocked = true
-        try {
-          if (d.kind === 'recover') {
-            await copy?.flush()
-            await keepRecovery({ pageId, wsId, title: title ?? '', reason: d.reason, state: await deviceStateWith(pageId, doc) })
-          }
-          copy?.dispose()
-          await forgetCopy(pageId)
-        } finally {
-          // a reset lost nothing (no unsent edits): reopen without a notice
-          onReopen(d.kind === 'forget' ? 'gone' : d.kind === 'recover' ? d.reason : null)
-        }
-      },
-    })
-    let uploadedAfterOutage = !!copy?.pending()
-    let destroyed = false
-    // eslint-disable-next-line prefer-const
-    let handle: ReturnType<typeof openCollab> | undefined
-    handle = openCollab({
-      name: pageId,
-      document: doc,
-      userKey: me.id,
-      token: token || undefined,
-      copy: copy ?? undefined,
-      // The provider outlives this editor while it holds unacknowledged edits (ADR 1926): the copy
-      // keeps clearing its marks until then.
-      onDestroy: () => {
-        destroyed = true
-        const prov = handle?.provider
-        prov?.off('unsyncedChanges', onUnsynced)
-        // destroyed because its last edits were just acknowledged: clear their marks, then let go
-        void (async () => {
-          if (copy && !blocked && prov && prov.unsyncedChanges === 0 && copy.pending()) await copy.acked()
-          copy?.dispose()
-        })()
-      },
-      // Stateless notices the server sends on this page's channel. On a comment change, refetch
-      // immediately instead of waiting for the poll; the document generation goes to the device
-      // copy (docs/adr/2201-*). Unknown and malformed payloads are ignored.
-      onStateless: ({ payload }) => {
-        try {
-          const msg = JSON.parse(payload)
-          if (msg?.t === 'comments') {
-            queryClient.invalidateQueries({ queryKey: qk.comments(pageId) })
-            // which of its threads have something unread (the comment panel, docs/adr/2653-*)
-            queryClient.invalidateQueries({ queryKey: qkLater.follows(pageId) })
-          } else if (msg?.t === 'gen' && typeof msg.gen === 'number' && !blocked) {
-            copy?.setGen(msg.gen)
-          } else if (msg?.t === 'schema' && typeof msg.needs === 'number') {
-            // sent only to a connection the server took as read-only for this reason
-            setSchemaNeeds(msg.needs)
-          }
-        } catch {
-          // ignore malformed payloads
-        }
-      },
-    })
-    const p = handle.provider
-    copy?.start((origin) => origin === p)
-    // Everything sent so far is acknowledged: clear the copy's unsent marks (compare-and-delete).
-    function onUnsynced(n: number) {
-      if (n !== 0 || !copy || blocked || destroyed || !copy.pending()) return
-      const after = uploadedAfterOutage
-      uploadedAfterOutage = false
-      void copy.acked().then(() => {
-        if (after) toast({ message: t('offline.uploaded') })
-      })
-    }
-    p.on('unsyncedChanges', onUnsynced)
-    const onDown = () => {
-      if (copy?.pending()) uploadedAfterOutage = true
-    }
-    p.on('disconnect', onDown)
-    // Subscribe in the same tick as construction (network events are async, so nothing is
-    // missed), then read the current state defensively.
-    // On the shared socket the socket status says nothing about *this* document: a denied
-    // (or revoked) document must still show as disconnected.
-    let denied = false
-    const onStatus = () => setStatus(denied ? 'disconnected' : readStatus(p))
-    const onDenied = () => {
-      denied = true
-      setStatus('disconnected')
-    }
-    p.on('authenticationFailed', onDenied)
-    // Every (re)authentication carries the granted scope: the server closes live sockets when a
-    // lock changes, so the reconnect brings the new scope. Not reset on disconnect.
-    const onAuthenticated = () => setScope(p.authorizedScope)
-    p.on('authenticated', onAuthenticated)
-    // In 2.15 the 'synced' payload is onSyncedParameters = { state: boolean }
-    const onSynced = (e: { state: boolean }) => {
-      setSynced(e.state)
-      if (e.state) setLoaded(true)
-    }
-    p.on('status', onStatus)
-    p.on('synced', onSynced)
-    // Awareness 'change' fires on every remote cursor move; only push a new users array when
-    // the list really changed (docs/adr/0700-*) — otherwise PageView re-renders per keystroke.
-    let last: CollabUser[] = []
-    const onAwareness = () => {
-      const next = readUsers(p)
-      if (!sameUsers(last, next)) {
-        last = next
-        setUsers(next)
-      }
-    }
-    p.awareness?.on('change', onAwareness)
-    onAwareness()
-    onSynced({ state: p.isSynced })
-    onStatus()
-    if (p.isAuthenticated) onAuthenticated()
-    setProvider(p)
-    return () => {
-      p.off('disconnect', onDown)
-      p.off('status', onStatus)
-      p.off('authenticationFailed', onDenied)
-      p.off('authenticated', onAuthenticated)
-      p.off('synced', onSynced)
-      p.awareness?.off('change', onAwareness)
-      handle.release()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, pageId, me.id, copy])
-
-  useEffect(() => () => doc.destroy(), [doc])
+  const { doc, provider, copy, hadCopy, loaded, status, synced, users, scope } = useCollabDoc({ pageId, wsId, userId: me.id, title, onReopen, onSchema: setSchemaNeeds })
 
   // Report collab state to the parent (PageView) — for the top-bar connection dot / online users
   useEffect(() => {
@@ -411,6 +208,7 @@ function CollabEditorSession({
       onEditorReady={onEditorReady}
       readOnly={readOnly || schemaNeeds !== null}
       penMode={penMode}
+      comments={comments}
     />
     </>
   )
@@ -427,6 +225,7 @@ function CollabEditorBody({
   onEditorReady,
   readOnly,
   penMode,
+  comments,
 }: {
   pageId: string
   wsId: string
@@ -439,6 +238,7 @@ function CollabEditorBody({
   onEditorReady?: (editor: InklingEditor | null) => void
   readOnly: boolean
   penMode: boolean
+  comments: boolean
 }) {
   const { resolved } = useTheme()
   const navigate = useNavigate()
@@ -467,6 +267,7 @@ function CollabEditorBody({
       // Pasted keys or .env text offer to hide the page from AI (docs/adr/2767-*); the paste goes on.
       pasteHandler: ({ event, editor, defaultPasteHandler }) =>
         noticeSecretPaste(event, queryClient, wsId, pageId) ||
+        pastePicturesInCell(event, editor as InklingEditor) ||
         handleUrlPaste(event, editor as InklingEditor) ||
         pasteFlatInColumn(event, editor) ||
         withInklingPaste(editor, () => defaultPasteHandler(pasteOptions(event.clipboardData?.getData('text/plain') ?? ''))),
@@ -477,8 +278,9 @@ function CollabEditorBody({
       tables: { headers: true },
       // The registry's editor keys (⌘L, ⌘Enter, ⌘D, ⌘⇧D, ⌘., ⌘⇧E — docs/adr/1400-*), the typed
       // pipe row that becomes a table on Enter (docs/adr/1642-*) and select pickers in blocks
-      // that ProseMirror must not take as clicks on the block (lib/selectPickerGuard.ts)
-      extensions: [inklingShortcuts(), tableQuickInput(), selectPickerGuard(), columnsExtension()],
+      // that ProseMirror must not take as clicks on the block (lib/selectPickerGuard.ts), and Enter into
+      // the table of a selected database block (lib/databaseKeys.ts)
+      extensions: [inklingShortcuts(), tableQuickInput(), tableSelectAll(), selectPickerGuard(), columnsExtension(), databaseEntry(), cellImages()],
     },
     [provider],
   )
@@ -611,12 +413,15 @@ function CollabEditorBody({
   }
   // Image viewer (docs/adr/2386-*): a click on an editable image selects the block, so a double-click
   // opens it there; a read-only body (lock, read-only link) opens it with one click. The corner
-  // button (zoomableImage.ts) opens it in both.
+  // button (zoomableImage.ts) opens it in both. A picture in a table cell (docs/adr/2953-*) has no
+  // selection or button of its own: one click opens it everywhere.
   const onImageOpen = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.type === 'click') !== readOnly) return
     const img = imageTarget(e.target)
     if (!img || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    const inCell = img.matches(CELL_IMAGE_SELECTOR)
+    if ((e.type === 'click') !== (readOnly || inCell)) return
     e.preventDefault()
+    if (inCell && !readOnly) caretBehindPicture(editor, img)
     openFromImage(e.currentTarget, img)
   }
 
@@ -636,6 +441,8 @@ function CollabEditorBody({
           {t(deviceCopy ? 'offline.deviceCopy' : 'editor.connecting')}
         </div>
       )}
+      {/* databases in the body are edited by whoever may edit them, also on a page locked for them */}
+      <LiveDatabasesContext.Provider value={!penMode}>
       {/* slashMenu, sideMenu and formattingToolbar are the app's own versions below; BlockNote's are off so
           that no controller runs twice. The rest of its UI (link toolbar, table handles, …) stays. */}
       <BlockNoteView
@@ -648,7 +455,7 @@ function CollabEditorBody({
       >
         <SlashMenu editor={editor} />
         {/* the app's block menu and text toolbar; only a page body takes comments */}
-        <EditorComments.Provider value>
+        <EditorComments.Provider value={comments}>
           <BlockSideMenu />
           <FormatBar />
         </EditorComments.Provider>
@@ -658,6 +465,7 @@ function CollabEditorBody({
         <MermaidPortals editor={editor} />
         <PdfPortals editor={editor} readOnly={readOnly} pageId={pageId} penMode={penMode} />
       </BlockNoteView>
+      </LiveDatabasesContext.Provider>
     </div>
   )
 }
@@ -699,13 +507,14 @@ export function LocalDocEditor({
       ...(placeholder ? { placeholders: { emptyDocument: placeholder } } : {}),
       uploadFile: (file: File) => uploadFile(wsId, file, uploadPageId),
       pasteHandler: ({ event, editor, defaultPasteHandler }) =>
+        pastePicturesInCell(event, editor as InklingEditor) ||
         handleUrlPaste(event, editor as InklingEditor) ||
         pasteFlatInColumn(event, editor) ||
         withInklingPaste(editor, () => defaultPasteHandler(pasteOptions(event.clipboardData?.getData('text/plain') ?? ''))),
       links: { onClick: editorLinkClick },
       // The header row / column switches in the block menu and the table handles (docs/adr/2784-*).
       tables: { headers: true },
-      extensions: [inklingShortcuts(), tableQuickInput(), selectPickerGuard(), columnsExtension()],
+      extensions: [inklingShortcuts(), tableQuickInput(), tableSelectAll(), selectPickerGuard(), columnsExtension(), cellImages()],
     },
     [doc],
   )

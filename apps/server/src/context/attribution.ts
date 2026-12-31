@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as Y from 'yjs'
 import type { AuthUser } from '../auth'
+import { currentWorker } from '../rowHistory/call'
 import { encodeStoredState } from '../yState'
 
 /**
@@ -22,6 +23,9 @@ export interface EditActor {
   via: string | null
   /** Set for writes a database automation made (docs/adr/2242-*): the loop marker the change log carries. */
   auto?: AutomationMarker
+  /** The worker inside the connection as it called itself, and its task when known (docs/adr/3081-*). */
+  agent?: string
+  run?: string
 }
 
 /** Which rule run made a write: depth and the rules already run in this chain (docs/adr/2242-*). */
@@ -32,7 +36,7 @@ export interface AutomationMarker {
 }
 
 export function actorOf(user: Pick<AuthUser, 'id' | 'via' | 'automation'>): EditActor {
-  return user.automation ? { userId: user.id, via: user.via ?? null, auto: user.automation } : { userId: user.id, via: user.via ?? null }
+  return user.automation ? { userId: user.id, via: user.via ?? null, auto: user.automation } : { userId: user.id, via: user.via ?? null, ...currentWorker() }
 }
 
 /** A request's write, or one person's typing; neither: not known. */
@@ -83,6 +87,8 @@ export interface Edits {
   touched: Map<string, Set<string>>
   /** Who took top-level blocks away. */
   removed: Set<string>
+  /** Whose changes may be anywhere: not made in an open document, so no block is noted. */
+  anywhere: Set<string>
 }
 /** A body, and whose changes made it out of the one before. */
 export interface Step {
@@ -92,31 +98,58 @@ export interface Step {
 
 const TYPING = 'typing'
 const UNKNOWN = 'unknown'
+const STORED = 'stored'
 const MIXED = 'mixed'
 
 /** More bodies of one page than this are put together, the oldest first. */
 export const MAX_STEPS = 8
 const MAX_STEP_BYTES = 16 * 1024 * 1024
+/** And more bytes than this in the lists of all pages (docs/adr/2937-*); tests lower it. */
+export const stepLimit = { totalBytes: 64 * 1024 * 1024 }
 
-const newEdits = (lane: string): Edits => ({ lane, authors: new Map(), touched: new Map(), removed: new Set() })
+const newEdits = (lane: string): Edits => ({ lane, authors: new Map(), touched: new Map(), removed: new Set(), anywhere: new Set() })
 
 /** All of a body that was not made in an open document. */
 export function editsBy(actor: EditActor | undefined): Edits {
   const e = newEdits(actor ? keyOf(actor) : UNKNOWN)
-  if (actor) e.authors.set(e.lane, { actor, typedBy: null })
+  e.authors.set(e.lane, actor ? { actor, typedBy: null } : NOBODY)
+  e.anywhere.add(e.lane)
+  return e
+}
+
+const noEdits = (): Edits => newEdits(UNKNOWN)
+
+/** A body that is indexed as it is stored, not after a change: whose it is may still be known (docIndexer.ts, `owed`). */
+export function editsStored(): Edits {
+  const e = newEdits(STORED)
+  e.authors.set(STORED, NOBODY)
+  e.anywhere.add(STORED)
+  return e
+}
+
+/** The same without the mark of a stored body: its authors are known. */
+export function withoutStored(edits: Edits): Edits {
+  if (!edits.authors.has(STORED)) return edits
+  const e = joined(noEdits(), edits)
+  e.authors.delete(STORED)
+  e.anywhere.delete(STORED)
   return e
 }
 
 /** All of a body that these people typed. */
 export function editsTypedBy(...userIds: string[]): Edits {
   const e = newEdits(TYPING)
-  for (const id of userIds) e.authors.set(`typed ${id}`, { actor: null, typedBy: id })
+  for (const id of userIds) {
+    e.authors.set(`typed ${id}`, { actor: null, typedBy: id })
+    e.anywhere.add(`typed ${id}`)
+  }
   return e
 }
 
-const keyOf = (a: EditActor) => `by ${a.userId} ${a.auto ? `${a.auto.ruleId} ${a.auto.depth} ` : ''}${a.via ?? ''}`
+const keyOf = (a: EditActor) => `by ${a.userId} ${a.auto ? `${a.auto.ruleId} ${a.auto.depth} ` : ''}${a.via ?? ''}${a.agent ? `\n${a.agent}` : ''}`
 
-function joined(a: Edits, b: Edits): Edits {
+/** The changes of `a` and then those of `b`, as of one body. */
+export function joined(a: Edits, b: Edits): Edits {
   const authors = new Map(a.authors)
   for (const [k, who] of b.authors) {
     authors.delete(k)
@@ -125,7 +158,7 @@ function joined(a: Edits, b: Edits): Edits {
   const touched = new Map([...a.touched].map(([id, by]) => [id, new Set(by)]))
   for (const [id, by] of b.touched) touched.set(id, new Set([...(touched.get(id) ?? []), ...by]))
   const lane = !a.authors.size ? b.lane : !b.authors.size || a.lane === b.lane ? a.lane : MIXED
-  return { lane, authors, touched, removed: new Set([...a.removed, ...b.removed]) }
+  return { lane, authors, touched, removed: new Set([...a.removed, ...b.removed]), anywhere: new Set([...a.anywhere, ...b.anywhere]) }
 }
 
 /** One body can stand for both: they have the same author or authors, or one of them has no change. */
@@ -139,10 +172,53 @@ export function addStep<T extends Step>(steps: T[], next: T, join: (older: T, ne
   const last = steps.at(-1)
   if (last && sameLane(last.edits, next.edits)) steps[steps.length - 1] = both(last, next)
   else steps.push(next)
-  const bytes = () => steps.reduce((n, s) => n + s.state.byteLength, 0)
-  while (steps.length > 2 && (steps.length > MAX_STEPS || bytes() > MAX_STEP_BYTES)) steps.splice(0, 2, both(steps[0], steps[1]))
+  while (steps.length > 2 && (steps.length > MAX_STEPS || bytesOf(steps) > MAX_STEP_BYTES)) steps.splice(0, 2, both(steps[0], steps[1]))
+  lists.set(steps, () => void steps.splice(0, 2, both(steps[0], steps[1])))
+  shrinkAll()
 }
-const plainJoin = (_older: Step, newer: Step) => newer
+export const plainJoin = (_older: Step, newer: Step) => newer
+
+const bytesOf = (steps: readonly Step[]) => steps.reduce((n, s) => n + s.state.byteLength, 0)
+
+/** Every list of bodies that wait, of all pages, with what puts its two oldest together. */
+const lists = new Map<Step[], () => void>()
+
+/** The list is used up, or handed on: its bodies count no more. */
+export function forgetSteps(steps: Step[]): void {
+  lists.delete(steps)
+}
+
+/** Bytes of the bodies that wait (tests, docs/OPERATIONS.md). */
+export function waitingStepBytes(): number {
+  let n = 0
+  for (const steps of lists.keys()) n += bytesOf(steps)
+  return n
+}
+
+/** Over the limit of all pages, the largest list with more than one body gives way first. One body of a page stays. */
+function shrinkAll(): void {
+  let total = 0
+  const sizes: [Step[], number][] = []
+  for (const steps of lists.keys()) {
+    if (!steps.length) {
+      lists.delete(steps)
+      continue
+    }
+    const n = bytesOf(steps)
+    total += n
+    if (steps.length > 1) sizes.push([steps, n])
+  }
+  while (total > stepLimit.totalBytes && sizes.length) {
+    let i = 0
+    for (let k = 1; k < sizes.length; k++) if (sizes[k][1] > sizes[i][1]) i = k
+    const [steps, was] = sizes[i]
+    lists.get(steps)!()
+    const now = bytesOf(steps)
+    total -= was - now
+    if (steps.length > 1) sizes[i][1] = now
+    else sizes.splice(i, 1)
+  }
+}
 
 interface Track {
   /** Bodies that ended when the lane changed. */
@@ -189,15 +265,16 @@ export function trackEdits(doc: Y.Doc, pageId: string): void {
     now.authors.set(key, author)
     noteBlocks(doc, tr, now, key)
   })
+  doc.on('destroy', () => forgetSteps(t.before))
 }
 
 /**
  * The changes since the last call, for a store that encodes the document now: the bodies before the
- * last change of lane, and whose the rest is.
+ * last change of lane, and whose the rest is. Who has used `before` up calls `forgetSteps`.
  */
 export function takeEdits(doc: Y.Doc): { before: Step[]; now: Edits } {
   const t = tracks.get(doc)
-  const out = { before: t?.before ?? [], now: t?.now ?? newEdits(UNKNOWN) }
+  const out = { before: t?.before ?? [], now: t?.now ?? noEdits() }
   if (t) {
     t.before = []
     t.now = null
@@ -210,6 +287,7 @@ export function returnEdits(doc: Y.Doc, taken: { before: Step[]; now: Edits }, s
   const t = tracks.get(doc)
   if (!t || (!taken.before.length && !taken.now.authors.size)) return
   const since = t.before
+  forgetSteps(since)
   t.before = taken.before
   if (!since.length && (!t.now || sameLane(t.now, taken.now))) {
     t.now = t.now ? joined(taken.now, t.now) : taken.now
@@ -296,14 +374,15 @@ function onlyOne(edits: Edits, keys: Iterable<string>): Author {
 export function authorOfSection(pageId: string, anchor: string, gone: boolean): Author {
   const pass = scopeOf(pageId)?.pass
   if (!pass || pass.edits.authors.size <= 1) return authorOfAll(pageId)
-  if (gone) return onlyOne(pass.edits, pass.edits.removed)
-  return onlyOne(pass.edits, (pass.sections.get(anchor) ?? []).flatMap((id) => [...(pass.edits.touched.get(id) ?? [])]))
+  const { anywhere } = pass.edits
+  if (gone) return onlyOne(pass.edits, [...pass.edits.removed, ...anywhere])
+  return onlyOne(pass.edits, [...anywhere, ...(pass.sections.get(anchor) ?? []).flatMap((id) => [...(pass.edits.touched.get(id) ?? [])])])
 }
 
 /** Whose the change of a top-level block is, as an actor (typing has no client). */
 export function actorOfBlock(pageId: string, blockId: string | null | undefined): EditActor | null {
   const pass = scopeOf(pageId)?.pass
-  const a = pass && pass.edits.authors.size > 1 ? onlyOne(pass.edits, (blockId && pass.edits.touched.get(blockId)) || []) : authorOfAll(pageId)
+  const a = pass && pass.edits.authors.size > 1 ? onlyOne(pass.edits, [...pass.edits.anywhere, ...((blockId && pass.edits.touched.get(blockId)) || [])]) : authorOfAll(pageId)
   return a.actor ?? (a.typedBy ? { userId: a.typedBy, via: null } : null)
 }
 

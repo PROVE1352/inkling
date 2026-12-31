@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm'
 import { tagPattern } from '@inkling/shared'
-import { db } from '../db/index'
+import { db, writeTx } from '../db/index'
 import { bumpIndexEpoch } from '../versions'
 import { pageDocs, pageTags } from '../db/schema'
 import { stateToBlocks } from './convert'
@@ -87,7 +87,7 @@ export async function reindexPageTags(
 ): Promise<boolean> {
   try {
     const tags = extractTags(precomputedTagText ?? blocksToTagText(blocks))
-    await db.transaction(async (tx) => {
+    await writeTx(async (tx) => {
       await tx.delete(pageTags).where(eq(pageTags.pageId, pageId))
       if (tags.length > 0) {
         await tx

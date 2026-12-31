@@ -289,7 +289,7 @@ describe('[db] agent efficiency: context cache, changes_since wait, connection u
       const extra = await A.tool('changes_since', { cursor, workspaceId: ws.id, wait: 3 })
       assert.match(extra.text, /^wait skipped: /m)
       assert.equal(wait.activeChangeWaiters(), wait.CHANGE_WAITERS_PER_CONNECTION)
-      // end the four waits with a visible change instead of waiting 20 s
+      // end the waits with a visible change instead of waiting 20 s
       await newPage(ws.id, bob, 'Ends the capped waits', doc({ A: 'b' }))
       for (const r of await Promise.all(pending)) assert.match(r.text, /Ends the capped waits/)
       await wait._whenWaiters(0)

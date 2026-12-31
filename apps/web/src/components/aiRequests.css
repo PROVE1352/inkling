@@ -1,0 +1,5 @@
+/* The notice of AiAccessModal.tsx stays at the top of the sidebar's list: a row that is scrolled to or reached with the
+   arrow keys comes to a stop under it, not behind it. */
+:has(> .nd-ai-ask) {
+  scroll-padding-top: 4.25rem;
+}

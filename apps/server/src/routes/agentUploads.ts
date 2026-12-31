@@ -54,7 +54,7 @@ export async function registerAgentUploadRoutes(app: FastifyInstance): Promise<v
           after: { agentUploads: body.value },
         })
       }
-      return { role, settings: await loadPolicy(tx, id) }
+      return { role, settings: await loadPolicy(tx, id, user.id) }
     })
     return { settings: result.settings, role: result.role, can: capabilitiesFor(result.role, result.settings) }
   })

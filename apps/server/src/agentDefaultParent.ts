@@ -1,4 +1,3 @@
-import { pageInRangeSql } from './tokenRange'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { FastifyRequest } from 'fastify'
 import type { PageScope } from '@inkling/shared'
@@ -6,7 +5,8 @@ import { db } from './db/index'
 import { pages, workspaces } from './db/schema'
 import { AppError } from './errors'
 import { assertPageEditable } from './editLock'
-import { findVisiblePage } from './pageDto'
+import { findVisiblePage, visibleTo } from './pageDto'
+import { isPrivate } from './sight'
 
 /**
  * Where agents' new pages go when they name no parent (docs/adr/2592-*).
@@ -46,14 +46,14 @@ export async function underInstructionPage(exec: Pick<typeof db, 'execute'>, pag
   return !!rows[0]?.hit
 }
 
-/** The stored setting, null when unset or when the page is in the trash. */
-export async function storedDefaultParent(exec: Pick<typeof db, 'select'>, workspaceId: string): Promise<DefaultParent | null> {
+/** The stored setting, null when unset, when the page is in the trash and when `viewerId` does not see it. */
+export async function storedDefaultParent(exec: Pick<typeof db, 'select'>, workspaceId: string, viewerId: string): Promise<DefaultParent | null> {
   const [row] = await exec
     .select({ id: pages.id, title: pages.title })
     .from(workspaces)
     .innerJoin(pages, and(eq(pages.id, workspaces.agentDefaultParentId), isNull(pages.deletedAt)))
-    // a connection learns neither its id nor its title when it does not see it (docs/adr/2761-*)
-    .where(and(eq(workspaces.id, workspaceId), pageInRangeSql(pages.id, pages.workspaceId)))
+    // neither its id nor its title is told: it may have been limited since (docs/adr/3012-*), or be hidden from a connection (2761)
+    .where(and(eq(workspaces.id, workspaceId), visibleTo(viewerId)))
     .limit(1)
   return row ?? null
 }
@@ -69,11 +69,11 @@ export async function agentDefaultParent(
 ): Promise<DefaultParent | null> {
   if (!isTokenRequest(req) || opts.explicitTop || opts.scope !== 'shared') return null
   const userId = req.user!.id
-  const stored = await storedDefaultParent(db, workspaceId)
+  const stored = await storedDefaultParent(db, workspaceId, userId)
   if (!stored) return null
   // visible to this caller: membership, connection range, agent block, live page and workspace
   const page = await findVisiblePage(stored.id, userId)
-  if (!page || page.workspaceId !== workspaceId || page.scope !== 'shared' || page.kind === 'collection') return null
+  if (!page || page.workspaceId !== workspaceId || isPrivate(page) || page.kind === 'collection') return null
   if (await underInstructionPage(db, page.id)) return null
   try {
     await assertPageEditable(page.id, userId)

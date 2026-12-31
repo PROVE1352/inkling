@@ -1,76 +1,92 @@
+import { useState, type ReactNode } from 'react'
 import { ApiError } from '../api'
-import { RefreshIcon } from '../components/Icons'
+import { ChevronDownIcon, ChevronRightIcon, ClockIcon, DatabaseIcon, LockIcon, MonitorIcon, RefreshIcon, UploadIcon } from '../components/Icons'
 import { Spinner } from '../components/Spinner'
+import { Button } from '../components/ui/Button'
+import { Group, RowText } from '../components/ui/Group'
+import { Notice } from '../components/ui/Notice'
 import { fmtDateTime, fmtNumber, fmtRelative, useT } from '../i18n'
-import { useAdminStatus, useRecheckStatus, type AdminStatusDTO, type AgentUsage, type StatusGroup, type StatusItem, type StatusLevel } from './api'
+import { useAdminStatus, useRecheckStatus, type AdminStatusDTO, type AgentUsage, type StatusGroup, type StatusGroupId, type StatusItem } from './api'
+import { isUrgent } from './seen'
 import { fmtBytes, groupTitle, itemLabel, itemValue, problemText } from './text'
 
-// Admin page, top: one card per area (backups, storage, app, security settings, updates) with its
-// worst level, a one-line summary and the rows behind it (docs/adr/1230-*). Quiet when all is well:
-// a small green dot and "All good"; grey rows are switched off and never raise the banner.
+// Admin › Server status (docs/adr/1230-*, 2945-*). First what has to be looked at now (status/seen.ts isUrgent: it
+// failed, was missed or runs full), then what was merely never set up, without a warning colour, then every area as a
+// row that opens to its values. A value has a colour only when it is urgent.
 
-const dot: Record<StatusLevel, string> = {
-  ok: 'bg-emerald-500',
-  warn: 'bg-amber-500',
-  error: 'bg-red-500',
-  off: 'bg-sub/40',
-}
-const border: Record<StatusLevel, string> = {
-  ok: 'border-line',
-  warn: 'border-amber-500/40',
-  error: 'border-red-500/50',
-  off: 'border-line',
-}
-const valueCls: Record<StatusLevel, string> = {
-  ok: 'text-ink',
-  warn: 'text-amber-700 dark:text-amber-400',
-  error: 'text-red-600 dark:text-red-400',
-  off: 'text-sub',
+const AREA_ICONS: Record<StatusGroupId, ReactNode> = {
+  backup: <DatabaseIcon size={16} />,
+  storage: <UploadIcon size={16} />,
+  app: <MonitorIcon size={16} />,
+  security: <LockIcon size={16} />,
+  update: <RefreshIcon size={16} />,
 }
 
-function Row({ it }: { it: StatusItem }) {
+const urgentCls = (it: StatusItem) => (isUrgent(it) ? (it.level === 'error' ? 'text-red-600' : 'text-amber-700 dark:text-amber-400') : null)
+
+/** What has to be looked at now, one line each; nothing when there is nothing. On a phone it stands over the list of sections. */
+export function AdminUrgent() {
+  const urgent = (useAdminStatus(true).data?.issues ?? []).filter(isUrgent)
+  if (urgent.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2" data-testid="admin-urgent">
+      {urgent.map((it) => (
+        <Notice key={it.key} tone={it.level === 'error' ? 'danger' : 'warn'}>
+          {problemText(it)}
+        </Notice>
+      ))}
+    </div>
+  )
+}
+
+function Value({ it }: { it: StatusItem }) {
   const tr = useT()
   const url = it.key === 'update.check' && typeof it.data.url === 'string' && it.data.available ? it.data.url : null
   return (
-    <li className="flex items-start gap-2 py-0.5 text-xs" data-level={it.level}>
-      <span className={`mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full ${dot[it.level]}`} aria-hidden />
-      <span className="w-28 shrink-0 text-sub">{itemLabel(it)}</span>
-      <span className={`min-w-0 flex-1 break-words ${valueCls[it.level]}`}>
+    <div className="flex flex-col py-1 sm:flex-row sm:gap-3" data-level={it.level}>
+      <dt className="shrink-0 text-xs leading-5 text-sub sm:w-32">{itemLabel(it)}</dt>
+      <dd className={`min-w-0 flex-1 text-[0.8125rem] leading-5 [overflow-wrap:anywhere] ${urgentCls(it) ?? (it.level === 'off' ? 'text-sub' : 'text-ink')}`}>
         {itemValue(it)}
         {url && (
           <>
             {' '}
-            <a href={url} target="_blank" rel="noopener noreferrer" className="text-accent underline">
+            <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
               {tr('adminStatus.update.notes')}
             </a>
           </>
         )}
-      </span>
-    </li>
+      </dd>
+    </div>
   )
 }
 
-function Card({ g }: { g: StatusGroup }) {
+function Area({ g }: { g: StatusGroup }) {
   const tr = useT()
-  const summaryItem = g.summary ? g.items.find((i) => i.key === g.summary) : null
-  const summary = summaryItem
-    ? problemText(summaryItem)
+  const urgent = g.items.filter(isUrgent)
+  const hints = g.items.filter((it) => (it.level === 'warn' || it.level === 'error') && !isUrgent(it)).length
+  const [open, setOpen] = useState(urgent.length > 0)
+  const end = urgent.length
+    ? tr(`adminStatus.level.${urgent.some((it) => it.level === 'error') ? 'error' : 'warn'}`)
     : g.level === 'off'
       ? tr('adminStatus.notChecked')
-      : tr('adminStatus.allGood')
+      : hints > 0
+        ? tr('adminStatus.hints', { count: hints })
+        : tr('adminStatus.allGood')
   return (
-    <div className={`rounded-lg border ${border[g.level]} p-3`} data-testid={`status-card-${g.id}`} data-level={g.level}>
-      <div className="flex items-center gap-2">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${dot[g.level]}`} aria-hidden />
-        <h3 className="text-sm font-semibold text-ink">{groupTitle(g.id)}</h3>
-        <span className="sr-only">{tr(`adminStatus.level.${g.level}`)}</span>
-      </div>
-      <p className={`mt-1 text-xs ${g.level === 'ok' || g.level === 'off' ? 'text-sub' : valueCls[g.level]}`}>{summary}</p>
-      <ul className="mt-2 border-t border-line pt-2">
-        {g.items.map((it) => (
-          <Row key={it.key} it={it} />
-        ))}
-      </ul>
+    <div data-testid={`status-card-${g.id}`} data-level={g.level}>
+      <button type="button" className="nd-row" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <span className="flex w-5 shrink-0 justify-center text-sub">{AREA_ICONS[g.id]}</span>
+        <span className="min-w-0 flex-1 truncate">{groupTitle(g.id)}</span>
+        <span className={`shrink-0 text-xs ${urgent.length ? (urgentCls(urgent[0]) ?? '') : 'text-sub'}`}>{end}</span>
+        {open ? <ChevronDownIcon size={16} className="shrink-0 text-sub" /> : <ChevronRightIcon size={16} className="shrink-0 text-sub" />}
+      </button>
+      {open && (
+        <dl className="pb-2 pl-[2.375rem] pr-2">
+          {g.items.map((it) => (
+            <Value key={it.key} it={it} />
+          ))}
+        </dl>
+      )}
     </div>
   )
 }
@@ -83,31 +99,28 @@ const compact = (n: number) => fmtNumber(n, { notation: 'compact', maximumFracti
  */
 function SemanticSection({ s }: { s: NonNullable<AdminStatusDTO['semantic']> }) {
   const tr = useT()
-  if (!('model' in s)) {
-    return (
-      <div className="mt-4 rounded-lg border border-line p-3" data-testid="status-semantic">
-        <h3 className="text-sm font-semibold text-ink">{tr('adminStatus.semantic.title')}</h3>
-        <p className="mt-1 text-xs text-sub">{tr('adminStatus.semantic.unavailable', { message: s.error })}</p>
-      </div>
-    )
-  }
   return (
-    <div className="mt-4 rounded-lg border border-line p-3" data-testid="status-semantic">
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <h3 className="text-sm font-semibold text-ink">{tr('adminStatus.semantic.title')}</h3>
-        <span className="break-all text-xs text-sub">{tr('adminStatus.semantic.model', { model: s.model, endpoint: s.endpoint })}</span>
+    <Group title={tr('adminStatus.semantic.title')} testId="status-semantic">
+      <div className="flex flex-col gap-1 px-2 py-1.5 text-sm leading-relaxed text-ink [overflow-wrap:anywhere]">
+        {!('model' in s) ? (
+          <p>{tr('adminStatus.semantic.unavailable', { message: s.error })}</p>
+        ) : (
+          <>
+            <p>
+              {tr('adminStatus.semantic.sections', { indexed: fmtNumber(s.sections.indexed), pending: fmtNumber(s.sections.pending) })}
+              {s.chunks.rejected > 0 && ` · ${tr('adminStatus.semantic.rejected', { count: fmtNumber(s.chunks.rejected) })}`}
+              {s.backoffUntil && ` · ${tr('adminStatus.semantic.backoff', { when: fmtDateTime(s.backoffUntil) })}`}
+            </p>
+            <p className="text-xs text-sub">{tr('adminStatus.semantic.model', { model: s.model, endpoint: s.endpoint })}</p>
+            {s.lastError && (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                {tr('adminStatus.semantic.error', { when: fmtRelative(Date.parse(s.lastError.at)), message: s.lastError.message })}
+              </p>
+            )}
+          </>
+        )}
       </div>
-      <p className="mt-1 text-xs text-sub">
-        {tr('adminStatus.semantic.sections', { indexed: fmtNumber(s.sections.indexed), pending: fmtNumber(s.sections.pending) })}
-        {s.chunks.rejected > 0 && ` · ${tr('adminStatus.semantic.rejected', { count: fmtNumber(s.chunks.rejected) })}`}
-        {s.backoffUntil && ` · ${tr('adminStatus.semantic.backoff', { when: fmtDateTime(s.backoffUntil) })}`}
-      </p>
-      {s.lastError && (
-        <p className="mt-1 break-words text-xs text-amber-700 dark:text-amber-400">
-          {tr('adminStatus.semantic.error', { when: fmtRelative(Date.parse(s.lastError.at)), message: s.lastError.message })}
-        </p>
-      )}
-    </div>
+    </Group>
   )
 }
 
@@ -118,69 +131,55 @@ function SemanticSection({ s }: { s: NonNullable<AdminStatusDTO['semantic']> }) 
 function AgentUsageSection({ a }: { a: AgentUsage }) {
   const tr = useT()
   const total = a.cache.hits + a.cache.misses
-  const th = 'px-2 py-1 text-left font-medium text-sub'
-  const td = 'px-2 py-1 tabular-nums'
   return (
-    <div className="mt-4 rounded-lg border border-line p-3" data-testid="status-agents">
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <h3 className="text-sm font-semibold text-ink">{tr('adminStatus.agents.title')}</h3>
-        <span className="text-xs text-sub">{tr('adminStatus.agents.since', { when: fmtDateTime(a.since) })}</span>
-      </div>
-      <p className="mt-1 text-xs text-sub">
-        {[
-          tr('adminStatus.agents.calls', { count: a.totals.calls }),
-          tr('adminStatus.agents.tokens', { tokens: compact(a.totals.tokens) }),
-          tr('adminStatus.agents.errors', { count: a.totals.errors }),
-        ].join(' · ')}
-        {' · '}
+    <div>
+      <Group title={tr('adminStatus.agents.title')} testId="status-agents">
+        <p className="px-2 py-1.5 text-sm leading-relaxed text-ink">
+          {[
+            tr('adminStatus.agents.calls', { count: a.totals.calls }),
+            tr('adminStatus.agents.tokens', { tokens: compact(a.totals.tokens) }),
+            tr('adminStatus.agents.errors', { count: a.totals.errors }),
+            a.waiting > 0 && tr('adminStatus.agents.waiting', { count: a.waiting }),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        {a.connections.length === 0 ? (
+          <p className="px-2 pb-2 text-sm text-sub">{tr('adminStatus.agents.empty')}</p>
+        ) : (
+          <ul>
+            {a.connections.map((c) => (
+              <li key={`${c.kind}:${c.id}`} className="nd-row py-1.5!">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">
+                    {c.name ?? tr('adminStatus.agents.revoked')}
+                    <span className="text-sub">
+                      {' '}
+                      · {c.user ? c.user.name : tr(`adminStatus.agents.kind.${c.kind}`)}
+                    </span>
+                  </span>
+                  <span className="text-xs leading-5 text-sub">
+                    {tr('adminStatus.agents.calls', { count: c.calls })} · {tr('adminStatus.agents.tokens', { tokens: compact(c.tokens) })}
+                    {c.errors > 0 && ` · ${tr('adminStatus.agents.errors', { count: c.errors })}`}
+                    {c.cacheHits > 0 && ` · ${tr('adminStatus.agents.col.cache')} ${fmtNumber(c.cacheHits)}`}
+                    {' · '}
+                    {tr('adminStatus.agents.col.latency')} {c.avgMs} / {c.p95Ms} ms
+                    {c.user && c.kind === 'token' && ` · ${tr('adminStatus.agents.kind.token')}`}
+                  </span>
+                </span>
+                <span className="shrink-0 text-xs text-sub" title={fmtDateTime(c.lastUsedAt)}>
+                  {fmtRelative(c.lastUsedAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Group>
+      <p className="mt-2 px-4 text-xs leading-relaxed text-sub">
+        {a.more > 0 && `${tr('adminStatus.agents.more', { count: a.more })}. `}
+        {tr('adminStatus.agents.since', { when: fmtDateTime(a.since) })}.{' '}
         {tr('adminStatus.agents.cache', { hits: fmtNumber(a.cache.hits), total: fmtNumber(total), entries: fmtNumber(a.cache.entries), size: fmtBytes(a.cache.bytes) })}
-        {a.waiting > 0 && ` · ${tr('adminStatus.agents.waiting', { count: a.waiting })}`}
       </p>
-      {a.connections.length === 0 ? (
-        <p className="mt-2 text-xs text-sub">{tr('adminStatus.agents.empty')}</p>
-      ) : (
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full border-t border-line text-xs sm:min-w-[560px]">
-            <thead>
-              <tr>
-                <th className={th}>{tr('adminStatus.agents.col.name')}</th>
-                <th className={`${th} text-right`}>{tr('adminStatus.agents.col.calls')}</th>
-                <th className={`${th} text-right`}>{tr('adminStatus.agents.col.tokens')}</th>
-                <th className={`${th} hidden text-right sm:table-cell`}>{tr('adminStatus.agents.col.errors')}</th>
-                <th className={`${th} hidden text-right sm:table-cell`}>{tr('adminStatus.agents.col.cache')}</th>
-                <th className={`${th} hidden text-right sm:table-cell`}>{tr('adminStatus.agents.col.latency')}</th>
-                <th className={th}>{tr('adminStatus.agents.col.last')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {a.connections.map((c) => (
-                <tr key={`${c.kind}:${c.id}`} className="border-t border-line">
-                  <td className="max-w-[220px] px-2 py-1">
-                    <div className="truncate text-ink">{c.name ?? tr('adminStatus.agents.revoked')}</div>
-                    <div className="truncate text-sub">
-                      {tr(`adminStatus.agents.kind.${c.kind}`)}
-                      {c.user ? ` · ${c.user.name}` : ''}
-                      {/* phones: the hidden columns' one number that needs attention */}
-                      {c.errors > 0 && <span className="text-amber-700 sm:hidden dark:text-amber-400"> · {tr('adminStatus.agents.errors', { count: c.errors })}</span>}
-                    </div>
-                  </td>
-                  <td className={`${td} text-right text-ink`}>{fmtNumber(c.calls)}</td>
-                  <td className={`${td} text-right text-ink`}>{compact(c.tokens)}</td>
-                  <td className={`${td} hidden text-right sm:table-cell ${c.errors ? 'text-amber-700 dark:text-amber-400' : 'text-sub'}`}>{fmtNumber(c.errors)}</td>
-                  <td className={`${td} hidden text-right text-sub sm:table-cell`}>{fmtNumber(c.cacheHits)}</td>
-                  <td className={`${td} hidden text-right text-sub sm:table-cell`}>
-                    {c.avgMs} / {c.p95Ms} ms
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-1 text-sub" title={fmtDateTime(c.lastUsedAt)}>
-                    {fmtRelative(c.lastUsedAt)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {a.more > 0 && <p className="mt-1 text-xs text-sub">{tr('adminStatus.agents.more', { count: a.more })}</p>}
     </div>
   )
 }
@@ -190,45 +189,49 @@ export function AdminStatusCards() {
   const q = useAdminStatus(true)
   const recheck = useRecheckStatus()
   const d = q.data
+  const unset = (d?.issues ?? []).filter((it) => !isUrgent(it))
+  const calm = !!d && !d.issues.some(isUrgent)
   return (
-    <section className="mb-10" data-testid="admin-status">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
-          {d && <span className={`h-2 w-2 rounded-full ${dot[d.level]}`} aria-hidden />}
-          {tr('adminStatus.title')}
-        </h2>
-        {d && (
-          <span className="text-xs text-sub">
-            {d.level === 'ok' ? `${tr('adminStatus.allGood')} · ` : ''}
-            {tr('adminStatus.checkedAt', { time: fmtRelative(Date.parse(d.generatedAt) - d.cache.ageSec * 1000) })}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={() => void recheck.run().catch(() => {})}
-          disabled={recheck.pending || q.isFetching}
-          className="ml-auto flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-xs text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-50"
-        >
-          {recheck.pending ? <Spinner size={12} /> : <RefreshIcon size={12} />}
-          {tr('adminStatus.recheck')}
-        </button>
-      </div>
+    <div className="flex flex-col gap-2" data-testid="admin-status">
       {q.isLoading && <Spinner />}
-      {q.error && (
-        <p className="text-xs text-red-600">{q.error instanceof ApiError ? q.error.message : tr('adminStatus.loadError')}</p>
-      )}
+      {q.error && <Notice tone="danger">{q.error instanceof ApiError ? q.error.message : tr('adminStatus.loadError')}</Notice>}
+      <AdminUrgent />
       {d && (
         <>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <Group
+            title={tr('adminStatus.areas')}
+            action={
+              <Button size="sm" variant="quiet" icon={<RefreshIcon size={13} />} busy={recheck.pending} disabled={q.isFetching} onClick={() => void recheck.run().catch(() => {})}>
+                {tr('adminStatus.recheck')}
+              </Button>
+            }
+          >
+            <p className="flex items-center gap-2 px-2 pb-1 pt-1.5 text-xs text-sub">
+              <ClockIcon size={14} className="shrink-0" />
+              <span>
+                {calm && `${tr('adminStatus.nothingUrgent')} · `}
+                {tr('adminStatus.checkedAt', { time: fmtRelative(Date.parse(d.generatedAt) - d.cache.ageSec * 1000) })}
+              </span>
+            </p>
             {d.groups.map((g) => (
-              <Card key={g.id} g={g} />
+              <Area key={g.id} g={g} />
             ))}
-          </div>
-          <p className="mt-2 text-xs text-sub">{tr('adminStatus.offHint')}</p>
+          </Group>
+          {unset.length > 0 && (
+            <Group title={tr('adminStatus.unset')} testId="status-unset">
+              <ul>
+                {unset.map((it) => (
+                  <li key={it.key} className="nd-row py-1.5!">
+                    <RowText title={itemLabel(it)} sub={<span className="whitespace-normal leading-5 [overflow-wrap:anywhere]">{itemValue(it)}</span>} />
+                  </li>
+                ))}
+              </ul>
+            </Group>
+          )}
           {d.agents && <AgentUsageSection a={d.agents} />}
           {d.semantic && <SemanticSection s={d.semantic} />}
         </>
       )}
-    </section>
+    </div>
   )
 }

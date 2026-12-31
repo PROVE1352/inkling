@@ -7,6 +7,8 @@ import { unstoredPageDocs } from './liveConnections'
 import { purgeDeletedSubtrees, TREE_MAX_DEPTH, withTreeLock, type AttachedFile, type FilesSettled, type Tx } from './pageTree'
 import { snapshotDoc } from './snapshotStore'
 import { applyStoredState } from './yState'
+import { isPrivate, openToAll } from './sight'
+import type { StoredScope } from './sight'
 
 /**
  * Files other pages still use when their page is deleted forever (docs/adr/2606-*).
@@ -295,7 +297,7 @@ export async function planFiles(workspaceId: string, rootIds: string[]): Promise
   const plan: FilePlan = { search, attached: new Map(attached.map((f) => [f.id, f])), uses: { pages: new Map(), templates: new Set() }, horizon }
   if (attached.length === 0) return plan
   search.exclude = ((await db.execute(sql`${trashedSubtrees(rootIds)} SELECT DISTINCT id FROM d`)) as unknown as { id: string }[]).map((r) => r.id)
-  if (attached.every((f) => f.scope === 'private')) {
+  if (attached.every((f) => isPrivate(f))) {
     search.owners = [...new Set(attached.flatMap((f) => (f.createdBy ? [f.createdBy] : [])))]
     if (search.owners.length === 0) return plan
   }
@@ -337,12 +339,21 @@ async function recheck(tx: Exec, plan: FilePlan): Promise<void> {
 // Where a used file goes
 // ---------------------------------------------------------------------------
 
+/** A limit (docs/adr/3012-*): its roles, and who passes it by an invitation to its page. */
+export interface LimitAudience {
+  id: string
+  roles: string[]
+  people: string[]
+}
+
 /** Who can open a page: its scope and author, and who gets in from outside the workspace. */
 export interface PageAudience {
   id: string
-  scope: 'shared' | 'private'
+  scope: StoredScope
   createdBy: string | null
   trashed: boolean
+  /** The limits on it and above it: whoever sees the page passes all of them (docs/adr/3012-*). */
+  limits?: LimitAudience[]
   /** People with a page row on the page or above who are not members (docs/adr/1252-*). */
   guests: string[]
   /** Public links that show the page: its own and those of the folders above it. */
@@ -354,11 +365,19 @@ export type Placement = { to: 'page'; pageId: string } | { to: 'workspace' } | {
 const within = (a: string[], b: string[]) => a.every((x) => b.includes(x))
 
 /**
+ * Whoever passes the limits `on` a page passes those of the page the file is `from`: each of them stands above both, or there is one
+ * that lets nobody else through. A copy has limits of its own with the roles of the original (docs/adr/3014-*).
+ */
+const covered = (from: LimitAudience[] = [], on: LimitAudience[] = []) =>
+  from.every((f) => on.some((l) => l.id === f.id || (within(l.roles, f.roles) && within(l.people, f.people))))
+
+/**
  * Where the file of `from` (a page being deleted) goes, given the pages that use it. Never to a
  * place where someone sees it who could not see `from`: a use is only a URL in a document, and
  * anyone who knows an id can write one (docs/adr/2606-*). `users` in order of preference (oldest first).
  *
  *  - From a private page: a private page of the same author, else deleted.
+ *  - From a limited page: a page whose limits let nobody else through, else deleted.
  *  - From a shared page: a shared page that no further guest or public link reaches. Without one, the
  *    author of the only private pages that use it, else no page at all (`files.page_id` null: every
  *    member and nobody else), unless a page on a further public link uses it, which would publish it.
@@ -368,14 +387,16 @@ export function placeFile(from: PageAudience, users: PageAudience[], inTemplate:
     const page = list.find((p) => !p.trashed) ?? list[0]
     return page ? { to: 'page', pageId: page.id } : null
   }
-  const own = users.filter((p) => p.scope === 'private' && p.createdBy !== null)
-  if (from.scope === 'private') {
+  const own = users.filter((p) => isPrivate(p) && p.createdBy !== null)
+  if (isPrivate(from)) {
     return pick(own.filter((p) => p.createdBy === from.createdBy)) ?? { to: 'delete' }
   }
-  const shared = users.filter((p) => p.scope === 'shared')
-  const safe = shared.filter((p) => within(p.guests, from.guests) && within(p.links, from.links))
-  const live = safe.find((p) => !p.trashed)
-  if (live) return { to: 'page', pageId: live.id }
+  const shared = users.filter((p) => !isPrivate(p))
+  const safe = shared.filter((p) => within(p.guests, from.guests) && within(p.links, from.links) && covered(from.limits, p.limits))
+  // the page with the fewest limits first: on a more limited one, fewer readers of the others get the file
+  const live = safe.filter((p) => !p.trashed).sort((a, b) => (a.limits?.length ?? 0) - (b.limits?.length ?? 0))[0]
+  if (!openToAll(from)) return live ? { to: 'page', pageId: live.id } : { to: 'delete' }
+  if (live && (openToAll(live) || shared.length === 1)) return { to: 'page', pageId: live.id }
   if (own.length + shared.length === 0 && !inTemplate) return { to: 'delete' }
   if (!inTemplate) {
     if (shared.length === 0 && new Set(own.map((p) => p.createdBy)).size === 1) return pick(own)!
@@ -399,7 +420,11 @@ async function audiences(tx: Exec, workspaceId: string, pageIds: Iterable<string
                   WHERE u.page = p.id AND NOT EXISTS (
                     SELECT 1 FROM workspace_members m WHERE m.workspace_id = ${workspaceId} AND m.user_id = g.user_id)) AS guests,
            ARRAY(SELECT u.id::text FROM up u
-                  WHERE u.page = p.id AND u.share_token IS NOT NULL AND (u.depth = 0 OR u.kind = 'folder')) AS links
+                  WHERE u.page = p.id AND u.share_token IS NOT NULL AND (u.depth = 0 OR u.kind = 'folder')) AS links,
+           (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id,
+                     'roles', ARRAY(SELECT lr.role_id::text FROM page_limit_roles lr WHERE lr.limit_id = l.id),
+                     'people', ARRAY(SELECT g.user_id::text FROM page_grants g WHERE g.page_id = l.page_id AND (l.origin = 'own' OR g.updated_at > l.set_at)))), '[]')
+              FROM up u JOIN page_limits l ON l.page_id = u.id WHERE u.page = p.id) AS limits
       FROM pages p WHERE p.id IN (SELECT page FROM up)
      ORDER BY p.created_at, p.id
   `)) as unknown as PageAudience[]

@@ -14,15 +14,34 @@ import { todayISODate } from '../lib/time'
 import { toast } from '../lib/toast'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
-import { CheckIcon, DownloadIcon, FileTextIcon, SearchIcon, TrashIcon, UploadIcon } from './Icons'
-import { useT } from '../i18n'
+import {
+  AgentIcon, CalendarIcon, CalendarWeekIcon, CheckIcon, DownloadIcon, EditIcon, FileTextIcon, FolderIcon, PinIcon, RefreshIcon, ReplyIcon, SearchIcon, SunIcon, TrashIcon, UploadIcon,
+  UsersIcon,
+} from './Icons'
+import { getLocale, t as word, useT } from '../i18n'
 import type { TKey } from '../i18n'
+import { previewVar } from '../lib/templateVars'
 import { KindIcon } from './PageIconGlyph'
 
 // Template gallery (docs/adr/0925-*): category tabs, search, built-in / workspace / mine filter
 // and a rendered preview of the first blocks plus the page outline. "Use template" opens the
 // variable step (title, date for dated templates, {{input:…}} questions); the server substitutes
 // everything and the editor puts the caret at {{cursor}}.
+
+/** Built-in templates have the app's own line icons; the emoji of a template somebody saved is theirs. */
+const BUILTIN_ICON: Record<string, typeof FileTextIcon> = {
+  meeting: UsersIcon, standup: SunIcon, meetingSeries: CalendarIcon, project: FolderIcon, kickoff: PinIcon, brainstorm: EditIcon, retro: RefreshIcon, handoff: ReplyIcon,
+  weeklyReview: CalendarWeekIcon, agentBoard: AgentIcon,
+}
+
+function TemplateGlyph({ t }: { t: TemplateDTO }) {
+  const Icon = (t.builtin && BUILTIN_ICON[t.id]) || FileTextIcon
+  return (
+    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-hover text-base leading-none text-sub">
+      {!t.builtin && t.icon ? t.icon : <Icon size={16} />}
+    </span>
+  )
+}
 
 type Source = 'all' | 'builtin' | 'workspace' | 'mine'
 const SOURCES: Source[] = ['all', 'builtin', 'workspace', 'mine']
@@ -34,18 +53,19 @@ function matchesSource(t: TemplateDTO, s: Source): boolean {
   return true
 }
 
-/** Highlight {{…}} / <% … %> tokens inside preview text. */
+/** What the variables of a template become (lib/templateVars.ts), marked; one we do not know stays code. */
 function withVars(text: string) {
-  const parts = text.split(/(\{\{[^}]*\}\}|<%[^%]*%>)/g)
-  return parts.map((p, i) =>
-    i % 2 === 1 ? (
-      <span key={i} className="rounded bg-accent/10 px-0.5 font-mono text-[0.85em] text-accent">
-        {p}
+  const words = { author: word('tpl.var.author'), date: word('tpl.var.date'), title: word('tpl.var.title'), workspace: word('tpl.var.workspace') }
+  return text.split(/(\{\{[^}]*\}\}|<%[^%]*%>)/g).map((p, i) => {
+    if (i % 2 === 0) return p
+    const v = previewVar(p, new Date(), getLocale(), words)
+    if (v === '') return null
+    return (
+      <span key={i} className={`rounded bg-accent/10 px-1 text-accent ${v === null ? 'font-mono text-[0.85em]' : ''}`}>
+        {v ?? p}
       </span>
-    ) : (
-      p
-    ),
-  )
+    )
+  })
 }
 
 function PreviewBlock({ b }: { b: TemplatePreviewBlockDTO }) {
@@ -80,8 +100,24 @@ function PreviewBlock({ b }: { b: TemplatePreviewBlockDTO }) {
     case 'code':
       return <pre style={pad} className="whitespace-pre-wrap rounded bg-hover px-2 py-1 font-mono text-[12px] text-ink">{b.text}</pre>
     case 'table':
-      return (
-        <pre style={pad} className="whitespace-pre-wrap rounded border border-line px-2 py-1 font-mono text-xs text-sub">
+      return b.rows?.length ? (
+        <div style={pad} className="py-1">
+          <table className="w-full table-fixed border-collapse text-left text-[13px] text-ink">
+            <tbody>
+              {b.rows.map((r, i) => (
+                <tr key={i}>
+                  {r.map((c, j) => (
+                    <td key={j} className={`h-7 truncate border-b border-line px-2 ${i === 0 ? 'font-medium' : ''}`}>
+                      {withVars(c)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <pre style={pad} className="whitespace-pre-wrap rounded-md bg-hover px-2 py-1 font-mono text-xs text-sub">
           {b.text}
         </pre>
       )
@@ -109,8 +145,8 @@ function Preview({ preview }: { preview: TemplatePreviewDTO }) {
         </div>
       )}
       {preview.outline.length > 1 && (
-        <div className="flex flex-col gap-0.5 border-t border-line pt-2">
-          <div className="text-xs font-semibold uppercase tracking-wide text-sub">{tr('tpl.outline')}</div>
+        <div className="flex flex-col gap-0.5 pt-2">
+          <div className="text-xs font-medium text-sub">{tr('tpl.outline')}</div>
           {preview.outline.map((n, i) => (
             <div key={i} style={{ paddingLeft: `${n.depth * 14}px` }} className="flex items-baseline gap-1.5 text-[12px] text-ink">
               <span className="flex shrink-0 self-center">{n.icon || <KindIcon kind={n.kind} size={13} className="text-sub" />}</span>
@@ -184,8 +220,10 @@ export function TemplateGalleryModal({
         (!q || t.name.toLowerCase().includes(q) || (t.description ?? '').toLowerCase().includes(q)),
     )
   }, [list, category, source, query])
-  const selected = list.find((t) => t.id === selectedId) ?? null
-  const preview = useTemplatePreview(wsId, step === 'pick' ? selectedId : null)
+  const groups = TEMPLATE_CATEGORIES.map((c) => ({ c, items: filtered.filter((t) => t.category === c) })).filter((g) => g.items.length)
+  // One is always chosen, so that the preview shows what a template is from the start.
+  const selected = (step === 'fill' ? list : filtered).find((t) => t.id === selectedId) ?? (step === 'pick' ? groups[0]?.items[0] : undefined) ?? null
+  const preview = useTemplatePreview(wsId, step === 'pick' ? (selected?.id ?? null) : null)
 
   const pick = (t: TemplateDTO) => {
     setSelectedId(t.id)
@@ -194,6 +232,7 @@ export function TemplateGalleryModal({
 
   const toFill = () => {
     if (!selected) return
+    setSelectedId(selected.id)
     setInputs(Object.fromEntries(selected.inputs.map((i) => [i.name, i.default])))
     setTitle('')
     setError(null)
@@ -246,11 +285,12 @@ export function TemplateGalleryModal({
     )
   }
 
-  const badge = (t: TemplateDTO) =>
-    t.builtin ? tr('tpl.badge.builtin') : t.scope === 'private' ? tr('tpl.badge.private') : tr('tpl.badge.shared')
+  /** Whose it is, said of the ones people saved; the rest came with the app. */
+  const line = (t: TemplateDTO) =>
+    [t.builtin ? '' : tr(t.scope === 'private' ? 'tpl.badge.private' : 'tpl.badge.shared'), t.description].filter(Boolean).join(' · ')
 
   const card = (t: TemplateDTO) => {
-    const isSel = selectedId === t.id
+    const isSel = selected?.id === t.id
     const confirming = pendingDelete === t.id
     return (
       <div
@@ -268,22 +308,16 @@ export function TemplateGalleryModal({
             setStep('fill')
           }}
           data-template-id={t.id}
-          className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+          aria-pressed={isSel}
+          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         >
-          <span className="mt-0.5 shrink-0 text-[17px] leading-none">{t.icon || <FileTextIcon size={17} className="text-sub" />}</span>
+          <TemplateGlyph t={t} />
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5">
-              <span className="truncate text-sm text-ink">{t.name}</span>
-              {t.kind === 'structure' && (
-                <span className="shrink-0 rounded bg-hover px-1 text-xs text-sub">
-                  {tr('tpl.pages', { count: t.pageCount })}
-                </span>
-              )}
+            <span className="flex items-baseline gap-2">
+              <span className="truncate text-sm font-medium text-ink">{t.name}</span>
+              {t.pageCount > 1 && <span className="ml-auto shrink-0 text-xs text-sub">{tr('tpl.pages', { count: t.pageCount })}</span>}
             </span>
-            <span className="mt-0.5 flex items-center gap-1.5 text-xs text-sub">
-              <span className="shrink-0">{badge(t)}</span>
-              {t.description && <span className="truncate">· {t.description}</span>}
-            </span>
+            {line(t) && <span className="block truncate text-xs leading-5 text-sub">{line(t)}</span>}
           </span>
         </button>
         {!t.builtin &&
@@ -321,14 +355,14 @@ export function TemplateGalleryModal({
   }
 
   const chip = (active: boolean) =>
-    `rounded-full px-2.5 py-1 text-[12px] transition-colors duration-150 ${
-      active ? 'bg-accent text-white' : 'text-sub hover:bg-hover hover:text-ink'
+    `nd-tap rounded-md px-2.5 py-1 text-[0.8125rem] transition-colors duration-150 ${
+      active ? 'bg-active font-medium text-ink' : 'text-sub hover:bg-hover hover:text-ink'
     }`
 
   const fillStep = selected && (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <span className="text-[19px] leading-none">{selected.icon || <FileTextIcon size={19} className="text-sub" />}</span>
+        <TemplateGlyph t={selected} />
         <span className="text-sm font-medium text-ink">{tr('tpl.fillTitle', { name: selected.name })}</span>
       </div>
       <div className="flex flex-col gap-1">
@@ -347,7 +381,7 @@ export function TemplateGalleryModal({
             }
           }}
           placeholder={tr('tpl.titlePlaceholder')}
-          className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+          className="nd-field w-full"
         />
       </div>
       {selected.withDate && (
@@ -360,12 +394,12 @@ export function TemplateGalleryModal({
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="rounded-md border border-line bg-transparent px-2 py-1 text-sm text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+            className="nd-field"
           />
         </div>
       )}
       {selected.inputs.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-md border border-line p-3">
+        <div className="flex flex-col gap-2">
           <p className="text-xs text-sub">{tr('tpl.inputsHint')}</p>
           {selected.inputs.map((inp, i) => (
             <div key={inp.name} className="flex flex-col gap-1">
@@ -383,7 +417,7 @@ export function TemplateGalleryModal({
                   }
                 }}
                 placeholder={inp.default}
-                className="w-full rounded-md border border-line bg-transparent px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                className="nd-field w-full"
               />
             </div>
           ))}
@@ -404,21 +438,26 @@ export function TemplateGalleryModal({
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex min-w-[12rem] flex-1 items-center gap-1.5 rounded-md border border-line px-2 py-1 focus-within:ring-1 focus-within:ring-accent">
+              <label className="nd-field flex min-w-[12rem] flex-1 items-center gap-2">
                 <SearchIcon size={14} />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                    e.preventDefault()
+                    toFill()
+                  }}
                   placeholder={tr('tpl.search')}
                   aria-label={tr('tpl.search')}
                   className="w-full bg-transparent text-sm text-ink placeholder:text-sub focus:outline-none"
                 />
-              </div>
+              </label>
               <select
                 value={source}
                 onChange={(e) => setSource(e.target.value as Source)}
                 aria-label={tr('tpl.src.all')}
-                className="rounded-md border border-line bg-app px-2 py-1 text-[12px] text-ink"
+                className="nd-field"
               >
                 {SOURCES.map((s) => (
                   <option key={s} value={s}>
@@ -430,7 +469,7 @@ export function TemplateGalleryModal({
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={importTpl.isPending}
-                className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[12px] text-sub hover:bg-hover hover:text-ink disabled:opacity-50"
+                className="nd-btn"
               >
                 {importTpl.isPending ? <Spinner size={12} /> : <UploadIcon size={13} />}
                 {tr('tpl.import')}
@@ -461,16 +500,21 @@ export function TemplateGalleryModal({
               ))}
             </div>
             <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-              <div className="nd-scroll flex max-h-[22rem] flex-col gap-0.5">
+              <div className="nd-scroll flex max-h-[22rem] flex-col gap-0.5 md:h-[26rem] md:max-h-[calc(100dvh-20rem)]">
                 {filtered.length === 0 ? (
                   <p className="px-2.5 py-3 text-[12px] text-sub">
                     {list.some((t) => !t.builtin) || source !== 'mine' ? tr('tpl.empty') : tr('templates.mineEmpty')}
                   </p>
                 ) : (
-                  filtered.map(card)
+                  groups.map(({ c, items }) => (
+                    <section key={c} className="flex flex-col gap-0.5 pb-2">
+                      {category === 'all' && <h3 className="px-2.5 pb-0.5 pt-1.5 text-xs font-medium text-sub">{tr(`tpl.cat.${c}` as TKey)}</h3>}
+                      {items.map(card)}
+                    </section>
+                  ))
                 )}
               </div>
-              <div className="max-h-[22rem] min-h-[10rem] overflow-y-auto rounded-md border border-line p-3">
+              <div className="nd-scroll max-h-[22rem] min-h-[10rem] rounded-lg bg-hover px-4 py-3.5 md:h-[26rem] md:max-h-[calc(100dvh-20rem)]">
                 {!selected ? (
                   <p className="text-[12px] text-sub">{tr('tpl.pickHint')}</p>
                 ) : preview.isLoading ? (
@@ -494,7 +538,7 @@ export function TemplateGalleryModal({
             <button
               type="button"
               onClick={() => triggerDownload(templateExportUrl(wsId, selected.id))}
-              className="mr-auto flex items-center gap-1 rounded-md px-2 py-1.5 text-[12px] text-sub hover:bg-hover hover:text-ink"
+              className="nd-btn nd-btn-quiet mr-auto"
             >
               <DownloadIcon size={13} />
               {tr('tpl.export')}
@@ -503,7 +547,7 @@ export function TemplateGalleryModal({
           <button
             type="button"
             onClick={step === 'fill' ? () => setStep('pick') : onClose}
-            className="rounded-md border border-line px-3 py-1.5 text-sm text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
+            className="nd-btn"
           >
             {step === 'fill' ? tr('tpl.back') : tr('common.cancel')}
           </button>
@@ -512,7 +556,7 @@ export function TemplateGalleryModal({
               type="button"
               onClick={toFill}
               disabled={!selected}
-              className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
+              className="nd-btn nd-btn-primary"
             >
               {tr('tpl.use')}
             </button>
@@ -521,7 +565,7 @@ export function TemplateGalleryModal({
               type="button"
               onClick={submit}
               disabled={!selected || create.isPending}
-              className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
+              className="nd-btn nd-btn-primary"
             >
               {create.isPending && <Spinner size={14} />}
               {tr('common.create')}

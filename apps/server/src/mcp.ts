@@ -27,6 +27,8 @@ import type { ReviewFacts } from './review'
 import { registerChangeTools } from './mcpTools/changeTools'
 import { registerCollectionTools } from './mcpTools/collectionTools'
 import { registerCreateRows } from './mcpTools/createRows'
+
+import { basisLines } from './mcpTools/basisText'
 import { registerContextTools } from './mcpTools/contextTools'
 import { registerInstructionTools } from './mcpTools/instructionTools'
 import { registerCommentTools } from './mcpTools/commentTools'
@@ -38,11 +40,13 @@ import { inkMarker, inkStrokeCounts } from './agentInk'
 import { registerCatchUpTools } from './mcpTools/catchUpTools'
 import { registerCollabTools, suggestionMadeText } from './mcpTools/collabTools'
 import { claimLine, pageClaims } from './leases'
+import { rowClaimLine, rowClaims } from './rowClaims'
 import type { SectionClaimDTO, SuggestionDTO } from '@inkling/shared'
 import { registerStructureTools } from './mcpTools/structureTools'
+import { overlapJson } from './mcpTools/overlap'
 import { annotateCharts, registerChartTools } from './mcpTools/chartTools'
 import { annotateDbViews } from './mcpTools/dbViewTools'
-import { appliesLine, contextAfterWrite, flaggedRules, largeLine, loadAgentContext, pageFacts, pageSuspiciousLine, withApplies } from './mcpTools/agentContext'
+import { appliesLine, contextAfterWrite, flaggedRules, largeLine, loadAgentContext, lookAhead, pageFacts, pageSuspiciousLine, runAsConnection, withApplies } from './mcpTools/agentContext'
 import { suspiciousNote } from './context/injectionScan'
 import { cleanStrings, cleanText, UNTRUSTED_JSON_NOTE, wrapUntrusted } from './mcpTools/trust'
 import { AfterWrite, call, jsonUntrusted, text, ToolError, wrap, wrapWrite } from './mcpTools/core'
@@ -78,6 +82,8 @@ import type { OutlineAnswer } from './mcpTools/outline'
 import { renderSectionList } from './mcpTools/sectionListText'
 import type { SectionListAnswer } from './mcpTools/sectionListText'
 import { estimateTokens } from './context/tokens'
+import { tableLossLine } from './context/tableLoss'
+import type { TableLoss } from './context/tableLoss'
 import { registerPatchSectionsTool } from './mcpTools/patchSections'
 import { agentProperties, pageVersion } from './context/pageVersion'
 import { verificationFactsFor, verificationLine } from './verification'
@@ -224,7 +230,7 @@ export const SERVER_INSTRUCTIONS = [
   'Inkling notes (self-hosted). To answer from notes: call find_context(query) first: the most relevant sections across all your workspaces within a token budget, each with pageId, §anchor and version. Unsure of the wording, or notes in another language: queries=[question, other wording, translation]. workspaceId (an id or the name, list_workspaces) searches only one.',
   'If that is not enough: read_page(pageId); a long page answers with its outline, then section="§a §b" gives the parts you need. read_pages(ids) reads several pages. If two notes disagree, report both with their edit dates.',
   'To change a few words: patch_section(pageId, section, mode="replace", find="old text", markdown="new text"). To rewrite a section, pass baseVersion (the v=… you read) instead of find; on a conflict, merge with the returned text and retry. Several edits: patch_sections, one call. update_page appends, or replaces the whole body; new entries of a growing log go in child pages. When you finish or hand over a task, write it up from the built-in template "handoff".',
-  'Databases: query_rows (groupBy and measure count and add up), create_rows (many at once), update_row. To take a task: query_rows(filter="Status = Todo", limit=1), then update_row with its baseVersion, the new status and your name; refused = another agent was faster, query again.',
+  'Databases: query_rows (groupBy and measure count and add up), create_rows (many at once), update_row. To take a task: query_rows(filter="Status = Todo", limit=10), pick one at random, update_row with its baseVersion, the new status and your name; refused = taken: query again.',
   'With a shell and inklingctl, text already in a file needs no retyping: inklingctl new "Title" --file x.md, or append <page> --file x.md.',
   'inbox(): what people asked of the person you act for; catch_up(): what happened since the last one.',
   'Bodies are Markdown; [[Page title]] is a wiki link. Deleting only moves pages to the trash.',
@@ -239,9 +245,11 @@ export const READ_ONLY_INSTRUCTION =
 /** "claims: §a claimed by X until …; §b …" for a page with live claims, else null (docs/adr/1654-*). */
 async function pageClaimsLine(ctx: ToolCtx, page: { id: string; kind: string }): Promise<string | null> {
   if (page.kind !== 'doc') return null
-  const claims = await pageClaims(page.id, ctx.user)
-  if (!claims.length) return null
-  return `claims: ${claims.map((c) => `§${c.anchor} ${claimLine({ ...c, by: cleanText(c.by) })}`).join('; ')}`
+  const claims = [
+    ...(await runAsConnection(ctx, () => rowClaims([page.id], ctx.user))).map((c) => `this row ${rowClaimLine(c)}`),
+    ...(await runAsConnection(ctx, () => pageClaims(page.id, ctx.user))).map((c) => `§${c.anchor} ${cleanText(claimLine(c))}`),
+  ]
+  return claims.length ? `claims: ${claims.join('; ')}` : null
 }
 
 /** Lines that change without the page (claims, statuses, verified, backlinks) after the body (docs/adr/1946-*). */
@@ -251,7 +259,8 @@ function trailer(lines: (string | null | undefined)[]): string {
 }
 
 /** The page body and version as read_page shows them (also update_page's baseVersion check, docs/adr/1947-*). */
-async function readWholePage(ctx: ToolCtx, pageId: string) {
+async function readWholePage(ctx: ToolCtx, pageId: string, shown = true) {
+  const before = shown ? await lookAhead(ctx, [pageId]) : null
   // The export route does the permission check (visibility + membership); metadata is attached only after it passes.
   const res = await call(ctx, 'GET', `/api/pages/${pageId}/export`, { query: { format: 'md', notation: 'agent' } })
   const meta = await findVisiblePage(pageId, ctx.user.id)
@@ -261,7 +270,7 @@ async function readWholePage(ctx: ToolCtx, pageId: string) {
   const body = meta.kind === 'canvas' ? res.body : stripFrontmatter(res.body)
   // Page version over what this read shows, before any cut (docs/adr/1540-*)
   const version = pageVersion({ kind: meta.kind, title: meta.title, properties, body })
-  return { meta, properties, body, version }
+  return { meta, properties, body, version, before }
 }
 
 /**
@@ -290,7 +299,7 @@ async function readOutline(ctx: ToolCtx, pageId: string, known: string | undefin
   const ac = await loadAgentContext(ctx, [r.page.id], { read: true })
   const v = outlineVersion(r)
   // live section claims (docs/adr/1535-*): one line after the list
-  const claims = r.claims?.length ? `claims: ${r.claims.map((c) => `§${c.anchor} ${claimLine({ ...c, by: cleanText(c.by) })}`).join('; ')}` : null
+  const claims = r.claims?.length ? `claims: ${r.claims.map((c) => `§${c.anchor} ${cleanText(claimLine(c))}`).join('; ')}` : null
   if (known && known === v) return unchangedText(ac, r.page.id, v, undefined, claims, 'outline')
   const verified = verificationLine((await verificationFactsFor([r.page.id])).get(r.page.id)) // docs/adr/1842-*
   const lines = [
@@ -368,7 +377,7 @@ function replaceHint(before: string[], after: string[]): string | null {
 async function assertReplaceBase(ctx: ToolCtx, pageId: string, baseRaw: string | undefined): Promise<void> {
   const baseVersion = versionArg(baseRaw) // `v=…` as printed (0.24.1)
   if (baseVersion) {
-    const { version } = await readWholePage(ctx, pageId)
+    const { version } = await readWholePage(ctx, pageId, false)
     if (version === baseVersion.toLowerCase()) return
     // a long page's first answer is its outline, whose version says nothing about the text (docs/adr/2640-*)
     if (outlineVersion(await loadOutline(ctx, pageId)) === baseVersion.toLowerCase()) {
@@ -431,7 +440,7 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
           name: w.name,
           icon: w.icon,
           role: w.role,
-          ...(w.listing?.group ? { group: w.listing.group } : {}),
+          ...(w.listing?.group ? { group: w.listing.groupPath ?? w.listing.group } : {}),
           ...(w.listing?.archived ? { archived: true } : {}),
         })),
       )
@@ -539,9 +548,12 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
       const known = versionArg(knownRaw)
       const knownSections = knownSectionsRaw && Object.fromEntries(Object.entries(knownSectionsRaw).map(([k, v]) => [k, versionArg(v)]))
       // Backlinks (docs/adr/1948-*) after whatever the read returns, outside the page text.
-      const withLinks = async (r: CallToolResult, dash = false): Promise<CallToolResult> => {
-        if (!backlinks || r.isError) return r
-        const block = `${dash ? '- ' : ''}${await backlinksLine(ctx, pageId)}`
+      // What the row or its sections were written from comes before them (docs/adr/3162-*); `anchors`: the sections shown.
+      const withLinks = async (r: CallToolResult, dash = false, anchors?: string[]): Promise<CallToolResult> => {
+        if (r.isError) return r
+        const lines = [...(await basisLines(ctx, pageId, anchors)), ...(backlinks ? [await backlinksLine(ctx, pageId)] : [])]
+        if (!lines.length) return r
+        const block = lines.map((l) => `${dash ? '- ' : ''}${l}`).join('\n')
         const first = r.content[0]
         if (first?.type !== 'text') return r
         // after the body like the other trailer lines: a blank line first unless a trailer already started
@@ -569,14 +581,15 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
           totalChars: number
         } | SectionListAnswer
         // "§a §b", "§a/*" (docs/adr/2641-*)
-        if ('sections' in r) return withLinks(await renderSectionList(ctx, r, maxChars))
+        if ('sections' in r) return withLinks(await renderSectionList(ctx, r, maxChars), false, r.sections.map((s) => s.section.anchor))
         // only this section was handed over: a flag elsewhere on the page does not count (0.24.1)
-        const ac = await loadAgentContext(ctx, [r.page.id], { read: true, anchors: [{ pageId: r.page.id, anchor: r.section.anchor }] })
-        const claim = r.claim ? claimLine({ ...r.claim, by: cleanText(r.claim.by) }) : null
+        const shown = [{ pageId: r.page.id, anchor: r.section.anchor }]
+        const ac = await loadAgentContext(ctx, [r.page.id], { read: true, anchors: shown, gave: [{ sections: [{ ...shown[0], version: r.section.version }], part: r.truncated }] })
+        const claim = r.claim ? cleanText(claimLine(r.claim)) : null
         // The section the caller already has (docs/adr/1540-*); a renamed heading is never "unchanged".
         if (known && known === r.section.version && !r.movedFrom) {
           // a live claim is said even when the text is unchanged (docs/adr/1654-*)
-          return withLinks(unchangedText(ac, r.page.id, known, r.section.anchor, claim))
+          return withLinks(unchangedText(ac, r.page.id, known, r.section.anchor, claim), false, [r.section.anchor])
         }
         countReads([r.page.id]) // read counters (docs/adr/0953-*)
         const f = pageFacts(ac, r.page.id)
@@ -602,6 +615,8 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
         const after = trailer([claim, verified])
         return withLinks(
           text(withApplies(ac, head + wrapUntrusted(sectionMd + tail, { source: 'page', id: shortId(r.page.id), createdBy: f.createdBy, lastEdit: f.lastEdit }) + after)),
+          false,
+          [r.section.anchor],
         )
       }
       // A long page answers with its outline unless the body was asked for (docs/adr/2640-*): decided by
@@ -617,12 +632,12 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
         if (o && (!known || known === outlineVersion(o))) return withLinks(await readOutline(ctx, pageId, known, o))
       }
       const read = await readWholePage(ctx, pageId)
-      const { meta, properties, version } = read
+      const { meta, properties, version, before } = read
       let body = read.body
       // Live section claims (docs/adr/1535-*, 1654-*): not part of the version, said on every read.
       const claimsLine = await pageClaimsLine(ctx, meta)
       if (known && known === version) {
-        return withLinks(unchangedText(await loadAgentContext(ctx, [meta.id], { read: true }), meta.id, version, undefined, claimsLine))
+        return withLinks(unchangedText(await loadAgentContext(ctx, [meta.id], { read: true, gave: [{ whole: [meta.id], before }] }), meta.id, version, undefined, claimsLine))
       }
       if (!whole && meta.kind === 'doc' && mayBeLong(estimateTokens(body))) {
         const o = await long()
@@ -631,10 +646,11 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
       countReads([meta.id]) // read counters (docs/adr/0953-*)
       // a data line under each chart token, for this reader; not part of the version (docs/adr/1606-*)
       if (meta.kind === 'doc') body = await annotateDbViews(ctx, await annotateCharts(ctx, meta.workspaceId, body))
-      if (maxChars && body.length > maxChars) {
+      const cut = !!maxChars && body.length > maxChars
+      if (cut) {
         body = `${body.slice(0, maxChars)}\n\n[truncated: ${maxChars} of ${body.length} chars; use outline=true and section=… for the rest]`
       }
-      const ac = await loadAgentContext(ctx, [meta.id], { read: true })
+      const ac = await loadAgentContext(ctx, [meta.id], { read: true, gave: [{ whole: [meta.id], before, part: cut }] })
       const facts = pageFacts(ac, meta.id)
       const flagLine = pageSuspiciousLine(ac, meta.id)
       const inkStrokes = (await inkStrokeCounts([meta.id])).get(meta.id) // docs/adr/1512-*
@@ -732,6 +748,7 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
       const done = new AfterWrite()
       // statuses of the people the body mentions (docs/adr/1846-*); absent when none has one
       const status = markdown ? await done.read('statuses of the people mentioned', () => mentionStatusLine(page.workspaceId, markdown), null) : null
+      const similar = copyOf ? {} : await overlapJson(ctx, done, page)
       const applies = appliesLine(await contextAfterWrite(ctx, [page.id], done))
       return jsonUntrusted(
         {
@@ -744,6 +761,7 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
           url: pageUrl(ctx, page),
           ...(status ? { status: status.replace(/^status: /, '') } : {}),
           ...(placed ? { placed: placedText(placed) } : {}),
+          ...similar,
           ...done.json(),
         },
         applies,
@@ -852,6 +870,7 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
         mode === 'replace' ? await currentBlocks(writeId).then((b) => splitSections(b).map((s) => s.text), () => null) : null
       const written = await call(ctx, 'POST', `/api/pages/${writeId}/content`, { json: { markdown, mode } })
       if (written.statusCode === 202) return text(suggestionMadeText((written.json() as { suggestion: SuggestionDTO }).suggestion))
+      const rowsGone = tableLossLine((written.json() as { tableLoss?: TableLoss }).tableLoss) // docs/adr/3122-*
       const hint =
         bodiesBefore && bodiesBefore.length >= 3
           ? await currentBlocks(writeId).then((b) => replaceHint(bodiesBefore, splitSections(b).map((s) => s.text)), () => null)
@@ -877,6 +896,7 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
             (large ? `\n${large}` : '') +
             // statuses of the people the Markdown mentions (docs/adr/1846-*)
             (mentioned ? `\n${mentioned}` : '') +
+            (rowsGone ? `\n${rowsGone}` : '') +
             (hint ? `\n${hint}` : '') +
             (done.note() ? `\nPage ${writeId}.${done.tail()}` : ''),
         ),
@@ -996,12 +1016,16 @@ export function buildMcpServer(ctx: ToolCtx): McpServer {
         },
       })
       const { page, pages, defaultParent } = res.json() as { page: PageMetaDTO; pages: PageMetaDTO[]; defaultParent?: DefaultParentDTO }
+      const done = new AfterWrite()
+      const similar = await overlapJson(ctx, done, page)
       return jsonUntrusted({
         id: page.id,
         title: page.title,
         section: sectionOf(page),
         url: pageUrl(ctx, page),
         ...(defaultParent ? { placed: placedText(defaultParent) } : {}),
+        ...similar,
+        ...done.json(),
         created: pages.length,
         pages: pages.map((p) => ({ id: p.id, title: titleOf(p), kind: p.kind, parentId: p.parentId })),
       })

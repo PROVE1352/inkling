@@ -4,6 +4,7 @@ import { ApiError, useMarkReviewed, useMe, useMembers, usePageReview, useSetLivi
 import { fmtDate, useT } from '../i18n'
 import { CheckIcon } from './Icons'
 import { Spinner } from './Spinner'
+import { Button } from './ui/Button'
 
 // Document owner + last review (docs/adr/0951-*), shown in the right panel. Any member who can see
 // the page may set the owner and mark it reviewed; reminders come from the workspace review
@@ -37,9 +38,9 @@ export function PageReviewCard({
   const options = page.scope === 'private' ? (members.data ?? []).filter((m) => m.id === me.data?.id) : (members.data ?? [])
 
   return (
-    <div className="flex flex-col gap-2 text-sm">
+    <div className="flex flex-col gap-1.5 px-2 text-[0.8125rem]">
       <label className="flex items-center gap-2">
-        <span className="w-20 shrink-0 text-xs text-sub">{t('review.owner')}</span>
+        <span className="w-20 shrink-0 text-sub">{t('review.owner')}</span>
         <select
           value={r.owner?.id ?? ''}
           disabled={readOnly || setOwner.isPending}
@@ -48,7 +49,7 @@ export function PageReviewCard({
             setError(null)
             setOwner.mutate(e.target.value || null, { onError: onErr })
           }}
-          className="min-w-0 flex-1 rounded-md border border-line bg-app px-1.5 py-1 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="nd-field min-w-0 flex-1 px-2! text-[0.8125rem]!"
         >
           <option value="">{t('review.noOwner')}</option>
           {options.map((m) => (
@@ -59,33 +60,33 @@ export function PageReviewCard({
           {r.owner && !options.some((m) => m.id === r.owner?.id) && <option value={r.owner.id}>{r.owner.name}</option>}
         </select>
       </label>
-      <div className="flex items-center gap-2">
-        <span className="w-20 shrink-0 text-xs text-sub">{t('review.reviewed')}</span>
-        <span className="min-w-0 flex-1 truncate text-xs text-ink">
+      <div className="flex min-h-7 items-center gap-2">
+        <span className="w-20 shrink-0 text-sub">{t('review.reviewed')}</span>
+        <span className="min-w-0 flex-1 truncate text-ink">
           {r.reviewedAt
             ? t('review.reviewedBy', { date: fmtDate(r.reviewedAt), name: r.reviewedBy?.name ?? '—' })
             : t('review.neverReviewed')}
         </span>
       </div>
       {r.dueOn && (
-        <div className="flex items-center gap-2">
-          <span className="w-20 shrink-0 text-xs text-sub">{t('review.next')}</span>
-          <span className={`text-xs ${r.stale ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-ink'}`}>
+        <div className="flex min-h-7 items-center gap-2">
+          <span className="w-20 shrink-0 text-sub">{t('review.next')}</span>
+          <span className={`${r.stale ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-ink'}`}>
             {r.stale ? t('review.staleSince', { date: r.dueOn }) : r.dueOn}
           </span>
         </div>
       )}
       {r.priority && (
-        <div className="flex items-center gap-2">
-          <span className="w-20 shrink-0 text-xs text-sub">{t('review.priorityLabel')}</span>
-          <span className="text-xs text-ink" title={t('review.priorityTitle', { date: r.priority.computedOn })}>
+        <div className="flex min-h-7 items-center gap-2">
+          <span className="w-20 shrink-0 text-sub">{t('review.priorityLabel')}</span>
+          <span className="text-ink" title={t('review.priorityTitle', { date: r.priority.computedOn })}>
             {t('review.priorityLine', { p: `${Math.round(r.priority.pStale * 100)}%`, count: r.priority.reads30 })}
           </span>
         </div>
       )}
       {r.intervalDays != null && page.kind === 'doc' && (
         <label className="flex items-center gap-2">
-          <span className="w-20 shrink-0 text-xs text-sub">{t('review.livingLabel')}</span>
+          <span className="w-20 shrink-0 text-sub">{t('review.livingLabel')}</span>
           <select
             value={r.livingOverride === null ? 'auto' : r.livingOverride ? 'yes' : 'no'}
             disabled={readOnly || living.isPending}
@@ -95,7 +96,7 @@ export function PageReviewCard({
               const v = e.target.value
               living.mutate(v === 'auto' ? null : v === 'yes', { onError: onErr })
             }}
-            className="min-w-0 flex-1 rounded-md border border-line bg-app px-1.5 py-1 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="nd-field min-w-0 flex-1 px-2! text-[0.8125rem]!"
           >
             <option value="auto">
               {t('review.livingAuto', { state: r.priority?.living ? t('review.livingYes') : t('review.livingNo') })}
@@ -106,17 +107,17 @@ export function PageReviewCard({
         </label>
       )}
       {page.kind !== 'folder' && (
-        <button
-          type="button"
-          disabled={mark.isPending}
+        <Button
+          size="sm"
+          busy={mark.isPending}
+          icon={<CheckIcon size={14} />}
           onClick={() => {
             setError(null)
             mark.mutate(undefined, { onError: onErr })
           }}
-          className="flex items-center justify-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-50"
         >
-          {mark.isPending ? <Spinner size={12} /> : <CheckIcon size={13} />} {t('review.markReviewed')}
-        </button>
+          {t('review.markReviewed')}
+        </Button>
       )}
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>

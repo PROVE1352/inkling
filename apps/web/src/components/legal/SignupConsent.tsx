@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
 import { Spinner } from '../Spinner'
+import { Notice } from '../ui/Notice'
 import { ConsentItems } from './ConsentItems'
 import { CONSENT_REQUIRED_EVENT, DOC_PATH, useLegal, useLegalMode } from './legalApi'
 import { signupAgreementParts, signupSubmitKey } from './signupAgreement'
@@ -75,9 +76,7 @@ export function SignupConsent({ onChange }: { onChange: (state: SignupConsentSta
   }
   if (!legal.data) {
     return (
-      <p role="alert" className="text-xs text-red-600">
-        {t('legal.loadFailed')}
-      </p>
+      <Notice tone="danger">{t('legal.loadFailed')}</Notice>
     )
   }
   // signup.json without items and without a notice: nothing above the button (the line goes under it)
@@ -85,9 +84,7 @@ export function SignupConsent({ onChange }: { onChange: (state: SignupConsentSta
   return (
     <div className="flex flex-col gap-2">
       {changed && (
-        <p role="alert" className="text-xs text-red-600">
-          {t('legal.versionChanged')}
-        </p>
+        <Notice tone="danger">{t('legal.versionChanged')}</Notice>
       )}
       <ConsentItems
         legal={legal.data}

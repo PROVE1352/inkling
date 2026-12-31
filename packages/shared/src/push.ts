@@ -10,7 +10,7 @@ import { z } from 'zod'
  *  - assigned: task assignment, made owner of a page
  *  - reply:    replies in a thread I am in or follow
  *  - comment:  new comments on my pages and on pages I follow at "all"
- *  - approval: approval requests and their results
+ *  - approval: approval requests and their results, questions of my agents and what others answered (docs/adr/3070-*)
  *  - reminder: due dates and Later-list reminders
  *  - updates:  edits on pages I follow at "all", AI edit summaries
  */
@@ -36,6 +36,8 @@ export const PUSH_GROUP_OF_TYPE: Readonly<Record<string, PushKindGroup>> = {
   comment: 'comment',
   approval_request: 'approval',
   approval_result: 'approval',
+  agent_question: 'approval',
+  question_answer: 'approval',
   reminder: 'reminder',
   later_reminder: 'reminder',
   page_update: 'updates',
@@ -99,7 +101,7 @@ export type PushSubscribeInput = z.infer<typeof pushSubscribeSchema>
 export const pushUnsubscribeSchema = z.object({ endpoint: z.string().min(1).max(1024) })
 
 /** POST /api/push/test: one of my devices, or all of them. */
-export const pushTestSchema = z.object({ deviceId: z.uuid().optional() })
+export const pushTestSchema = z.object({ deviceId: z.uuid().toLowerCase().optional() })
 
 /**
  * What the service worker gets (JSON inside the encrypted message). Kept small: push services take

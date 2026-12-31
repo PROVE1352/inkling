@@ -3,7 +3,10 @@ import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, useLogout, useMe } from '../../api'
 import { getLocaleChoice, useT } from '../../i18n'
+import { AUTH_PANEL } from '../auth/AuthScreen'
 import { Spinner } from '../Spinner'
+import { Button } from '../ui/Button'
+import { Notice } from '../ui/Notice'
 import { InstanceBadge } from '../InstanceBadge'
 import { InstanceNotice } from '../InstanceNotice'
 import { AccountDeletionSlot, ACCOUNT_DELETION_READY } from './AccountDeletionSlot'
@@ -65,25 +68,23 @@ export function ConsentScreen() {
   }
 
   return (
-    <div className="flex min-h-full justify-center overflow-y-auto break-keep bg-app px-4 py-10">
+    <main className="nd-ground flex min-h-full justify-center overflow-y-auto break-keep px-3 py-10">
       <div className="w-full max-w-lg">
-        <div className="mb-5 flex flex-col items-center gap-2 text-center">
-          <img src="/icon.svg" alt="Inkling" className="h-10 w-10" />
+        <div className="mb-6 flex flex-col items-center gap-2 px-2 text-center">
+          <img src="/icon.svg" alt="" className="h-11 w-11" />
+          <h1 className="text-xl font-semibold text-ink">{t('legal.consentTitle')}</h1>
+          <p className="text-sm leading-relaxed text-sub">{t('legal.consentDesc')}</p>
           <InstanceBadge placement="auth" />
           <InstanceNotice placement="auth" />
-          <h1 className="text-lg font-semibold text-ink">{t('legal.consentTitle')}</h1>
-          <p className="text-xs leading-relaxed text-sub">{t('legal.consentDesc')}</p>
         </div>
 
-        <div className="flex flex-col gap-4 rounded-lg border border-line bg-app p-5">
+        <div className={AUTH_PANEL}>
           {legal.isLoading ? (
             <div className="flex justify-center py-6">
               <Spinner size={20} />
             </div>
           ) : !data ? (
-            <p role="alert" className="text-sm text-red-600">
-              {t('legal.loadFailed')}
-            </p>
+            <Notice tone="danger">{t('legal.loadFailed')}</Notice>
           ) : (
             <ConsentItems
               legal={data}
@@ -100,51 +101,34 @@ export function ConsentScreen() {
             />
           )}
 
-          {error && (
-            <p role="alert" className="text-xs text-red-600">
-              {error}
-            </p>
-          )}
+          {error && <Notice tone="danger">{error}</Notice>}
 
-          <button
-            type="button"
-            onClick={() => void agree()}
-            disabled={!ready || busy}
-            className="flex items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors duration-150 hover:opacity-90 disabled:opacity-60"
-          >
-            {busy && <Spinner size={16} className="border-white/40 border-t-white" />}
+          <Button variant="primary" busy={busy} disabled={!ready} onClick={() => void agree()}>
             {t('legal.agree')}
-          </button>
+          </Button>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs">
-            <button
-              type="button"
+          <div className="-mx-2 -mb-2 flex flex-wrap items-center justify-between gap-2">
+            <Button
+              variant="quiet"
               disabled={logout.isPending}
               onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}
-              className="rounded-md px-2 py-1 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
             >
               {t('legal.signOut')}
-            </button>
+            </Button>
             {ACCOUNT_DELETION_READY && (
-              <button
-                type="button"
-                aria-expanded={deleting}
-                onClick={() => setDeleting((v) => !v)}
-                className="rounded-md px-2 py-1 text-red-600 transition-colors duration-150 hover:bg-hover"
-              >
+              <Button variant="danger" aria-expanded={deleting} onClick={() => setDeleting((v) => !v)}>
                 {t('legal.deleteAccount')}
-              </button>
+              </Button>
             )}
           </div>
           {ACCOUNT_DELETION_READY && deleting && <AccountDeletionSlot onClose={() => setDeleting(false)} />}
         </div>
 
-        <div className="mt-5 flex flex-col items-center gap-3">
+        <div className="mt-6 flex flex-col items-center gap-2">
           <LegalLinks />
           <LegalLanguageSelect />
         </div>
       </div>
-    </div>
+    </main>
   )
 }
-

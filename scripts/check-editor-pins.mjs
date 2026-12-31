@@ -4,7 +4,8 @@
 //   2. pnpm-lock.yaml resolves exactly that one version for every @blocknote/* package;
 //   3. the BlockNote patch in pnpm-workspace.yaml is keyed to that version (otherwise pnpm
 //      silently stops applying it after a bump);
-//   4. prosemirror-view resolves to exactly one version, the one in the workspace override.
+//   4. prosemirror-view resolves to exactly one version, the one in the workspace override, and its
+//      patch is keyed to it (docs/adr/3149-*).
 // No dependencies: the lockfile is scanned line by line, not parsed as YAML.
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import path from 'node:path'
@@ -58,6 +59,8 @@ for (const [, name, version] of patchKeys) {
   if (version !== blocknote) errors.push(`patchedDependencies key ${name}@${version} does not match BlockNote ${blocknote}; the patch would no longer apply`)
 }
 const override = ws.match(/^\s+prosemirror-view:\s*"?([^"\s]+)"?/m)?.[1]
+const pmvPatch = ws.match(/^\s+"?prosemirror-view@([^":]+)"?:\s*patches\//m)?.[1]
+if (pmvPatch !== override) errors.push(`the prosemirror-view patch is for ${pmvPatch ?? 'no version'}, the override for ${override}; the patch would no longer apply`)
 const pmv = [...(resolved.get('prosemirror-view') ?? [])]
 if (!override) errors.push('pnpm-workspace.yaml has no prosemirror-view override')
 else if (pmv.length !== 1 || pmv[0] !== override) errors.push(`lockfile resolves prosemirror-view to [${pmv.join(', ')}], expected exactly ${override}`)

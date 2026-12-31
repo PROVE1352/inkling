@@ -6,6 +6,7 @@ import { useT, type TKey } from '../i18n'
 import type { SidebarCardSize } from '../lib/sidebarMenu'
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon } from '../components/Icons'
 import { playIntro, useCreateSample, useUpdateOnboarding } from './api'
+import { Button } from '../components/ui/Button'
 import { useFeatureOff } from '../components/quota/features'
 import { AI_CONNECT_HINT_TARGET, AI_CONNECT_PATH, shareHint } from './firstSteps'
 import { showHint } from './hint'
@@ -184,9 +185,8 @@ export function Checklist({
   const pct = total ? Math.round((done / total) * 100) : 0
   const box =
     variant === 'home'
-      ? 'w-full max-w-sm rounded-[var(--radius-lg)] border border-line bg-app p-4 text-left shadow-sm'
-      : 'mx-2 mb-2 flex min-h-0 flex-col rounded-[var(--radius-lg)] border border-line bg-app p-2 text-left'
-  const link = 'rounded-md px-1.5 py-1 text-xs text-sub transition-colors duration-150 hover:bg-hover hover:text-ink'
+      ? 'nd-panel w-full max-w-sm p-3! text-left'
+      : 'nd-panel mx-2 mb-2 flex min-h-0 flex-col text-left'
 
   return (
     <section
@@ -200,14 +200,14 @@ export function Checklist({
       style={sidebar && fit?.open && !storedFolded ? { maxHeight: `calc(${fit.height}px - 0.5rem)` } : undefined}
     >
       <div ref={headRef} className={sidebar ? 'shrink-0' : undefined}>
-      <div className="flex items-center gap-2">
+      <div className={`flex items-center gap-2 ${sidebar ? '' : 'px-2 pt-1'}`}>
         {variant === 'sidebar' ? (
           <button
             type="button"
             onClick={() => update.mutate({ collapsed: !folded })}
             aria-expanded={!folded}
             title={roomFolded ? t('getStarted.noRoom') : undefined}
-            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-sm font-medium text-ink hover:bg-hover"
+            className="nd-row font-medium"
           >
             {folded ? <ChevronRightIcon size={14} /> : <ChevronDownIcon size={14} />}
             <span id={`onb-title-${variant}`} className="truncate">
@@ -224,7 +224,7 @@ export function Checklist({
           </>
         )}
       </div>
-      <div className="mx-1 mt-1.5 h-1 overflow-hidden rounded-full bg-line" aria-hidden="true">
+      <div className="mx-2 my-1.5 h-1 overflow-hidden rounded-full bg-line" aria-hidden="true">
         <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
       </div>
       </div>
@@ -236,8 +236,8 @@ export function Checklist({
           style={roomFolded ? { maxHeight: 0, overflow: 'hidden', visibility: 'hidden' } : undefined}
           data-testid={sidebar ? 'onboarding-card-body' : undefined}
         >
-        <div ref={contentRef} className="pt-2">
-          <ul className="flex flex-col gap-0.5">
+        <div ref={contentRef} className="pt-1">
+          <ul>
             {items.map((i) => (
               <li key={i.id}>
                 <button
@@ -245,7 +245,7 @@ export function Checklist({
                   onClick={() => go(i.id)}
                   data-item={i.id}
                   data-done={i.done ? 'true' : 'false'}
-                  className="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm transition-colors duration-150 hover:bg-hover"
+                  className="nd-row"
                 >
                   <span
                     className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
@@ -263,33 +263,33 @@ export function Checklist({
               </li>
             ))}
           </ul>
-          {dto.checklist.complete && <p className="mt-1 px-1.5 text-xs text-sub">{t('getStarted.allDone')}</p>}
-          <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-line pt-2">
+          {dto.checklist.complete && <p className="mt-1 px-2 text-xs text-sub">{t('getStarted.allDone')}</p>}
+          <div className="mt-1 flex flex-wrap items-center">
             {canSample &&
               (samplePage ? (
-                <button type="button" className={link} onClick={() => navigate(`/w/${wsId}/p/${samplePage}`)} data-testid="onboarding-sample-open">
+                <Button size="sm" variant="quiet" onClick={() => navigate(`/w/${wsId}/p/${samplePage}`)} data-testid="onboarding-sample-open">
                   {t('getStarted.sampleOpen')}
-                </button>
+                </Button>
               ) : (
-                <button
-                  type="button"
-                  className={link}
+                <Button
+                  size="sm"
+                  variant="quiet"
                   onClick={makeSample}
                   disabled={sample.isPending}
                   title={t('getStarted.sampleHint')}
                   data-testid="onboarding-sample-create"
                 >
                   {t('getStarted.sampleCreate')}
-                </button>
+                </Button>
               ))}
-            <button type="button" className={link} onClick={playIntro} data-testid="onboarding-intro">
+            <Button size="sm" variant="quiet" onClick={playIntro} data-testid="onboarding-intro">
               {t('getStarted.watchIntro')}
-            </button>
-            <button type="button" className={`${link} ml-auto`} onClick={() => update.mutate({ dismissed: true })} data-testid="onboarding-dismiss">
+            </Button>
+            <Button size="sm" variant="quiet" className="ml-auto" onClick={() => update.mutate({ dismissed: true })} data-testid="onboarding-dismiss">
               {t('getStarted.dismiss')}
-            </button>
+            </Button>
           </div>
-          {failed && <p className="mt-1 px-1.5 text-xs text-red-600">{t('getStarted.sampleFailed')}</p>}
+          {failed && <p className="mt-1 px-2 text-xs text-red-600">{t('getStarted.sampleFailed')}</p>}
         </div>
         </div>
       )}

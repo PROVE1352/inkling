@@ -36,7 +36,7 @@ export function levelRank(level: PageAccessLevel | null | undefined): number {
 export const setPageAccessSchema = z
   .object({
     /** An account on this instance (from the candidates search or the list). */
-    userId: z.uuid().optional(),
+    userId: z.uuid().toLowerCase().optional(),
     /** Or an email address: an existing account is matched exactly; otherwise an invitation link is made. */
     email: z.email().max(320).optional(),
     level: z.enum(PAGE_ACCESS_LEVELS),
@@ -55,6 +55,8 @@ export interface PagePersonDTO {
   guest: boolean
   /** The row is on an ancestor (change it there); null = on this page. */
   inheritedFrom: { pageId: string; title: string } | null
+  /** Present (true) only when a limit keeps the page from them all the same (docs/adr/3012-*): on this page or above it. */
+  blocked?: true
 }
 
 /** An invitation for an address without an account yet. */
@@ -111,7 +113,7 @@ export interface WorkspaceGuestDTO {
 }
 
 /** POST /workspaces/:id/guests/remove */
-export const removeGuestsSchema = z.object({ userIds: z.array(z.uuid()).min(1).max(200) }).strict()
+export const removeGuestsSchema = z.object({ userIds: z.array(z.uuid().toLowerCase()).min(1).max(200) }).strict()
 
 /** GET /page-invites/:token (signed in) */
 export interface PageInvitePreviewDTO {

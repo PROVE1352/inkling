@@ -186,6 +186,8 @@ function compileCond(c: Cond, ctx: CompileCtx): SQL {
             : sql`(${p} IN ${memberIdsByName(String(val), ctx)})`
       return c.op === '=' ? match : sql`(NOT ${match})`
     }
+    case 'files':
+      return c.op === 'empty' ? sql`(jsonb_array_length(${arr(fid)}) = 0)` : sql`(jsonb_array_length(${arr(fid)}) > 0)`
     case 'relation': {
       // only links to rows the viewer can see count (hidden links are never revealed, ADR 0300)
       const linked = (match?: string) =>

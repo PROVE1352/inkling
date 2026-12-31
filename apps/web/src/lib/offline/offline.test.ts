@@ -6,8 +6,9 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import * as Y from 'yjs'
-import { createGate } from './gate'
+import { CheckUnavailable, createGate, GATE_RETRIES } from './gate'
 import { createPageCopy, recoveryState } from './pageCopy'
+import { _setStoreFactoryForTests, adoptUser, askWhenBack, deviceMe, noteServerAnswered, offlineStatus } from './runtime'
 import { createMemoryStore, hasPending, OfflineStoreError } from './store'
 
 const PROVIDER = { provider: true }
@@ -457,4 +458,104 @@ describe('F: another account on the same device', () => {
     await tab.copy.flush()
     assert.equal(await store.getDoc('alice', 'p'), null)
   })
+})
+
+describe('G: the server gives no answer about the page (ADR 3046)', () => {
+  const written = () => {
+    const doc = new Y.Doc()
+    frag(doc).insert(0, [para('written offline')])
+    return doc
+  }
+  const setup = (over = {}) => {
+    const said = []
+    const blocked = []
+    let answer = null
+    let asked = 0
+    const doc = written()
+    const gate = createGate({
+      doc,
+      copy: { pending: () => true, gen: () => null, localClients: () => new Set([doc.clientID]) },
+      check: async () => {
+        asked++
+        if (!answer) throw new CheckUnavailable('status 503')
+        return answer
+      },
+      sleep: () => new Promise((r) => setImmediate(r)),
+      onBlocked: (d) => void blocked.push(d.kind),
+      onUnanswered: (v) => void said.push(v),
+      waits: () => true,
+      ...over,
+    })
+    return { gate, said, blocked, asked: () => asked, answer: () => (answer = { kind: 'ok', gen: 0, canEdit: true, trashed: false, sv: Y.encodeStateVector(new Y.Doc()) }) }
+  }
+  const turns = async (n) => {
+    for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
+  }
+
+  it('an open page goes on asking, says so after three, and syncs at the first answer', async () => {
+    const g = setup()
+    let through = false
+    const done = g.gate().then(() => (through = true))
+    await turns(30)
+    assert.ok(g.asked() > GATE_RETRIES * 2, String(g.asked()))
+    assert.equal(through, false)
+    assert.deepEqual([g.said, g.blocked], [[true], []], 'nothing is given up')
+    g.answer()
+    await done
+    assert.deepEqual([g.said, g.blocked], [[true, false], []])
+  })
+
+  it('a new connection takes the question over: one sign-in, not two', async () => {
+    const g = setup()
+    let through = 0
+    for (let i = 0; i < 4; i++) {
+      void g.gate().then(() => through++)
+      await turns(3)
+    }
+    g.answer()
+    await turns(20)
+    assert.equal(through, 1)
+    assert.deepEqual(g.said, [true, false])
+  })
+
+  it('it stops when the page is let go or somebody else signs in', async () => {
+    let here = true
+    const g = setup({ waits: () => here })
+    const done = assert.rejects(g.gate(), /offline-gate:left/)
+    await turns(8)
+    here = false
+    await done
+    const n = g.asked()
+    await turns(8)
+    assert.equal(g.asked(), n)
+    assert.deepEqual(g.blocked, [])
+  })
+
+  it('without `waits` it gives up after three, as before', async () => {
+    const g = setup({ waits: undefined })
+    await assert.rejects(g.gate(), /offline-gate:retry/)
+    assert.equal(g.asked(), GATE_RETRIES)
+    assert.deepEqual(g.blocked, ['retry'])
+  })
+})
+
+it('started from stored data, the lists are asked for when the network is back, until there is an answer', async () => {
+  const store = createMemoryStore()
+  _setStoreFactoryForTests(async () => store)
+  await adoptUser({ id: 'u1' })
+  const target = new EventTarget()
+  let asked = 0
+  askWhenBack(() => void asked++, target, [0, 5, 10, 40])
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  target.dispatchEvent(new Event('online'))
+  await wait(60)
+  assert.equal(asked, 0, 'nothing came from the device')
+  assert.deepEqual(await deviceMe(), { id: 'u1' })
+  assert.equal(offlineStatus().fromDevice, true)
+  target.dispatchEvent(new Event('online'))
+  await wait(25)
+  assert.equal(asked, 3)
+  noteServerAnswered()
+  await wait(40)
+  assert.equal(asked, 3, 'answered: no more')
 })

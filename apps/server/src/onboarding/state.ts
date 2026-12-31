@@ -1,4 +1,5 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm'
+import { seesPageSql } from '../sight'
 import {
   ONBOARDING_CLIENT_EVENTS,
   ONBOARDING_ITEMS,
@@ -238,13 +239,13 @@ export async function serverFacts(userId: string, sampleIds: string[], want: Onb
   return out
 }
 
-/** Live sample roots by workspace (trashed or purged ones, or ones in a deleted workspace, are gone). */
-async function liveSamples(state: OnboardingState): Promise<Record<string, string>> {
+/** Live sample roots by workspace (trashed or purged ones, ones in a deleted workspace or limited to others since are gone). */
+async function liveSamples(state: OnboardingState, userId: string): Promise<Record<string, string>> {
   const entries = Object.entries(state.samples ?? {})
   if (entries.length === 0) return {}
   const rows = (await db.execute(sql`
     SELECT p.id, p.workspace_id AS "workspaceId" FROM pages p JOIN workspaces w ON w.id = p.workspace_id
-     WHERE p.id = ANY(${uuidArray(entries.map(([, s]) => s.root))}::uuid[]) AND p.deleted_at IS NULL AND w.deleted_at IS NULL
+     WHERE p.id = ANY(${uuidArray(entries.map(([, s]) => s.root))}::uuid[]) AND p.deleted_at IS NULL AND w.deleted_at IS NULL AND ${seesPageSql(sql`p`, userId)}
   `)) as unknown as { id: string; workspaceId: string }[]
   const live = new Set(rows.map((r) => `${r.workspaceId}:${r.id}`))
   const out: Record<string, string> = {}
@@ -308,7 +309,7 @@ export async function createSample(args: {
   auto?: boolean
 }): Promise<{ pageId: string; created: boolean }> {
   const { state } = await claimState(args.userId)
-  const existing = (await liveSamples(state))[args.workspaceId]
+  const existing = (await liveSamples(state, args.userId))[args.workspaceId]
   if (existing) return { pageId: existing, created: false }
   // One maker at a time per person and workspace (a double click, two tabs); a stale mark (a crash
   // in between) expires after a minute.
@@ -498,7 +499,7 @@ async function toDTO(user: { id: string; isAdmin: boolean }, state0: OnboardingS
   }
   const agentConnected = !!state.agentAt
   const audience = await audienceOf(user.id, user.isAdmin)
-  const samples = await liveSamples(state)
+  const samples = await liveSamples(state, user.id)
   if (audience === 'guest') {
     return { enabled: true, audience, intro: false, checklist: { show: false, collapsed: false, dismissed: true, complete: false, items: [] }, samples, agentConnected }
   }

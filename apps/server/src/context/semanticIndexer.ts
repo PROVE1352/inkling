@@ -22,6 +22,7 @@ import { EmbeddingError, embedTexts, embeddingHealth, inBackoff, recordFailure, 
 import type { SemanticConfig } from './semanticConfig'
 import { endpointLabel, semanticConfig } from './semanticConfig'
 import { bumpVectorEpoch, chunkEmbedText, chunkTextHash, cutChars, registerRejectedCount, TEXT_HASH_SQL } from './semantic'
+import { errorMessage } from '../errors'
 
 const IDLE_MS = 5_000
 const FULL_CHECK_MS = 5 * 60_000
@@ -169,7 +170,7 @@ export async function runSemanticIndexPass(
         return { embedded, more: true }
       }
       if (!(err instanceof EmbeddingError)) {
-        console.error('[inkling] semantic index pass failed', err instanceof Error ? err.message : err)
+        console.error('[inkling] semantic index pass failed', errorMessage(err))
       }
       return { embedded, more: true }
     }
@@ -267,7 +268,7 @@ export function startSemanticIndexer(log: (msg: string) => void = console.log): 
         if (idle) await sleep(IDLE_MS, ctrl.signal)
       } catch (err) {
         // database trouble: wait and try again; searches and saves are not affected
-        console.error('[inkling] semantic indexer error', err instanceof Error ? err.message : err)
+        console.error('[inkling] semantic indexer error', errorMessage(err))
         await sleep(30_000, ctrl.signal)
       }
     }

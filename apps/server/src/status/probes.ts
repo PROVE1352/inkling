@@ -24,6 +24,7 @@ import { isNewerRelease, releaseCheck, SERVER_VERSION } from '../version'
 import { dbPasswordWeakness, type DiskFact, type StatusFacts } from './evaluate'
 import { errorStats, restartStats } from './runtime'
 import { instanceStorageStatus } from '../quota/instance'
+import { strayFiles } from '../storedFiles'
 
 export const HEAVY_TTL_MS = 5 * 60 * 1000
 
@@ -99,7 +100,7 @@ export async function computeHeavyFacts(): Promise<HeavyFacts> {
     safe(async () => Number((await q<{ b: string }>(sql`SELECT pg_database_size(current_database())::bigint AS b`))[0]?.b ?? 0)),
     safe(async () => {
       const [r] = await q<{ b: string; n: number }>(sql`SELECT coalesce(sum(size), 0)::bigint AS b, count(*)::int AS n FROM files`)
-      return { bytes: Number(r?.b ?? 0), files: Number(r?.n ?? 0) }
+      return { bytes: Number(r?.b ?? 0), files: Number(r?.n ?? 0), stray: await safe(strayFiles) }
     }),
     safe(largePageCount),
     safe(countSecretsAtRest),

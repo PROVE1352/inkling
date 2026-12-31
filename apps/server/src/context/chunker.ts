@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { INLINE_IMAGE_TYPE } from '@inkling/shared'
 import { parseInternalHref, sectionLinkMarkdown } from '@inkling/shared/sectionLink'
 import { scanInjection } from './injectionScan'
 import type { AnyBlock } from '../md/convert'
@@ -96,6 +97,7 @@ function inlineText(inl: InlineLike): string {
   }
   if (typeof inl.text === 'string') return inl.text
   if (inl.type === 'mention') return `@${String(inl.props?.label ?? '')}`
+  if (inl.type === INLINE_IMAGE_TYPE) return `[image: ${String(inl.props?.name || 'image').replace(/[\r\n|]+/g, ' ')}]`
   return ''
 }
 
@@ -202,13 +204,15 @@ function blockLines(b: AnyBlock, indent: string, out: string[]): void {
 
 /** Blocks as light Markdown (what find_context returns and the change feed diffs). */
 export function blocksToLightMarkdown(blocks: AnyBlock[]): string {
+  return lightMarkdownInside(blocks).trim()
+}
+
+/** The same as it stands in the middle of a section: spaces at its ends are kept there. */
+export function lightMarkdownInside(blocks: AnyBlock[]): string {
   const out: string[] = []
   for (const b of blocks) blockLines(b, '', out)
   // Collapse runs of empty lines (empty paragraphs) to one
-  return out
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  return out.join('\n').replace(/\n{3,}/g, '\n\n')
 }
 
 // ---------------------------------------------------------------------------
@@ -310,6 +314,24 @@ export function cjkBigrams(text: string): string {
   return [...grams].join(' ')
 }
 
+/** A line that takes more than one part. */
+const isGiant = (line: string) => estimateTokens(line) + 1 > MAX_CHUNK_TOKENS
+/** ~4 chars per token for ASCII, 1 for CJK: a giant line is cut by a conservative character count. */
+const PIECE = MAX_CHUNK_TOKENS
+const splitsPair = (line: string, at: number) => /[\ud800-\udbff]/.test(line[at - 1] ?? '') && /[\udc00-\udfff]/.test(line[at] ?? '')
+
+/** The pieces of a giant line, never through the middle of a character. */
+function cutLine(line: string): string[] {
+  const out: string[] = []
+  for (let i = 0; i < line.length; ) {
+    let end = i + PIECE
+    if (splitsPair(line, end)) end--
+    out.push(line.slice(i, end))
+    i = end
+  }
+  return out
+}
+
 /** Split one section body into ≤ MAX_CHUNK_TOKENS parts at line boundaries (characters for a giant line). */
 function splitBody(text: string): string[] {
   if (estimateTokens(text) <= MAX_CHUNK_TOKENS) return [text]
@@ -323,11 +345,9 @@ function splitBody(text: string): string[] {
   }
   for (const line of text.split('\n')) {
     const lt = estimateTokens(line) + 1
-    if (lt > MAX_CHUNK_TOKENS) {
+    if (isGiant(line)) {
       push()
-      // ~4 chars per token for ASCII, 1 for CJK: cut by a conservative character count
-      const step = MAX_CHUNK_TOKENS
-      for (let i = 0; i < line.length; i += step) parts.push(line.slice(i, i + step))
+      parts.push(...cutLine(line))
       continue
     }
     if (bufTokens + lt > MAX_CHUNK_TOKENS) push()
@@ -337,6 +357,60 @@ function splitBody(text: string): string[] {
   push()
   return parts
 }
+
+/** Characters that `joinParts` hashes at most, after the first try (about 50 ms). */
+const MAX_JOIN_WORK = 8_000_000
+
+/**
+ * The body of a section from its index parts (docs/adr/2938-*). Between two parts stood a line break, or nothing when a
+ * giant line was cut there. A piece of such a line is known by its length, but another line can have that length too:
+ * the section's version tells which reading is the body. When none is (parts written before 2938 can have lost a
+ * character on a cut, a page over MAX_CHUNKS_PER_PAGE its end), every part is taken for lines of its own.
+ */
+export function joinParts(parts: readonly string[], headingPath: string, version: string): string {
+  const lines = parts.join('\n')
+  const cuts = parts.flatMap((p, i) => {
+    const next = parts[i + 1]
+    return next !== undefined && !p.includes('\n') && (p.length === PIECE || (p.length === PIECE - 1 && /^[\ud800-\udbff]/.test(next))) ? [i] : []
+  })
+  if (!cuts.length) return lines
+  const read = (breaks: number[]) => {
+    const glued = new Set(cuts.filter((c) => !breaks.includes(c)))
+    const text = parts.reduce((s, p, i) => s + (glued.has(i - 1) ? '' : '\n') + p)
+    return sectionVersion([headingPath], text) === version ? text : null
+  }
+  let tries = 1 + Math.floor(MAX_JOIN_WORK / lines.length)
+  // few line breaks are likelier than many
+  const choose = (from: number, count: number, breaks: number[]): string | null => {
+    if (count === 0) return tries-- > 0 ? read(breaks) : null
+    for (let i = from; i <= cuts.length - count && tries > 0; i++) {
+      const text = choose(i + 1, count - 1, [...breaks, cuts[i]])
+      if (text !== null) return text
+    }
+    return null
+  }
+  for (let count = 0; count <= cuts.length && tries > 0; count++) {
+    const text = choose(0, count, [])
+    if (text !== null) return text
+  }
+  return lines
+}
+
+/**
+ * Light text as the change log had it before docs/adr/2938-*: a line break at every cut of a giant line, also through
+ * a character, whose halves the database then kept as U+FFFD. Null when the text has no giant line.
+ */
+export function asLoggedInPieces(text: string): string | null {
+  const lines = text.split('\n')
+  if (!lines.some(isGiant)) return null
+  return lines
+    .flatMap((l) => (isGiant(l) ? Array.from({ length: Math.ceil(l.length / PIECE) }, (_, i) => l.slice(i * PIECE, (i + 1) * PIECE)) : l))
+    .map((l) => l.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '\ufffd'))
+    .join('\n')
+}
+
+/** A line that may be a piece of a longer one, in such a text. */
+export const mayBePiece = (line: string) => line.length === PIECE
 
 /** Token estimate of a section body as the index stores it: the sum over its parts. */
 export function sectionTokens(text: string): number {

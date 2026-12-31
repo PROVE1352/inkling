@@ -28,6 +28,21 @@ export function groupByDay<T extends { changedAt: string }>(items: readonly T[])
   return out
 }
 
+/**
+ * What one person or one of their agents did to one page, together: one row of a day, where the newest of it stood. The
+ * same page would otherwise be there once for every section written.
+ */
+export function groupByPage<T extends { pageId: string; via: string | null; actor: { id: string } | null }>(items: readonly T[]): T[][] {
+  const out = new Map<string, T[]>()
+  for (const it of items) {
+    const key = JSON.stringify([it.pageId, it.actor?.id ?? null, it.via])
+    const group = out.get(key)
+    if (group) group.push(it)
+    else out.set(key, [it])
+  }
+  return [...out.values()]
+}
+
 /** 'today' | 'yesterday' | null for a day key relative to `now` (local time). */
 export function relativeDay(day: string, now = new Date()): 'today' | 'yesterday' | null {
   if (day === localDayKey(now.toISOString())) return 'today'

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { en } from '../i18n/en'
 import { ko } from '../i18n/ko'
-import { groupWorkspaceTabs, settingsPlaces, visibleWorkspaceTabs } from './settingsPlaces'
+import { groupWorkspaceParts, settingsPlaces, visibleWorkspaceTabs } from './settingsPlaces'
 
 const none = new Set()
 const can = (over = {}) => ({ manage: false, editSettings: false, addMembers: true, inviteLink: false, export: true, publish: false, ...over })
@@ -28,23 +28,21 @@ describe('settings found by name', () => {
     for (const id of ['webhooks', 'slack', 'sharing']) assert.ok(!shown.includes(id), id)
   })
 
-  it('eleven parts share seven tabs, and each part keeps its own address', () => {
-    const groups = groupWorkspaceTabs(visibleWorkspaceTabs({ role: 'owner' }, none))
+  it('the list starts with what people come for, and no part is lost', () => {
+    const visible = visibleWorkspaceTabs({ role: 'owner' }, none)
+    const groups = groupWorkspaceParts(visible)
     assert.deepEqual(groups.map((g) => [g.id, g.parts.map((p) => p.id)]), [
-      ['general', ['general', 'danger']],
-      ['members', ['members']],
-      ['files', ['files']],
-      ['sharing', ['sharing']],
-      ['agents', ['agents']],
+      ['main', ['general', 'members', 'agents', 'sharing', 'files']],
       ['manage', ['audit', 'review', 'large']],
       ['connect', ['webhooks', 'slack']],
     ])
-    for (const g of groups) for (const dict of [en, ko]) assert.ok(dict[g.label], g.id)
+    assert.deepEqual(new Set([...groups.flatMap((g) => g.parts.map((p) => p.id)), 'danger']), new Set(visible.map((v) => v.id)))
+    for (const g of groups) for (const dict of [en, ko]) assert.ok(!g.label || dict[g.label], g.id)
   })
 
-  it('a member sees "Review" by its own name, not a group with one part', () => {
-    const groups = groupWorkspaceTabs(visibleWorkspaceTabs({ role: 'member', can: can() }, none))
-    assert.deepEqual(groups.map((g) => g.label), ['wsSettings.tabGeneral', 'wsSettings.tabMembers', 'wsSettings.tabFiles', 'wsSettings.tabReview'])
+  it('a member sees four parts in one list, without a group of one', () => {
+    const groups = groupWorkspaceParts(visibleWorkspaceTabs({ role: 'member', can: can() }, none))
+    assert.deepEqual(groups.map((g) => g.parts.map((p) => p.id)), [['general', 'members', 'files', 'review']])
   })
 
   it('every part has a name in both languages and its own address', () => {

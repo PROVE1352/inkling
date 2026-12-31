@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { BOARD_DECISION_FIELD } from '@inkling/shared'
 import type { BuiltinTemplateKey, CollectionField, TemplateCategory, TemplateInputDTO } from '@inkling/shared'
 import { blocksToStateBuffer, markdownToBlocks } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
@@ -466,7 +467,6 @@ function projectSpec(locale: Locale): SpecNode {
   return {
     kind: 'doc',
     title: ko ? '프로젝트' : 'Project',
-    icon: '🚀',
     md: ko
       ? `**리드:** {{author}} · **시작:** {{date}} · **목표일:** {{input:목표일|미정}}
 
@@ -623,7 +623,6 @@ function meetingSeriesSpec(locale: Locale): SpecNode {
   return {
     kind: 'doc',
     title: ko ? '정기 회의' : 'Meeting series',
-    icon: '📆',
     md: ko
       ? `**주기:** {{input:언제 모이나요?|매주 월요일 10시}} · **주관:** {{author}}
 
@@ -758,7 +757,6 @@ function readingListSpec(locale: Locale): SpecNode {
   return {
     kind: 'collection',
     title: ko ? '읽을거리' : 'Reading list',
-    icon: '📚',
     fields: [
       { id: 'author', name: ko ? '저자' : 'Author', type: 'text' },
       select('type', ko ? '종류' : 'Type', [
@@ -839,7 +837,6 @@ function weeklyReviewSpec(locale: Locale): SpecNode {
   return {
     kind: 'doc',
     title: ko ? '{{date:GGGG}}년 {{date:W}}주차 회고' : 'Weekly review — {{date:GGGG-[W]WW}}',
-    icon: '🗓️',
     md: ko
       ? `**{{date:M월 D일}} {{weekday}}에 작성** · {{author}}
 
@@ -925,75 +922,55 @@ Tick each day in [[${habits}]], then note the pattern here.
 // ---------------------------------------------------------------------------
 
 /**
- * Placeholders a spec may use where an id is not known before compile (docs/adr/2147-*): a relation
- * field of a collection pointing at that same collection, and a row value naming another starter row
- * of the same collection by its title. compile() turns both into node ids, which instantiation remaps.
+ * Stands for an id that is not known before compile (docs/adr/2147-*): a relation field of a collection pointing at
+ * that same collection. compile() turns it into the node id, which instantiation remaps.
  */
 const SELF_COLLECTION = '@self'
-const rowRef = (title: string) => `@row:${title}`
 
+/**
+ * The board several agents share (docs/adr/2147-*, 3132-*). No example rows: agents count the rows, and what to do stands over the
+ * empty board as a text to copy. Its option and property ids are read by taskBoardOf (@inkling/shared) and stay as they are.
+ */
 function agentBoardSpec(locale: Locale): SpecNode {
   const ko = locale === 'ko'
-  const t = {
-    parent: ko ? '예시: 기능 X 출시' : 'Example: ship feature X',
-    sub1: ko ? '예시: X의 API 작성' : 'Example: write the X API',
-    sub2: ko ? '예시: X 문서화' : 'Example: document X',
-  }
-  const body = (lines: string[]) => lines.join('\n')
+  // a decision is a line with a value and no status: tasks are the rest, also a task somebody wrote a decision into
+  const tasks = { mode: 'or' as const, items: [{ fieldId: 'status', op: 'notEmpty' as const }, { fieldId: 'decision', op: 'empty' as const }] }
   return {
     kind: 'collection',
     title: ko ? '에이전트 작업 보드' : 'Agent task board',
-    icon: '🤖',
     fields: [
       select('status', ko ? '상태' : 'Status', [
         ['todo', ko ? '할 일' : 'To do', 'gray'],
         ['doing', ko ? '진행 중' : 'In progress', 'blue'],
         ['blocked', ko ? '막힘' : 'Blocked', 'red'],
+        ['review', ko ? '검토' : 'Review', 'yellow'],
         ['done', ko ? '완료' : 'Done', 'green'],
       ]),
       // a person, or a person's agent connection next to them (docs/adr/1861-*)
       { id: 'assignee', name: ko ? '담당' : 'Assignee', type: 'person' },
       { id: 'parent', name: ko ? '상위 작업' : 'Parent task', type: 'relation', relation: { targetPageId: SELF_COLLECTION, subItems: true } },
       { id: 'evidence', name: ko ? '완료 근거' : 'Evidence', type: 'text' },
+      { id: BOARD_DECISION_FIELD, name: ko ? '결정' : 'Decision', type: 'text' },
       { id: 'taskId', name: 'ID', type: 'uniqueId', uniqueId: { prefix: 'TASK' } },
+      // who decided and when comes from the server: whoever wrote the value last
+      { id: 'editedBy', name: ko ? '고친 이' : 'Edited by', type: 'editedBy' },
+      { id: 'editedAt', name: ko ? '고친 때' : 'Edited', type: 'editedTime' },
     ],
     views: [
-      { name: ko ? '상태별' : 'By status', type: 'board', config: { groupByFieldId: 'status' } },
-      { name: ko ? '작업 트리' : 'Task tree', type: 'table', config: { columnOrder: ['taskId', 'status', 'assignee', 'parent', 'evidence'], subItems: 'nested' } },
-      { name: ko ? '목록' : 'List', type: 'list', config: { columnOrder: ['taskId', 'status', 'assignee'], hiddenFields: ['parent', 'evidence'] } },
-    ],
-    children: [
+      { name: ko ? '상태별' : 'By status', type: 'board', config: { groupByFieldId: 'status', filter: tasks, hiddenFields: ['decision', 'editedBy', 'editedAt'] } },
       {
-        kind: 'doc',
-        title: t.parent,
-        props: { status: 'doing' },
-        md: ko
-          ? body([
-              '## 목표',
-              '',
-              '- 이 작업이 끝나면 무엇이 달라지는지 한 줄로',
-              '',
-              '## 쪼개기',
-              '',
-              '- 큰 작업을 맡은 에이전트가 하위 작업을 만들고(create_rows 상위 작업 = 이 작업의 ID) 담당을 비워 둡니다',
-              '- 다른 에이전트가 담당이 빈 하위 작업을 가져갑니다(update_row 담당 = this connection, 상태 = 진행 중)',
-              '- 끝낸 에이전트는 완료 근거(PR, 커밋, 문서 링크)를 적고 상태를 완료로 바꿉니다',
-            ])
-          : body([
-              '## Goal',
-              '',
-              '- One line on what is different when this is done',
-              '',
-              '## Splitting',
-              '',
-              '- The agent that owns a large task adds sub-tasks (create_rows, Parent task = this task\'s ID) and leaves Assignee empty',
-              '- Another agent takes an unassigned sub-task (update_row Assignee = this connection, Status = In progress)',
-              '- When done, it fills Evidence (PR, commit, doc link) and sets Status to Done',
-            ]),
+        name: ko ? '작업 트리' : 'Task tree',
+        type: 'table',
+        config: { columnOrder: ['taskId', 'status', 'assignee', 'parent', 'evidence', 'editedBy', 'editedAt'], hiddenFields: ['decision'], subItems: 'nested', filter: tasks },
       },
-      { kind: 'doc', title: t.sub1, props: { status: 'todo', parent: [rowRef(t.parent)] }, md: '' },
-      { kind: 'doc', title: t.sub2, props: { status: 'todo', parent: [rowRef(t.parent)] }, md: '' },
+      { name: ko ? '목록' : 'List', type: 'list', config: { columnOrder: ['taskId', 'status', 'assignee'], hiddenFields: ['parent', 'evidence', 'decision', 'editedBy', 'editedAt'], filter: tasks } },
+      {
+        name: ko ? '결정' : 'Decisions',
+        type: 'table',
+        config: { columnOrder: ['decision', 'editedBy', 'editedAt'], hiddenFields: ['taskId', 'status', 'assignee', 'parent', 'evidence'], filter: { mode: 'and', items: [{ fieldId: 'decision', op: 'notEmpty' }] } },
+      },
     ],
+    children: [],
   }
 }
 
@@ -1177,12 +1154,12 @@ const BUILTINS: BuiltinDef[] = [
     text: {
       en: {
         name: 'Agent task board',
-        description: 'Tasks with sub-tasks, IDs and evidence, for agents that split work and pick it up',
+        description: 'Goals, their tasks and what was decided, for agents that share work',
         root: agentBoardSpec('en'),
       },
       ko: {
         name: '에이전트 작업 보드',
-        description: '하위 작업, ID, 완료 근거가 있는 작업표. 에이전트가 일을 쪼개 올리고 나눠 가져가는 용도',
+        description: '목표와 하위 작업, 정한 것을 한 판에. 여러 에이전트가 일을 나눠 맡는 용도',
         root: agentBoardSpec('ko'),
       },
     },
@@ -1294,15 +1271,6 @@ async function compile(spec: SpecNode): Promise<TNode> {
       node.views = (n.views ?? []).map((v, i) => ({ ...structuredClone(v), sortOrder: i * 1000 }))
     }
     for (const c of n.children ?? []) node.children.push(await build(c))
-    if (n.kind === 'collection') {
-      // starter rows that name another starter row (sub-items): the title becomes that row's node id
-      const rowIds = new Map((n.children ?? []).map((c) => [c.title, ids.get(c)!]))
-      for (const child of node.children) {
-        for (const [k, v] of Object.entries(child.props ?? {})) {
-          if (Array.isArray(v)) child.props![k] = v.map((x) => (typeof x === 'string' && x.startsWith('@row:') ? (rowIds.get(x.slice(5)) ?? null) : x)).filter((x) => x !== null)
-        }
-      }
-    }
     return node
   }
   return build(spec)

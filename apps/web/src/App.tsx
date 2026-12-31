@@ -1,12 +1,15 @@
 import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react'
-import { Navigate, Route, Routes } from 'react-router'
+import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { AppLayout } from './components/AppLayout'
 import { RequireAuth } from './components/RequireAuth'
 import { PushSync } from './components/PushSync'
 import { FullScreenSpinner, Spinner } from './components/Spinner'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
+import { SettingsWindow } from './components/SettingsWindow'
+import { lowerIds } from './lib/idCase'
 import { reloadOnceForStaleChunk } from './lib/pwa'
+import { useSettingsBehind, useWide } from './lib/settingsWindow'
 import { ConsentGate } from './components/legal/ConsentGate'
 
 // Route-level code splitting (docs/adr/0704-route-and-feature-code-splitting.md).
@@ -51,6 +54,7 @@ const SharedView = lazyNamed(() => import('./pages/SharedView'), 'SharedView')
 const WorkspaceHome = lazyNamed(() => import('./pages/WorkspaceHome'), 'WorkspaceHome')
 const WorkspaceSettings = lazyNamed(() => import('./pages/WorkspaceSettings'), 'WorkspaceSettings')
 const SlackLink = lazyNamed(() => import('./pages/SlackLink'), 'SlackLink')
+const Quick = lazyNamed(() => import('./pages/Quick'), 'Quick')
 const Clip = lazyNamed(() => import('./pages/Clip'), 'Clip')
 // this server's terms and privacy policy (LEGAL_DIR, docs/adr/2519-*)
 const TermsPage = lazyNamed(() => import('./components/legal/LegalDocPage'), 'TermsPage')
@@ -91,9 +95,14 @@ function usePrefetchEditor() {
 
 export function App() {
   usePrefetchEditor()
+  const location = useLocation()
+  // on a wide window the settings stand over the page they were opened from (docs/adr/2947-*)
+  const settings = useSettingsBehind(useWide())
+  const pathname = lowerIds(location.pathname)
+  if (pathname !== location.pathname) return <Navigate to={{ pathname, search: location.search, hash: location.hash }} state={location.state} replace />
   return (
     <ConsentGate>
-    <Routes>
+    <Routes location={settings?.behind ?? location}>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Page><Register /></Page>} />
       <Route path="/signup" element={<Page><Register /></Page>} />
@@ -127,6 +136,8 @@ export function App() {
           </RequireAuth>
         }
       />
+      {/* a quick note alone: the shortcut of the installed app (docs/adr/3043-*) */}
+      <Route path="/quick" element={<RequireAuth><Page><Quick /></Page></RequireAuth>} />
       <Route path="/" element={<Home />} />
       <Route
         path="/w/:wsId"
@@ -155,6 +166,20 @@ export function App() {
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    {settings && (
+      <Routes>
+        <Route
+          path="/w/:wsId/*"
+          element={
+            <RequireAuth>
+              <SettingsWindow wsId={settings.wsId} screen={settings.screen} onClose={settings.close}>
+                {settings.screen === 'settings' ? <Settings /> : settings.screen === 'admin' ? <Admin /> : <WorkspaceSettings />}
+              </SettingsWindow>
+            </RequireAuth>
+          }
+        />
+      </Routes>
+    )}
     </ConsentGate>
   )
 }

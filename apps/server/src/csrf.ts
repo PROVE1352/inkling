@@ -1,5 +1,5 @@
 import type { IncomingHttpHeaders } from 'node:http'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { env } from './env'
 import { AppError } from './errors'
 
@@ -27,9 +27,29 @@ import { AppError } from './errors'
  * /oauth/token, /oauth/register and /mcp are outside /api and are not checked: non-browser MCP
  * clients call them cross-origin by design. SameSite=Lax on the session cookie stays as the first
  * layer; this check also covers sibling subdomains, which Lax treats as same-site.
+ *
+ * One route of /api is open to pages of other sites (FROM_ANY_SITE, docs/adr/3165-*).
  */
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+/**
+ * Routes a page of another site may write to, by method and the pattern Fastify resolved (never the raw URL). Only one that
+ * acts for nobody in particular belongs here: the answer to a public form is made as whoever published the form, and the
+ * route drops cookie and Authorization header before anything reads them (routes/forms.ts anySite).
+ */
+const FROM_ANY_SITE = new Set(['POST /api/public/forms/:token'])
+
+/** The request is for such a route, or a browser asks whether it may be sent (OPTIONS). */
+export function forAnySite(req: FastifyRequest): boolean {
+  return FROM_ANY_SITE.has(`${req.method === 'OPTIONS' ? 'POST' : req.method} ${req.routeOptions?.url}`)
+}
+
+/** Lets a page of any site read the answer. Never with credentials: there is no Allow-Credentials anywhere. */
+export function readableFromAnySite(reply: FastifyReply): void {
+  reply.header('Access-Control-Allow-Origin', '*')
+  reply.header('Access-Control-Expose-Headers', 'Retry-After')
+}
 
 function originOf(url: string): string | null {
   try {
@@ -118,6 +138,7 @@ export const crossSiteRefused = () =>
 export function registerOriginCheck(api: FastifyInstance): void {
   api.addHook('onRequest', async (req) => {
     if (SAFE_METHODS.has(req.method)) return
+    if (forAnySite(req)) return
     if (req.headers.authorization) return
     const verdict = checkRequestOrigin(req.headers, configuredOrigins(), req.headers.host)
     if (!verdict.ok) {

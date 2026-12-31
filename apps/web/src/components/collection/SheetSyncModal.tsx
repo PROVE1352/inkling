@@ -10,8 +10,7 @@ import { fmtDateTime } from '../../i18n'
 import { Modal } from '../Modal'
 import { S } from './strings'
 
-const INPUT =
-  'w-full rounded border border-line bg-app px-2 py-1 text-sm text-ink outline-none focus-visible:border-accent'
+const INPUT = 'nd-field w-full'
 
 /** Google Sheets read sync settings — only rendered when the `sheets-sync` flag is enabled. */
 export function SheetSyncModal({
@@ -76,7 +75,7 @@ export function SheetSyncModal({
               max={1440}
               value={interval}
               onChange={(e) => setIntervalMin(Math.max(SHEETS_SYNC_MIN_INTERVAL, Number(e.target.value) || SHEETS_SYNC_MIN_INTERVAL))}
-              className="w-20 rounded border border-line bg-app px-2 py-1 text-sm text-ink"
+              className="nd-field w-20"
             />
           </label>
           <label className="flex items-center gap-1.5 text-ink">
@@ -102,7 +101,7 @@ export function SheetSyncModal({
               <button
                 type="button"
                 onClick={() => remove.mutate(undefined, { onSuccess: onClose })}
-                className="mr-auto rounded-md px-2 py-1.5 text-sm text-red-600 hover:bg-hover"
+                className="nd-btn nd-btn-danger mr-auto"
               >
                 {S.syncRemove}
               </button>
@@ -110,7 +109,7 @@ export function SheetSyncModal({
                 type="button"
                 onClick={() => run.mutate()}
                 disabled={run.isPending}
-                className="rounded-md border border-line px-3 py-1.5 text-sm text-ink hover:bg-hover disabled:opacity-60"
+                className="nd-btn"
               >
                 {S.syncNow}
               </button>
@@ -128,7 +127,7 @@ export function SheetSyncModal({
                 enabled,
               })
             }
-            className="rounded-md bg-accent px-3 py-1.5 text-sm text-white hover:opacity-90 disabled:opacity-60"
+            className="nd-btn nd-btn-primary"
           >
             {S.save}
           </button>

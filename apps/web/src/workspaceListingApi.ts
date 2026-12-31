@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { WorkspaceDTO, WorkspaceGroupDTO, WorkspaceListingDTO } from '@inkling/shared'
+import { placeGroups, type WorkspaceDTO, type WorkspaceGroupDTO, type WorkspaceListingDTO } from '@inkling/shared'
 import { api, qk, useMe } from './api'
 import { t } from './i18n'
 import { toast } from './lib/toast'
@@ -45,10 +45,11 @@ const json = (method: string, body?: unknown): RequestInit => ({
 })
 
 export type ListingChange =
-  | { kind: 'createGroup'; name: string }
+  | { kind: 'createGroup'; name: string; parentId?: string }
   | { kind: 'updateGroup'; id: string; name?: string; collapsed?: boolean }
   | { kind: 'deleteGroup'; id: string }
-  | { kind: 'orderGroups'; ids: string[] }
+  /** the groups inside `parentId` (null = at the top) in this order; one that was elsewhere moves there with what it holds */
+  | { kind: 'orderGroups'; parentId: string | null; ids: string[] }
   | { kind: 'archiveGroup'; id: string; archived: boolean }
   | { kind: 'listing'; workspaceId: string; archived?: boolean; groupId?: string | null }
   | { kind: 'orderWorkspaces'; groupId: string | null; ids: string[] }
@@ -56,13 +57,13 @@ export type ListingChange =
 async function send(c: ListingChange): Promise<unknown> {
   switch (c.kind) {
     case 'createGroup':
-      return api('/api/me/workspace-groups', json('POST', { name: c.name }))
+      return api('/api/me/workspace-groups', json('POST', { name: c.name, parentId: c.parentId }))
     case 'updateGroup':
       return api(`/api/me/workspace-groups/${c.id}`, json('PATCH', { name: c.name, collapsed: c.collapsed }))
     case 'deleteGroup':
       return api(`/api/me/workspace-groups/${c.id}`, { method: 'DELETE' })
     case 'orderGroups':
-      return api('/api/me/workspace-groups/order', json('PUT', { ids: c.ids }))
+      return api('/api/me/workspace-groups/order', json('PUT', { ids: c.ids, parentId: c.parentId }))
     case 'archiveGroup':
       return api(`/api/me/workspace-groups/${c.id}/archive`, json('POST', { archived: c.archived }))
     case 'listing':
@@ -83,8 +84,8 @@ function optimistic(c: ListingChange, ws: WorkspaceDTO[] | undefined, groups: Wo
     case 'updateGroup':
       return { ws, groups: groups?.map((g) => (g.id === c.id ? { ...g, ...(c.name !== undefined ? { name: c.name } : {}), ...(c.collapsed !== undefined ? { collapsed: c.collapsed } : {}) } : g)) }
     case 'orderGroups': {
-      const byId = new Map((groups ?? []).map((g) => [g.id, g]))
-      return { ws, groups: [...c.ids.map((id) => byId.get(id)!).filter(Boolean), ...(groups ?? []).filter((g) => !c.ids.includes(g.id))] }
+      const next = placeGroups(groups ?? [], c.parentId, c.ids)
+      return { ws, groups: typeof next === 'string' ? groups : next }
     }
     case 'listing':
       return {

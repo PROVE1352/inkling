@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { PageMetaDTO } from '@inkling/shared'
+import { aiRequestsToAnswer } from '../aiAccessApi'
 import {
   ApiError,
   triggerDownload,
@@ -16,7 +18,9 @@ import { pageMenuEntries, type PageMenuId } from '../lib/pageMenu'
 import { toast } from '../lib/toast'
 import { useIsGuest } from '../lib/useGuest'
 import { useChildSort, usePinPage, useSetAgentDefaultParent } from '../sidebarOrderApi'
+import { isQuickNote } from '../lib/quickNote'
 import { PrinterIcon } from './ExportPdfButton'
+import { AddToPageModal } from './quickNote/AddToPageModal'
 import {
   AgentIcon,
   CanvasIcon,
@@ -25,6 +29,7 @@ import {
   DividerIcon,
   DownloadIcon,
   EditIcon,
+  FileTextIcon,
   FolderPlusIcon,
   GlobeIcon,
   LinkIcon,
@@ -41,7 +46,7 @@ import {
   WidthIcon,
 } from './Icons'
 import type { MenuEntry, MenuItem } from './MenuList'
-import { AiAccessModal } from './AiAccessModal'
+import { AiAccessModal, AiRequestsModal } from './AiAccessModal'
 import { MoveModal } from './MoveModal'
 import { NotionPublishModal } from './NotionPublishModal'
 import { PageLockModal } from './PageLockModal'
@@ -70,6 +75,7 @@ const LOOK: Record<PageMenuId, { label: TKey; icon: ReactNode }> = {
   dividerRemove: { label: 'rowMenu.dividerRemove', icon: <DividerIcon size={15} /> },
   dividerAi: { label: 'rowMenu.dividerAi', icon: <AgentIcon size={15} /> },
   sortByTitle: { label: 'rowMenu.sortByTitle', icon: <SortTitleIcon size={15} /> },
+  addTo: { label: 'rowMenu.addTo', icon: <FileTextIcon size={15} /> },
   template: { label: 'rowMenu.saveAsTemplate', icon: <TemplateIcon size={15} /> },
   canvas: { label: 'rowMenu.expandToCanvas', icon: <CanvasIcon size={15} /> },
   fullWidth: { label: 'rowMenu.fullWidth', icon: <WidthIcon size={15} /> },
@@ -78,7 +84,7 @@ const LOOK: Record<PageMenuId, { label: TKey; icon: ReactNode }> = {
   delete: { label: 'common.delete', icon: <TrashIcon size={15} /> },
 }
 
-type Dialog = 'move' | 'notion' | 'share' | 'lock' | 'template' | 'aiAccess' | 'dividerAi'
+type Dialog = 'addTo' | 'move' | 'notion' | 'share' | 'lock' | 'template' | 'aiAccess' | 'aiRequests' | 'dividerAi'
 
 /**
  * The menu of a page for a sidebar row and for the bar over the open page (docs/adr/2690-*): the same items, words
@@ -133,6 +139,9 @@ export function usePageMenu({
   const setAgentDefault = useSetAgentDefaultParent(wsId)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const close = () => setDialog(null)
+  // read when the menu opens: a sidebar has hundreds of rows, none of them listens for requests
+  const qc = useQueryClient()
+  const waiting = () => aiRequestsToAnswer(qc, wsId, page.id).length
   const failed = (err: unknown) => toast({ message: err instanceof ApiError ? err.message : t('tree.orderFailed') })
   const title = () => page.title || t('common.untitled')
 
@@ -160,7 +169,8 @@ export function usePageMenu({
       ),
     move: () => setDialog('move'),
     share: onShare ?? (() => setDialog('share')),
-    aiAccess: () => setDialog('aiAccess'),
+    // an AI that waits for an answer about this page comes first; the settings are one press further
+    aiAccess: () => setDialog(waiting() ? 'aiRequests' : 'aiAccess'),
     // the Markdown download keeps charts, database views and query results (docs/adr/2122-*)
     exportMd: () => triggerDownload(`/api/pages/${page.id}/export?format=md&notation=file`),
     exportCanvas: () => triggerDownload(`/api/pages/${page.id}/export?format=canvas`),
@@ -174,6 +184,7 @@ export function usePageMenu({
     dividerRemove: () => onDivider?.remove(),
     dividerAi: () => setDialog('dividerAi'),
     sortByTitle: () => childSort.mutate({ id: page.id, childSort: page.childSort === 'title' ? 'manual' : 'title' }, { onError: failed }),
+    addTo: () => setDialog('addTo'),
     template: () => setDialog('template'),
     canvas: () => {
       if (expandCanvas.isPending) return
@@ -218,12 +229,13 @@ export function usePageMenu({
       sortByTitle: { checked: page.childSort === 'title' },
       fullWidth: { checked: !!page.fullWidth },
       lock: { checked: locked, state: t('lock.badge') },
+      aiAccess: { waiting: waiting() },
       exportPdf: { testId: 'page-pdf-button' },
       // ⌘⌫ is a key of the tree
       delete: { danger: true, shortcut: place === 'row' ? 'tree.delete' : undefined },
     }
     const item = (id: PageMenuId): MenuItem => ({ id, label: t(LOOK[id].label), icon: LOOK[id].icon, onSelect: run[id], ...more[id] })
-    return pageMenuEntries({ page, place, guest, readOnly, canPrint: !!onPrint }).map((g) =>
+    return pageMenuEntries({ page, place, guest, readOnly, note: isQuickNote(page), canPrint: !!onPrint }).map((g) =>
       g.map((e) =>
         typeof e === 'string'
           ? item(e)
@@ -239,10 +251,12 @@ export function usePageMenu({
 
   const dialogs = dialog && (
     <>
+      {dialog === 'addTo' && <AddToPageModal open onClose={close} wsId={wsId} page={page} />}
       {dialog === 'move' && <MoveModal open onClose={close} wsId={wsId} pageId={page.id} />}
       {dialog === 'notion' && <NotionPublishModal open onClose={close} pageId={page.id} pageTitle={page.title} />}
       {dialog === 'share' && <ShareModal open onClose={close} page={page} />}
       {dialog === 'lock' && <PageLockModal open onClose={close} wsId={wsId} page={page} />}
+      {dialog === 'aiRequests' && <AiRequestsModal open onClose={close} wsId={wsId} pageId={page.id} onSettings={() => setDialog('aiAccess')} />}
       {(dialog === 'aiAccess' || dialog === 'dividerAi') && (
         <AiAccessModal open onClose={close} wsId={wsId} page={page} target={dialog === 'aiAccess' ? 'page' : 'section'} />
       )}

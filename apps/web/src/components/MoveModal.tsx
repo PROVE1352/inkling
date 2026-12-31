@@ -6,6 +6,7 @@ import { HomeIcon, LockIcon, UsersIcon } from './Icons'
 import { Modal } from './Modal'
 import { buildTree, type TreeNode } from './PageTree'
 import { useT } from '../i18n'
+import { mayComeUnderLimit } from '../lib/askLimit'
 
 function collectSubtree(pages: PageMetaDTO[], rootId: string): Set<string> {
   const childrenOf = new Map<string | null, PageMetaDTO[]>()
@@ -87,8 +88,8 @@ function SectionGroup({
 }) {
   const t = useT()
   return (
-    <div className="not-first:mt-1.5 not-first:border-t not-first:border-line not-first:pt-1.5">
-      <div className="flex items-center gap-1.5 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-sub">
+    <div className="not-first:mt-3">
+      <div className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-sub">
         {locked ? <LockIcon size={11} /> : <UsersIcon size={11} />}
         {label}
       </div>
@@ -135,8 +136,9 @@ export function MoveModal({
   const privateRoots = useMemo(() => tree.filter((n) => n.page.scope === 'private'), [tree])
   const current = data.find((p) => p.id === pageId)
 
-  const move = (parentId: string | null, scope: PageScope) => {
+  const move = async (parentId: string | null, scope: PageScope) => {
     setError(null)
+    if (!(await mayComeUnderLimit(data, [pageId], parentId))) return
     const input: UpdatePageInput = { parentId }
     // Crossing sections sends scope too (changes all descendants recursively). Same section → parentId only.
     if (current && current.scope !== scope) input.scope = scope
@@ -152,15 +154,15 @@ export function MoveModal({
 
   return (
     <Modal open={open} onClose={onClose} title={t('move.title')}>
-      <div className="max-h-[55dvh] overflow-y-auto rounded-lg border border-line p-1.5">
+      <div className="nd-scroll -mx-2 max-h-[55dvh]">
         <SectionGroup
           scope="shared"
           label={t('move.shared')}
           locked={false}
           roots={sharedRoots}
           disabledIds={disabledIds}
-          onPickParent={(parentId, scope) => move(parentId, scope)}
-          onPickRoot={(scope) => move(null, scope)}
+          onPickParent={(parentId, scope) => void move(parentId, scope)}
+          onPickRoot={(scope) => void move(null, scope)}
         />
         <SectionGroup
           scope="private"
@@ -168,11 +170,11 @@ export function MoveModal({
           locked
           roots={privateRoots}
           disabledIds={disabledIds}
-          onPickParent={(parentId, scope) => move(parentId, scope)}
-          onPickRoot={(scope) => move(null, scope)}
+          onPickParent={(parentId, scope) => void move(parentId, scope)}
+          onPickRoot={(scope) => void move(null, scope)}
         />
       </div>
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
       <p className="mt-2 text-xs text-sub">
         {t('move.hint')}
       </p>

@@ -11,10 +11,13 @@ import type { BatchEdit, BatchOutcome } from '../context/sectionBatch'
 import { buildEchoIndex } from '../context/sectionPatch'
 import { resolveMovedSection, resolveSectionWriteRef } from '../context/sectionMoves'
 import { withPageLinks } from '../context/pageLinks'
+import { countTables, tableLoss } from '../context/tableLoss'
+import type { TableLoss } from '../context/tableLoss'
 import { currentBlocks, pageMentionKeys, readOutline, readSection, readSectionBlocks } from '../context/sectionSource'
 import { db } from '../db/index'
 import { pageEditGate } from '../docWriteGate'
 import { createSuggestions, suggestionMode } from '../suggestions'
+import { fromBodySchema, resolveSources, staleSources, storeSectionBasis } from '../basis'
 import { AppError, badRequest, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { requestLocale } from '../i18n'
@@ -22,7 +25,8 @@ import { blocksToMarkdown, blocksToStateBuffer, markdownToBlocks, stripFrontmatt
 import type { AnyBlock } from '../md/convert'
 import { gatedTransact } from '../md/docWrite'
 import { buildTitleResolver } from '../md/importer'
-import { findVisiblePage } from '../pageDto'
+import { findVisiblePage, storedBytes } from '../pageDto'
+import { chargePage, SECTION_WRITES } from '../requestLimit'
 import { additiveRetryHint, asAgentStep, beforeAgentEditSnapshot, sectionEditDelta, stepSections } from '../context/sectionWrite'
 import { isAgentVia } from '../agentVia'
 import { claimLine, claimOf, connectionKey, pageClaims } from '../leases'
@@ -78,14 +82,16 @@ export interface SectionConflict {
 export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/pages/:id/sections',
-    { preHandler: requireUser, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    { preHandler: requireUser, config: { rateLimit: SECTION_WRITES } },
     async (req, reply) => {
       const user = getUser(req)
       const id = idParam(req.params)
       const body = bodySchema.parse(req.body)
+      const { from } = fromBodySchema.parse(req.body) // docs/adr/3160-*
       const page = await findVisiblePage(id, user.id)
       if (!page) throw notFound()
       await requireMembership(page.workspaceId, user.id)
+      chargePage(req, reply, user, 'sections', await storedBytes(id))
       const access = await pageAccess(db, id, user.id)
       if (!access) throw notFound()
       // Which section each name means now (docs/adr/1960-*): a name another section answered to since it
@@ -125,6 +131,7 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
         )
         return reply.code(202).send({ suggestions })
       }
+      const sources = await resolveSources(user, from, (bytes) => chargePage(req, reply, user, 'read', bytes), id)
       // Sections other connections have claimed (docs/adr/1535-*): refused like patch_section, listed per edit.
       const claims = connectionKey(user) ? (await pageClaims(id, user)).filter((c) => !c.mine) : []
 
@@ -221,6 +228,7 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
       // A person's destructive batch keeps the "Before AI edit" undo point; an agent's batch is one AI step.
       if (destructive && !agent) await beforeAgentEditSnapshot(id, user, locale)
 
+      let lost: TableLoss | null = null
       const { result: out } = await asAgentStep(id, user, locale, async () => {
         let outcome: BatchOutcome | null = null
         await withEditActor([id], actorOf(user), async () => {
@@ -229,7 +237,9 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
             // One write gate for the whole batch (docs/adr/1150-*); the store runs after it.
             const gate = pageEditGate(id, page.workspaceId, user.id, access)
             await gatedTransact(conn, (doc) => {
+              const before = countTables(doc)
               outcome = applySectionBatch(doc, edits)
+              lost = outcome.status === 'ok' ? tableLoss(before, countTables(doc)) : null
             }, gate)
           } finally {
             await conn.disconnect()
@@ -274,6 +284,8 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
         }
         return refuse(list, out.sections.map((s) => s.anchor))
       }
+      const whole = (index: number) => items[index].mode === 'replace' && body.edits[at[index]].find === undefined
+      const kept = from ? await storeSectionBasis(user, id, out.written.map(({ edits: by, ...w }) => ({ ...w, replaced: by.some(whole) })), from, sources) : {}
       return {
         ok: true,
         results: out.results.map((s, index) => ({
@@ -282,6 +294,9 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
           ...(targets[index]!.movedFrom ? { movedFrom: targets[index]!.movedFrom } : {}),
         })),
         sections: out.sections,
+        ...(lost ? { tableLoss: lost } : {}),
+        ...staleSources(sources),
+        ...kept,
       }
     },
   )

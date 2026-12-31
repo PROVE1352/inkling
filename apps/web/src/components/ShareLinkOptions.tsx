@@ -6,8 +6,9 @@ import { fmtDate, useT } from '../i18n'
 import { todayISODate } from '../lib/time'
 import { fromLocalInput, toLocalInput } from '../lib/laterPresets'
 import { deviceTimeZone } from '../laterApi'
-import { SELECT_CLASS } from './SettingsRows'
 import { Spinner } from './Spinner'
+import { Button } from './ui/Button'
+import { Segmented } from './ui/Field'
 
 // Expiry and password of a public link (docs/adr/1170-*, 1171-*, 1172-*): the options shown before
 // publishing, and the settings of an existing link. Times are decided on the server: presets send a
@@ -50,6 +51,7 @@ function ExpirySelect({
   onValue,
   onDate,
   extraDays,
+  never = true,
   disabled,
 }: {
   value: ExpiryValue
@@ -57,24 +59,21 @@ function ExpirySelect({
   onValue: (v: ExpiryValue) => void
   onDate: (d: string) => void
   extraDays: number | null
+  /** false: a link that has no end is not offered to have none */
+  never?: boolean
   disabled?: boolean
 }) {
   const t = useT()
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <select
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {/* all of them in sight, so that an end is one press away (docs/adr/3141-*) */}
+      <Segmented
         value={value}
-        aria-label={t('shareLink.expires')}
-        disabled={disabled}
-        onChange={(e) => onValue(e.target.value)}
-        className={SELECT_CLASS}
-      >
-        {expiryOptions(t, extraDays).map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+        options={expiryOptions(t, extraDays).filter((o) => never || o.value !== 'never')}
+        onChange={onValue}
+        label={t('shareLink.expires')}
+        className="max-w-full flex-wrap max-sm:[&>button]:px-2!"
+      />
       {value === 'date' && (
         <input
           type="date"
@@ -84,7 +83,7 @@ function ExpirySelect({
           title={t('shareLink.dateLabel')}
           disabled={disabled}
           onChange={(e) => onDate(e.target.value)}
-          className="rounded-md border border-line bg-app px-2 py-1 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="nd-field"
         />
       )}
     </div>
@@ -92,10 +91,10 @@ function ExpirySelect({
 }
 
 const inputClass =
-  'w-full rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-ink placeholder:text-sub focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+  'nd-field w-full'
 
 const dateTimeClass =
-  'rounded-md border border-line bg-app px-2 py-1 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+  'nd-field '
 
 /**
  * Start of a scheduled link (docs/adr/1844-*): a local date and time in the device's time zone,
@@ -219,8 +218,12 @@ function PublishOptionsView({
 }) {
   const t = useT()
   return (
-    <div className="flex flex-col gap-2.5 rounded-md border border-line px-3 py-2.5">
-      <label className="flex items-center gap-2 text-sm text-ink">
+    <div className="flex flex-col gap-2.5 rounded-lg bg-hover px-3.5 py-3 pointer-coarse:gap-1 pointer-coarse:py-1.5">
+      <div className="flex flex-col gap-1.5 pointer-coarse:py-1.5">
+        <span className="text-xs text-sub">{t('shareLink.expires')}</span>
+        <ExpirySelect value={value} date={date} onValue={onValue} onDate={onDate} extraDays={policy?.defaultExpiryDays ?? null} />
+      </div>
+      <label className="flex items-center gap-2.5 text-sm text-ink pointer-coarse:min-h-11">
         <input type="checkbox" checked={scheduled} onChange={(e) => onScheduled(e.target.checked)} data-testid="share-schedule" />
         {t('shareLink.schedule')}
       </label>
@@ -234,17 +237,7 @@ function PublishOptionsView({
           <ZoneNote />
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="w-20 shrink-0 text-xs text-sub">{t('shareLink.expires')}</span>
-        <ExpirySelect
-          value={value}
-          date={date}
-          onValue={onValue}
-          onDate={onDate}
-          extraDays={policy?.defaultExpiryDays ?? null}
-        />
-      </div>
-      <label className="flex items-center gap-2 text-sm text-ink">
+      <label className="flex items-center gap-2.5 text-sm text-ink pointer-coarse:min-h-11">
         <input
           type="checkbox"
           checked={needPassword}
@@ -271,6 +264,32 @@ function PublishOptionsView({
   )
 }
 
+/** Another end for a link that is there: the choices, and the button that sends one. */
+export function ExpiryEditor({ pageId, ends, extraDays, onDone, onError }: { pageId: string; ends: boolean; extraDays: number | null; onDone: () => void; onError: (text: string) => void }) {
+  const t = useT()
+  const update = useUpdateShare(pageId)
+  const [value, setValue] = useState<ExpiryValue>('7')
+  const [date, setDate] = useState('')
+  const body = expiryBody(value, date)
+  return (
+    <>
+      <ExpirySelect value={value} date={date} onValue={setValue} onDate={setDate} extraDays={extraDays} never={ends} disabled={update.isPending} />
+      <Button
+        size="sm"
+        variant="primary"
+        busy={update.isPending}
+        disabled={!body}
+        onClick={() => body && update.mutate(body, { onSuccess: onDone, onError: (err) => onError(err instanceof ApiError ? err.message : t('shareLink.updateFailed')) })}
+      >
+        {t('shareLink.apply')}
+      </Button>
+      <Button size="sm" onClick={onDone}>
+        {t('common.cancel')}
+      </Button>
+    </>
+  )
+}
+
 /** Expiry and password of a published link: status for everyone, changes for owners and admins. */
 export function LinkSettings({
   pageId,
@@ -285,8 +304,6 @@ export function LinkSettings({
   const update = useUpdateShare(pageId)
   const [error, setError] = useState<string | null>(null)
   const [editingExpiry, setEditingExpiry] = useState(false)
-  const [expiry, setExpiry] = useState<ExpiryValue>('7')
-  const [date, setDate] = useState('')
   const [editingPassword, setEditingPassword] = useState(false)
   const [password, setPassword] = useState('')
   const [editingStart, setEditingStart] = useState(false)
@@ -307,14 +324,13 @@ export function LinkSettings({
     : status.expired
       ? t('shareLink.expiredOn', { date: fmtDate(expiresAt) })
       : t('shareLink.expiresOn', { date: fmtDate(expiresAt, { dateStyle: 'medium', timeStyle: 'short' }) })
-  const pendingExpiry = expiryBody(expiry, date)
   const btn =
-    'rounded-md border border-line px-2.5 py-1 text-xs text-sub transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60'
+    'nd-btn nd-btn-sm nd-tap'
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-md border border-line px-3 py-2.5 text-sm">
+    <div className="flex flex-col gap-1.5 text-sm">
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-3">
+        <div className="flex min-h-9 items-center gap-3">
           <span className="w-20 shrink-0 text-xs text-sub">{t('shareLink.expires')}</span>
           <span className={`min-w-0 flex-1 text-sm ${status.expired ? 'text-red-600' : 'text-ink'}`}>{expiryText}</span>
           {canManage && !editingExpiry && (
@@ -325,25 +341,14 @@ export function LinkSettings({
         </div>
         {canManage && editingExpiry && (
           <div className="flex flex-wrap items-center gap-2 pl-[92px] max-sm:pl-0">
-            <ExpirySelect value={expiry} date={date} onValue={setExpiry} onDate={setDate} extraDays={policy?.defaultExpiryDays ?? null} disabled={update.isPending} />
-            <button
-              type="button"
-              disabled={!pendingExpiry || update.isPending}
-              onClick={() => pendingExpiry && send(pendingExpiry, () => setEditingExpiry(false))}
-              className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
-            >
-              {t('shareLink.apply')}
-            </button>
-            <button type="button" className={btn} onClick={() => setEditingExpiry(false)}>
-              {t('common.cancel')}
-            </button>
+            <ExpiryEditor pageId={pageId} ends={!!expiresAt} extraDays={policy?.defaultExpiryDays ?? null} onDone={() => { setError(null); setEditingExpiry(false) }} onError={setError} />
           </div>
         )}
       </div>
 
       {(status.startsAt || canManage) && (
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-3">
+          <div className="flex min-h-9 items-center gap-3">
             <span className="w-20 shrink-0 text-xs text-sub">{t('shareLink.starts')}</span>
             <span className={`min-w-0 flex-1 text-sm ${status.notStarted ? 'text-amber-600' : 'text-ink'}`} data-testid="share-starts">
               {status.startsAt && status.notStarted
@@ -381,7 +386,7 @@ export function LinkSettings({
                     const at = fromLocalInput(start)
                     if (at) send({ startsAt: at.toISOString() }, () => setEditingStart(false))
                   }}
-                  className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+                  className="nd-btn nd-btn-sm nd-tap nd-btn-primary"
                 >
                   {t('shareLink.apply')}
                 </button>
@@ -396,7 +401,7 @@ export function LinkSettings({
       )}
 
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-3">
+        <div className="flex min-h-9 items-center gap-3">
           <span className="w-20 shrink-0 text-xs text-sub">{t('shareLink.password')}</span>
           <span className="min-w-0 flex-1 text-sm text-ink">
             {status.hasPassword ? t('shareLink.passwordOn') : t('shareLink.passwordOff')}
@@ -443,7 +448,7 @@ export function LinkSettings({
             <button
               type="submit"
               disabled={update.isPending}
-              className="shrink-0 rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+              className="nd-btn nd-btn-sm nd-tap nd-btn-primary shrink-0"
             >
               {update.isPending ? <Spinner size={12} className="border-white/40 border-t-white" /> : t('shareLink.save')}
             </button>
@@ -462,10 +467,10 @@ export function LinkSettings({
       </div>
       {/* visitors' Markdown download (docs/adr/2362-*): off until a manager turns it on */}
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-3">
+        <div className="flex min-h-9 items-center gap-3">
           <span className="w-20 shrink-0 text-xs text-sub">{t('shareLink.download')}</span>
           {canManage ? (
-            <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink">
+            <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink pointer-coarse:min-h-11">
               <input
                 type="checkbox"
                 checked={!!status.allowDownload}

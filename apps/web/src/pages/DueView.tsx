@@ -1,29 +1,28 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import type { DueItemDTO, DueSection } from '@inkling/shared'
 import { useDue, useQuickTask } from '../api'
-import { useLayout } from '../components/AppLayout'
-import { ThemeToggle } from '../components/ThemeToggle'
-import { NavButtons } from '../components/NavButtons'
+import { AlarmIcon, ChevronRightIcon, PlusIcon } from '../components/Icons'
+import { DueRow } from '../components/DueRow'
 import { Spinner } from '../components/Spinner'
-import { AlarmIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, MenuIcon, PlusIcon } from '../components/Icons'
-import {
-  KIND_DOT,
-  KIND_LABEL,
-  canComplete,
-  itemHref,
-  itemKey,
-  itemSource,
-  relativeDateLabel,
-  useDateItemActions,
-} from '../lib/dateItems'
-import { todayISODate } from '../lib/time'
+import { Button } from '../components/ui/Button'
+import { EmptyState } from '../components/ui/EmptyState'
+import { DateInput } from '../components/ui/Field'
+import { Group } from '../components/ui/Group'
+import { HelpButton } from '../components/ui/Help'
+import { Notice } from '../components/ui/Notice'
+import { Screen } from '../components/ui/Screen'
+import { itemKey, relativeDateLabel, useDateItemActions } from '../lib/dateItems'
+import { daysFromToday, todayISODate } from '../lib/time'
 import { toast } from '../lib/toast'
-import { useT, type TKey } from '../i18n'
+import { fmtDate, parseYmd, useT, type TKey } from '../i18n'
 
 // Due view: /w/:wsId/due. Collection rows (due-like date fields) · page date properties · tasks inside documents,
 // grouped into Overdue / Today / Tomorrow / This week / Next 30 days / Done, with in-place completion checkboxes.
 // Daily notes aren't deadlines, so they're not here (calendar only). The input at the top adds straight to the "Tasks" document.
+
+/** Overdue items shown before "Show n more": a long past does not push today off the first screen. */
+const OVERDUE_FIRST = 4
 
 // Labels are dictionary keys, translated at render.
 const SECTIONS: { key: DueSection; label: TKey }[] = [
@@ -35,83 +34,16 @@ const SECTIONS: { key: DueSection; label: TKey }[] = [
   { key: 'done', label: 'due.sectionDone' },
 ]
 
-function DueRow({
-  item,
-  wsId,
-  onToggle,
-}: {
-  item: DueItemDTO
-  wsId: string
-  onToggle: (item: DueItemDTO) => void
-}) {
-  const navigate = useNavigate()
-  const t = useT()
-  const completable = canComplete(item)
-  const overdue = item.section === 'overdue'
-  return (
-    <li className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover" data-testid="due-item" data-kind={item.kind}>
-      {completable ? (
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={item.done}
-          aria-label={item.done ? t('due.markUndone', { title: item.title }) : t('due.markDone', { title: item.title })}
-          onClick={() => onToggle(item)}
-          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors max-sm:h-6 max-sm:w-6 ${
-            item.done ? 'border-accent bg-accent text-white' : 'border-sub/50 hover:border-accent'
-          }`}
-        >
-          {item.done && <CheckIcon size={13} />}
-        </button>
-      ) : (
-        // Row that can't be checked (collection has no checkbox field) — just keeps the alignment
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center max-sm:h-6 max-sm:w-6" title={t('due.noCheckboxField')}>
-          <span className={`h-2 w-2 rounded-full ${KIND_DOT[item.kind]}`} />
-        </span>
-      )}
-      <button
-        type="button"
-        onClick={() => navigate(itemHref(wsId, item))}
-        className="flex min-w-0 flex-1 flex-col text-left"
-      >
-        <span className={`truncate text-sm ${item.done ? 'text-sub line-through' : 'text-ink'}`}>
-          {item.kind !== 'task' && item.icon ? `${item.icon} ` : ''}
-          {item.title || t('common.untitled')}
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-sub">
-          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${KIND_DOT[item.kind]}`} aria-hidden />
-          <span className="shrink-0">{KIND_LABEL[item.kind]}</span>
-          <span aria-hidden className="text-sub/50">·</span>
-          <span className="truncate">{itemSource(item)}</span>
-        </span>
-      </button>
-      <span
-        title={item.date}
-        className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
-          item.done
-            ? 'bg-hover text-sub'
-            : overdue
-              ? 'bg-red-500/10 text-red-700 dark:bg-red-500/15 dark:text-red-300'
-              : item.section === 'today'
-                ? 'bg-accent-soft text-accent'
-                : 'bg-hover text-sub'
-        }`}
-      >
-        {relativeDateLabel(item.date)}
-      </span>
-    </li>
-  )
-}
-
 export function DueView() {
   const { wsId } = useParams()
-  const { onToggleSidebar } = useLayout()
   const t = useT()
   const ws = wsId ?? ''
   const due = useDue(ws)
   const quickTask = useQuickTask(ws)
   const { setDone } = useDateItemActions(ws)
   const [showDone, setShowDone] = useState(false)
+  const [showOverdue, setShowOverdue] = useState(false)
+  const [help, setHelp] = useState(false)
   const [title, setTitle] = useState('')
   const [date, setDate] = useState(() => todayISODate())
 
@@ -144,55 +76,48 @@ export function DueView() {
     }
   }
 
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="nd-bar flex h-12 shrink-0 items-center gap-2 pl-3 pr-14">
-        <button
-          type="button"
-          onClick={onToggleSidebar}
-          aria-label={t('due.toggleSidebar')}
-          className="rounded-md p-1.5 text-sub transition-colors duration-150 hover:bg-hover hover:text-ink"
-        >
-          <MenuIcon size={18} />
-        </button>
-        <NavButtons />
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink">
-          <AlarmIcon size={16} className="text-sub" />
-          <span className="font-medium">{t('due.title')}</span>
-          {due.isFetching && <Spinner size={12} />}
-        </div>
-        <ThemeToggle />
-      </header>
+  const toggle = (x: DueItemDTO) => void setDone(x, !x.done)
 
-      <div className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
-        <div className="nd-enter mx-auto max-w-3xl px-3 py-5 sm:px-6 sm:py-8">
-          {/* Quick add — appended as a checklist item to the workspace's "Tasks" document */}
-          <form onSubmit={submit} className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2">
-            <PlusIcon size={16} className="ml-1 shrink-0 text-sub" />
+  return (
+    <Screen title={<>{t('due.title')}{due.isFetching && <Spinner size={12} />}</>}>
+      {/* Quick add: appended as a checklist item to the workspace's "Tasks" document. The date and the button come
+          with the first letter; until then it is one quiet row. */}
+      <div>
+        <form onSubmit={submit} className="nd-panel flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
+          <label className="nd-row min-w-0 flex-1 basis-52 cursor-text hover:bg-transparent! has-focus-visible:bg-hover!">
+            <span className="flex w-5 shrink-0 justify-center">
+              <PlusIcon size={16} className="text-sub" />
+            </span>
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t('due.addPlaceholder')}
               aria-label={t('due.taskTitleLabel')}
               maxLength={300}
-              className="min-w-0 flex-1 basis-40 bg-transparent px-1 py-1 text-sm text-ink outline-none placeholder:text-sub max-sm:text-base"
+              className="min-w-0 flex-1 bg-transparent text-ink outline-none"
             />
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value || todayISODate())}
-              aria-label={t('due.dueDateLabel')}
-              className="rounded-md border border-line bg-app px-2 py-1 text-xs text-ink outline-none focus-visible:border-accent max-sm:text-sm"
-            />
-            <button
-              type="submit"
-              disabled={!title.trim() || quickTask.isPending}
-              className="rounded-md bg-accent px-3 py-1 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
-            >
-              {t('common.add')}
-            </button>
-          </form>
-          <p className="mt-1.5 px-1 text-xs text-sub [&_code]:whitespace-nowrap">
+          </label>
+          {title.trim() ? (
+            <span className="ml-auto flex items-center gap-1.5">
+              <DateInput
+                value={date}
+                onChange={(v) => setDate(v || todayISODate())}
+                label={t('due.dueDateLabel')}
+                // a day behind us as a date, not as "3 days overdue": it is only being picked
+                display={(daysFromToday(date) ?? 0) < 0 ? fmtDate(parseYmd(date)!, { dateStyle: 'medium' }) : relativeDateLabel(date)}
+              />
+              <Button type="submit" variant="primary" busy={quickTask.isPending}>
+                {t('common.add')}
+              </Button>
+            </span>
+          ) : (
+            <span className="mr-1.5 flex">
+              <HelpButton open={help} onToggle={() => setHelp((v) => !v)} about={t('due.helpTitle')} />
+            </span>
+          )}
+        </form>
+        {help && (
+          <p className="mt-1.5 px-3.5 text-xs leading-relaxed text-sub [&_code]:whitespace-nowrap">
             {t('due.helpBefore')} <code>{t('due.helpExample1')}</code>
             {' · '}
             <code>9/30</code>
@@ -200,65 +125,63 @@ export function DueView() {
             <code>{t('due.helpExample3')}</code>
             {t('due.helpAfter')}
           </p>
-
-          <div className="mt-6">
-            {due.isLoading ? (
-              <div className="flex justify-center py-8">
-                <Spinner size={20} />
-              </div>
-            ) : due.isError ? (
-              <p className="py-8 text-center text-sm text-sub">{t('due.loadFailed')}</p>
-            ) : (
-              <>
-                {openTotal === 0 && (
-                  <p className="py-6 text-center text-sm text-sub">{t('due.empty')}</p>
-                )}
-                {SECTIONS.map(({ key, label }) => {
-                  const list = grouped.get(key) ?? []
-                  if (list.length === 0) return null
-                  const collapsed = key === 'done' && !showDone
-                  return (
-                    <section key={key} className="mb-5" data-testid={`due-section-${key}`}>
-                      <h2 className="mb-1 flex items-center gap-1.5 px-2 text-xs font-semibold">
-                        {key === 'done' ? (
-                          <button
-                            type="button"
-                            onClick={() => setShowDone((v) => !v)}
-                            aria-expanded={!collapsed}
-                            className="inline-flex items-center gap-1 text-sub hover:text-ink"
-                          >
-                            {collapsed ? <ChevronRightIcon size={13} /> : <ChevronDownIcon size={13} />}
-                            {t(label)}
-                          </button>
-                        ) : (
-                          <span className={key === 'overdue' ? 'text-red-600' : key === 'today' ? 'text-accent' : 'text-sub'}>
-                            {t(label)}
-                          </span>
-                        )}
-                        <span className="rounded-full bg-hover px-1.5 text-xs font-medium text-sub">
-                          {list.length}
-                        </span>
-                      </h2>
-                      {!collapsed && (
-                        <ul className="flex flex-col gap-0.5">
-                          {list.map((it) => (
-                            <DueRow
-                              key={itemKey(it)}
-                              item={it}
-                              wsId={ws}
-                              onToggle={(x) => void setDone(x, !x.done)}
-                            />
-                          ))}
-                        </ul>
-                      )}
-                    </section>
-                  )
-                })}
-              </>
-            )}
-          </div>
-        </div>
+        )}
       </div>
-    </div>
+
+      {due.isLoading ? (
+        <div className="flex justify-center py-8">
+          <Spinner size={20} />
+        </div>
+      ) : due.isError ? (
+        <Notice tone="danger" action={<Button size="sm" onClick={() => void due.refetch()}>{t('common.retry')}</Button>}>
+          {t('due.loadFailed')}
+        </Notice>
+      ) : (
+        <>
+          {openTotal === 0 && <EmptyState icon={<AlarmIcon size={20} />} title={t('due.empty')} hint={t('due.emptyHint')} />}
+          {SECTIONS.map(({ key, label }) => {
+            const list = grouped.get(key) ?? []
+            if (list.length === 0) return null
+            if (key === 'done')
+              return (
+                <Group key={key} testId="due-section-done">
+                  <button type="button" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone} className="nd-row text-sub">
+                    <span className="flex w-5 shrink-0 justify-center">
+                      <ChevronRightIcon size={15} className="nd-chevron" data-open={showDone} />
+                    </span>
+                    <span className="flex-1">{t(label)}</span>
+                    <span className="text-xs tabular-nums">{list.length}</span>
+                  </button>
+                  {showDone && (
+                    <ul>
+                      {list.map((it) => (
+                        <DueRow key={itemKey(it)} item={it} wsId={ws} onToggle={toggle} />
+                      ))}
+                    </ul>
+                  )}
+                </Group>
+              )
+            const cut = key === 'overdue' && !showOverdue && list.length > OVERDUE_FIRST + 1
+            return (
+              <Group key={key} title={t(label)} count={list.length} tone={key === 'overdue' ? 'late' : undefined} testId={`due-section-${key}`}>
+                <ul>
+                  {(cut ? list.slice(0, OVERDUE_FIRST) : list).map((it) => (
+                    <DueRow key={itemKey(it)} item={it} wsId={ws} onToggle={toggle} date={key !== 'today' && key !== 'tomorrow'} />
+                  ))}
+                </ul>
+                {cut && (
+                  <button type="button" onClick={() => setShowOverdue(true)} className="nd-row text-sub">
+                    <span className="flex w-5 shrink-0 justify-center">
+                      <ChevronRightIcon size={15} className="rotate-90" />
+                    </span>
+                    {t('due.showEarlier', { count: list.length - OVERDUE_FIRST })}
+                  </button>
+                )}
+              </Group>
+            )
+          })}
+        </>
+      )}
+    </Screen>
   )
 }

@@ -7,6 +7,7 @@ export default {
 
   // 설정 안내
   'slack.setupTitle': 'Slack 앱 만들기',
+  'slack.steps': '순서와 주소 보기',
   'slack.step1':
     'api.slack.com/apps에서 Create New App → From an app manifest를 고르고, 연결할 Slack 워크스페이스를 선택한 다음 아래 매니페스트를 붙여 넣으세요.',
   'slack.step2': 'Install App에서 앱을 Slack 워크스페이스에 설치하세요.',
@@ -34,7 +35,6 @@ export default {
   'slack.channelId': '채널 ID',
   'slack.channelIdDesc': '#채널이름 말고 ID(C… 또는 G…)를 넣으세요. 이름은 바뀌어도 ID는 그대로입니다.',
   'slack.eventsTitle': '채널 알림',
-  'slack.eventsDesc': '채널에 올릴 알림을 고르세요.',
   'slack.eventMention': '멘션',
   'slack.eventMentionDesc': '페이지나 댓글에서 누군가 @멘션되었을 때',
   'slack.eventAssigned': '담당 지정',

@@ -23,7 +23,6 @@ export default {
   'sidebarOrder.privateTitle': 'Sort my private section by title',
   'sidebarOrder.privateDesc': 'Only for you. Pinned pages stay on top.',
 
-  'agentDefault.group': 'New pages from agents',
   'agentDefault.title': 'Where agents put new pages',
   'agentDefault.desc':
     'When an agent or API token creates a shared page without naming a parent, it goes under this page. An agent that names a parent, or may not write here, works as before. Pick the page with "New agent pages go here" in its sidebar menu.',

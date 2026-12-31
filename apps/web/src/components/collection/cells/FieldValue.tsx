@@ -6,6 +6,7 @@ import { OPTION_BADGE_CLASS } from '../../../lib/optionColors'
 import { CheckIcon } from '../../Icons'
 import { RelationChips, RollupValue } from './RelationCell'
 import { VoteCell } from './VoteCell'
+import { FilesValue } from './FilesCell'
 import { formulaErrorOf, formulaText } from '../../../lib/formulas'
 import type { MessageKey } from '../../../i18n/en'
 
@@ -130,9 +131,12 @@ export function FieldValue({
     case 'votes':
       return <VoteCell field={field} props={rowProps ?? { [field.id]: value }} members={members} place="line" />
 
+    case 'files':
+      return <FilesValue value={value} />
+
     case 'uniqueId': {
       const text = formatUniqueId(field, value)
-      return text ? <span className="truncate font-mono text-sm text-sub">{text}</span> : null
+      return text ? <span className="truncate text-sm tabular-nums text-sub">{text}</span> : null
     }
 
     case 'email': {

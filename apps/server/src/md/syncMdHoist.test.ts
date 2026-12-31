@@ -20,16 +20,17 @@ describe('hoistInlineImages', () => {
     }
   })
 
-  it('turns an image in a table row into a marked link in its cell (docs/adr/2852-*)', () => {
+  it('leaves an image in its table cell; one the cell cannot take becomes a marked link (docs/adr/2852-*, 2953-*)', () => {
     const table = (row: string, pre = '') => [`${pre}| a | b |`, `${pre}| --- | :-: |`, `${pre}${row}`].join('\n')
     const one = (row: string, want: string, pre = '') => assert.equal(hoistInlineImages(table(row, pre)), table(want, pre))
-    one('| x | ![pic](a.png) |', '| x | [pic](a.png#inkling-image) |')
-    one('| x | ![pic](a.png) |', '| x | [pic](a.png#inkling-image) |', '> ')
-    one('| x | see ![](<my pic.png>) and ![p](https://e.com/a_(1).png "t") |', '| x | see [image](my%20pic.png#inkling-image) and [p](https://e.com/a_(1).png#inkling-image) |')
-    one('| x | `![no](a.png)` ![a\\|b](a.png) |', '| x | `![no](a.png)` [a\\|b](a.png#inkling-image) |')
-    one('| x | [![ci](b.svg)](https://ci) |', '| x | [ci](b.svg#inkling-image) [ci](https://ci) |')
+    one('| x | ![pic](a.png) |', '| x | ![pic](a.png) |')
+    one('| x | ![pic](a.png) |', '| x | ![pic](a.png) |', '> ')
+    one('| x | see ![](<my pic.png>) and ![p](https://e.com/a_(1).png "t") |', '| x | see ![](<my pic.png>) and ![p](https://e.com/a_(1).png) |')
+    one('| x | ![](<data:image/png;a b>) and ![p](https://e.com/a.mp4 "t") |', '| x | [image](data:image/png;a%20b#inkling-image) and [p](https://e.com/a.mp4#inkling-image) |')
+    one('| x | `![no](data:a)` ![a\\|b](data:a) |', '| x | `![no](data:a)` [a\\|b](data:a#inkling-image) |')
+    one('| x | [![ci](b.svg)](https://ci) |', '| x | ![ci](b.svg) [ci](https://ci) |')
     // no outer pipes; the text after the table is ordinary again
-    assert.equal(hoistInlineImages('a | b\n- | -\nx | ![p](a.png)\n\nsee ![q](b.png)'), 'a | b\n- | -\nx | [p](a.png#inkling-image)\n\nsee\n\n![q](b.png)')
+    assert.equal(hoistInlineImages('a | b\n- | -\nx | ![p](a.png)\n\nsee ![q](b.png)'), 'a | b\n- | -\nx | ![p](a.png)\n\nsee\n\n![q](b.png)')
     // a line with a pipe that is no table is a paragraph
     assert.equal(hoistInlineImages('| a | ![x](a.png)'), '| a |\n\n![x](a.png)')
   })

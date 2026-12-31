@@ -7,7 +7,7 @@ import type { ReadStream } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
-import { formatFormulaNumber, formatUniqueId, formulaErrorText, isPersonLikeType, subItemsField, treeRows, viaPropKey } from '@inkling/shared'
+import { fileIdOf, fileItems, fileNames, formatFormulaNumber, formatUniqueId, formulaErrorText, isPersonLikeType, subItemsField, treeRows, viaPropKey } from '@inkling/shared'
 import type { CollectionField, ViewConfig, ViewType } from '@inkling/shared'
 import { computeFormulas } from '../collectionRelations'
 import { autoSourceColumns, fillAuto } from '../collectionQuery/autoValues'
@@ -15,11 +15,13 @@ import { db } from '../db/index'
 import { env } from '../env'
 import { AppError } from '../errors'
 import { collections, files, pageDocs, pages, users } from '../db/schema'
+import { liveDocState } from '../liveConnections'
 import { visibleTo } from '../pageDto'
 import { currentRange } from '../tokenRange'
 import { collectAssetRefs, collectPageRefs, stateToCanvasJson } from './canvas'
 import type { StateToCanvasOptions } from './canvas'
 import { blocksToMarkdown, stateToBlocks } from './convert'
+import { stateMarkdown } from './stateMarkdown'
 import { chartsToTables, exportFor, hasChartBlocks } from '../charts/render'
 import type { NotationMode } from './notation'
 import type { AnyBlock } from './convert'
@@ -27,6 +29,7 @@ import { extForMime, sanitizeName } from './mime'
 import { visibleLinkTitles } from './linkTitles'
 import { applyViewRows, viewFields } from './viewRows'
 import { fileExportBlocks } from './fileExport'
+import { openToAllCond } from '../sight'
 
 interface TreePage {
   id: string
@@ -126,6 +129,8 @@ function cellString(
     }
     case 'uniqueId':
       return formatUniqueId(field, value)
+    case 'files': // names; the zip export links them (fileLink)
+      return fileNames(value)
     case 'votes': // the count; names are for the app
     case 'number':
     case 'date':
@@ -141,8 +146,8 @@ function cellString(
  * Header: Title + field names; cells: stringified values. With no fields/rows only a minimal table is produced.
  */
 /** Authenticated export (member): gate the collection's child rows with visibleTo. */
-async function collectionTableMd(pageId: string, userId: string): Promise<string> {
-  return collectionTableMdCore(pageId, visibleTo(userId))
+async function collectionTableMd(pageId: string, userId: string, fileLink?: CollectionTableOptions['fileLink']): Promise<string> {
+  return collectionTableMdCore(pageId, visibleTo(userId), true, { fileLink })
 }
 
 /**
@@ -154,7 +159,7 @@ async function collectionTableMd(pageId: string, userId: string): Promise<string
 export async function collectionTableMdShared(pageId: string): Promise<string> {
   // relation titles are NOT resolved for anonymous viewers: a linked row may live outside the
   // publicly shared subtree, so its title must not leak (cells render empty).
-  return collectionTableMdCore(pageId, eq(pages.scope, 'shared'), false)
+  return collectionTableMdCore(pageId, openToAllCond(pages.scope), false)
 }
 
 /** Options of a collection table that stands for an inline database view (docs/adr/2121-*, 2122-*). */
@@ -167,6 +172,18 @@ export interface CollectionTableOptions {
   maxRows?: number
   /** the view's type: table and list views show sub-items as a tree, like the web (docs/adr/2144-*) */
   viewType?: ViewType
+  /** where a file of a files cell is in this export (docs/adr/2952-*); without it, or for null, its name alone */
+  fileLink?: (fileId: string) => string | null
+}
+
+/** `[a.png](assets/<id>.png)`; pipes are escaped with the cell */
+function fileLinks(value: unknown, fileLink: NonNullable<CollectionTableOptions['fileLink']>): string {
+  return fileItems(value)
+    .map((f) => {
+      const at = fileLink(fileIdOf(f.url)!)
+      return at ? `[${f.name.replace(/[\\[\]*_`<>~$]/g, '\\$&')}](${at})` : f.name
+    })
+    .join(', ')
 }
 
 /** An inline database view as a table for a member's export: rows they can see, in the view. */
@@ -179,7 +196,7 @@ export async function collectionViewTableMd(collectionId: string, userId: string
  * no relation titles (as collectionTableMdShared).
  */
 export async function collectionViewTableMdPublic(collectionId: string, opts: CollectionTableOptions): Promise<string> {
-  return collectionTableMdCore(collectionId, eq(pages.scope, 'shared'), false, opts)
+  return collectionTableMdCore(collectionId, openToAllCond(pages.scope), false, opts)
 }
 
 async function collectionTableMdCore(
@@ -297,7 +314,11 @@ async function collectionTableMdCore(
     const cells = [
       escapeCell(`${depth ? `${'↳'.repeat(depth)} ` : ''}${r.title ?? ''}`),
       ...columns.map((f) =>
-        escapeCell(cellString(f, r.props?.[f.id], userNames, relTitles, resolveRelationTitles ? r.props?.[viaPropKey(f.id)] : undefined)),
+        escapeCell(
+          f.type === 'files' && opts.fileLink
+            ? fileLinks(r.props?.[f.id], opts.fileLink)
+            : cellString(f, r.props?.[f.id], userNames, relTitles, resolveRelationTitles ? r.props?.[viaPropKey(f.id)] : undefined),
+        ),
       ),
     ]
     lines.push(`| ${cells.join(' | ')} |`)
@@ -344,7 +365,12 @@ export async function exportPageMd(
 ): Promise<ExportedMd> {
   let markdown: string
   if (page.kind === 'collection') markdown = await collectionTableMd(page.id, userId)
-  else {
+  else if (notation === 'agent') {
+    // Nothing in this notation depends on the reader (docs/adr/3121-*). An agent reads what stands there now, also what is typed and not stored
+    // yet, as its other reads do and as what it was given is noted (docs/adr/3161-*). First the open document: one that closes is stored before.
+    const state = liveDocState(page.id) ?? (await loadState(page.id))
+    markdown = state ? await stateMarkdown(state, 'agent') : (await blocksToMarkdown(EMPTY_BLOCKS, { assetMode: 'absolute', notation })).markdown
+  } else {
     const blocks = await exportBlocks(page.id, userId, notation)
     // a download names its links by the target's title now, so they are found again (docs/adr/2741-*)
     const linkTitles = notation === 'file' ? await visibleLinkTitles(blocks, page.workspaceId, userId) : undefined
@@ -459,6 +485,8 @@ interface ZipContext {
   /** Spill a rendered entry to disk and register it lazily (docs/adr/0751-*). */
   put: (zipPath: string, content: string) => Promise<void>
   fileMimeMap: Map<string, string>
+  /** may this file go into the zip: what GET /files/:id would answer this person (H3) */
+  mayInclude: (fileId: string) => boolean
   usedAssets: Set<string>
   /** Resolvers for canvas page nodes — pageId → relative file path inside the zip / title. */
   canvasOpts: StateToCanvasOptions
@@ -638,6 +666,11 @@ async function buildZip(
       zip.file(zipPath, entry(file))
     },
     fileMimeMap,
+    mayInclude: (fileId) => {
+      if (!filePageMap.has(fileId)) return false
+      const ownerPageId = filePageMap.get(fileId) ?? null
+      return ownerPageId === null ? !subtreeRange : byId.has(ownerPageId)
+    },
     usedAssets: new Set(),
     canvasOpts,
     userId,
@@ -645,6 +678,7 @@ async function buildZip(
     ...(opts.notation === 'plain' ? {} : { linkTitles }),
   }
 
+  const subtreeRange = currentRange(userId)?.kind === 'subtree'
   try {
     for (const root of roots) {
       await walk(root, '', ctx, nameMap, childrenMap)
@@ -659,15 +693,7 @@ async function buildZip(
   //     the blob, an attachment is included only if its owning pageId is in this export's visible page
   //     set (byId) or its pageId is null (legacy). Files not in the workspace (absent from the map) are excluded too.
   //     A connection limited to a subtree gets no file without a page, as from GET /files/:id (0.25.4, sec26 D-3).
-  const subtreeRange = currentRange(userId)?.kind === 'subtree'
-  const includedAssets: string[] = []
-  for (const fileId of ctx.usedAssets) {
-    if (!filePageMap.has(fileId)) continue
-    const ownerPageId = filePageMap.get(fileId) ?? null
-    if (ownerPageId !== null && !byId.has(ownerPageId)) continue
-    if (ownerPageId === null && subtreeRange) continue
-    includedAssets.push(fileId)
-  }
+  const includedAssets = [...ctx.usedAssets].filter(ctx.mayInclude)
 
   // 5b) export size guard — refuse if the attachment bytes actually included exceed the cap
   let assetBytes = 0
@@ -742,7 +768,13 @@ async function walk(
     await ctx.put(mdPath, frontmatter(page.id, page.updatedAt) + markdown)
   } else if (page.kind === 'collection') {
     // A collection dumps its rows as a GFM table instead of a body. Row pages are still walked as children.
-    const table = await collectionTableMd(page.id, ctx.userId)
+    // Files of its cells go into the zip like those of a body; one this person cannot open is named, not linked.
+    const table = await collectionTableMd(page.id, ctx.userId, (fileId) => {
+      const mime = ctx.fileMimeMap.get(fileId)
+      if (!mime || !ctx.mayInclude(fileId)) return null
+      ctx.usedAssets.add(fileId)
+      return `assets/${fileId}${extForMime(mime)}`
+    })
     await ctx.put(mdPath, frontmatter(page.id, page.updatedAt) + table)
   } else if (page.kind === 'canvas') {
     // Canvas → <title>.canvas (JSON Canvas 1.0). Same location as mdPath, only the extension differs.

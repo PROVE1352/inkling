@@ -20,6 +20,7 @@ describe('[db] whose change it is', { skip: !HAS_DB, timeout: 120_000 }, async (
   const collab = await import('../collab')
   const { hocuspocus } = collab
   const { drainChangeLog } = await import('./changeLog')
+  const { withEditActor } = await import('./attribution')
   const { flushDocIndexes } = await import('../docIndexer')
   const { docFromStoredState } = await import('../yState')
   const admin = postgres(process.env.DATABASE_URL!, { max: 2, onnotice: () => {} })
@@ -237,6 +238,45 @@ describe('[db] whose change it is', { skip: !HAS_DB, timeout: 120_000 }, async (
     assert.deepEqual(came(rows, 'timone'), ['Tim/'])
     assert.deepEqual(came(rows, 'claudeone'), ['Olivia/Claude'])
     assert.deepEqual(came(rows, 'timtwo'), ['Tim/'])
+  })
+
+  it('an index pass that fails leaves its author to the next one (docs/adr/2937-*)', async () => {
+    const id = await newPage('Plan', 'Other')
+    const tim = await browser(id, typist)
+    await admin.unsafe(`CREATE OR REPLACE FUNCTION authors_no_index() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+      CREATE TRIGGER authors_no_index BEFORE INSERT OR UPDATE ON page_chunks FOR EACH ROW WHEN (NEW.page_id = '${id}') EXECUTE FUNCTION authors_no_index()`)
+    tim.type('Plan one', 'timone')
+    tim.close()
+    for (let i = 0; i < 100 && hocuspocus.documents.has(id); i++) await sleep(50)
+    await flushDocIndexes()
+    await admin.unsafe('DROP TRIGGER authors_no_index ON page_chunks; DROP FUNCTION authors_no_index()')
+    await append(agent, id, 'other', 'claudeone')
+    let rows = await log(id)
+    assert.deepEqual(came(rows, 'timone'), ['Tim/'])
+    assert.deepEqual(came(rows, 'claudeone'), ['Olivia/Claude'])
+
+    // once logged, it is not named again
+    await append(agent, id, 'plan', 'claudetwo')
+    rows = await log(id)
+    assert.deepEqual(came(rows, 'claudetwo'), ['Olivia/Claude'])
+  })
+
+  it('what a page had before an agent opened it is not the agent\'s (docs/adr/2937-*)', async () => {
+    const { id } = await h.makeDocPage(ws, typist.id, 'Never indexed', [block('paragraph', 'timone')] as never)
+    const c = await withEditActor([id], { userId: owner.id, via: 'Claude' }, () => hocuspocus.openDirectConnection(id, {}))
+    await c.disconnect()
+    await log(id)
+    const rows = (await db.execute(sql`SELECT kind, actor_id AS actor, via_client AS via FROM page_changes WHERE page_id = ${id} ORDER BY seq`)) as unknown as { kind: string; actor: string; via: string | null }[]
+    assert.deepEqual({ ...rows[0] }, { kind: 'page_added', actor: typist.id, via: null })
+
+    // and the index of what was typed last was lost with the process
+    const p2 = await newPage('Plan')
+    const state = (await import('../md/convert')).blocksToStateBuffer([block('heading', 'Plan', { level: 2 }), block('paragraph', 'timtwo')] as never)
+    await db.execute(sql`UPDATE page_docs SET state = ${state}, updated_at = now() WHERE page_id = ${p2}`)
+    await append(agent, p2, 'plan', 'claudetwo')
+    const log2 = await log(p2)
+    assert.deepEqual(came(log2, 'timtwo'), ['nobody/'])
+    assert.deepEqual(came(log2, 'claudetwo'), ['Olivia/Claude'])
   })
 
   it('the last editor and the person who mentions are who did it, not who writes at the same time', async () => {

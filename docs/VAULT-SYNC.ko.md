@@ -50,7 +50,7 @@ inklingctl sync ~/Vault/Inkling --workspace "Team notes" --dry-run
 * frontmatter ⇄ 페이지 속성: `tags`, `aliases`, 그리고 모든 `key: value`(텍스트, 숫자, true/false, `YYYY-MM-DD` 날짜, 목록). Inkling이 저장할 수 없는 frontmatter(중첩 맵, `key: |`, `updated`, 50개를 넘는 키)는 노트에 그대로 남고, 실행이 끝나면 목록에 나옵니다.
 * `[[Wiki links]]` ⇄ 페이지 링크. 링크는 페이지 자체를 기준으로 이어지므로, 페이지 이름을 바꾸면 다른 노트에 있는 링크 글자도 바뀝니다(`[[New title|old text]]`). `[[Page#Heading]]`은 그 페이지의 해당 헤딩으로 가는 링크이고(페이지의 지금 제목으로 씁니다), 제목에 `#`가 들어간 페이지("C# notes")로 가는 링크도 동작합니다.
 * 페이지 임베드, 인라인 데이터베이스 뷰, 링크 임베드, 플러그인 블록, 차트는 한 줄짜리 `<!-- inkling:… -->` 주석으로 씁니다(읽기 보기에서는 보이지 않습니다). 블록을 지우려면 그 줄을 지우세요.
-* 이미지와 파일: Inkling에 저장하고, 볼트의 `assets/<id>.<ext>`에 똑같이 내려 둡니다. `![[photo.png]]` 임베드는 업로드한 뒤 표준 Markdown 이미지 링크로 바꿔 씁니다. 허용하는 형식은 png, jpg, gif, webp, avif, pdf, mp4, webm, mp3, m4a, wav, txt입니다. 글 줄 안에 들어 있던 이미지는 따로 한 줄로 옮겨집니다. 표 칸 안의 이미지는 노트에 그대로 남고, Inkling에서는 그 칸에 이미지를 여는 링크가 보입니다.
+* 이미지와 파일: Inkling에 저장하고, 볼트의 `assets/<id>.<ext>`에 똑같이 내려 둡니다. `![[photo.png]]` 임베드는 업로드한 뒤 표준 Markdown 이미지 링크로 바꿔 씁니다. 허용하는 형식은 png, jpg, gif, webp, avif, pdf, mp4, webm, mp3, m4a, wav, txt입니다. 글 줄 안에 들어 있던 이미지는 따로 한 줄로 옮겨집니다. 표 칸 안의 이미지는 노트에서도 Inkling에서도 그 칸에 그대로 있습니다.
 * ```` ```dataview ```` 블록은 그대로 두고, Inkling에서는 쿼리 블록으로 실행됩니다([QUERY.ko.md](QUERY.ko.md)).
 
 <a id="known-losses"></a>

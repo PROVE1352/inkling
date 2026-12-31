@@ -97,6 +97,7 @@ export const OPS_BY_KIND: Record<FieldKind, Op[]> = {
   multiSelect: ['has', '!has', 'empty', 'notEmpty'],
   person: ['=', '!=', 'empty', 'notEmpty'],
   relation: ['has', '!has', 'empty', 'notEmpty'],
+  files: ['empty', 'notEmpty'],
   rollup: [],
   /** never used as such: a formula takes the operators of its result's kind (formulaKind) */
   formula: [],

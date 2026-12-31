@@ -3,9 +3,8 @@ import type { CollectionField, MemberDTO } from '@inkling/shared'
 import { useT } from '../../i18n'
 import { OptionBadge } from './cells/FieldValue'
 
-const INPUT =
-  'w-full rounded-md border border-line bg-app px-2 py-1 text-sm text-ink outline-none focus:border-accent disabled:opacity-70'
-const SELECT = `${INPUT} pr-6`
+const INPUT = 'nd-field nd-db-field w-full'
+const SELECT = INPUT
 
 /** Relative date default → editor mode. */
 function dateMode(v: unknown): { mode: '' | 'today' | 'rel' | 'fixed'; days: number; date: string } {
@@ -118,7 +117,7 @@ export function DefaultValueEditor({
                 else next.add(o.id)
                 onChange(next.size ? opts.filter((x) => next.has(x.id)).map((x) => x.id) : null)
               }}
-              className={`rounded-md border px-1 py-0.5 ${cur.has(o.id) ? 'border-accent' : 'border-transparent opacity-50 hover:opacity-100'}`}
+              className={`nd-tap rounded-[var(--radius-sm)] px-1.5 py-1 ${cur.has(o.id) ? 'bg-active shadow-[inset_0_0_0_1.5px_var(--color-accent)]' : 'hover:bg-hover'}`}
             >
               <OptionBadge field={field} optionId={o.id} />
             </button>

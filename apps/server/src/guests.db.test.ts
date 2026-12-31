@@ -521,6 +521,9 @@ describe('[db] guests and page access', { skip: !HAS_DB }, async () => {
         ['PUT', `/api/pages/${coll}/collection/fields`, { fields: [] }],
         ['POST', `/api/pages/${coll}/collection/views`, { name: 'v', type: 'table' }],
         ['POST', `/api/pages/${coll}/collection/rows/batch`, { rows: [{ title: 'x' }] }],
+        ['GET', `/api/pages/${coll}/row-history`],
+        ['GET', `/api/pages/${coll}/basis`],
+        ['POST', `/api/pages/${coll}/row-history/undo`, { call: 'last' }],
         ['GET', `/api/pages/${coll}/collection/query`],
       ] as [string, string, unknown?][]) {
         assert.equal((await as(G, method, url, body)).statusCode, 403, `${method} ${url}`)
@@ -664,6 +667,40 @@ describe('[db] guests and page access', { skip: !HAS_DB }, async () => {
       const read = await mcp.tool('read_page', { pageId: id.root })
       assert.equal(read.isError, true)
       assert.ok(!read.text.includes(`root body ${W}`))
+      await mcp.close()
+    })
+  })
+
+  describe('the AI of a guest (docs/adr/1253-*)', () => {
+    it('a page of the guest workspace, given or not, reads like one that does not exist, in every tool', async () => {
+      const made = await as(O, 'POST', '/api/pages', { workspaceId: ws1.id, kind: 'doc', title: 'ZZSECRET' })
+      const secret = (made.json() as { page: { id: string } }).page.id
+      const missing = '0190aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee'
+      const mcp = await h.connectMcp(app, G, await h.mintToken(G))
+      const calls: [string, (id: string) => Record<string, unknown>][] = [
+        ['read_page', (pageId) => ({ pageId })],
+        ['read_pages', (x) => ({ ids: [x] })],
+        ['get_instructions', (forPageId) => ({ forPageId })],
+        ['get_instructions', (forPageId) => ({ forPageId, workspaceId: gHome.id })],
+        ['set_page', (pageId) => ({ pageId, sortByTitle: true })],
+        ['upload_file', (pageId) => ({ pageId, name: 'a.txt', text: 'x' })],
+        ['create_chart', (pageId) => ({ pageId, query: 'x', type: 'bar' })],
+        ['create_page', (parentId) => ({ parentId, title: 'x' })],
+        ['list_pages', (parentId) => ({ parentId })],
+        ['list_comments', (pageId) => ({ pageId })],
+        ['claim_section', (pageId) => ({ pageId })],
+        ['list_versions', (pageId) => ({ pageId })],
+        ['restore_page', (pageId) => ({ pageId })],
+        ['add_comment', (pageId) => ({ pageId, body: 'x' })],
+      ]
+      for (const [tool, args] of calls) {
+        const said = async (x: string) => {
+          const r = await mcp.tool(tool, args(x))
+          return [r.isError, r.text.replaceAll(x, '<id>').replaceAll(x.slice(0, 8), '<id>')]
+        }
+        const none = await said(missing)
+        for (const x of [secret, id.root]) assert.deepEqual(await said(x), none, `${tool} ${Object.keys(args('')).join()}`)
+      }
       await mcp.close()
     })
   })

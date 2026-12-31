@@ -16,6 +16,7 @@ import { AppError, badRequest, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { readLater, wakeLaterReminders } from '../later'
 import { findVisiblePage } from '../pageDto'
+import { notLimitedAwaySql } from '../sight'
 
 /**
  * Later list (docs/adr/1410-*, 1411-*): save a page, a comment thread or a notification, mark it
@@ -150,7 +151,7 @@ export async function registerLaterRoutes(app: FastifyInstance): Promise<void> {
         remind_tz = ${setRemind ? sql`${remindAt ? (b.remindTz ?? null) : null}` : sql`remind_tz`},
         reminded_at = ${setRemind ? sql`NULL` : sql`reminded_at`},
         updated_at = now()
-       WHERE id = ${id} AND user_id = ${user.id} AND ${agentAllowedSql(sql`workspace_id`)}
+       WHERE id = ${id} AND user_id = ${user.id} AND ${agentAllowedSql(sql`workspace_id`)} AND ${notLimitedAwaySql(sql`page_id`, user.id)}
       RETURNING id
     `)) as unknown as { id: string }[]
     if (!rows[0]) throw notFound()
@@ -161,7 +162,7 @@ export async function registerLaterRoutes(app: FastifyInstance): Promise<void> {
   app.delete('/later/:id', { preHandler: requireUser }, async (req, reply) => {
     const user = getUser(req)
     const id = idParam(req.params)
-    const rows = (await db.execute(sql`DELETE FROM later_items WHERE id = ${id} AND user_id = ${user.id} AND ${agentAllowedSql(sql`workspace_id`)} RETURNING id`)) as unknown as {
+    const rows = (await db.execute(sql`DELETE FROM later_items WHERE id = ${id} AND user_id = ${user.id} AND ${agentAllowedSql(sql`workspace_id`)} AND ${notLimitedAwaySql(sql`page_id`, user.id)} RETURNING id`)) as unknown as {
       id: string
     }[]
     if (!rows[0]) throw notFound()

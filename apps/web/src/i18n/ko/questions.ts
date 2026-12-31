@@ -1,0 +1,22 @@
+// Korean strings for questions of agents (docs/adr/3070-* .. 3074-*).
+export default {
+  'questions.title': '답을 기다리는 질문',
+  'questions.from': '내 AI의 질문 ({client})',
+  'questions.fromUnnamed': '내 AI의 질문',
+  'questions.fromOther': '{name}님의 AI({client})가 한 질문',
+  'questions.group': '고를 수 있는 답',
+  'questions.waiting': '답을 기다리는 중',
+  'questions.optionsText': '보기: {options}',
+  'questions.hint': '고르면 답글로 남습니다. 다른 것은 바뀌지 않습니다.',
+  'questions.answered': '답함',
+  'questions.answeredWith': '답함: {answer}',
+  'questions.write': '글로 답하기',
+  'questions.allow': '나에게 질문할 수 있음',
+  'questions.allowFailed': '저장하지 못했습니다. 다시 시도해 주세요.',
+  'notifications.agentQuestion': '내 AI의 질문 ({client})',
+  'notifications.agentQuestionUnnamed': '내 AI의 질문',
+  'notifications.questionAnswer': '{actor}님이 내 AI의 질문에 답했습니다',
+  'notifications.questionAnswerKept': '질문한 앱의 연결이 끊겨 내 답을 여기에 남겼습니다',
+  'errors.QUESTION_CLOSED': '닫힌 질문입니다. 답글은 쓸 수 있습니다.',
+  'errors.QUESTION_ANSWERED': '그사이에 답이 달린 질문입니다.',
+}

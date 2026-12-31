@@ -433,6 +433,13 @@ most ten. Whoever reads the row or section later sees <code>based on: &quot;Sale
 have a source that changed and which have none that did. &quot;Unchanged&quot; means that the source says what it said then, not that the value is right. If a source changed between your
 read and your write, the answer says so. <code>from=[]</code> forgets. A source is told only to those who may open it.</p>
 </li>
+<li><p><strong>What others changed</strong> (<a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/3180-an-agent-hears-what-others-changed-of-what-it-read.md">ADR 3180</a>). When somebody else changes a section or row you were given, your next answer ends with a block of its own:
+<code>Others changed this since you read it: &quot;Move&quot; (1a2b3c4d§budget) by &quot;Bob&quot;, 2026-12-31T05:44Z: changed, new in it: …</code>, for a row <code>Status Doing → Done</code>. At most three, each once. Being told is not reading: <code>from</code> warns of it, and a task is held for it, until you read it again.
+If the server cannot know (a restart, or too many changes since your last call) it says so once: read again what you rely on, or call <code>changes_since</code> with your cursor. Changes you may not see are not mentioned.</p>
+</li>
+<li><p><strong>Closing a task</strong> (<a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/3181-a-task-is-not-closed-over-an-unseen-change.md">ADR 3181</a>). If you set a task to done while its row, a page it was written from, a page in its Evidence or a page you wrote for it has a change you have not seen, <code>update_row</code> answers
+<code>Not closed yet, nothing was written</code> once and says what changed. Look at it, then send the same call again: it closes then.</p>
+</li>
 <li><p><strong>People can revert agent edits</strong> (<a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/1620-revert-on-the-change-log-with-block-sources.md">ADR 1620</a>,
 <a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/1623-a-revert-is-a-change-of-the-person.md">1623</a>, <a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/1624-reverting-an-agents-run.md">1624</a>). A person may
 revert one of your changes, or everything your connection changed on a page or in the workspace. There is no tool
@@ -948,7 +955,7 @@ is no box and the server log has a <code>POST /oauth/register</code> just before
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.45.0</span>
+    <span>Inkling v0.47.1</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>

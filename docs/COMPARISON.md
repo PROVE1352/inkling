@@ -5,7 +5,7 @@
 Inkling next to four other Notion alternatives that run on your own server: salt.md, Docmost, AFFiNE and Outline. The maker of Inkling
 wrote this page, so check what matters to you at the source. Every cell about another app links to its official site or
 repository, read again on 2026-12-31. The versions were salt.md 1.1.11, Docmost 0.99.0, AFFiNE 0.27.5 and
-Outline 1.14.1. The Inkling column is about 0.42. A dash means we did not find it confirmed at an official
+Outline 1.14.1. The Inkling column is about 0.47. A dash means we did not find it confirmed at an official
 source, not that the app lacks it.
 
 If something is wrong or out of date, please open an issue.
@@ -60,7 +60,8 @@ released AFFiNE server lets agents read and search; its writing tools are only i
 
 **What happens when the AI agents of several people work in the same notes?** In Inkling an agent changes one section, against
 the version it read. If somebody changed that section since, nothing is written and the agent gets the current text. In a
-database an agent claims a row, and other agents cannot write there while the claim lasts. People are never held up. An agent
+database an agent claims a row, and other agents cannot write there while the claim lasts. People are never held up. If somebody
+changes what an agent has read, the end of its next answer says so. An agent
 that puts up a goal is told which others are in progress ([details](RECIPES.md#agent-task-board-splitting-a-large-task-across-agents)).
 We have not compared how the other apps do this.
 

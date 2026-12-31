@@ -567,6 +567,11 @@ Token numbers in tool output are estimates (ASCII characters / 4, one per Korean
   most ten. Whoever reads the row or section later sees `based on: "Sales of January" (1a2b3c4d, unchanged)` or `changed 2026-12-27T05:44Z in §rent`; `query_rows` says which rows
   have a source that changed and which have none that did. "Unchanged" means that the source says what it said then, not that the value is right. If a source changed between your
   read and your write, the answer says so. `from=[]` forgets. A source is told only to those who may open it.
+- **What others changed** ([ADR 3180](adr/3180-an-agent-hears-what-others-changed-of-what-it-read.md)). When somebody else changes a section or row you were given, your next answer ends with a block of its own:
+  `Others changed this since you read it: "Move" (1a2b3c4d§budget) by "Bob", 2026-12-31T05:44Z: changed, new in it: …`, for a row `Status Doing → Done`. At most three, each once. Being told is not reading: `from` warns of it, and a task is held for it, until you read it again.
+  If the server cannot know (a restart, or too many changes since your last call) it says so once: read again what you rely on, or call `changes_since` with your cursor. Changes you may not see are not mentioned.
+- **Closing a task** ([ADR 3181](adr/3181-a-task-is-not-closed-over-an-unseen-change.md)). If you set a task to done while its row, a page it was written from, a page in its Evidence or a page you wrote for it has a change you have not seen, `update_row` answers
+  `Not closed yet, nothing was written` once and says what changed. Look at it, then send the same call again: it closes then.
 - **People can revert agent edits** ([ADR 1620](adr/1620-revert-on-the-change-log-with-block-sources.md),
   [1623](adr/1623-a-revert-is-a-change-of-the-person.md), [1624](adr/1624-reverting-an-agents-run.md)). A person may
   revert one of your changes, or everything your connection changed on a page or in the workspace. There is no tool

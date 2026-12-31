@@ -2399,6 +2399,7 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 - **`GET /api/pages/:id/comments`**: 질문의 첫 댓글에 `question: { options, client, answer: { commentId, option | null, byName } | null, mayAnswer }`가 붙습니다.
 - **`GET /api/threads`**: `questions?: [{ threadId, pageId, pageTitle, blockId, text, options, client, ofOther, createdAt }]`. 부른 사람의 답을 기다리는 질문이 오래된 것부터 50개까지 나옵니다. `unread`에 더해지고 `threads`에는 나오지 않습니다.
 - **`GET /api/pages/:id/collection`**과 `GET /api/pages/:id/row?raw=1`: 그 행에 관한 질문이 답을 기다리는 동안 행에 `openQuestions?: number`가 있습니다. `GET /api/pages/:id/collection/query`에는 그런 행의 id가 `questionOpen?: string[]`로 나옵니다.
+- **`GET /api/pages/:id/collection`**: 1분쯤 안에 AI가 바꾼 행에 `agentEdit?: { at, client?, person?, own? }`가 붙습니다([ADR 3182](adr/3182-the-screen-says-where-an-agent-wrote-a-moment-ago.md)). `own`은 읽는 사람의 AI라는 뜻이고, 아니면 `person`이 누구의 AI인지입니다. 페이지 손님에게는 `at`만 가고, AI 연결에는 아무것도 가지 않습니다.
 - **`GET /api/connections/questions`** → `{ off: string[] }`, `PUT` `{ connection, on }`: 내 연결 중 나에게 질문할 수 없는 것. 브라우저 세션만 됩니다(403). 내 연결이 아니면 404입니다.
 - `NotificationType`에 `agent_question`(벨, 푸시 묶음 `approval`, 메일. 음소거를 통과)과 `question_answer`(inbox 종류 `reply`. `threadId`와 `question`이 있고 `excerpt`가 답 전체)가 생겼습니다.
 - 질문 스레드의 댓글을 토큰으로 `PATCH`하거나 `DELETE`하면 403 `QUESTION_THREAD`입니다. 다만 물은 연결은 그 스레드를 해결로 바꾸거나 답이 없는 동안 지울 수 있고, 답이 달린 뒤에는 어느 연결이든 해결로 바꿀 수 있습니다.
@@ -2443,3 +2444,24 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 - `GET /api/workspaces/:id/pages?since=0` → 전과 같은 답에 `rev`가 붙습니다. `?since=<rev>`는 서버가 그 답을 아직 기억하면 `{ rootSort?, rev, delta: { base, count, rows, at, gone, order? } }`를,
   아니면 전체를 줍니다. 각 칸의 뜻은 데이터베이스와 같습니다(v0.36.0). `packages/shared`의 `applyListDelta`가 하나로 합칩니다. `since`가 없으면 답이 전과 같습니다(docs/adr/3155-*).
 - `GET /api/workspaces/:id/pages`의 ETag는 답이 바뀔 때만 바뀝니다(docs/adr/3156-*).
+
+## v0.47.0 추가: 서버 설정
+
+브라우저로 로그인한 서버 관리자만 씁니다. 토큰으로 부르면 403입니다(docs/adr/3210-* ~ 3216-*). 설정의 이름은 환경 변수의 이름이고, 값은 그 변수에 적을 글입니다. `null`은 기본값입니다.
+
+- `GET /api/admin/settings` → `{ settings: [{ name, section, kind, value, default, stored, lockedBy, broken, rev, min?, max?, options?, confirm }], file: [{ name, group, state }], mailEnabled }`. `value`는 서버가 지금 쓰는 값, `lockedBy`는 그 값을 정한 파일의
+  변수입니다. `file`은 파일에만 두는 값이 정해져 있는지만 알리고(`set | default | missing | unknown`) 값은 주지 않습니다.
+- `PUT /api/admin/settings` `{ changes: [{ name, value, rev }], password?, code?, agreed?: { trashPages, workspaces, versions } }` → 같은 답. 바로 적용되고, 전부 저장하거나 하나도 저장하지 않습니다. 400 `SETTING_INVALID`, 409 `SETTING_LOCKED`, 409 `SETTINGS_CHANGED`와
+  `names`(`rev`가 지금 것이 아님), 409 `SETTINGS_WOULD_DELETE`와 `trashPages`, `workspaces`, `versions`(`agreed`보다 많이 지워짐), 409 `SETTING_LOCKS_YOU_OUT`. `confirm`인 설정은 400 `PASSWORD_REQUIRED`, `INVALID_PASSWORD`, `TOTP_REQUIRED`, 401
+  `REAUTH_REQUIRED`도 있습니다.
+- `POST /api/admin/settings/effect` `{ changes }` → `{ trashPages, workspaces, versions }`. 저장하지 않습니다.
+- `GET /api/admin/settings/usage` → 지금 쓰는 양(`users`, `storageBytes`, `biggestFileBytes`, `workspaces`, `topStorage`, `topPages`, `topMembers`, `trash`, `deletedWorkspaces`, `companyOnly`). 5분에 한 번까지만 셉니다.
+- `GET /api/admin/settings/changes?before=<id>` → `{ changes: [{ id, name, before, after, at, by, undo, secret }], next }`. 50개씩 줍니다. `POST /api/admin/settings/changes/:id/undo` `{ password?, code?, agreed? }`는 그 설정의 가장 최근 변경을 되돌립니다. 그 뒤에 또 바뀌었으면
+  409 `SETTINGS_CHANGED`입니다.
+- `GET /api/admin/status`: 화면에서 정한 값이 있을 때만 `app.settings` 항목과 `{ stored, broken, names }`가 붙습니다.
+- 같은 답의 `services`: `[{ id: mail | oidc | search | notion, on, lockedBy, needs, test, tested }]`, 그리고 `canSeal`(`APP_SECRET_KEY`가 있음). 서비스의 값에는 `service`가 붙고, 저장된 비밀값이 따라가지 않는 값에는 `target`이 붙습니다. `secret`은 `value`가 늘 `null`이고 `set`으로 있는지만 알립니다.
+  `mail.on`, `oidc.on`, `search.on`이 스위치입니다. 저장할 때 409 `SETTING_NOT_TESTED`와 `service`, `SETTING_SECRET_AGAIN`과 `names`, `SETTING_NEEDS_KEY`, `SETTING_NEEDS_URL`, `SETTING_MAIL_NEEDED`, `SETTING_YOUR_SIGN_IN`, 400 `SETTING_INCOMPLETE`와 `names`도 있습니다(docs/adr/3214-*).
+- `POST /api/admin/settings/test/:service` `{ changes }` → `{ test: { id, state, at, detail, current }, url? }`. `state`는 `waiting | passed | failed`, `detail`은 답한 곳이나 까닭의 코드, `url`은 로그인할 곳(oidc)입니다. 저장하지 않습니다. 429 `TOO_MANY_TESTS`: 10분에 열 번, 그중 메일은 다섯 번.
+- `POST /api/server-test/confirm` `{ token }`(로그인 없이, 시험 메일의 단추) → `{ ok }`. 400 `TEST_LINK_OVER`.
+- `GET /api/admin/setup` → `{ open }`: 처음 설정 안내가 저절로 뜨는지. `POST /api/admin/setup/close`로 끝냅니다(docs/adr/3216-*).
+- `GET /api/version/latest`에 `notes: string[]`와 `checkedAt`이 붙습니다. `?refresh=1`은 GitHub에 다시 묻습니다. 1분에 한 번까지입니다.

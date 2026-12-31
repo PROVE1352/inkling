@@ -174,6 +174,8 @@ Content-Type: application/json
 
 `SMTP_HOST`와 `MAIL_FROM`을 설정하면 켜집니다(그 밖에 `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, 링크에 넣을 주소 `APP_URL`이 있습니다). 꺼져 있으면 관련 버튼이 숨겨지고, 복사해서 붙여 넣는 방법만 남습니다.
 
+0.47부터는 **관리자 › 서버 설정**에서도 됩니다. 시험 메일을 받아 그 안의 버튼을 누르면 켤 수 있고, 서버를 다시 시작하지 않아도 됩니다([OPERATIONS.ko.md 23절](../docs/OPERATIONS.ko.md#23-server-settings-on-the-screen-047)). `.env`에 값이 있으면 그 값을 씁니다.
+
 - 관리자: 재설정 코드, 임시 비밀번호, 가입 키(초대)에 '이메일로 보내기'(`Send by email`)가 생깁니다. 받는 사람은 기본으로 그 사용자의 이메일이고 바꿀 수 있습니다(위임 계정처럼 가짜 도메인이면 비어 있습니다).
 - 메일 속 링크는 `/reset?email=&code=`, `/register?key=`, `/verify?token=`입니다. 링크를 열면 화면에 값이 미리 채워져 있습니다.
 - 이메일 인증: 가입 직후 인증 메일이 가고, 설정 › 계정과 로그인 화면에서 다시 보낼 수 있습니다. 관리자 화면에는 '인증 메일'(`Verification email`)과 '인증됨 처리'(`Mark verified`)가 있습니다. 기존 계정은 미인증으로 표시만 되고 로그인이 막히지는 않습니다. `REQUIRE_EMAIL_VERIFICATION=1`이면 **그 뒤로** 가입한 사람은 인증하기 전까지 로그인할 수 없습니다.
@@ -204,7 +206,7 @@ docker compose restart app   # to clear the in-memory ban list as well
 로그인 화면에 "`<name>`로 로그인"(`Sign in with <name>`) 버튼이 생깁니다. Google Workspace, Microsoft Entra ID, Keycloak, Authentik 같은 OpenID Connect 제공자와 함께 쓸 수 있습니다. 비밀번호는 제공자 쪽에 있고, Inkling은 서명된 id_token을 받아 평소와 같은 세션을 발급합니다(docs/adr/1160-*). 비밀번호 로그인도 그대로 함께 쓸 수 있습니다.
 
 1. 제공자에 Inkling을 기밀 웹 클라이언트(authorization code flow)로 등록하고, 리디렉션 URI는 `<PUBLIC_URL>/api/auth/oidc/callback`으로 넣습니다. 예를 들면 `https://notes.example.com/api/auth/oidc/callback`입니다. `PUBLIC_URL`은 꼭 있어야 합니다. OIDC를 설정했는데 `PUBLIC_URL`이 없으면 서버가 시작하지 않습니다.
-2. 발급자, 클라이언트 id와 시크릿을 `.env`에 넣고 다시 시작합니다.
+2. 발급자, 클라이언트 id와 시크릿을 `.env`에 넣고 다시 시작합니다. 0.47부터는 **관리자 › 서버 설정**에 넣고 새 탭에서 로그인을 시험해 본 뒤 켜도 됩니다([OPERATIONS.ko.md 23절](../docs/OPERATIONS.ko.md#23-server-settings-on-the-screen-047)). `.env`에 값이 있으면 그 값을 쓰고, 아래 표의 마지막 네 가지는 `.env`에서만 정합니다.
 
 | 변수 | 뜻 | 기본값 |
 |---|---|---|
@@ -238,7 +240,7 @@ docker compose restart app   # to clear the in-memory ban list as well
 <a id="3-h-semantic-search-optional"></a>
 ## 3-H. 의미 검색 (선택)
 
-`EMBEDDING_URL`과 `EMBEDDING_MODEL`을 둘 다 설정해야 켜집니다(docs/adr/1740-*). 켜면 find_context가 뜻으로도 섹션의 순위를 매기고, 서버는 섹션 조각마다 그 내용(페이지 제목, 헤딩 경로, 조각 본문)을 바뀔 때마다 한 번씩 그 엔드포인트로 보냅니다. 호스팅 제공자를 쓰면 제3자에게 보내는 것이고, 로컬 모델 서버(Ollama, text-embeddings-inference)를 쓰면 노트가 내 네트워크 안에 머뭅니다. 변수를 `.env`에 넣고(예시는 `.env.example`에 있습니다) 다시 시작하세요.
+`EMBEDDING_URL`과 `EMBEDDING_MODEL`을 둘 다 설정해야 켜집니다(docs/adr/1740-*). 켜면 find_context가 뜻으로도 섹션의 순위를 매기고, 서버는 섹션 조각마다 그 내용(페이지 제목, 헤딩 경로, 조각 본문)을 바뀔 때마다 한 번씩 그 엔드포인트로 보냅니다. 호스팅 제공자를 쓰면 제3자에게 보내는 것이고, 로컬 모델 서버(Ollama, text-embeddings-inference)를 쓰면 노트가 내 네트워크 안에 머뭅니다. 0.47부터 아래 표의 앞 네 가지는 **관리자 › 서버 설정**에서 정할 수 있고, 서버를 다시 시작하지 않아도 됩니다([OPERATIONS.ko.md 23절](../docs/OPERATIONS.ko.md#23-server-settings-on-the-screen-047)). 아니면 변수를 `.env`에 넣고(예시는 `.env.example`에 있습니다) 다시 시작하세요. `.env`에 값이 있으면 그 값을 씁니다.
 
 | 변수 | 뜻 | 기본값 |
 |---|---|---|
@@ -372,5 +374,5 @@ bash, curl, Docker Compose v2.24 이상이 필요합니다(`compose.local.yaml`�
 <a id="notes"></a>
 ## 참고
 
-- 노션 업로드 기능을 쓰려면 `.env`에 `NOTION_TOKEN=secret_...`을 넣으세요(notion.so/my-integrations에서 내부 통합을 만들고 대상 페이지에 접근 권한을 주면 됩니다).
+- 노션 업로드 기능을 쓰려면 **관리자 › 서버 설정**에 토큰을 넣거나(0.47부터) `.env`에 `NOTION_TOKEN=secret_...`을 넣으세요(notion.so/my-integrations에서 내부 통합을 만들고 대상 페이지에 접근 권한을 주면 됩니다).
 - 다른 컴퓨터에서 데이터를 옮겨 오려면 그쪽에서 `./deploy/backup.sh`와 `./deploy/backup.sh copy-out <set> <dir>`를 실행하고, 세트를 새 서버로 복사한 뒤 docs/BACKUP.ko.md의 "새 서버에 복원하기"를 따르세요.

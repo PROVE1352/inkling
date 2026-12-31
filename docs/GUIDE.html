@@ -852,6 +852,7 @@ the page. An agent can narrow this itself, but asking for more waits above the p
 What you make from a template of a hidden page is hidden too, and a message with <strong>Open to AI</strong> tells you.</p>
 <p>What it cannot do: take back what an AI has already read or what was copied elsewhere, hide a page&#39;s name that someone typed
 into another page, a public link, a template made before you hid the page or a file that is on no page, or stop an AI that controls your own browser.
+What such an AI changes is recorded under your name and not as an AI&#39;s, so it is better to connect an AI over MCP.
 An AI cannot see the title or the text of a hidden page, but it may guess that there is one.</p>
 <p>To see a page the way an agent reads it, open the page&#39;s <strong>⋯</strong> menu → <strong>Page tools</strong> → <strong>What an agent reads</strong>. It shows the
 page&#39;s estimated size in tokens and each section with its <code>§anchor</code>, tokens, share of the page and version;
@@ -898,6 +899,8 @@ owners and admins picked with <strong>New agent pages go here</strong> (see &quo
 <p>Everything an AI does is recorded as <strong>you (via app name)</strong>, for example &quot;Kim (via Claude)&quot;. You see it in version
 history, comments and the Activity screen. Pages an AI created show <strong>Written by AI (via …)</strong>, and
 pages it edited show the last AI edit. Before an AI replaces a whole page, a <strong>Before AI edit</strong> snapshot is saved.</p>
+<p>Beside a section or a database row that an AI has just changed you read &quot;Your Claude Code, just now&quot; or &quot;Bob&#39;s Codex, just now&quot; for a minute.
+What an AI only reads is not shown. The other way round, when you change something an AI has read, it hears what changed with its next answer.</p>
 <h3 id="managing-connections">Managing connections</h3>
 <ul>
 <li><strong>Manage connections</strong> in Settings (or &quot;Manage MCP connections&quot; in the ⌘P palette) lists your apps.
@@ -923,12 +926,13 @@ workspace (server default, on, off). People&#39;s uploads are not affected.</li>
 <p>More: <a href="MCP.html">MCP.md</a>.</p>
 <h3 id="search-by-meaning-server-admins">Search by meaning (server admins)</h3>
 <p>By default the AI finds sections by the words in them. A server admin can also let it search by meaning: then a
-question finds a section written in other words, and a Korean question can find an English page. Set
-<code>EMBEDDING_URL</code> (an OpenAI-compatible embeddings API, for example a local Ollama at <code>http://host:11434/v1</code>) and
-<code>EMBEDDING_MODEL</code> in the server&#39;s <code>.env</code> and restart. The server then sends the text of the notes to that service in
-the background, so pick one on your own network if notes must not leave it. Admin → <strong>Server status</strong> shows how
-many sections are indexed and the last error. To turn it off, remove the two variables and restart. Details:
-<a href="OPERATIONS.html">OPERATIONS.md</a>, section 5.</p>
+question finds a section written in other words, and a Korean question can find an English page. Open <strong>Server admin ›
+Server settings</strong>, enter the address of an OpenAI-compatible embeddings API (for example a local Ollama at
+<code>http://host:11434/v1</code>) and the model, try it out and turn it on. No restart is needed. <code>EMBEDDING_URL</code> and
+<code>EMBEDDING_MODEL</code> in the server&#39;s <code>.env</code> do the same and win over the screen. The server then sends the text of the notes
+to that service in the background, so pick one on your own network if notes must not leave it. <strong>Server status</strong> shows how
+many sections are indexed and the last error. Turn it off in the same place, or, if it is set in <code>.env</code>, by removing the
+two variables and restarting. Details: <a href="OPERATIONS.html">OPERATIONS.md</a>, sections 5 and 23.</p>
 <h3 id="reviewing-what-agents-suggest">Reviewing what agents suggest</h3>
 <p>Agents can leave a change for you to review instead of writing it: when you ask them to, when the workspace is set to
 review agent edits (see below), or when the page is locked with <strong>Suggestions only</strong>. A line above the page says how
@@ -1205,7 +1209,7 @@ workspace with its pages and files and cannot be undone: type its name and press
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.45.0</span>
+    <span>Inkling v0.47.1</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>

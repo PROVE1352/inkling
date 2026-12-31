@@ -1,6 +1,6 @@
 # Inkling
 
-> Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents. Repository: https://github.com/PROVE1352/inkling. This site describes Inkling v0.45.0.
+> Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents. Repository: https://github.com/PROVE1352/inkling. This site describes Inkling v0.47.1.
 
 People and their agents read and edit the same pages. Inkling has no AI model of its own; each person connects their own agent, which sees no more than that person does.
 

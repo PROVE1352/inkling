@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>알려진 문제 · Inkling, 내 서버에 두는 팀 노트</title>
+  <title>알려진 문제 · Inkling, 내 컴퓨터나 서버에 설치하는 팀 노트</title>
   <meta name="description" content="아직 남은 문제를 영역과 심각도별로 정리했습니다.">
   <link rel="canonical" href="https://prove1352.github.io/inkling/docs/KNOWN-ISSUES.ko.html">
   <link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/KNOWN-ISSUES.ko.html">
@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Inkling">
-  <meta property="og:title" content="알려진 문제 · Inkling, 내 서버에 두는 팀 노트">
+  <meta property="og:title" content="알려진 문제 · Inkling, 내 컴퓨터나 서버에 설치하는 팀 노트">
   <meta property="og:description" content="아직 남은 문제를 영역과 심각도별로 정리했습니다.">
   <meta property="og:url" content="https://prove1352.github.io/inkling/docs/KNOWN-ISSUES.ko.html">
   <meta property="og:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="900">
   <meta property="og:image:alt" content="에이전트가 제안한 편집 1개가 검토를 기다리는 출시 계획 문서. 고친 섹션에 표시가 있고 사이드바에는 AI에게 비공개라는 구분선이 있습니다">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="알려진 문제 · Inkling, 내 서버에 두는 팀 노트">
+  <meta name="twitter:title" content="알려진 문제 · Inkling, 내 컴퓨터나 서버에 설치하는 팀 노트">
   <meta name="twitter:description" content="아직 남은 문제를 영역과 심각도별로 정리했습니다.">
   <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
   <meta property="og:locale" content="ko_KR">
@@ -248,7 +248,7 @@
 </li>
 <li class="issue" data-sev="low"><p><strong class="sev">Low</strong> <span class="issue-id">(docs/adr/3155-*)</span> 페이지 목록은 물을 때마다(누가 쓰는 동안 20초마다) 보는 사람 수만큼 서버가 여전히 통째로 읽고 만듭니다. 작아진 것은 보내는 양뿐입니다. 노트북에서 재면(<code>scripts/page-list-bench.ts</code>) 1,600페이지에 84 ms, 3,700페이지에 155 ms이고, 다섯 명이 한꺼번에 물으면 0.36초와 0.77초입니다. 거의 모두 서버가 페이지와 요약값을 만드는 시간이고, 쿼리는 1,600페이지에 4 ms쯤입니다. 페이지를 끌어 옮기면 모든 페이지의 id를 한 번 보냅니다.</p>
 </li>
-<li class="issue" data-sev="low"><p><strong class="sev">Low</strong> <span class="issue-id">(TODO, DB extension, docs/adr/3118-*)</span> 바뀐 데이터베이스를 15초마다 보는 사람 수만큼 서버가 여전히 통째로 읽고 만듭니다. 작아진 것은 보내는 양뿐입니다. 노트북에서 재면(<code class="long">scripts/collection-poll-bench.ts</code>) 1,045행에 0.12초, 10,000행에 0.67초이고, 다섯 명이 한꺼번에 물으면 0.5초와 3초이며 그동안 서버는 다른 일을 거의 못 합니다. 여기도 쿼리가 아니라 서버가 답을 만드는 시간이 거의 전부입니다.</p>
+<li class="issue" data-sev="low"><p><strong class="sev">Low</strong> <span class="issue-id">(TODO, DB extension, docs/adr/3118-*)</span> 바뀐 데이터베이스를 묻는 사람마다 서버가 여전히 통째로 읽고 만듭니다. 작아진 것은 보내는 양뿐입니다. docs/adr/3183-*부터 멤버의 화면은 15초마다가 아니라 자기가 보는 것이 바뀌었을 때 묻고, 읽는 데 오래 걸리는 데이터베이스일수록 드물게 묻습니다(길어도 15초). 페이지 게스트는 전처럼 15초마다 묻습니다. 노트북에서 재면(<code class="long">scripts/collection-poll-bench.ts</code>) 1,045행에 0.12초, 10,000행에 0.67초이고, 다섯 명이 한꺼번에 물으면 0.5초와 3초이며 그동안 서버는 다른 일을 거의 못 합니다. 여기도 쿼리가 아니라 서버가 답을 만드는 시간이 거의 전부입니다.</p>
 </li>
 <li class="issue" data-sev="medium" data-fixed><p><del><strong class="sev">Medium</strong> <span class="issue-id">(P, memory audit P3)</span> 버퍼 전체를 메모리에 올리는 경로: 폴더 가져오기(최대 사용량이 50 MB 업로드의 3~4배), 하위 트리 복제(메모리 안의 맵), zip 내보내기, 그리고 300 ms마다 문서 전체를 변환하는 오른쪽 패널.</del> docs/adr/0751-*, 0705-*에서 해결했습니다: 폴더 가져오기는 파일을 하나씩 디스크에 받고, 복제는 Postgres 안에서 하고, 내보내기는 페이지를 파일에 두고, 오른쪽 패널은 바뀐 블록만 읽습니다. zip 가져오기는 아직 압축 파일을 메모리에 들고 있습니다(NOTION-4).</p>
 </li>
@@ -889,10 +889,11 @@
 <li class="issue" data-sev="low"><strong class="sev">Low</strong> (LIMITS-19, docs/adr/2527-<em>, 2531-</em>, 2532-*) 가입 검사는 가입만 막습니다. 이메일 모드의 제한 서버에서 OpenID Connect(<code>OIDC_AUTO_CREATE=1</code>)나 위임 로그인으로 처음 로그인해 생긴 계정은 <code>SETUP_REQUIRED</code>, <code>SIGNUP_MAX_USERS</code>, 주소별·시간당 상한, <code>ACCOUNT_LIFETIME_DAYS</code>(만료일을 받지 않음)를 건너뛰고, 관리자가 없는 서버에서는 여전히 관리자가 됩니다(<code>promoteIfNoAdmin</code>). 새 OIDC 계정은 <code>LIMIT_WORKSPACES_TOTAL</code>과 인스턴스 저장 공간 퓨즈를 거치지만, 새 위임 로그인 계정은 거치지 않습니다. <code>LOGIN_ID_MODE=username</code>이면 부팅 검사가 두 길을 다 막고, 데모 기본값에서는 둘 다 꺼져 있습니다. 다른 제한 서버에서는 관리자를 먼저 만들고, 낯선 사람이 닿을 수 있다면 둘을 꺼 두세요.</li>
 <li class="issue" data-sev="info"><strong class="sev">Info</strong> <span class="issue-id">(LIMITS-20, docs/adr/2527-*)</span> 제한 가입 서버에 계정은 있는데 관리자가 없으면(데이터베이스를 손으로 고쳐야만 생깁니다. 마지막 관리자는 해제할 수도, 스스로 삭제할 수도 없습니다) 모든 가입을 <code>SETUP_REQUIRED</code>로 거절하고, 계정이 있으므로 설정 링크도 닫혀 있습니다. 다음에 로그인하는 계정이 관리자가 되는 것은 다른 서버와 같습니다.</li>
 <li class="issue" data-sev="info"><strong class="sev">Info</strong> <span class="issue-id">(LIMITS-21)</span> 페이지 행 메뉴의 <strong>노션으로 보내기</strong>는 모든 서버에 보입니다. <code>NOTION_TOKEN</code>이 없으면 미리보기(dry run)는 되고 실제 업로드는 501 <code>NOTION_DISABLED</code>(&quot;Notion upload is disabled. Set NOTION_TOKEN in the server .env.&quot;)로 답합니다. 업로드는 소유자만 할 수 있습니다. <code>DISABLED_FEATURES</code>에는 이 기능의 이름이 없습니다.</li>
-<li class="issue" data-sev="info"><strong class="sev">Info</strong> <span class="issue-id">(LIMITS-22, docs/adr/2526-*)</span> <code>INSTANCE_NOTICE</code>는 재시작해야 바뀌고, 앱은 페이지를 불러올 때 한 번 읽습니다. 열어 둔 화면은 새로 고치기 전까지 예전 공지를 보여 주거나 아무것도 보여 주지 않습니다.</li>
+<li class="issue" data-sev="info"><strong class="sev">Info</strong> <span class="issue-id">(LIMITS-22, docs/adr/2526-*)</span> 앱은 <code>INSTANCE_NOTICE</code>를 페이지를 불러올 때 한 번만 읽습니다. 관리자 화면에서 바꿨을 때도 같습니다(0.47). 열어 둔 화면은 새로 고치기 전까지 예전 공지를 보여 주거나 아무것도 보여 주지 않습니다.</li>
 <li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(LIMITS-31)</span> 본 인스턴스 도메인의 하위 도메인에 둔 데모는 본 인스턴스와 same-site이고, 세션 쿠키(<code>inkling_sid</code>)에는 <code>__Host-</code> 접두어가 없습니다. 그래서 한쪽에서 도는 스크립트가 다른 쪽이 읽을 쿠키를 심을 수 있습니다(데모에서 그런 스크립트는 찾지 못했고, 형제 도메인에서 보낸 양식은 origin 검사가 거절합니다). 데모에는 따로 도메인을 주세요.</li>
 <li class="issue" data-sev="info"><strong class="sev">Info</strong> <span class="issue-id">(LIMITS-32)</span> 데이터베이스 오류로 500이 된 요청은 오류를 로그에 남기고, 그 메시지에는 SQL과 그 매개변수(멤버가 쓴 내용, id)가 들어 있을 수 있습니다. 이전 버전과 같습니다. 그래서 낯선 사람에게 열린 서버의 로그에는 그들이 쓴 글이 남을 수 있습니다.</li>
 <li class="issue" data-sev="info"><strong class="sev">Info</strong> <span class="issue-id">(LIMITS-33, docs/adr/2515-*)</span> <code>ACCOUNT_LIFETIME_DAYS</code>를 꺼도 계정이 이미 받은 만료일은 남고, 다시 켜면 다음 매시간 작업이 꺼져 있던 동안 만료일이 지난 계정을 모두 한꺼번에 지웁니다. 다시 켜기 전에 관리자 › 사용자에서 만료일을 확인하세요(docs/OPERATIONS.ko.md, &quot;계정 수명&quot;).</li>
+<li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(0.47, docs/adr/3214-*)</span> 관리자 화면의 메일, 회사 로그인, 노션 토큰은 실제 서비스가 아니라 흉내 낸 로컬 서버로만 시험했습니다. 켜기 전의 시험이 실패하면 화면에 코드가 나옵니다.</li>
 <li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(LIMITS-23, docs/adr/2526-*)</span> 약관 틀은 제한할 때 그 사유를 &quot;앱 안 알림이나 로그인 화면으로&quot; 알린다고 적습니다(8조). 앱에는 한 사람에게 보내는 알림 수단이 없고, <code>INSTANCE_NOTICE</code>는 모두에게 같습니다. 그런 수단이 생기기 전까지 운영자는 다른 길로 알리거나 그 문장을 고쳐야 합니다.</li>
 </ul>
 <p>이번 릴리스에서 확인하지 않은 것</p>
@@ -1109,7 +1110,7 @@
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.45.0</span>
+    <span>Inkling v0.47.1</span>
     <nav aria-label="바닥글">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록</a>

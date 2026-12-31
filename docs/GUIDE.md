@@ -957,6 +957,7 @@ What you make from a template of a hidden page is hidden too, and a message with
 
 What it cannot do: take back what an AI has already read or what was copied elsewhere, hide a page's name that someone typed
 into another page, a public link, a template made before you hid the page or a file that is on no page, or stop an AI that controls your own browser.
+What such an AI changes is recorded under your name and not as an AI's, so it is better to connect an AI over MCP.
 An AI cannot see the title or the text of a hidden page, but it may guess that there is one.
 
 To see a page the way an agent reads it, open the page's **⋯** menu → **Page tools** → **What an agent reads**. It shows the
@@ -1009,6 +1010,9 @@ Everything an AI does is recorded as **you (via app name)**, for example "Kim (v
 history, comments and the Activity screen. Pages an AI created show **Written by AI (via …)**, and
 pages it edited show the last AI edit. Before an AI replaces a whole page, a **Before AI edit** snapshot is saved.
 
+Beside a section or a database row that an AI has just changed you read "Your Claude Code, just now" or "Bob's Codex, just now" for a minute.
+What an AI only reads is not shown. The other way round, when you change something an AI has read, it hears what changed with its next answer.
+
 ### Managing connections
 
 - **Manage connections** in Settings (or "Manage MCP connections" in the ⌘P palette) lists your apps.
@@ -1036,12 +1040,13 @@ More: [MCP.md](MCP.md).
 ### Search by meaning (server admins)
 
 By default the AI finds sections by the words in them. A server admin can also let it search by meaning: then a
-question finds a section written in other words, and a Korean question can find an English page. Set
-`EMBEDDING_URL` (an OpenAI-compatible embeddings API, for example a local Ollama at `http://host:11434/v1`) and
-`EMBEDDING_MODEL` in the server's `.env` and restart. The server then sends the text of the notes to that service in
-the background, so pick one on your own network if notes must not leave it. Admin → **Server status** shows how
-many sections are indexed and the last error. To turn it off, remove the two variables and restart. Details:
-[OPERATIONS.md](OPERATIONS.md), section 5.
+question finds a section written in other words, and a Korean question can find an English page. Open **Server admin ›
+Server settings**, enter the address of an OpenAI-compatible embeddings API (for example a local Ollama at
+`http://host:11434/v1`) and the model, try it out and turn it on. No restart is needed. `EMBEDDING_URL` and
+`EMBEDDING_MODEL` in the server's `.env` do the same and win over the screen. The server then sends the text of the notes
+to that service in the background, so pick one on your own network if notes must not leave it. **Server status** shows how
+many sections are indexed and the last error. Turn it off in the same place, or, if it is set in `.env`, by removing the
+two variables and restarting. Details: [OPERATIONS.md](OPERATIONS.md), sections 5 and 23.
 
 ### Reviewing what agents suggest
 

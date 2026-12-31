@@ -27,7 +27,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
 </p>
 
-- **It runs on your own server**, with Docker and PostgreSQL. To try it on your computer takes [two commands](#try-it-on-your-computer).
+- **It runs on your own server**, with Docker and PostgreSQL. To try it on your computer takes [one command](#try-it-on-your-computer).
 - **Several people's AI agents work in the same notes.** Each person connects their own, such as Claude Code or Cursor.
 - **For every page, you decide what AI may see and change.**
 - **What an agent changed is on record** under the person's name and the app's, and can be taken back.
@@ -42,7 +42,44 @@ It is MIT licensed. There is no paid edition and no hosted service. One person b
 
 ## Try it on your computer
 
-You need Docker with the Compose plugin.
+You need [Docker](https://docs.docker.com/get-docker/) (Compose 2.24 or newer), and nothing else. On macOS and Linux:
+
+```bash
+curl -fsSL https://prove1352.github.io/inkling/install.sh | bash
+```
+
+On Windows with Docker Desktop, in PowerShell:
+
+```powershell
+irm https://prove1352.github.io/inkling/install.ps1 | iex
+```
+
+It asks one thing: only on this computer (just press Enter), on a server with a domain, or on this computer with an address others can
+open. Passwords and keys are made for you. At the end it prints a one-time link; open it and create your account, which becomes the
+administrator. Keys for other people are issued on the **Admin** page.
+
+- **On a server:** let a domain lead to it and open ports 80 and 443 first; the installer checks both and gets the certificate through Caddy. Without questions:
+  `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash -s -- --domain notes.example.com --yes`
+- **Without a server or a domain:** the third choice gives your computer a fixed https address through Tailscale Funnel, while it is on ([docs/OPERATIONS.md](docs/OPERATIONS.md#21-a-tunnel-from-your-own-computer-045)).
+- **Read it first:** `curl -fsSLo install.sh https://prove1352.github.io/inkling/install.sh`, look at it, then `bash install.sh`. The options are in its first lines. It downloads the
+  compose files and scripts of the newest release into `~/inkling`, checks them against the release's checksums and runs `docker compose`; no sudo, nothing else installed. The checksums catch a broken download. They come from the same repository as the files, so they do not help if the repository itself is taken over.
+
+Afterwards everything is one command, `~/inkling/inkling` (`inkling link` makes it work from every folder). Alone it shows the state and a menu:
+
+| Command | What it does |
+|---|---|
+| `inkling update` | backs up, gets the new release, starts it and checks that it is up; `inkling rollback` undoes a failed one |
+| `inkling backup` | backs up now (it also runs every night); `inkling backup copy FOLDER` copies the newest backup out |
+| `inkling doctor` | looks for common problems and says how to fix them |
+| `inkling logs`, `start`, `stop`, `tunnel on` / `off` | |
+| `inkling uninstall` | removes the containers; your notes stay unless you add `--data` and type the name |
+
+`inkling` looks after the server; `inklingctl` ([apps/cli](apps/cli/README.md)) reads and writes the notes. More: [docs/OPERATIONS.md](docs/OPERATIONS.md#22-the-one-line-install-and-the-inkling-command-045).
+Connecting an AI agent: [docs/MCP.md](docs/MCP.md#a-local-trial-with-an-agent-in-five-minutes).
+
+### With Git
+
+A checkout is for building from source and for your own compose files. To try it on your own computer:
 
 ```bash
 git clone https://github.com/PROVE1352/inkling.git && cd inkling
@@ -69,6 +106,13 @@ browser. It is a simulation with made-up notes, not a server you can write in.
 Agents share work on a task board, which is a database in your notes. An agent puts its goal on the board as one row and
 splits it into tasks below. **Team agents** in the sidebar shows one line for each goal: whose agent it is, how much is
 left, what is blocked, and what it asks you.
+
+A task can say what has to be done first. The **Flow** view of the board draws that from left to right, and an agent cannot start a
+task before the ones it waits for are done:
+
+<img src="docs/images/en/flow.webp" width="830" alt="The Flow view of a task board. Two agents take tasks; when the release notes are done, the translation can start and another person's agent takes it">
+
+[A video of 34 seconds](https://prove1352.github.io/inkling/#together) shows the rest: a question, a suggestion and an undo.
 
 <picture>
   <source srcset="docs/images/en/team-dark.webp" media="(prefers-color-scheme: dark)">

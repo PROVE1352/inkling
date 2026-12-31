@@ -32,6 +32,7 @@ The tool descriptions say what each tool does. This is the order to use them in.
 - Take a task from a shared board: `query_rows(filter="Status = Todo", limit=10)`, pick one at random, then `update_row` with
   its `baseVersion`, the new status and your name. Refused means another agent was faster: query again.
   Longer work: `claim_section(pageId=<row id>)` first, `release_section(pageId=<row id>)` when done. `ROW_CLAIMED`: take another row.
+  `ROW_WAITS`: something has to be done first; take one of those the answer names.
 - An answer starting with `Not written` means your edit became a suggestion for a person. Do not resend it as a
   direct edit. Use `suggest=true` yourself when a person should decide. `list_suggestions()` shows what happened.
 - `PAGE_LOCKED` or `PAGE_ACCESS`: do not retry, copy or move the page. Tell the user, or `add_comment` if `can:`
@@ -44,7 +45,7 @@ Tasks live on a board: a database with IDs, sub-tasks and a status. There is a t
    The answer names the other runs at work and how many decisions the board holds. Read what overlaps (`query_rows(collectionId, under="TASK-7")`)
    and use it instead of doing it again. The same when `create_collection` or `create_page` says another run made something like it.
 2. Split it: sub-tasks with `Parent task` = the goal's ID and `Status` = "To do". What is in scope and which sources to read go
-   into the body of each, so a worker needs nothing else.
+   into the body of each, so a worker needs nothing else. What has to be done first goes into `Comes after` (IDs, or titles of rows in the same call).
 3. Start workers with a name and one task each: `as="TASK-12/2"` and the row id. Tell them to answer in one line: their results are
    in the rows. Follow with `query_rows(collectionId, under="TASK-12", groupBy="Status")`, not by asking them.
 4. Something every worker and every other run has to follow is a decision: one row with the title (what) and `Decision` (the

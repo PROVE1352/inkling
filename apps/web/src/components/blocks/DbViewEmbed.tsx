@@ -29,6 +29,7 @@ import { t, useT } from '../../i18n'
 import { DatabaseIcon, ExternalLinkIcon, LockIcon, PlusIcon } from '../Icons'
 import { Spinner } from '../Spinner'
 import { BoardView } from '../collection/BoardView'
+import { FlowView } from '../collection/lazyFlow'
 import { CalendarView } from '../collection/CalendarView'
 import { ChartView } from '../collection/ChartView'
 import { GalleryView } from '../collection/GalleryView'
@@ -60,7 +61,7 @@ export function DbViewUnavailable() {
 }
 
 /** Views whose cells or rows are edited in the block; the others show their rows (docs/adr/2830-*). */
-const EDITED_VIEWS = new Set(['table', 'form', 'board', 'list'])
+const EDITED_VIEWS = new Set(['table', 'form', 'board', 'list', 'flow'])
 
 function ViewBody({ wsId, collection: raw, collectionId, view, readOnly, voting, embed, onLeave, newRowRef }: {
   wsId: string
@@ -132,6 +133,8 @@ function ViewBody({ wsId, collection: raw, collectionId, view, readOnly, voting,
         return <GalleryView {...common} members={memberNames} pageId={collectionId} onCreateRow={noop} />
       case 'calendar':
         return <CalendarView {...common} members={memberNames} onCommitProps={noop} onUpdateConfig={noop} onCreateRowOnDate={noop} />
+      case 'flow':
+        return <FlowView {...common} members={memberNames} collectionId={collectionId} onCommitProps={edit.onCommitProps} />
       case 'timeline':
         return <TimelineView {...common} onCommitProps={noop} onUpdateConfig={noop} />
       case 'list':

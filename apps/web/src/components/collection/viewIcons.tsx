@@ -43,6 +43,15 @@ export function ViewIcon({ type, size = 16 }: { type: ViewType; size?: number })
           <path d="M5 20v-7M12 20V4M19 20v-11" />
         </Svg>
       )
+    case 'flow':
+      return (
+        <Svg size={size}>
+          <rect x="3" y="4" width="6" height="5" rx="1.6" />
+          <rect x="3" y="15" width="6" height="5" rx="1.6" />
+          <rect x="15" y="9.5" width="6" height="5" rx="1.6" />
+          <path d="M9 6.5h1.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9M12.5 12H15" />
+        </Svg>
+      )
     case 'form':
       return (
         <Svg size={size}>

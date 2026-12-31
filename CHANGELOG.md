@@ -7,6 +7,36 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-31
+
+No migration. There is no 0.44.
+
+### Added
+- **Install with one line.** With Docker running, `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash` (on Windows
+  `irm https://prove1352.github.io/inkling/install.ps1 | iex`) asks where it is for, makes the passwords and keys, starts Inkling and prints the link for the
+  first account. Installed once more, it leaves settings and notes as they are.
+- **The `inkling` command** looks after such a server: `status`, `update` (backs up first), `rollback`, `backup`, `doctor`, `logs`, `tunnel`, `uninstall`. Without a
+  word it shows the state and a menu. `uninstall` keeps the notes unless you ask for them to be deleted and type the name.
+- **An address for a computer at home,** without a server or a domain: an optional tunnel through Tailscale Funnel, or through Cloudflare with a domain of your own.
+  It opens only after the first account exists.
+- For scripts: `inkling status --json` and `inkling doctor --json` give each fact under a fixed name.
+
+A server set up with Git works as before and is not changed by this.
+
+## [0.43.0] - 2026-12-31
+
+No migration.
+
+### Added
+- **The order of tasks.** A board can say what has to be done first ("Comes after"), and the new **Flow** view draws it from left to right: what is going on,
+  what can start, what waits and what is blocked. Drag from one card to the next to set the order; press a line to remove it. Open a goal on the
+  Team agents page to see the same picture. New task boards have it; on a board you already have, add a Flow view and press the button once.
+- **AI agents do not start a task before the ones it waits for are done.** The refusal (`ROW_WAITS`) says what it waits for and what can start instead. An
+  agent that starts a task is given what the tasks before it came to, and one that closes a task is told what can start now. People are not stopped.
+
+### Changed
+- For agents and the API: the filter `"Comes after" is done` keeps the rows with nothing left to do before them.
+
 ## [0.42.2] - 2026-12-31
 
 No migration.

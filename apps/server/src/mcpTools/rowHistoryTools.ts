@@ -19,6 +19,7 @@ const SKIP_TEXT: Record<RowUndoSkipReason, string> = {
   type_changed: 'the property has another type now',
   value_gone: 'its old option, person or row is gone',
   too_large: 'too large, the old value was not kept',
+  waits: 'something before it is not done, so it is not started again',
   locked: 'you may not edit this row, or another agent has claimed it',
   has_subpages: 'the row has pages under it',
 }

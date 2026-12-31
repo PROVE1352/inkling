@@ -1,0 +1,126 @@
+# Tunnel overlay: a fixed https address for Inkling on a computer at home, without a server, a domain or
+# an open port on the router (docs/OPERATIONS.md "A tunnel from your own computer", docs/adr/3200-*).
+#
+#   1. Start Inkling on this computer first and create your account (./deploy/local.sh). The tunnel does
+#      not open before there is one.
+#   2. In .env: PUBLIC_URL=https://inkling.<your tailnet>.ts.net and TS_AUTHKEY=<auth key>
+#   3. docker compose -f compose.yaml -f deploy/compose.tunnel.yaml up -d
+#      (source build instead of the published image: add -f compose.build.yaml and --build)
+#
+# The tunnel is Tailscale Funnel: whoever knows the address can reach the sign-in screen. Only the app goes
+# through it: `tunnel` and the database share no network, and nothing is published on this computer.
+# Not together with deploy/compose.caddy.yaml. With a domain at Cloudflare, add
+# deploy/compose.tunnel-cloudflare.yaml after this file.
+# Same log rotation as compose.yaml (a YAML anchor does not reach over from another file).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # Runs once before the tunnel and stops it from opening when the address or the sign-up settings are not
+  # ready. The reason: docker compose … logs tunnel-check
+  # The image is the one `db` runs already; here it is only a shell with wget, without any password.
+  tunnel-check:
+    image: postgres:16-alpine
+    logging: *default-logging
+    restart: "no"
+    networks: [tunnel]
+    depends_on:
+      app:
+        condition: service_healthy
+    # The image declares a volume there; without this every check would leave an empty one behind.
+    tmpfs: [/var/lib/postgresql/data]
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env to the https address of the tunnel}
+      TUNNEL_NAME: ${TUNNEL_NAME:-inkling}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        stop() { echo "[tunnel] not opened: $$*"; exit 1; }
+        url="$${PUBLIC_URL%/}"
+        host="$${url#https://}"
+        [ "$$host" != "$$url" ] || stop "PUBLIC_URL must start with https://"
+        case "$$host" in
+          '' | *[!a-z0-9.-]*) stop "PUBLIC_URL must be https:// and a host name in small letters, without a port or a path" ;;
+          *.ts.net) [ "$${host%%.*}" = "$$TUNNEL_NAME" ] || stop "PUBLIC_URL must start with https://$$TUNNEL_NAME. (TUNNEL_NAME in .env, inkling when unset)" ;;
+        esac
+        mode="$$(wget -qO- -T 10 http://app:3000/api/auth/mode)" || stop "Inkling does not answer; see the logs of app"
+        case "$$mode" in
+          *'"signupKeyRequired":true'*) ;;
+          *) stop "anyone could sign up on this server without a key" ;;
+        esac
+        case "$$mode" in
+          *'"setupPending":false'*) ;;
+          *) stop "there is no administrator account yet. Start Inkling without the tunnel, create the account on this computer, then open the tunnel" ;;
+        esac
+        echo "[tunnel] checked: an account exists and sign-up needs a key. Opening $$url"
+
+  tunnel:
+    # Tailscale, BSD-3-Clause, https://github.com/tailscale/tailscale
+    image: tailscale/tailscale:v1.106.6
+    logging: *default-logging
+    restart: unless-stopped
+    networks: [tunnel]
+    depends_on:
+      app:
+        condition: service_healthy
+      tunnel-check:
+        condition: service_completed_successfully
+    environment:
+      TS_HOSTNAME: ${TUNNEL_NAME:-inkling}
+      # Read from a file, so that the key is not in `docker inspect`, in a process list or in the logs.
+      TS_AUTHKEY: file:/run/secrets/tunnel_authkey
+      # The key is used once. The login then lives in the volume below, and with it the address.
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      # No /dev/net/tun and no extra capabilities.
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
+    secrets:
+      - tunnel_authkey
+    volumes:
+      - tunnel-state:/var/lib/tailscale
+      # The folder, not the file: Tailscale does not notice changes to a file mounted by itself.
+      - ./deploy/tunnel:/config:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9002/readyz >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+
+  app:
+    networks: [default, tunnel]
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env to the https address of the tunnel}
+      # Secure cookies behind HTTPS
+      COOKIE_SECURE: "1"
+      # Fixed here whatever .env says: the address is open to the internet, and on a server that takes
+      # sign-ups without a key the first stranger could become its administrator.
+      NODE_ENV: production
+      SIGNUP_REQUIRE_KEY: "1"
+      # The visitor's address comes from the tunnel container (X-Forwarded-For). Nobody else reaches the app:
+      # its port is not published, so nobody can send a made-up one past the tunnel.
+      TRUST_PROXY: loopback,uniquelocal
+    # Not published on this computer either: everyone uses the https address.
+    ports: !override []
+
+  db:
+    # Not on the `tunnel` network and without a host port.
+    ports: !override []
+
+networks:
+  tunnel:
+
+secrets:
+  tunnel_authkey:
+    environment: TS_AUTHKEY
+
+volumes:
+  # Holds the tunnel's own login and certificate. Not part of the backups; whoever has it has the address.
+  tunnel-state:
+    name: ${COMPOSE_PROJECT_NAME}_${INKLING_DATA_NAME}-tunnel-state

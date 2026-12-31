@@ -20,9 +20,10 @@ import { currentAi } from './aiScope'
 import { assertWorkspaceRoom } from './quota/room'
 import { and, asc, eq, inArray, max, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
 import * as Y from 'yjs'
 import type { CollectionField, RowDTO, RowTemplateDTO, TemplateCursorDTO, TemplateInputDTO, WorkspaceAccessRole } from '@inkling/shared'
-import { AGENT_PROP_PREFIX, agentPropKey, COLLECTION_MAX_ROWS, ROW_TEMPLATE_BODY_MAX_BYTES, ROW_TEMPLATE_DATE_RE, ROW_TEMPLATES_MAX, WAS_PROP_PREFIX } from '@inkling/shared'
+import { AGENT_PROP_PREFIX, agentPropKey, COLLECTION_MAX_ROWS, comesAfterField, holdsUp, taskFlowOf, ROW_TEMPLATE_BODY_MAX_BYTES, ROW_TEMPLATE_DATE_RE, ROW_TEMPLATES_MAX, WAS_PROP_PREFIX } from '@inkling/shared'
 import { db } from './db/index'
 import { collectionRowTemplates, collections, pageDocs, pages, workspaces } from './db/schema'
 import { AppError, badRequest, forbidden, notFound } from './errors'
@@ -36,7 +37,8 @@ import { reindexPageText } from './md/textIndex'
 import { reindexPageChunks } from './context/chunkIndex'
 import { recordPageEvents } from './context/changeLog'
 import { actorOf, withEditActor } from './context/attribution'
-import { nonMemberPersonIds, normalizeRelationWrite, syncPairedLinks } from './collectionRelations'
+import { idList, nonMemberPersonIds, normalizeRelationWrite, syncPairedLinks } from './collectionRelations'
+import { assertMayStart, sayWhatCanStart, startsRow } from './taskOrder'
 import { actorFor, assertAllEditable } from './editLock'
 import { sanitizeBatchProps } from './routes/collectionsExt'
 import { connectionKey } from './leases'
@@ -264,6 +266,8 @@ async function pickTemplate(collectionId: string, template: string | null | unde
 export interface NewRow {
   title?: string
   props?: Record<string, unknown>
+  /** Rows of the same call, by number from 1, that come before this one (docs/adr/3172-*). */
+  after?: number[]
 }
 
 export interface CreateRowsArgs extends Omit<CreateRowArgs, 'title' | 'props'> {
@@ -335,6 +339,20 @@ async function indexBody(rowId: string, state: Buffer, user: CreateRowArgs['user
   }
 }
 
+/** Numbers (from 1) of the rows of a call that wait for each other in a circle, or for such rows. */
+export function roundRows(rows: readonly Pick<NewRow, 'after'>[]): number[] {
+  const left = new Set(rows.map((_, i) => i + 1))
+  for (let again = true; again; ) {
+    again = false
+    for (const n of left)
+      if (!(rows[n - 1].after ?? []).some((x) => left.has(x))) {
+        left.delete(n)
+        again = true
+      }
+  }
+  return [...left]
+}
+
 interface PreparedRow {
   title: string
   props: Record<string, unknown>
@@ -358,6 +376,8 @@ export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | 
   )[0]?.fields ?? []) as CollectionField[])
   const byId = new Map(fields.map((f) => [f.id, f]))
   const relations = fields.filter((f) => f.type === 'relation' && f.relation?.targetPageId)
+  const order = comesAfterField(fields, coll.id)
+  const ids = a.ids ?? (order && a.rows.some((r) => r.after?.length) ? a.rows.map(() => randomUUID()) : undefined)
   const errors: { row: number; message: string }[] = []
   /** A refusal of one row: thrown as it is for a single row, collected with the row's number for several. */
   const refuse = (i: number, err: unknown) => {
@@ -390,6 +410,10 @@ export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | 
         const f = byId.get(k)
         errors.push({ row: i + 1, message: f?.type === 'files' ? `"${f.name}": ${FILES_AFTER_ROW}` : f ? `the value of "${f.name}" does not fit its type` : `there is no property ${k}` })
       }
+    }
+    if (r.after?.length) {
+      if (!order) errors.push({ row: i + 1, message: 'this database has no property for the order of rows' })
+      else if (r.after.some((n) => n > a.rows.length)) errors.push({ row: i + 1, message: `"${order.name}" names a row this call does not have` })
     }
     for (const x of agentAssigned) explicit[agentPropKey(x.fieldId)] = given[agentPropKey(x.fieldId)]
     prepared.push({ title: (r.title ?? '').trim().slice(0, 300), props: explicit, given, agentAssigned })
@@ -503,7 +527,24 @@ export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | 
         }
       }
     }
+    if (order && ids) {
+      const stuck = roundRows(a.rows)
+      if (stuck.length) for (const row of stuck) errors.push({ row, message: `"${order.name}" goes round in a circle` })
+      else
+        for (const [i, r] of a.rows.entries())
+          if (r.after?.length) prepared[i].props = { ...prepared[i].props, [order.id]: [...new Set([...idList(prepared[i].props[order.id]), ...r.after.map((n) => ids[n - 1])])] }
+    }
     if (errors.length) throw rowsInvalid(errors)
+    // an agent does not start what waits for something (docs/adr/3173-*), in this call or before it
+    if (order && connectionKey(a.user)) {
+      const flow = taskFlowOf(fields, coll.id)
+      for (const [i, r] of prepared.entries()) {
+        if (!flow || !startsRow(fields, coll.id, {}, r.props)) continue
+        const here = (a.rows[i].after ?? []).find((n) => holdsUp(prepared[n - 1].props, flow))
+        if (here) throw new AppError(409, 'ROW_WAITS', `Row ${i + 1} comes after row ${here} of this call, which is not done; nothing was written. Add it as a task to do`)
+        await assertMayStart(tx, a.user, { collectionId: coll.id, fields }, { label: many ? `Row ${i + 1}` : 'The new row' }, r.props)
+      }
+    }
     const mirrored = [...new Set(links.flatMap((l) => (l.field.relation?.twoWay ? l.ids : [])))]
     await lockRows(tx, coll.workspaceId, mirrored)
     if (mirrored.length) await assertAllEditable(tx, mirrored, actorFor(a.user.id, gate.role))
@@ -513,7 +554,7 @@ export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | 
       .insert(pages)
       .values(
         prepared.map((r, i) => ({
-          ...(a.ids ? { id: a.ids[i] } : {}),
+          ...(ids ? { id: ids[i] } : {}),
           workspaceId: coll.workspaceId,
           parentId: coll.id,
           kind: 'doc' as const,
@@ -571,7 +612,7 @@ export async function createRows(a: CreateRowsArgs): Promise<CreateRowsResult | 
   })
   let rows: Awaited<typeof written>
   try {
-    rows = await written
+    rows = await sayWhatCanStart(() => written)
   } catch (err) {
     if (err instanceof AlreadyMade) return null
     throw err

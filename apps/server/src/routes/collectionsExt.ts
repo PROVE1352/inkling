@@ -45,6 +45,8 @@ import { escapeLike } from '../util'
 import { requireCollectionPage } from './collections'
 import { nonMemberPersonIds } from '../collectionRelations'
 import { writingRows } from '../rowClaims'
+import { connectionKey } from '../leases'
+import { assertMayStart, sayWhatCanStart, startsRow } from '../taskOrder'
 import { rowCells } from '../rowHistory/record'
 import { registerSheetSyncRoutes } from './sheetSync'
 import { autoSourceColumns, fillAuto } from '../collectionQuery/autoValues'
@@ -309,6 +311,16 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
         await assertPolicy(tx) // a policy has no version of its own
         await lockRows(tx, page.workspaceId, payload.map((p) => p.id))
         await writingRows(tx, user, payload.map((p) => p.id), id) // rows another agent has claimed (docs/adr/3080-*)
+        // an agent does not start what waits for something (docs/adr/3173-*)
+        const starts = connectionKey(user) ? payload.filter((p) => startsRow(fieldList, id, {}, p.set)) : []
+        if (starts.length) {
+          const now = await tx.select({ id: pages.id, n: pages.rowNumber, props: pages.props }).from(pages).where(and(inArray(pages.id, starts.map((p) => p.id)), eq(pages.parentId, id), isNull(pages.deletedAt), visibleTo(user.id)))
+          for (const r of now) {
+            const had = (r.props ?? {}) as Record<string, unknown>
+            const will = { ...had, ...starts.find((p) => p.id === r.id)!.set }
+            if (startsRow(fieldList, id, had, will)) await assertMayStart(tx, user, { collectionId: id, fields: fieldList }, r, will)
+          }
+        }
       }
       await assertWorkspaceGrowth(db, page.workspaceId, jsonBytes(body.rows)) // full workspace: LIMIT_STORAGE, and the bytes count at once (docs/adr/2533-*)
       const fieldList = await loadFields(id)
@@ -412,7 +424,7 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
       if (!personTouched) {
         // The events commit with the update (docs/adr/1150-*).
         let logged = false
-        const n = await writeTx(async (tx) => {
+        const n = await sayWhatCanStart(() => writeTx(async (tx) => {
           await gated(tx)
           await keepNewer(tx)
           const rows = await update(tx)
@@ -420,13 +432,13 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
           if (ev.length) await recordPageEvents(ev, actorOf(user), tx)
           logged = ev.length > 0
           return rows.length
-        })
+        }))
         if (logged) outboxCommitted(['change'])
         return answer(n)
       }
       // Assignments commit with the update (docs/adr/1150-*).
       let queued: OutboxTopic[] = []
-      const updated = await writeTx(async (tx) => {
+      const updated = await sayWhatCanStart(() => writeTx(async (tx) => {
         queued = []
         await gated(tx)
         await keepNewer(tx)
@@ -451,7 +463,7 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
           )),
         ]
         return rows
-      })
+      }))
       outboxCommitted(queued)
       return answer(updated.length)
     },

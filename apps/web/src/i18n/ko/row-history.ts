@@ -31,6 +31,7 @@ export default {
   'rowHistory.reason.type_changed': '속성 종류가 바뀜',
   'rowHistory.reason.value_gone': '이전 값이 지금은 없음',
   'rowHistory.reason.too_large': '너무 커서 되돌릴 수 없음',
+  'rowHistory.reason.waits': '앞일이 아직 안 끝남',
   'rowHistory.didCells_other': '값 {count}개를 되돌렸습니다.',
   'rowHistory.didTrash_other': '행 {count}개를 휴지통으로 옮겼습니다.',
   'rowHistory.didRestore_other': '행 {count}개를 복원했습니다.',

@@ -66,7 +66,8 @@ write_env() {
   local port="$1" files="$2"
   # Hex for the database password: it goes into a postgres:// URL, where / + = would need escaping.
   umask 077
-  cat >.env <<EOF
+  # Under another name until it is complete: a full disk must not leave half an .env
+  cat >.env.new <<EOF
 $MARKER — a local trial, reachable from this machine only. For a real server see deploy/DEPLOY.md.
 # All settings: .env.example. Change the port: stop, edit INKLING_PORT and PUBLIC_URL together, start.
 COMPOSE_PROJECT_NAME=$PROJECT
@@ -82,15 +83,16 @@ POSTGRES_PASSWORD=$(secret_hex 24)
 APP_SECRET_KEY=$(secret_b64 32)
 BACKUP_ENABLED=0
 EOF
+  [[ "$(tail -n 1 .env.new)" == BACKUP_ENABLED=0 ]] || die 'could not write .env (is the disk full?).'
+  mv -f .env.new .env
 }
 
 set_env_line() { # KEY VALUE: replace the line in our own .env
-  local tmp
-  tmp="$(mktemp)"
-  grep -v "^$1=" .env >"$tmp" || true
-  printf '%s=%s\n' "$1" "$2" >>"$tmp"
-  cat "$tmp" >.env
-  rm -f "$tmp"
+  (
+    umask 077
+    { grep -v "^$1=" .env || true; printf '%s=%s\n' "$1" "$2"; } >.env.new
+    [[ "$(cat .env.new)" == "$(grep -v "^$1=" .env; printf '%s=%s' "$1" "$2")" ]] && mv -f .env.new .env
+  ) || { rm -f .env.new; die 'could not write .env (is the disk full?). It is as it was.'; }
 }
 
 cmd="${1:-up}"
@@ -173,10 +175,11 @@ if [[ -z "$ok" ]]; then
 fi
 echo "Up in $(( $(date +%s) - start )) s."
 
-# The newest setup link in the log (a restart prints a new code; the old one stops working).
+# The newest setup link in the log (a restart prints a new code; the old one stops working). Only the line the server
+# printed itself, with this address: the log also holds addresses that others asked for.
 link=''
 if curl -fsS "http://127.0.0.1:$port/api/auth/mode" 2>/dev/null | grep -q '"setupPending":true'; then
-  link="$(docker compose logs --no-log-prefix app 2>/dev/null | grep -Eo 'https?://[^ ]+/setup\?code=[A-Z0-9-]+' | tail -n 1 || true)"
+  link="$(docker compose logs --no-log-prefix app 2>/dev/null | tr -d '\r' | grep -E '^\[inkling\]   https?://[^ /?]+/setup\?code=[A-Z0-9-]+$' | sed 's/^\[inkling\]   //' | grep -F "${url%/}/setup?code=" | tail -n 1 || true)"
 fi
 echo
 if [[ -n "$link" ]]; then

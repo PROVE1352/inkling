@@ -949,6 +949,7 @@ function agentBoardSpec(locale: Locale): SpecNode {
       // a person, or a person's agent connection next to them (docs/adr/1861-*)
       { id: 'assignee', name: ko ? '담당' : 'Assignee', type: 'person' },
       { id: 'parent', name: ko ? '상위 작업' : 'Parent task', type: 'relation', relation: { targetPageId: SELF_COLLECTION, subItems: true } },
+      { id: 'after', name: ko ? '먼저 할 일' : 'Comes after', type: 'relation', relation: { targetPageId: SELF_COLLECTION, comesAfter: true } },
       { id: 'evidence', name: ko ? '완료 근거' : 'Evidence', type: 'text' },
       { id: BOARD_DECISION_FIELD, name: ko ? '결정' : 'Decision', type: 'text' },
       { id: 'taskId', name: 'ID', type: 'uniqueId', uniqueId: { prefix: 'TASK' } },
@@ -957,17 +958,18 @@ function agentBoardSpec(locale: Locale): SpecNode {
       { id: 'editedAt', name: ko ? '고친 때' : 'Edited', type: 'editedTime' },
     ],
     views: [
-      { name: ko ? '상태별' : 'By status', type: 'board', config: { groupByFieldId: 'status', filter: tasks, hiddenFields: ['decision', 'editedBy', 'editedAt'] } },
+      { name: ko ? '상태별' : 'By status', type: 'board', config: { groupByFieldId: 'status', filter: tasks, hiddenFields: ['after', 'decision', 'editedBy', 'editedAt'] } },
+      { name: ko ? '흐름' : 'Flow', type: 'flow', config: { filter: tasks } },
       {
         name: ko ? '작업 트리' : 'Task tree',
         type: 'table',
-        config: { columnOrder: ['taskId', 'status', 'assignee', 'parent', 'evidence', 'editedBy', 'editedAt'], hiddenFields: ['decision'], subItems: 'nested', filter: tasks },
+        config: { columnOrder: ['taskId', 'status', 'assignee', 'parent', 'after', 'evidence', 'editedBy', 'editedAt'], hiddenFields: ['decision'], subItems: 'nested', filter: tasks },
       },
-      { name: ko ? '목록' : 'List', type: 'list', config: { columnOrder: ['taskId', 'status', 'assignee'], hiddenFields: ['parent', 'evidence', 'decision', 'editedBy', 'editedAt'], filter: tasks } },
+      { name: ko ? '목록' : 'List', type: 'list', config: { columnOrder: ['taskId', 'status', 'assignee'], hiddenFields: ['parent', 'after', 'evidence', 'decision', 'editedBy', 'editedAt'], filter: tasks } },
       {
         name: ko ? '결정' : 'Decisions',
         type: 'table',
-        config: { columnOrder: ['decision', 'editedBy', 'editedAt'], hiddenFields: ['taskId', 'status', 'assignee', 'parent', 'evidence'], filter: { mode: 'and', items: [{ fieldId: 'decision', op: 'notEmpty' }] } },
+        config: { columnOrder: ['decision', 'editedBy', 'editedAt'], hiddenFields: ['taskId', 'status', 'assignee', 'parent', 'after', 'evidence'], filter: { mode: 'and', items: [{ fieldId: 'decision', op: 'notEmpty' }] } },
       },
     ],
     children: [],

@@ -171,7 +171,7 @@ something cannot wait (docs/adr/1230-*, 2941-*). The same data is
 ### Upgrades
 
 Releases are published as a multi-arch image, `ghcr.io/prove1352/inkling:<X.Y.Z>` (also `X.Y` and
-`latest`; docs/adr/1050-*). The procedure, with your `-f` files added to each compose command:
+`latest`; docs/adr/1050-*). An install made with the one line does all of this with `inkling update` (section 22). The procedure for a checkout, with your `-f` files added to each compose command:
 
 ```bash
 ./deploy/backup.sh                 # 1. backup (ends with "ok set=<id> ...")
@@ -1585,3 +1585,126 @@ COMMIT;
 - Whoever can read the database, the uploads folder, the backups or the logs of the server can read limited pages.
 - Files people exported, downloaded or synced to a folder before the limit stay with them. The browser deletes its offline copy the next time it reaches the server.
 - Backups hold the pages and their limits together. A page restored from a backup of before the limit is open again.
+
+## 21. A tunnel from your own computer (0.45)
+
+Inkling on a PC or laptop at home gets a fixed https address, without a server, a domain or an open port on the router
+(docs/adr/3200-*). Teammates open it in the browser, and AI agents that only take a remote MCP address can connect. Off unless
+you add `deploy/compose.tunnel.yaml`. The tunnel is Tailscale Funnel and needs a Tailscale account; the files were checked
+against Tailscale's documentation and source, not yet run over a real tunnel.
+
+### Before you open it
+- **The whole internet can reach the sign-in screen**, not only your team. The machine's name also goes into the public list of
+  certificates. Use a long password and two-step verification.
+- **When the computer sleeps or is off, Inkling is off** for everyone. Turn sleep off and let Docker start with the computer.
+- **Backups stay on the same computer.** Turn them on and keep a copy elsewhere ([BACKUP.md](BACKUP.md)).
+- **What an AI agent reads goes to the company that runs it**, as with any connection.
+- **The traffic passes through the tunnel company.** Tailscale's documentation says that its Funnel relays cannot decrypt it and
+  that TLS ends on your computer. With Cloudflare (below) there are two connections, visitor to Cloudflare and Cloudflare to your computer, so
+  do not count on it being closed to them.
+- Funnel has a bandwidth limit that cannot be changed; Tailscale does not say how much.
+
+### Opening it (Tailscale)
+With the one-line install all of this is `inkling tunnel on`, which asks for the address and the key and goes back to this computer only if the tunnel does not open (section 22). By hand, in a checkout:
+
+1. **First Inkling, on this computer only.** `./deploy/local.sh`, open the link it prints, create your account. The
+   tunnel does not open before there is one: until then a server waits for its administrator, and that should not happen in public.
+   An install you already have is fine too.
+2. In the [Tailscale admin console](https://login.tailscale.com/admin): on **DNS** turn on MagicDNS and **HTTPS Certificates**, and note the
+   tailnet name (`….ts.net`); on **Access controls** choose **Add Funnel to policy**; under **Settings → Keys** make an auth key,
+   one-off, not ephemeral, without a tag (the default policy allows Funnel to members' machines, and a tagged one is not that).
+3. In `.env`, change or add these lines. The key belongs only here, never on a command line:
+
+```bash
+PUBLIC_URL=https://inkling.<your tailnet>.ts.net   # the first part is TUNNEL_NAME, inkling when unset
+TS_AUTHKEY=<the auth key>
+BACKUP_ENABLED=1
+```
+
+4. Start it. Both files every time, also for `ps`, `logs`, `pull` and `stop`:
+
+```bash
+docker compose -f compose.yaml -f deploy/compose.tunnel.yaml up -d
+docker compose -f compose.yaml -f deploy/compose.tunnel.yaml logs tunnel-check       # why it did not open, if it did not
+docker compose -f compose.yaml -f deploy/compose.tunnel.yaml exec tunnel tailscale funnel status
+```
+
+5. `funnel status` must show the address in `PUBLIC_URL`. If it says `inkling-1`, the name was taken: remove the old machine in
+   the console or change `TUNNEL_NAME` and `PUBLIC_URL` together. Then open the address from a phone without Wi-Fi and sign in.
+6. On **Machines** in the console choose **Disable key expiry** for this machine; otherwise the tunnel stops after 180 days (Tailscale's default). Empty
+   `TS_AUTHKEY=` in `.env`, but keep the line. The login stays in the `tunnel-state` volume.
+7. Teammates need a signup key (Admin, or `./deploy/signup-key.sh new "name"`). AI agents connect to `<PUBLIC_URL>/mcp` ([MCP.md](MCP.md)).
+
+- Use the https address on this computer too; `http://localhost` is closed while the tunnel file is in use. Connections agents made to the old address have to be made again.
+- **Closing it:** `docker compose -f compose.yaml -f deploy/compose.tunnel.yaml stop tunnel`. To go back to this computer only, put the old
+  `PUBLIC_URL` back and run `./deploy/local.sh`; the pages stay. Remove the machine in the Tailscale console when you no longer want the address.
+- **Keep the address.** Sign-in, OAuth and AI connections belong to `PUBLIC_URL`. For that reason a tunnel with a new address at each
+  start (such as `trycloudflare.com`) is not offered.
+
+### What the file fixes
+- No port is published on the computer, and the tunnel shares no network with the database and the backups. It reaches the app only.
+- `SIGNUP_REQUIRE_KEY=1`, `NODE_ENV=production`, `COOKIE_SECURE=1` and `TRUST_PROXY=loopback,uniquelocal` hold whatever `.env` says. With open sign-up and no
+  administrator the first stranger would become one.
+- Limits and bans count the visitor's own address: Tailscale replaces `X-Forwarded-For` with it, Cloudflare adds it at the end, and the
+  server takes the last address that is not a trusted proxy. A made-up header changes nothing.
+- The image versions are fixed. Look for a newer one in `deploy/compose.tunnel.yaml` when you upgrade Inkling.
+
+### With a domain at Cloudflare
+Create a tunnel in the Cloudflare dashboard (**Networking → Tunnels**) with one published application: your host name, service `http://app:3000`.
+In `.env` set `PUBLIC_URL=https://<host name>` and `TUNNEL_TOKEN=<token>` (needed at every start, so it stays), then add the second file:
+
+```bash
+docker compose -f compose.yaml -f deploy/compose.tunnel.yaml -f deploy/compose.tunnel-cloudflare.yaml up -d
+```
+
+By Cloudflare's documentation a request may carry at most 100 MB on the Free plan, and an answer that sends nothing for 125 seconds is cut off.
+
+## 22. The one-line install and the `inkling` command (0.45)
+
+`curl -fsSL https://prove1352.github.io/inkling/install.sh | bash` (Windows: `irm https://prove1352.github.io/inkling/install.ps1 | iex`) installs Inkling without Git (docs/adr/3201-*).
+It needs Docker with Compose 2.24 or newer, bash and curl (on Windows only Docker Desktop), 1 GB of memory and 3 GB of disk.
+
+### What it makes
+- `~/inkling` with the compose files and scripts of one release, checked against `deploy/files.sha256` of that release, and `.env` (readable by you only) with generated secrets. Everything in this
+  document about `.env` and `docker compose …` holds there too: `.env` names the compose files, so no `-f` is needed. After a change in `.env`: `inkling start`.
+- The Docker project `inkling`, with the volumes `inkling_inkling-db`, `-data`, `-backups` and `-backup-ctl`. Nightly encrypted backups are on. Keep a copy of `.env`: without `BACKUP_PASSPHRASE` nobody can open them.
+- The release is written into `INKLING_VERSION`, so nothing changes by itself.
+
+| Choice | `COMPOSE_FILE` | Address |
+|---|---|---|
+| This computer | `compose.yaml:compose.local.yaml` | `http://localhost:3000` or the next free port, from this computer only |
+| Server with a domain | `compose.yaml:deploy/compose.caddy.yaml` | `https://<domain>`; the domain, ports 80 and 443, memory and disk are checked first |
+| Tunnel | `compose.yaml:deploy/compose.tunnel.yaml` | `https://<name>.<tailnet>.ts.net` (section 21), opened after the first account |
+
+Without a terminal it asks nothing and takes options or variables: `--yes`, `--domain`, `--dir`, `--port`, `--name`, `--version`, `--tunnel`, `--skip-checks` (the first lines of
+[deploy/install.sh](../deploy/install.sh)). Running it again is safe: it starts what is there and changes neither `.env` nor the notes. It leaves alone a checkout, a folder with something else in it, and stops when Docker already has
+the volumes of an Inkling or anything else under the project name `inkling`; a second one needs `--name` and `--dir`.
+
+- The checksums catch broken and mixed downloads. The list comes from the same repository as the files, so it does not protect you if the repository is taken over.
+- The backup passphrase is printed once, at the end of the installation. If a script or a CI job installs with `--yes`, the passphrase stays in its log: delete that log, or change `BACKUP_PASSPHRASE` in `.env`, then `inkling start` (backups made before still need the old one).
+
+### The commands
+`~/inkling/inkling`, on Windows `inkling.cmd` in the same folder; `inkling link` puts it on the PATH (macOS, Linux). Without a command it shows the version, the address and the last backup, and a menu.
+
+- **`inkling update`** shows the installed and the new release and where to read what is new, then: files, checksums, image, backup, start, check. If anything fails before the start, the running server is as it was. If the new release does not come up, it is stopped,
+  and the old one is not started by itself, because the database may already have the new form. **`inkling rollback`** puts back the backup made before the update and then the old release; what was written since is lost. `--check` only looks, `--version X.Y.Z` takes
+  a certain release, `--yes` asks nothing (for cron). Changes you made to the downloaded files are kept in `.previous/`; put your own settings into a file of your own and add it to `COMPOSE_FILE`.
+- **`inkling backup`**, `backup list`, `backup copy FOLDER`, `restore SET`: `deploy/backup.sh` and `deploy/restore.sh` ([BACKUP.md](BACKUP.md)).
+- **`inkling doctor`** looks at Docker, `.env`, the app, ports, the domain, the certificate, the tunnel, the age of the last backup, disk and memory. It says how to fix things and changes nothing. The exit code is 1 when something fails.
+- **`inkling logs [-f] [service]`**, `start`, `stop`, **`tunnel on | off`**.
+- **`inkling uninstall`** removes the containers and keeps the notes, the backups and the folder; `inkling start` brings it back. `inkling uninstall --data` deletes the volumes, backups included, after you type the project's name.
+
+`status`, `doctor` and `update` ask GitHub for the newest release; nothing about your server is sent. The check of a domain asks `checkip.amazonaws.com` for the server's public address.
+
+### For programs
+`inkling status --json` and `inkling doctor --json` print one line (docs/adr/3202-*):
+
+```json
+{"schema":1,"command":"status","ok":true,"items":[{"id":"backup","state":"warn","message":"No backup yet; the first one runs tonight","fix":"Back up now: ~/inkling/inkling backup","command":"~/inkling/inkling backup"}]}
+```
+
+`state` is `ok`, `warn` or `fail`. The ids do not change: `docker`, `settings`, `version`, `update`, `app`, `account`, `address`, `ports`, `domain`, `certificate`, `tunnel`, `backup`, `backup_passphrase`, `disk`, `memory`;
+one that does not apply is left out. Until the first account exists, `account` contains the one-time setup link, so do not send the output of a new server anywhere.
+
+### Windows
+Docker Desktop is enough, for this computer and the tunnel. A server with a domain means Linux. Undoing a failed update and `restore` need bash: open the folder in WSL (or Git Bash) and run `bash deploy/inkling.sh rollback`.

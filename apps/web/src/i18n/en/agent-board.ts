@@ -12,6 +12,7 @@ export default {
   'agentBrief.boardLine': 'Task board (an Inkling database): {url}',
   'agentBrief.goal': 'Put the goal on this board as one row without a parent (create_rows, {status}={doing}). If the answer names other runs or something like it, read that first and do not do the same work again.',
   'agentBrief.split': 'Split the work into sub-tasks ({parent}=ID of the goal, {status}={todo}). Their body says what is in scope and links the sources.',
+  'agentBrief.order': 'If a task has to wait for others, name them in {order} by ID or title. It cannot be taken before they are done. query_rows(filter=\'"{status}" = "{todo}" AND "{order}" is done\') lists what can start now.',
   'agentBrief.workers': 'Give each worker a name, as="{task}/1", and the id of its task. Workers pass as on every tool that writes, start with claim_section(pageId=<task id>), write the result into the row, set {status}={done}, then release_section. They tell the coordinator one line.',
   'agentBrief.workersEvidence': 'Give each worker a name, as="{task}/1", and the id of its task. Workers pass as on every tool that writes, start with claim_section(pageId=<task id>), write the result into the row and how to check it into {evidence}, set {status}={done}, then release_section. They tell the coordinator one line.',
   'agentBrief.decide': 'What everybody has to follow goes on the board as one row (title = what, {decision} = the value, {status} empty). Follow the decisions that are there.',

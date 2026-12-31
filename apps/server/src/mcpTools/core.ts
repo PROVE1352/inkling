@@ -114,6 +114,8 @@ const NEXT_STEP_BY_CODE: Record<string, string> = {
   PUBLISHED_FOLDER: 'nothing was created; leave parentId out to copy next to the original, or tell the user',
   // docs/adr/3080-*: the message says whose it is and until when
   ROW_CLAIMED: 'do not work around the claim with another tool',
+  // docs/adr/3173-*: the message says what it waits for and what can start
+  ROW_WAITS: 'take one that can start, or finish what comes before it',
   // docs/adr/2643-*: the message says when the key was used
   ROWS_KEY_USED: 'the rows of the first call are there (query_rows)',
   // docs/adr/2040-*: the message already says what still works and who lifts it

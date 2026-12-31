@@ -28,7 +28,7 @@ function settings(f: CollectionField): string {
   const r = f.type === 'relation' ? f.relation : undefined
   return JSON.stringify([
     f.type,
-    r ? [r.targetPageId, !!r.twoWay, r.pairFieldId ?? null, !!r.subItems] : null,
+    r ? [r.targetPageId, !!r.twoWay, r.pairFieldId ?? null, !!r.subItems, !!r.comesAfter] : null,
     f.type === 'rollup' && f.rollup ? [f.rollup.relationFieldId, f.rollup.targetFieldId, f.rollup.fn] : null,
     f.type === 'formula' ? (f.formula?.expression ?? '') : null,
     f.type === 'uniqueId' ? (f.uniqueId?.prefix ?? '') : null,

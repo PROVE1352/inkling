@@ -135,7 +135,11 @@ export const CREATE_ROWS_MAX = 200
  * time instead of adding them twice.
  */
 export const createRowsSchema = z.object({
-  rows: z.array(createRowSchema.pick({ title: true, props: true })).min(1).max(CREATE_ROWS_MAX),
+  /** `after` (docs/adr/3172-*): rows of this same call, by number from 1, that come before this one; besides those in `props`. */
+  rows: z
+    .array(createRowSchema.pick({ title: true, props: true }).extend({ after: z.array(z.number().int().min(1).max(CREATE_ROWS_MAX)).max(100).optional() }))
+    .min(1)
+    .max(CREATE_ROWS_MAX),
   template: createRowSchema.shape.template,
   inputs: createRowSchema.shape.inputs,
   tz: createRowSchema.shape.tz,

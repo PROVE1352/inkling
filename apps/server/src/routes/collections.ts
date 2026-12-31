@@ -69,12 +69,13 @@ import { lockRows } from '../pageTree'
 import { connectionKey } from '../leases'
 import { normalizeAgentProps } from '../teamAgents'
 import { autoSourceColumns, fillAuto } from '../collectionQuery/autoValues'
-import { assertNoSubItemCycle } from '../collectionQuery/rowFields'
+import { assertNoFlowLoop, assertNoSubItemCycle, assertOrderHasNoLoop } from '../collectionQuery/rowFields'
 import { assertHiddenPairsStay, fieldsForAi, guestPeopleNames, hideParent, redactHiddenTargets, redactViews, restoreHiddenTargets, restoreViewFilters, viewsForAi } from '../collectionQuery/guestView'
 import { definedConfig, keepUnseen, serveProps } from '../collectionQuery/servedProps'
 import { sinceAnswer } from '../collectionDelta'
 import { assertWorkspaceGrowth, jsonBytes } from '../quota/room'
 import { rowClaimsMark, rowClaimsShown, writingRows } from '../rowClaims'
+import { assertMayStart, sayWhatCanStart, startsRow } from '../taskOrder'
 import { openQuestionCounts, openQuestionsMark } from '../questions'
 import { versionArg } from '../versionArg'
 import { registerVoteRoutes, settleHiddenVotes, watchVotes } from '../votes'
@@ -359,6 +360,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
           // a property of another type takes its values along (docs/adr/2730-*)
           const converted = await convertCells(tx, at, oldFields, next)
           const { fields } = converted
+          await assertOrderHasNoLoop(tx, id, oldFields, fields) // docs/adr/3172-*: what the cells hold now
           if (req.authVia !== 'cookie') await assertPropertiesAskNoMore(tx, id, oldFields, fields) // docs/adr/2910-*
           await settleHiddenVotes(tx, id, fields, oldFields) // names stay hidden once hidden (docs/adr/2902-*)
           changes = converted.changes
@@ -553,7 +555,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
     if (bad.length) throw badRequest('Only members of this workspace can be assigned')
 
     // withEditActor: the edit is attributed to the user / MCP client (docs/adr/0934-*)
-    const { row, merged, version, queued } = await withEditActor([id], actorOf(user), () =>
+    const { row, merged, version, queued } = await sayWhatCanStart(() => withEditActor([id], actorOf(user), () =>
       inOneCall(() => retryOnDeadlock(() =>
       db.transaction(async (tx) => {
         // Write gate (docs/adr/1071-*): an access change that committed since the check above is
@@ -573,8 +575,8 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
           await lockRows(tx, target.workspaceId, [id, ...linked])
         }
         const [cur] = (await tx.execute(
-          sql`SELECT props, ${rowVersionSql()} AS version FROM pages WHERE id = ${id} AND deleted_at IS NULL FOR NO KEY UPDATE`,
-        )) as unknown as { props: Record<string, unknown> | null; version: string }[]
+          sql`SELECT props, row_number AS n, ${rowVersionSql()} AS version FROM pages WHERE id = ${id} AND deleted_at IS NULL FOR NO KEY UPDATE`,
+        )) as unknown as { props: Record<string, unknown> | null; n: number | null; version: string }[]
         if (!cur) throw notFound()
         if (target.parentId) await writingRows(tx, user, [id]) // claimed by another agent (docs/adr/3080-*)
         if (baseVersion !== undefined && cur.version !== baseVersion) {
@@ -606,6 +608,8 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
           }
           if (field?.type === 'relation' && field.relation?.targetPageId) {
             const next = await normalizeRelationWrite(tx, field, oldProps[key], value, user.id)
+            // the order of rows (docs/adr/3172-*): only what is new can close a loop
+            if (field.relation.comesAfter && field.relation.targetPageId === target.parentId) await assertNoFlowLoop(tx, target.parentId, field, id, next.filter((x) => !idList(oldProps[key]).includes(x)))
             if (next.length === 0) del.push(key)
             else set[key] = next
             pairSyncs.push({ field, oldIds: idList(oldProps[key]), newIds: next })
@@ -620,6 +624,12 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
           }
           if (value === null) del.push(key)
           else set[key] = value
+        }
+        // an agent does not start what waits for something (docs/adr/3173-*)
+        if (target.parentId) {
+          const will = { ...oldProps, ...set }
+          for (const k of del) if (!(k in set)) delete will[k]
+          if (startsRow(parentFields, target.parentId, oldProps, will)) await assertMayStart(tx, user, { collectionId: target.parentId, fields: parentFields }, { id, n: cur.n }, will)
         }
         const [updated] = (await tx.execute(sql`
           UPDATE pages SET props = (props || ${JSON.stringify(set)}::jsonb)
@@ -669,7 +679,7 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
         }
       }),
       )),
-    )
+    ))
     outboxCommitted(queued)
     // Relation cells return only visible links (hidden links stay stored but are never exposed in the response).
     const dto = toRowDTO(row, { ...merged })

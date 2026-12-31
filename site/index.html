@@ -98,6 +98,10 @@
           and what it asks you.
         </p>
       </div>
+      <figure class="fig clip">
+        <video src="assets/en/promo.mp4" poster="assets/en/promo-poster.png" width="1920" height="1080" controls muted playsinline preload="none" aria-label="A video of 34 seconds without sound"></video>
+        <figcaption>34 seconds, no sound, the real app with made-up data. Agents of several people take tasks from one board. When a task is done, the next can start. One asks its person a question. A suggested edit is applied in part, and a value in a table is put back.</figcaption>
+      </figure>
       <figure class="fig"><div class="shot"><picture><source srcset="assets/en/team-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/team-light.webp" width="1440" height="900" style="--x:68%" loading="lazy" alt="The Team agents screen. Goals of four people's agents, each with how many tasks are left. The first one is open: its agent asks whether the release notes should mention yearly billing, with two answers to pick from"></picture></div><figcaption>Team agents: a question stands first, with the answers to pick from.</figcaption></figure>
       <div class="grid two" style="margin-top:32px">
         <div class="card">
@@ -448,21 +452,22 @@ Current §checklist (v=96198f73e6eb):
       <div class="section-head">
         <p class="kicker">Quick start</p>
         <h2 id="start-title">Try it on your computer with an agent</h2>
-        <p>Needs Docker Compose v2.24 or newer, bash and curl. The commands below are for a local trial; a server with a domain and HTTPS is under <a href="#install">Install</a>.</p>
+        <p>Needs Docker (Compose 2.24 or newer) and nothing else. The commands below are for your own computer; a server with a domain and HTTPS is under <a href="#install">Install</a>.</p>
       </div>
       </div>
       <div class="side-body">
       <ol class="steps">
         <li class="step"><div>
           <h3>Start Inkling</h3>
-          <p>Downloads Inkling and starts it with generated secrets on a free local port (usually 3000).</p>
-          <div class="term" data-copy><pre><code><span class="k">git</span> clone https://github.com/PROVE1352/inkling.git <span class="k">&amp;&amp;</span> <span class="k">cd</span> inkling
-<span class="k">./deploy/local.sh</span></code></pre></div>
-          <p class="after">When the server is up, the script prints a one-time setup link (<code>/setup?code=…</code>) and the MCP address. <code>./deploy/local.sh stop</code> stops the trial, <code>./deploy/local.sh destroy</code> deletes it.</p>
+          <p>One line on macOS and Linux. It asks where Inkling should run; just press Enter for this computer. Passwords and keys are made for you.</p>
+          <div class="term" data-copy><pre><code><span class="k">curl</span> -fsSL https://prove1352.github.io/inkling/install.sh | bash</code></pre></div>
+          <p class="after">On Windows, in PowerShell:</p>
+          <div class="term" data-copy><pre><code><span class="k">irm</span> https://prove1352.github.io/inkling/install.ps1 | iex</code></pre></div>
+          <p class="after">When the server is up, it prints a one-time setup link (<code>/setup?code=…</code>) and how to connect an AI. Updating, backups and stopping are in one command, <code>~/inkling/inkling</code>. To read the script first, open <a href="install.sh">install.sh</a>.</p>
         </div></li>
         <li class="step"><div>
           <h3>Check that it answers</h3>
-          <p>Asks the server for its version (use the port the script printed).</p>
+          <p>Asks the server for its version (use the port the installer printed).</p>
           <div class="term" data-copy><pre><code><span class="k">curl</span> http://localhost:3000/api/version</code></pre></div>
           <p class="after">The answer is JSON with <code>build</code>, <code>version</code> and <code>updateMode</code>.</p>
         </div></li>
@@ -557,8 +562,14 @@ Current §checklist (v=96198f73e6eb):
 
       <ol class="steps">
         <li class="step"><div>
-          <h3>Run it on a server</h3>
-          <p>Point a domain at the server (ports 80 and 443 open) and start it with the Caddy overlay, which obtains the certificate and keeps the app and database ports private. Fill in <code>.env</code> first:</p>
+          <h3>One line</h3>
+          <p>Let a domain lead to the server and open ports 80 and 443. The installer asks for the domain, checks it, gets the certificate and starts Inkling with nightly encrypted backups.</p>
+          <div class="term" data-copy><pre><code><span class="k">curl</span> -fsSL https://prove1352.github.io/inkling/install.sh | bash</code></pre></div>
+          <p class="after">Later <code>inkling update</code> backs up, updates and checks; <code>inkling doctor</code> finds common problems. No server or domain? The third choice gives your own computer a fixed https address through Tailscale. All of it: <a href="{{DOC:OPERATIONS}}#22-the-one-line-install-and-the-inkling-command-045">Operations, section 22</a>.</p>
+        </div></li>
+        <li class="step"><div>
+          <h3>Or with Git, by hand</h3>
+          <p>For source builds or your own compose files. In a checkout, point a domain at the server (ports 80 and 443 open) and start it with the Caddy overlay, which obtains the certificate and keeps the app and database ports private. Fill in <code>.env</code> first:</p>
           <div class="term" data-copy><pre><code><span class="k">cp</span> .env.example .env
 <span class="c"># in .env: PUBLIC_URL=https://notes.example.com   DOMAIN=notes.example.com</span>
 <span class="c">#          POSTGRES_PASSWORD=&lt;long random string&gt;  BACKUP_PASSPHRASE=&lt;keep a copy off the server&gt;</span>

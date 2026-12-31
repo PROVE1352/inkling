@@ -463,6 +463,10 @@ export async function applyFieldsUpdate(
       const { subItems: _drop, ...rest } = out.relation
       out.relation = rest
     }
+    if (out.relation && !out.relation.comesAfter) {
+      const { comesAfter: _drop, ...rest } = out.relation
+      out.relation = rest
+    }
     return out
   })
 
@@ -473,6 +477,15 @@ export async function applyFieldsUpdate(
   for (const f of parentFields) {
     if (f.relation!.targetPageId !== page.id) throw new FieldConfigError(`"${f.name}": sub-items link rows of the same collection`)
     if (f.relation!.twoWay) throw new FieldConfigError(`"${f.name}": a Parent item property is one-way (sub-items are found from the parents)`)
+  }
+
+  // the order of rows (docs/adr/3172-*)
+  const orderFields = fields.filter((f) => f.type === 'relation' && f.relation?.comesAfter)
+  if (orderFields.length > 1) throw new FieldConfigError('A collection can have one "Comes after" property')
+  for (const f of orderFields) {
+    if (f.relation!.targetPageId !== page.id) throw new FieldConfigError(`"${f.name}": the order is between rows of the same collection`)
+    if (f.relation!.twoWay) throw new FieldConfigError(`"${f.name}": a "Comes after" property is one-way (what follows is found from it)`)
+    if (f.relation!.subItems) throw new FieldConfigError(`"${f.name}": one property cannot be both the parent item and the order`)
   }
 
   // ---- relation targets ----

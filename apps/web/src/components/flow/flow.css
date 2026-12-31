@@ -1,0 +1,210 @@
+/* The flow of tasks (docs/adr/3174-*). What is going on, can start, waits and is blocked are told apart by the face of the card
+   and one small mark; red is for what is blocked and nothing else. Nothing moves by itself. */
+.nd-flow {
+  position: relative;
+  border-radius: var(--radius-lg);
+  background-color: var(--nd-lane);
+}
+/* a picture wider than the column takes the width of the page, as a board does (index.css: nd-wide-scroll) */
+@container (min-width: 0px) {
+  .nd-coll-page .nd-flow[data-wide] {
+    margin-inline: calc(max(0px, 50cqw - 50% - 1.5rem) * -1);
+  }
+}
+@media print {
+  .nd-coll-page .nd-flow[data-wide] {
+    margin-inline: 0;
+  }
+}
+.nd-flow-pane {
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  padding: 1rem;
+  border-radius: inherit;
+}
+.nd-flow-pane[data-pan='on'] {
+  cursor: grabbing;
+}
+.nd-flow-pane[data-pan='off'] {
+  cursor: grab;
+}
+.nd-flow-lines {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.nd-flow-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--color-sub) 60%, transparent);
+  stroke-width: 1.5;
+}
+.nd-flow-line[data-met] {
+  stroke: color-mix(in srgb, var(--color-sub) 30%, transparent);
+}
+.nd-flow-line[data-lit] {
+  stroke: var(--color-ink);
+}
+.nd-flow-line[data-dim] {
+  opacity: 0.25;
+}
+.nd-flow-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .nd-flow-hit:hover + .nd-flow-line {
+    stroke: var(--color-ink);
+  }
+}
+.nd-flow-item {
+  position: relative;
+  transition: opacity 120ms var(--ease-out);
+}
+.nd-flow-item[data-dim] {
+  opacity: 0.35;
+}
+.nd-flow-card {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem 0.5625rem;
+  text-align: left;
+}
+.nd-flow-card:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+.nd-flow-card[data-state='doing'] {
+  background-color: color-mix(in srgb, var(--color-accent) 14%, var(--nd-card));
+}
+.nd-flow-card:is([data-state='waiting'], [data-state='done']) {
+  background-color: color-mix(in srgb, var(--nd-card) 55%, var(--nd-lane));
+  box-shadow: none;
+}
+.nd-flow-card:is([data-state='waiting'], [data-state='done']) .nd-flow-title {
+  color: var(--color-sub);
+  font-weight: 400;
+}
+.nd-flow-card[data-state='done'] {
+  background-color: color-mix(in srgb, var(--nd-card) 25%, var(--nd-lane));
+}
+.nd-flow-item[data-over] .nd-flow-card {
+  outline: 2px solid var(--color-accent);
+}
+@media (hover: hover) {
+  .nd-flow-card[data-state='doing']:hover {
+    background-color: color-mix(in srgb, var(--color-accent) 20%, var(--nd-card));
+  }
+}
+.nd-flow-item .nd-flow-title {
+  display: -webkit-box;
+  max-height: calc(100% - 1.25rem);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+/* where a line is pulled from: drawn small, taken easily */
+.nd-flow-handle {
+  position: absolute;
+  top: 50%;
+  right: -0.75rem;
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: -0.75rem;
+  place-items: center;
+  cursor: crosshair;
+  opacity: 0;
+  touch-action: none;
+}
+.nd-flow-handle::after {
+  box-sizing: content-box;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--nd-lane);
+  border-radius: 999px;
+  background-color: var(--color-accent-fill);
+  content: '';
+}
+.nd-flow-item:hover > .nd-flow-handle,
+.nd-flow-item[data-from] > .nd-flow-handle {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .nd-flow-handle {
+    opacity: 1;
+  }
+  .nd-flow-handle::after {
+    background-color: color-mix(in srgb, var(--color-sub) 60%, var(--nd-lane));
+  }
+}
+.nd-flow-cut {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.75rem 0 0 -0.75rem;
+  place-items: center;
+  border-radius: 999px;
+  background-color: var(--color-ink);
+  color: var(--color-app);
+}
+.nd-flow-pull {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+.nd-flow-pull path {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+/* one of the numbers over the picture: pressed, the others step back */
+.nd-flow-count {
+  display: inline-flex;
+  height: 1.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--radius-sm);
+  color: var(--color-sub);
+  font-size: 0.75rem;
+}
+.nd-flow-count[aria-pressed='true'] {
+  background-color: var(--color-active);
+  color: var(--color-ink);
+}
+@media (hover: hover) {
+  .nd-flow-count:hover {
+    background-color: var(--color-hover);
+  }
+}
+.nd-flow-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--color-sub) 45%, transparent);
+}
+.nd-flow-dot[data-state='doing'] {
+  background-color: var(--color-accent);
+}
+.nd-flow-dot[data-state='ready'] {
+  border: 2px solid var(--color-ink);
+  background-color: transparent;
+}
+.nd-flow-dot[data-state='review'] {
+  background-color: var(--color-ink);
+}

@@ -1,9 +1,10 @@
 import { sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
-import { ROW_CLAIM_KEPT_S, taskBoardOf, taskName, taskStateOf } from '@inkling/shared'
-import type { CollectionField, TaskBoard, TaskState, TeamRunDTO, TeamRunTaskDTO } from '@inkling/shared'
+import { comesAfterField, ROW_CLAIM_KEPT_S, taskBoardOf, taskName, taskStateOf } from '@inkling/shared'
+import type { CollectionField, RowClaimDTO, TaskBoard, TaskState, TeamRunDTO, TeamRunFlowTaskDTO, TeamRunTaskDTO } from '@inkling/shared'
 import type { AuthUser } from './auth'
 import { isAgentVia } from './agentVia'
+import { idList } from './collectionRelations'
 import { db } from './db/index'
 import { pages, runSeen } from './db/schema'
 import { visibleTo } from './pageDto'
@@ -29,12 +30,15 @@ export const MAX_RUNS = 40
 /** New results at most, the latest: what goes on keeps its place on the screen. The others follow as these are looked at. */
 const MAX_UNSEEN = 15
 const MAX_SHOWN = 12
+/** More tasks in one picture belong on the board. */
+const MAX_FLOW = 60
 
 interface Row {
   id: string
   title: string
   n: number | null
   above: unknown
+  after: unknown
   status: string | null
   decided: boolean
   createdBy: string | null
@@ -59,7 +63,8 @@ export interface Run {
   client: string
   connection: string | null
   state: TaskState
-  tasks: { row: Row; state: TaskState }[]
+  /** `waitsFor`: rows the reader sees that have to be done first, in the goal or not (docs/adr/3172-*). */
+  tasks: { row: Row; state: TaskState; waitsFor: number }[]
   lastAt: number
 }
 
@@ -85,9 +90,11 @@ export async function runsIn(workspaceId: string, userId: string, nowMs: number,
     const def = taskBoardOf(b.fields, b.id)
     if (!def) continue
     if (left <= 0) break
+    const after = comesAfterField(b.fields, b.id)
     // Before it is known that the reader sees something recent on it, a board does not count: a full list must not tell of the rest.
     const rows = (await db.execute(sql`
       SELECT ${pages.id} AS id, ${pages.title} AS title, ${pages.rowNumber} AS n, ${pages.props} -> ${def.parent.id}::text AS above,
+             ${after ? sql`${pages.props} -> ${after.id}::text` : sql`NULL`} AS after,
              ${pages.props} ->> ${def.status.id}::text AS status,
              ${def.decision ? sql`coalesce(${pages.props} ->> ${def.decision.id}::text, '') <> ''` : sql`false`} AS decided,
              ${pages.createdBy} AS "createdBy", ${pages.createdVia} AS "createdVia", ${pages.createdAt} AS "createdAt", ${pages.updatedAt} AS "updatedAt"
@@ -107,6 +114,7 @@ async function runsOfBoard(b: { id: string; createdAt: Date | string }, def: Tas
   const stateOf = (r: Row): TaskState => taskStateOf(def.status.options?.find((o) => o.id === r.status))
   // a decision is a line of the board, not a task
   const rows = all.filter((r) => !(r.decided && !r.status))
+  const open = new Set(rows.filter((r) => stateOf(r) !== 'done').map((r) => r.id))
   const under = new Map<string, Row[]>()
   for (const r of rows) for (const p of parentIds(r).slice(0, 1)) under.set(p, [...(under.get(p) ?? []), r])
   // rows that came with the board (a template's examples) are nobody's goal
@@ -128,7 +136,7 @@ async function runsOfBoard(b: { id: string; createdAt: Date | string }, def: Tas
       const fresh = next.filter((r) => !seen.has(r.id))
       for (const r of fresh) {
         seen.add(r.id)
-        tasks.push({ row: r, state: stateOf(r) })
+        tasks.push({ row: r, state: stateOf(r), waitsFor: idList(r.after).filter((id) => open.has(id)).length })
       }
       next = fresh.flatMap((r) => under.get(r.id) ?? [])
     }
@@ -242,15 +250,7 @@ export async function readRuns(workspaceId: string, user: AuthUser, sinceMs: num
     const shown = open
       .map((x): TeamRunTaskDTO => {
         const c = x.state === 'done' ? undefined : claimOf.get(x.row.id)
-        // a worker may be named after a goal elsewhere, which this reader perhaps does not see
-        const own = !c?.run || c.agent?.split('/')[0].trim().toLowerCase() === taskName(r.board.def, r.row.n!).toLowerCase()
-        return {
-          id: x.row.id,
-          title: x.row.title,
-          state: x.state,
-          questions: askedOn.get(x.row.id)?.length ?? 0,
-          ...(c ? { claim: { client: c.client, person: c.person, ...(own ? { agent: c.agent, run: c.run } : {}), expiresAt: c.expiresAt, ended: c.ended } } : {}),
-        }
+        return { id: x.row.id, title: x.row.title, state: x.state, questions: askedOn.get(x.row.id)?.length ?? 0, ...(c ? { claim: claimShown(r, c) } : {}) }
       })
       .filter((x) => x.questions || x.state === 'blocked' || x.claim || (x.id !== r.row.id && (x.state === 'doing' || x.state === 'review')))
       .sort((a, b) => urgency(a) - urgency(b))
@@ -273,10 +273,35 @@ export async function readRuns(workspaceId: string, user: AuthUser, sinceMs: num
       asked: questions.filter((q) => q.mine).map((q) => q.threadId),
       lastAt: new Date(r.lastAt).toISOString(),
       shown: shown.slice(0, MAX_SHOWN),
+      ...flowOf(r, askedOn, claimOf),
     }
   })
   const rank = (r: TeamRunDTO) => (r.asked.length ? 0 : r.questions || r.blocked || r.stopped ? 1 : r.unseen ? 2 : r.done ? 4 : 3)
   return list.sort((a, b) => rank(a) - rank(b) || b.lastAt.localeCompare(a.lastAt) || a.id.localeCompare(b.id)).slice(0, MAX_RUNS)
+}
+
+function claimShown(r: Run, c: RowClaimDTO): NonNullable<TeamRunTaskDTO['claim']> {
+  // a worker may be named after a goal elsewhere, which this reader perhaps does not see
+  const own = !c.run || c.agent?.split('/')[0].trim().toLowerCase() === taskName(r.board.def, r.row.n!).toLowerCase()
+  return { client: c.client, person: c.person, ...(own ? { agent: c.agent, run: c.run } : {}), expiresAt: c.expiresAt, ended: c.ended }
+}
+
+/** The tasks of a run that come before or after another of it (docs/adr/3175-*). All of them passed `visibleTo`, and a link to one that did not is not there. */
+function flowOf(r: Run, askedOn: Map<string, unknown[]>, claimOf: Map<string, RowClaimDTO>): { flow?: TeamRunFlowTaskDTO[] } {
+  const ids = new Set(r.tasks.map((t) => t.row.id))
+  const after = new Map(r.tasks.map((t) => [t.row.id, idList(t.row.after).filter((id) => ids.has(id) && id !== t.row.id)]))
+  const joined = new Set([...after].flatMap(([id, a]) => (a.length ? [id, ...a] : [])))
+  if (!joined.size || joined.size > MAX_FLOW) return {}
+  return {
+    flow: r.tasks
+      .filter((t) => joined.has(t.row.id))
+      .sort((a, b) => (a.row.n ?? 0) - (b.row.n ?? 0))
+      .map((t) => {
+        const claim = t.state === 'done' ? undefined : claimOf.get(t.row.id)
+        const questions = askedOn.get(t.row.id)?.length
+        return { id: t.row.id, title: t.row.title, state: t.state, after: after.get(t.row.id)!, ...(t.waitsFor ? { waitsFor: t.waitsFor } : {}), changedAt: new Date(t.row.updatedAt).toISOString(), ...(questions ? { questions } : {}), ...(claim ? { claim: claimShown(r, claim) } : {}) }
+      }),
+  }
 }
 
 const urgency = (t: TeamRunTaskDTO): number => (t.questions ? 0 : t.state === 'blocked' ? 1 : t.claim?.ended ? 2 : t.claim ? 3 : t.state === 'review' ? 5 : 4)

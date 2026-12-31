@@ -1,0 +1,37 @@
+# A named Cloudflare Tunnel in place of Tailscale, for a domain that is already at Cloudflare
+# (docs/OPERATIONS.md "A tunnel from your own computer", docs/adr/3200-*). Goes after compose.tunnel.yaml,
+# which closes the ports and checks the settings:
+#
+#   In .env: PUBLIC_URL=https://notes.example.com and TUNNEL_TOKEN=<token of the tunnel>
+#   docker compose -f compose.yaml -f deploy/compose.tunnel.yaml -f deploy/compose.tunnel-cloudflare.yaml up -d
+#
+# At Cloudflare the tunnel gets one published application: that host name, service http://app:3000.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  tunnel: !override
+    # cloudflared, Apache-2.0, https://github.com/cloudflare/cloudflared
+    image: cloudflare/cloudflared:2026.12.2
+    logging: *default-logging
+    restart: unless-stopped
+    networks: [tunnel]
+    depends_on:
+      app:
+        condition: service_healthy
+      tunnel-check:
+        condition: service_completed_successfully
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      # Read from a file, so that the token is not in `docker inspect` or in a process list. Unlike the
+      # Tailscale key it is needed at every start: keep it in .env.
+      TUNNEL_TOKEN_FILE: /run/secrets/tunnel_token
+    secrets:
+      - tunnel_token
+
+secrets:
+  tunnel_token:
+    environment: TUNNEL_TOKEN

@@ -1,7 +1,7 @@
 import { inArray, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { CollectionField, RowCells, RowUndoResultDTO, RowUndoSkipReason, WorkspaceAccessRole } from '@inkling/shared'
-import { ROW_TITLE_CELL } from '@inkling/shared'
+import { ROW_TITLE_CELL, taskFlowOf } from '@inkling/shared'
 import { gateWrite } from '../aclVersion'
 import { dropBasisOfCall } from '../basis'
 import type { AclState } from '../aclVersion'
@@ -10,7 +10,8 @@ import { assertDividerMayMove, listsOf, placed, settleList } from '../aiSections
 import { effectivePolicies } from '../autoAccept'
 import type { AuthUser } from '../auth'
 import { flushLiveDocuments } from '../collab'
-import { assertNoSubItemCycle } from '../collectionQuery/rowFields'
+import { assertNoFlowLoop, assertNoSubItemCycle } from '../collectionQuery/rowFields'
+import { startedTooEarly, startsRow } from '../taskOrder'
 import { idList, isWorkspaceMember, normalizeRelationWrite, syncPairedLinks } from '../collectionRelations'
 import { actorOf } from '../context/attribution'
 import { drainChangeLog, propsEventText, recordPageEvents } from '../context/changeLog'
@@ -104,7 +105,8 @@ export async function undoLast(a: Omit<UndoArgs, 'call'>): Promise<RowUndoResult
     const hit = await lastCall({ ...a, userId: a.user.id }, before)
     if (!hit || (first && hit.wholeRows)) break
     const done = await undoRowCall({ ...a, call: hit.id })
-    if (done.undoCall) return done
+    // a change that is kept back because something comes first is the one that was meant, not an older one
+    if (done.undoCall || done.skipped.some((s) => s.reason === 'waits')) return done
     first ??= done
     before = hit.at
   }
@@ -229,7 +231,7 @@ async function undoInTx(tx: Tx, a: UndoArgs, held: Set<string>) {
   const events: PageEvent[] = []
   const trash: string[] = []
   const restore: string[] = []
-  const writes: { id: string; row: Current; set: Record<string, unknown>; title: string | null; links: { field: CollectionField; oldIds: string[]; newIds: string[] }[] }[] = []
+  let writes: { id: string; row: Current; set: Record<string, unknown>; title: string | null; links: { field: CollectionField; oldIds: string[]; newIds: string[] }[] }[] = []
   let cells = 0
 
   const relations = fields.filter((f) => f.type === 'relation').map((f) => f.id)
@@ -294,6 +296,23 @@ async function undoInTx(tx: Tx, a: UndoArgs, held: Set<string>) {
       cells++
     }
     if (w.title !== null || Object.keys(w.set).length) writes.push(w)
+  }
+
+  // An agent does not start what waits, by going back either (docs/adr/3173-*): the status stays, the other cells go back.
+  if (a.conn !== null && writes.length) {
+    const will = new Map(writes.map((w) => [w.id, { props: propsWith(w.row.props ?? {}, w.set), trashed: w.row.deleted && !restore.includes(w.id) }]))
+    for (const id of trash) will.set(id, { props: current.get(id)?.props ?? {}, trashed: true })
+    for (const id of restore) if (!will.has(id)) will.set(id, { props: current.get(id)?.props ?? {}, trashed: false })
+    const status = taskFlowOf(fields, a.collectionId)?.status
+    const starts = writes.filter((w) => status && status.id in w.set && startsRow(fields, a.collectionId, w.row.props ?? {}, will.get(w.id)!.props)).map((w) => w.id)
+    const early = await startedTooEarly(tx, userId, { collectionId: a.collectionId, fields }, starts, will)
+    for (const w of writes) {
+      if (!early.has(w.id)) continue
+      delete w.set[status!.id]
+      cells--
+      skip(w.id, 'waits', status!.name)
+    }
+    writes = writes.filter((w) => w.title !== null || Object.keys(w.set).length)
   }
 
   if (writes.length) {
@@ -462,6 +481,11 @@ async function livePeople(tx: Tx, workspaceId: string, fields: Map<string, Colle
   return new Set(rows.map((r) => r.id))
 }
 
+/** The cells of a row after a write; null takes a cell out. */
+function propsWith(props: Record<string, unknown>, set: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries({ ...props, ...set }).filter(([, v]) => v !== null))
+}
+
 type Back = { value: unknown; link?: { field: CollectionField; oldIds: string[]; newIds: string[] } } | { why: RowUndoSkipReason }
 
 /** The old value as it can be written now (null = empty), checked like PATCH /pages/:id/props checks a new one. */
@@ -494,6 +518,14 @@ async function oldValue(tx: Tx, a: UndoArgs, rowId: string, field: CollectionFie
           await assertNoSubItemCycle(tx, a.collectionId, field, rowId, next[0] ?? null)
         } catch (err) {
           if (err instanceof AppError && err.code === 'SUBITEM_CYCLE') return { why: 'changed' }
+          throw err
+        }
+      }
+      if (field.relation.comesAfter && field.relation.targetPageId === a.collectionId) {
+        try {
+          await assertNoFlowLoop(tx, a.collectionId, field, rowId, next.filter((x) => !was.includes(x)))
+        } catch (err) {
+          if (err instanceof AppError && err.code === 'FLOW_LOOP') return { why: 'changed' }
           throw err
         }
       }

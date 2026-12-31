@@ -7,6 +7,7 @@ import { rowClaimLine } from '../rowClaims'
 import { ruleText } from '../autoAccept'
 import { AfterWrite, call, text, ToolError, wrap, wrapWrite, idArg } from './core'
 import type { ToolCtx } from './core'
+import { resultsText } from './orderText'
 import { putHereBy } from './overlap'
 import { attr, cleanText, quoted, wrapUntrusted } from './trust'
 
@@ -185,12 +186,15 @@ export function registerCollabTools(server: McpServer, ctx: ToolCtx): void {
       })
       if (!section) {
         const { claim, was } = res.json() as { claim: RowClaimDTO; was: RowClaimDTO | null }
-        const from = await new AfterWrite().read('who put it here', () => putHereBy(ctx, pageId), null)
+        const done = new AfterWrite()
+        const from = await done.read('who put it here', () => putHereBy(ctx, pageId), null)
+        const results = await resultsText(ctx, done, pageId) // docs/adr/3173-*
         return text(
           [
             `Claimed row ${pageId} until ${minute(claim.expiresAt)}; each write to it keeps it 10 minutes more. release_section(pageId) when you are done.`,
             ...(from ? [from] : []),
             ...(was ? [`Taken over: ${rowClaimLine(was)}. See what is there already (query_rows, read_page) before you go on.`] : []),
+            ...results,
           ].join('\n'),
         )
       }

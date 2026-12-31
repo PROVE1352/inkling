@@ -2,4 +2,11 @@
 *.sh text eol=lf
 Dockerfile text eol=lf
 *.yaml text eol=lf
+# Files of deploy/files.sha256: the checksums are of these line ends
+*.sha256 text eol=lf
+deploy/*.ps1 text eol=lf
+deploy/Caddyfile text eol=lf
+deploy/backup/json.pl text eol=lf
+deploy/tunnel/serve.json text eol=lf
+LICENSE text eol=lf
 .env.example text eol=lf

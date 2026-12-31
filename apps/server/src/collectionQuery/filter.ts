@@ -10,8 +10,8 @@
  * field type, and values are converted to what the props store holds (option names → option ids,
  * `today` → a date). The SQL compiler (./compile.ts) only ever sees a fully resolved tree.
  */
-import { formatUniqueId, formulaResultType, parseUniqueId } from '@inkling/shared'
-import type { CollectionField, FieldType } from '@inkling/shared'
+import { formatUniqueId, formulaResultType, parseUniqueId, taskFlowOf } from '@inkling/shared'
+import type { CollectionField, FieldType, TaskFlow } from '@inkling/shared'
 
 export class FilterError extends Error {
   constructor(
@@ -55,6 +55,8 @@ export type Value =
   | { t: 'personConn'; v: string }
   /** relation: a row id or a row title to resolve in SQL (visible rows of the target only) */
   | { t: 'rowRef'; v: string }
+  /** `"Comes after" is done`: everything before the row is done, or there is nothing (docs/adr/3173-*). */
+  | { t: 'settled'; v: string; flow: TaskFlow }
 
 export interface Cond {
   k: 'cond'
@@ -506,8 +508,15 @@ function bindValue(field: ResolvedField, kind: FieldKind, raw: string, quoted: b
       if (UUID_RE.test(s)) return { t: 'personId', v: s.toLowerCase() }
       return { t: 'personName', v: s }
     }
-    case 'relation':
+    case 'relation': {
+      // quoted, it is the title of a row
+      if (!quoted && field.kind === 'field' && field.field.relation?.comesAfter && raw.trim().toLowerCase() === 'done') {
+        const flow = taskFlowOf(ctx.fields)
+        if (!flow) throw new FilterError(`"${name}" is done: this collection has no select property with an option that means done`, pos)
+        return { t: 'settled', v: 'done', flow }
+      }
       return { t: 'rowRef', v: raw.trim() }
+    }
     default:
       throw new FilterError(`"${name}" cannot be filtered`, pos)
   }

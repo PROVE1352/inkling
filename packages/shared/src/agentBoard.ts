@@ -56,6 +56,19 @@ export function taskName(board: Pick<TaskBoard, 'taskId'>, n: number): string {
   return prefix ? `${prefix}-${n}` : String(n)
 }
 
+/** A task of a run among those that have an order (docs/adr/3175-*): what comes before it, of the tasks listed. */
+export interface TeamRunFlowTaskDTO {
+  id: string
+  title: string
+  state: TaskState
+  after: string[]
+  /** How many rows it still waits for, those outside of the goal too; absent when none (0.43). */
+  waitsFor?: number
+  changedAt: string
+  questions?: number
+  claim?: TeamRunTaskDTO['claim']
+}
+
 /** One task of a run that says something: a question, a stop, or somebody at work on it. */
 export interface TeamRunTaskDTO {
   id: string
@@ -98,4 +111,6 @@ export interface TeamRunDTO {
   lastAt: string
   /** What people need to see of its tasks, the most urgent first; not all of them. */
   shown: TeamRunTaskDTO[]
+  /** The tasks that come before or after others, when there are any and not too many to draw. */
+  flow?: TeamRunFlowTaskDTO[]
 }

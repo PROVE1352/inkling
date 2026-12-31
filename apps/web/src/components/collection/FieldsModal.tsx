@@ -341,6 +341,9 @@ export function FieldsModal({
                       {f.type === 'relation' && f.relation?.subItems ? (
                         // the sub-items "Parent item": a one-way relation to this collection, set from the ⋯ menu
                         <p className="text-xs text-sub">{t('fields.parentItem')}</p>
+                      ) : f.type === 'relation' && f.relation?.comesAfter ? (
+                        // the order of rows: its target and direction are fixed (docs/adr/3172-*)
+                        <p className="text-xs text-sub">{t('fields.comesAfter')}</p>
                       ) : f.type === 'relation' && (
                         <RelationEditor
                           wsId={wsId}

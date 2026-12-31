@@ -136,6 +136,8 @@ export interface FieldSummary {
   votes?: VotesConfig
   /** relation: this is the Parent item of sub-items (docs/adr/2144-*) */
   subItems?: true
+  /** relation: what comes before a row (docs/adr/3172-*) */
+  comesAfter?: true
 }
 
 /** `one vote each, names hidden, closed` */
@@ -159,6 +161,7 @@ export function describeField(f: FieldSummary, maxOptions = Infinity): string {
     }
     case 'relation':
       if (f.subItems) return `${f.name} (parent item: sub-items of this collection; set with a row id, ID or title)`
+      if (f.comesAfter) return `${f.name} (the rows to be done first: IDs, row ids or titles, also of rows in the same create_rows; filter #${f.id} is done = nothing left to wait for)`
       return `${f.name} (relation → ${f.target ?? '?'})`
     case 'createdTime':
     case 'editedTime':

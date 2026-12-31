@@ -9,6 +9,7 @@
 //     as cards (see "tables" below), so no page needs sideways scrolling
 //   - writes the tour (tour/index.html, ko/tour/index.html and an index.md beside each) from assets/tour.js
 //   - writes llms.txt from site/llms.txt
+//   - copies the one-line installer, deploy/install.sh and install.ps1 (docs/adr/3201-*), to the root
 //   - checks that every local href/src in the output points at a file (and heading) that exists, and that
 //     no local link ends at a folder (file:// would show a directory listing there)
 //
@@ -44,7 +45,7 @@ const SITE_VERIFICATION = {
   'naver-site-verification': '',
 }
 /** What the app is, after its name: other apps and AI models are called Inkling too. */
-const WHAT = { en: ['Inkling', 'self-hosted team notes'], ko: ['Inkling', '셀프호스트 팀 노트'] }
+const WHAT = { en: ['Inkling', 'self-hosted team notes'], ko: ['Inkling', '내 서버에 두는 팀 노트'] }
 const pageTitle = (title, lang) => `${title} · ${(title.includes('Inkling') ? WHAT[lang].slice(1) : WHAT[lang]).join(', ')}`
 const VERSION = JSON.parse(readFileSync(join(REPO, 'apps/server/package.json'), 'utf8')).version
 /**
@@ -664,6 +665,7 @@ cpSync(join(SITE, 'assets'), join(OUT, 'assets'), { recursive: true, filter: (p)
   writeFileSync(join(OUT, 'llms.txt'), llms)
 }
 writeFileSync(join(OUT, '.nojekyll'), '')
+for (const f of ['install.sh', 'install.ps1']) writeFileSync(join(OUT, f), readFileSync(join(REPO, 'deploy', f), 'utf8').replace(/\r\n/g, '\n'))
 
 for (const name of SOURCES.keys()) {
   const { title, h1, html, toc } = renderDoc(name)
@@ -705,7 +707,7 @@ for (const lang of ['en', 'ko']) {
   const name = ko ? 'index.ko' : 'index'
   writeFileSync(
     join(OUT, 'docs', `${name}.html`),
-    cardMeta(page({ lang, name, title: ko ? '문서' : 'Documentation', description: ko ? '셀프호스트 팀 노트 Inkling의 문서 목록: 사용 설명서, MCP 연결, 서버 운영, REST API.' : 'Documentation of Inkling, self-hosted team notes with an MCP server: user guide, connecting agents, running a server, REST API.', body, toc: null }), `docs/${name}.html`),
+    cardMeta(page({ lang, name, title: ko ? '문서' : 'Documentation', description: ko ? '내 서버에 설치해 쓰는 팀 노트 Inkling의 문서 목록: 사용 설명서, MCP 연결, 서버 운영, REST API.' : 'Documentation of Inkling, self-hosted team notes with an MCP server: user guide, connecting agents, running a server, REST API.', body, toc: null }), `docs/${name}.html`),
   )
 }
 

@@ -73,7 +73,8 @@ docker rm -f inkling-test-db
 CI (`.github/workflows/ci.yml`) runs, in order: `pnpm install --frozen-lockfile`,
 `pnpm check:pins`, `pnpm -r typecheck`, `pnpm -r test`, the server and web builds; a second job
 runs migrations and `pnpm test:db` against a Postgres 16 service; a third job builds the Docker
-image without pushing it. The commands above reproduce the first two jobs; `docker build .`
+image without pushing it and installs it with `deploy/install.sh`. After changing a file listed in
+`deploy/files.sha256` (compose files, `deploy/*.sh`), run `node scripts/deploy-files.mjs --write`. The commands above reproduce the first two jobs; `docker build .`
 reproduces the third. [`act`](https://github.com/nektos/act) should also work, but is not tested.
 
 The upgrade-path workflow (`.github/workflows/upgrade.yml`, docs/adr/1052-*) needs only Docker and

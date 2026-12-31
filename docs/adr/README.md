@@ -1443,6 +1443,15 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [2960](2960-a-database-shows-its-rows-first.md) | A database shows its rows first; everything else is one line and one kind of window | Accepted |
 | [2961](2961-an-empty-database-shows-the-way-to-the-first-row.md) | An empty database shows the ways to the first row | Accepted |
 
+## 3172–3175 The order of tasks (0.43)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3172](3172-the-order-of-tasks-is-a-relation-of-a-database-to-itself.md) | The order of tasks is a relation of a database to itself | Accepted |
+| [3173](3173-an-agent-does-not-start-what-waits.md) | An agent does not start what waits, and is given what came before | Accepted |
+| [3174](3174-the-flow-is-drawn-from-the-rows.md) | The flow is drawn from the rows, and shows nothing the server does not know | Accepted |
+| [3175](3175-a-goal-shows-the-order-of-its-tasks.md) | A goal on the Team agents page shows the order of its tasks | Accepted |
+
 ## 2824 Many writers in one database (0.30)
 
 | ADR | Title | Status |
@@ -1498,6 +1507,14 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [3125](3125-an-open-screen-is-told-that-something-changed.md) | An open screen is told that something changed | Accepted |
 | [3126](3126-a-change-is-told-to-those-who-may-know-of-it.md) | A change is told to those who may know of it | Accepted |
 | [3127](3127-a-tab-asks-rarely-only-while-it-is-promised-to-be-told.md) | A tab asks rarely only while it is promised to be told | Accepted |
+
+## 320x Inkling on a computer at home (0.45)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3200](3200-a-tunnel-for-a-computer-at-home.md) | A tunnel for a computer at home | Accepted |
+| [3201](3201-a-one-line-install-and-the-inkling-command.md) | A one-line install and the `inkling` command | Accepted |
+| [3202](3202-server-facts-with-fixed-ids.md) | What the server's state is made of: facts with fixed ids | Accepted |
 
 ## 3155–3157 The list of pages (0.38)
 

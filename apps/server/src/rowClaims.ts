@@ -47,14 +47,14 @@ interface ClaimRow {
 const KEPT = sql`make_interval(secs => ${ROW_CLAIM_KEPT_S})`
 const uuids = (ids: readonly string[]): SQL => sql`${`{${ids.join(',')}}`}::uuid[]`
 
-/** Only of rows this person or connection may see; `parent`: and only of rows of that database, for ids that came with a request. */
-async function claimsOf(exec: Exec, ids: readonly string[], userId: string, parent?: string): Promise<ClaimRow[]> {
-  if (!ids.length) return []
+/** Only of rows this person or connection may see; `parent`: and only of rows of that database, for ids that came with a request. `all`: every row of `parent`. */
+async function claimsOf(exec: Exec, ids: readonly string[] | 'all', userId: string, parent?: string): Promise<ClaimRow[]> {
+  if (!ids.length || (ids === 'all' && !parent)) return []
   return (await exec.execute(sql`
     SELECT l.page_id AS "pageId", l.workspace_id AS "workspaceId", l.user_id AS "userId", l.connection, l.via, u.name, l.agent,
            l.run_id IS NOT NULL AS run, l.expires_at AS "expiresAt", l.expires_at <= now() AS ended
       FROM section_leases l JOIN users u ON u.id = l.user_id JOIN pages ON ${pages.id} = l.page_id AND ${visibleTo(userId)}
-     WHERE l.page_id = ANY(${uuids(ids)}) ${parent ? sql`AND ${pages.parentId} = ${parent}::uuid` : sql``} AND l.anchor = ${ROW_ANCHOR} AND l.expires_at > now() - ${KEPT}
+     WHERE ${ids === 'all' ? sql`true` : sql`l.page_id = ANY(${uuids(ids)})`} ${parent ? sql`AND ${pages.parentId} = ${parent}::uuid` : sql``} AND l.anchor = ${ROW_ANCHOR} AND l.expires_at > now() - ${KEPT}
        AND ${connectionLiveSql(sql`l.connection`, sql`l.workspace_id`)}
      ORDER BY l.page_id
   `)) as unknown as ClaimRow[]
@@ -135,6 +135,14 @@ export async function claimedByOthers(exec: Exec, user: AuthUser, ids: readonly 
   if (!conn) return new Set()
   const { agent } = currentWorker()
   return new Set((await claimsOf(exec, ids, user.id)).filter((r) => blocks(r, user.id, conn, agent)).map((r) => r.pageId))
+}
+
+/** Rows of this database that an agent may not change now. None for people. */
+export async function takenByOthers(exec: Exec, user: AuthUser, collectionId: string): Promise<string[]> {
+  const conn = connectionKey(user)
+  if (!conn) return []
+  const { agent } = currentWorker()
+  return (await claimsOf(exec, 'all', user.id, collectionId)).filter((r) => blocks(r, user.id, conn, agent)).map((r) => r.pageId)
 }
 
 /**

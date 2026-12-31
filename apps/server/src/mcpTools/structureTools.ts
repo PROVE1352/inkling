@@ -53,7 +53,8 @@ export const fieldSpecSchema = z.object({
     .describe('formula: e.g. if(prop("Done"), 0, prop("Price") * prop("Qty")); functions: if, and, or, not, concat, length, round, min, max, abs, now, dateAdd, dateBetween, prop'),
   prefix: z.string().trim().max(12).optional().describe('uniqueId: prefix, e.g. TASK → TASK-12'),
   votes: votesArg().meta({ type: 'object', description: '{ single, max, anonymous, closed }' }),
-  subItems: z.boolean().optional().describe('relation: the Parent item of sub-items (target = this collection; update_fields only)'),
+  subItems: z.boolean().optional().describe('relation: the Parent item of sub-items (update_fields only)'),
+  comesAfter: z.boolean().optional().describe('relation: rows to do first'),
 })
 export type FieldSpec = z.infer<typeof fieldSpecSchema>
 
@@ -135,10 +136,14 @@ export function mapSpecs(
       // sub-items (docs/adr/2144-*): a one-way relation of the collection to itself
       if (!self) throw new ToolError(`"${cleanText(s.name)}": sub-items need the collection to exist; add it with update_fields. Nothing was written.`)
       f.relation = { targetPageId: self, subItems: true }
+    } else if (s.type === 'relation' && s.comesAfter) {
+      // the order of rows (docs/adr/3172-*)
+      if (!self) throw new ToolError(`"${cleanText(s.name)}": the order needs the collection to exist; add it with update_fields. Nothing was written.`)
+      f.relation = { targetPageId: self, comesAfter: true }
     } else if (s.type === 'relation') {
       if (!s.target) throw new ToolError(`Relation "${cleanText(s.name)}" needs target (a collection id). Nothing was written.`)
       f.relation = { targetPageId: s.target, ...(s.twoWay ? { twoWay: true } : {}) }
-    } else if (s.subItems) throw new ToolError(`"${cleanText(s.name)}": subItems is only for type relation. Nothing was written.`)
+    } else if (s.subItems || s.comesAfter) throw new ToolError(`"${cleanText(s.name)}": ${s.subItems ? 'subItems' : 'comesAfter'} is only for type relation. Nothing was written.`)
     if (s.type === 'uniqueId') {
       if (s.prefix && !UNIQUE_ID_PREFIX_RE.test(s.prefix)) throw new ToolError(`"${cleanText(s.name)}": prefix takes letters and digits only (max 12). Nothing was written.`)
       f.uniqueId = s.prefix ? { prefix: s.prefix } : {}
@@ -177,6 +182,7 @@ export function fieldLines(fields: CollectionField[]): string[] {
   return fields.map((f) => {
     if (f.type === 'select' || f.type === 'multiSelect') return `- ${f.name} (${f.type}: ${(f.options ?? []).map((o) => o.name).join(', ') || 'no options'}) #${f.id}`
     if (f.type === 'relation' && f.relation?.subItems) return `- ${f.name} (parent item, sub-items) #${f.id}`
+    if (f.type === 'relation' && f.relation?.comesAfter) return `- ${f.name} (rows to be done first) #${f.id}`
     if (f.type === 'relation') return `- ${f.name} (relation → ${f.relation?.targetPageId ?? '?'}${f.relation?.twoWay ? ', two-way' : ''}) #${f.id}`
     if (f.type === 'votes') return `- ${f.name} (votes: ${votesText(f.votes)}) #${f.id}`
     if (f.type === 'uniqueId') return `- ${f.name} (ID ${f.uniqueId?.prefix ? `${f.uniqueId.prefix}-N` : 'N'}, automatic) #${f.id}`

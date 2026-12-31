@@ -1243,3 +1243,133 @@ COMMIT;
 - 서버의 데이터베이스, 업로드 폴더, 백업, 로그를 읽을 수 있는 사람은 제한된 페이지도 읽을 수 있습니다.
 - 제한하기 전에 내보내거나 내려받거나 폴더로 동기화한 파일은 그 사람에게 남습니다. 브라우저의 오프라인 사본은 서버에 다시 연결될 때 지워집니다.
 - 백업에는 페이지와 제한이 함께 들어 있습니다. 제한하기 전 백업으로 되돌리면 그 페이지는 다시 열립니다.
+
+<a id="21-a-tunnel-from-your-own-computer-045"></a>
+## 21. 내 컴퓨터에서 터널로 열기 (0.45)
+
+집 PC나 노트북에서 켠 Inkling에 고정된 https 주소를 붙입니다. 서버도, 도메인도, 공유기 포트 열기도 필요 없습니다(docs/adr/3200-*).
+팀원은 브라우저로 접속하고, 원격 MCP 주소만 받는 AI 에이전트도 연결할 수 있습니다. `deploy/compose.tunnel.yaml`을 더하지 않으면
+꺼져 있습니다. 터널은 Tailscale Funnel이고 Tailscale 계정이 필요합니다. 파일은 Tailscale의 공식 문서와 소스에 맞춰 확인했고, 실제 터널로는 아직
+돌려 보지 않았습니다.
+
+<a id="before-you-open-it"></a>
+### 열기 전에
+- **로그인 화면은 팀원만이 아니라 인터넷 전체에 열립니다.** 기기 이름도 공개 인증서 목록에 남습니다. 긴 비밀번호와 2단계 인증을 쓰세요.
+- **컴퓨터가 잠들거나 꺼지면** 모두의 접속이 끊깁니다. 절전을 끄고, 컴퓨터를 켤 때 Docker도 같이 켜지게 해 두세요.
+- **백업은 같은 컴퓨터에 남습니다.** 백업을 켜고 다른 곳에도 사본을 두세요([BACKUP.ko.md](BACKUP.ko.md)).
+- **AI 에이전트가 읽은 글은 그 에이전트를 운영하는 회사로 갑니다.** 다른 방식으로 연결해도 같습니다.
+- **접속 내용은 터널 회사를 거칩니다.** Tailscale 문서에는 Funnel 중계 서버가 내용을 풀어 볼 수 없고 TLS는 내 컴퓨터에서 끝난다고
+  적혀 있습니다. Cloudflare(아래)는 방문자와 Cloudflare, Cloudflare와 내 컴퓨터 사이의 연결이 따로이므로, 그쪽이 내용을 못 본다고
+  생각하지 마세요.
+- Funnel에는 바꿀 수 없는 전송량 제한이 있습니다. 얼마인지는 Tailscale 문서에 나와 있지 않습니다.
+
+<a id="opening-it-tailscale"></a>
+### 여는 순서 (Tailscale)
+한 줄로 설치하셨다면 `inkling tunnel on`이 이 순서를 대신합니다. 주소와 키를 묻고, 터널이 열리지 않으면 이 컴퓨터에서만 쓰던 상태로 돌아갑니다(22절). 저장소를 받아 손으로 할 때는 이렇게 합니다.
+
+1. **먼저 이 컴퓨터에서만 Inkling을 켭니다.** `./deploy/local.sh`를 실행하고, 출력된 링크를 열어 계정을 만듭니다. 계정이 없으면
+   터널이 열리지 않습니다. 관리자를 기다리는 서버를 인터넷에 내놓지 않기 위해서입니다. 이미 쓰고 있는 설치도 됩니다.
+2. [Tailscale 관리 콘솔](https://login.tailscale.com/admin)의 **DNS**에서 MagicDNS와 **HTTPS Certificates**를 켜고 tailnet 이름(`….ts.net`)을 적어 둡니다.
+   **Access controls**에서 **Add Funnel to policy**를 누릅니다. **Settings → Keys**에서 인증 키를 만듭니다. 한 번용(one-off)으로, ephemeral은 끄고,
+   태그는 달지 않습니다(기본 정책은 구성원의 기기에 Funnel을 허용하는데, 태그를 단 기기는 여기에 들지 않습니다).
+3. `.env`에서 다음 줄을 고치거나 더합니다. 키는 여기에만 적고 명령줄에는 쓰지 마세요.
+
+```bash
+PUBLIC_URL=https://inkling.<내 tailnet>.ts.net   # 첫 부분은 TUNNEL_NAME입니다(비우면 inkling)
+TS_AUTHKEY=<인증 키>
+BACKUP_ENABLED=1
+```
+
+4. 켭니다. `ps`, `logs`, `pull`, `stop`을 할 때도 항상 두 파일을 함께 적습니다.
+
+```bash
+docker compose -f compose.yaml -f deploy/compose.tunnel.yaml up -d
+docker compose -f compose.yaml -f deploy/compose.tunnel.yaml logs tunnel-check       # 열리지 않았다면 그 이유
+docker compose -f compose.yaml -f deploy/compose.tunnel.yaml exec tunnel tailscale funnel status
+```
+
+5. `funnel status`에 나온 주소가 `PUBLIC_URL`과 같아야 합니다. `inkling-1`로 나오면 이미 있는 이름입니다. 콘솔에서 예전 기기를 지우거나
+   `TUNNEL_NAME`과 `PUBLIC_URL`을 함께 바꾸세요. 그다음 Wi-Fi를 끈 휴대폰으로 주소를 열어 로그인해 봅니다.
+6. 콘솔의 **Machines**에서 이 기기에 **Disable key expiry**를 고릅니다. 그대로 두면 180일(Tailscale 기본값) 뒤에 터널이 끊깁니다. `.env`의 `TS_AUTHKEY=`는
+   값만 지우고 줄은 남겨 두세요. 로그인 상태는 `tunnel-state` 볼륨에 남습니다.
+7. 팀원에게는 가입 키를 줍니다(관리자 페이지, 또는 `./deploy/signup-key.sh new "이름"`). AI 에이전트는 `<PUBLIC_URL>/mcp`로 연결합니다([MCP.ko.md](MCP.ko.md)).
+
+- 이 컴퓨터에서도 https 주소로 여세요. 터널 파일을 쓰는 동안 `http://localhost`는 닫힙니다. 예전 주소로 만든 AI 연결은 다시 만들어야 합니다.
+- **닫기:** `docker compose -f compose.yaml -f deploy/compose.tunnel.yaml stop tunnel`. 이 컴퓨터에서만 쓰던 때로 돌아가려면 `PUBLIC_URL`을 예전 값으로
+  되돌리고 `./deploy/local.sh`를 실행하세요. 글은 그대로 있습니다. 주소를 더 쓰지 않을 때는 Tailscale 콘솔에서 기기를 지웁니다.
+- **주소는 바꾸지 마세요.** 로그인, OAuth, AI 연결이 `PUBLIC_URL`에 묶여 있습니다. 그래서 켤 때마다 주소가 바뀌는 터널(`trycloudflare.com` 등)은
+  넣지 않았습니다.
+
+<a id="what-the-file-fixes"></a>
+### 이 파일이 고정하는 것
+- 컴퓨터에 포트를 열지 않습니다. 터널은 데이터베이스, 백업과 네트워크를 함께 쓰지 않아서 앱에만 닿습니다.
+- `SIGNUP_REQUIRE_KEY=1`, `NODE_ENV=production`, `COOKIE_SECURE=1`, `TRUST_PROXY=loopback,uniquelocal`은 `.env`에 무엇이 적혀 있어도 그대로입니다. 가입이 열려 있고
+  관리자가 없으면 처음 온 모르는 사람이 관리자가 되기 때문입니다.
+- 제한과 차단은 방문자의 실제 주소로 셉니다. Tailscale은 `X-Forwarded-For`를 그 주소로 바꾸고, Cloudflare는 맨 뒤에 붙입니다. 서버는
+  믿는 프록시가 아닌 마지막 주소를 씁니다. 방문자가 헤더를 꾸며 보내도 달라지지 않습니다.
+- 이미지 버전은 고정되어 있습니다. Inkling을 올릴 때 `deploy/compose.tunnel.yaml`에 새 버전이 있는지도 보세요.
+
+<a id="with-a-domain-at-cloudflare"></a>
+### 도메인이 Cloudflare에 있다면
+Cloudflare 대시보드(**Networking → Tunnels**)에서 터널을 만들고 published application을 하나 넣습니다. 호스트 이름은 내 도메인, 서비스는 `http://app:3000`입니다.
+`.env`에 `PUBLIC_URL=https://<호스트 이름>`과 `TUNNEL_TOKEN=<토큰>`을 적고(켤 때마다 필요하니 지우지 마세요) 두 번째 파일을 더합니다.
+
+```bash
+docker compose -f compose.yaml -f deploy/compose.tunnel.yaml -f deploy/compose.tunnel-cloudflare.yaml up -d
+```
+
+Cloudflare 문서에 따르면 무료 요금제에서는 요청 하나가 100 MB까지이고, 125초 동안 아무것도 보내지 않는 응답은 끊깁니다.
+
+<a id="22-the-one-line-install-and-the-inkling-command-045"></a>
+## 22. 한 줄 설치와 `inkling` 명령 (0.45)
+
+`curl -fsSL https://prove1352.github.io/inkling/install.sh | bash`(Windows는 `irm https://prove1352.github.io/inkling/install.ps1 | iex`)는 Git 없이 Inkling을 설치합니다(docs/adr/3201-*).
+Compose 2.24 이상이 든 Docker와 bash, curl(Windows는 Docker Desktop만), 메모리 1 GB, 디스크 3 GB가 필요합니다.
+
+<a id="what-it-makes"></a>
+### 만들어지는 것
+- `~/inkling`에 한 릴리스의 compose 파일과 스크립트가 들어갑니다. 그 릴리스의 `deploy/files.sha256`과 체크섬을 맞춰 봅니다. 비밀값은 새로 만들어 `.env`에 쓰고, 이 파일은 나만 읽을 수 있습니다. 이 문서에서
+  `.env`와 `docker compose …`에 대해 적은 내용은 여기서도 그대로입니다. `.env`에 compose 파일 이름이 적혀 있어서 `-f`는 붙이지 않아도 됩니다. `.env`를 고친 뒤에는 `inkling start`를 실행하세요.
+- Docker 프로젝트 이름은 `inkling`이고 볼륨은 `inkling_inkling-db`, `-data`, `-backups`, `-backup-ctl`입니다. 밤마다 암호화된 백업을 합니다. `.env`의 사본을 따로 두세요. `BACKUP_PASSPHRASE`가 없으면 아무도 백업을 열 수 없습니다.
+- 버전은 `INKLING_VERSION`에 적히므로 저절로 바뀌지 않습니다.
+
+| 고른 것 | `COMPOSE_FILE` | 주소 |
+|---|---|---|
+| 이 컴퓨터 | `compose.yaml:compose.local.yaml` | `http://localhost:3000` 또는 그다음 빈 포트, 이 컴퓨터에서만 |
+| 도메인이 있는 서버 | `compose.yaml:deploy/compose.caddy.yaml` | `https://<도메인>`. 도메인, 80과 443 포트, 메모리, 디스크를 먼저 확인합니다 |
+| 터널 | `compose.yaml:deploy/compose.tunnel.yaml` | `https://<이름>.<tailnet>.ts.net`(21절). 첫 계정을 만든 뒤에 열립니다 |
+
+터미널이 없으면 묻지 않고 옵션이나 환경 변수만 봅니다: `--yes`, `--domain`, `--dir`, `--port`, `--name`, `--version`, `--tunnel`, `--skip-checks`([deploy/install.sh](../deploy/install.sh)의 맨 앞 줄들). 다시 실행해도 안전합니다. 있는 것을 켜기만 하고
+`.env`와 노트는 바꾸지 않습니다. Git으로 받은 폴더와 다른 것이 든 폴더는 건드리지 않고, Docker에 이미 Inkling의 볼륨이 있거나 `inkling`이라는 프로젝트 이름을 다른 것이 쓰고 있으면 멈춥니다. 하나 더 설치하려면 `--name`과 `--dir`을 정하세요.
+
+- 체크섬은 깨지거나 섞인 다운로드를 잡아냅니다. 목록이 파일과 같은 저장소에서 오기 때문에 저장소를 빼앗긴 경우는 막지 못합니다.
+- 백업 암호는 설치가 끝날 때 한 번 출력됩니다. 스크립트나 CI가 `--yes`로 설치하면 암호가 그 로그에 남습니다. 로그를 지우거나, `.env`의 `BACKUP_PASSPHRASE`를 바꾸고 `inkling start`를 실행하세요(그 전에 만든 백업은 옛 암호로만 열립니다).
+
+<a id="the-commands"></a>
+### 명령
+`~/inkling/inkling`이고 Windows에서는 같은 폴더의 `inkling.cmd`입니다. macOS와 Linux에서는 `inkling link`를 해 두면 어느 폴더에서나 부를 수 있습니다. 그냥 부르면 버전, 주소, 마지막 백업과 메뉴가 나옵니다.
+
+- **`inkling update`**는 지금 버전과 새 버전, 바뀐 내용을 볼 주소를 보여 준 다음 파일, 체크섬, 이미지, 백업, 시작, 확인 순서로 진행합니다. 켜기 전에 실패하면 돌던 서버는 그대로입니다. 새 버전이 뜨지 않으면 꺼 두고 옛 버전을 저절로 켜지 않습니다.
+  데이터베이스가 이미 새 모양일 수 있기 때문입니다. **`inkling rollback`**은 업데이트 전에 받은 백업을 되돌리고 옛 버전을 켭니다. 그 사이에 쓴 것은 사라집니다. `--check`는 확인만 하고, `--version X.Y.Z`는 버전을 정하고, `--yes`는 묻지 않습니다(cron용).
+  받은 파일을 고쳐 두셨다면 고친 것은 `.previous/`에 남습니다. 내 설정은 따로 파일을 만들어 `COMPOSE_FILE`에 더하세요.
+- **`inkling backup`**, `backup list`, `backup copy 폴더`, `restore 백업이름`은 `deploy/backup.sh`와 `deploy/restore.sh`를 부릅니다([BACKUP.ko.md](BACKUP.ko.md)).
+- **`inkling doctor`**는 Docker, `.env`, 앱, 포트, 도메인, 인증서, 터널, 마지막 백업이 언제였는지, 디스크와 메모리를 봅니다. 고치는 법을 알려 주고 아무것도 바꾸지 않습니다. 실패한 항목이 있으면 종료 코드가 1입니다.
+- **`inkling logs [-f] [서비스]`**, `start`, `stop`, **`tunnel on | off`**.
+- **`inkling uninstall`**은 컨테이너를 지우고 노트, 백업, 폴더는 남깁니다. `inkling start`로 다시 켤 수 있습니다. `inkling uninstall --data`는 프로젝트 이름을 직접 쳐야 하고, 백업까지 볼륨을 모두 지웁니다.
+
+`status`, `doctor`, `update`는 GitHub에 최신 릴리스를 묻습니다. 서버에 대한 정보는 보내지 않습니다. 도메인을 확인할 때는 서버의 공인 주소를 `checkip.amazonaws.com`에 묻습니다.
+
+<a id="for-programs"></a>
+### 프로그램에서 읽기
+`inkling status --json`과 `inkling doctor --json`은 한 줄을 출력합니다(docs/adr/3202-*).
+
+```json
+{"schema":1,"command":"status","ok":true,"items":[{"id":"backup","state":"warn","message":"아직 백업이 없습니다. 첫 백업은 오늘 밤에 합니다","fix":"지금 백업: ~/inkling/inkling backup","command":"~/inkling/inkling backup"}]}
+```
+
+`state`는 `ok`, `warn`, `fail` 중 하나입니다. id는 바뀌지 않습니다: `docker`, `settings`, `version`, `update`, `app`, `account`, `address`, `ports`, `domain`, `certificate`, `tunnel`, `backup`, `backup_passphrase`, `disk`, `memory`. 해당하지 않는
+항목은 빠집니다. 첫 계정이 생기기 전에는 `account`에 한 번만 쓰는 설정 링크가 들어 있으니, 새 서버의 출력은 다른 곳으로 보내지 마세요.
+
+<a id="windows"></a>
+### Windows
+Docker Desktop만 있으면 이 컴퓨터에서 쓰기와 터널이 됩니다. 도메인이 있는 서버는 Linux를 쓰세요. 실패한 업데이트를 되돌리는 것과 `restore`에는 bash가 필요합니다. WSL(또는 Git Bash)에서 폴더를 열고 `bash deploy/inkling.sh rollback`을 실행하세요.

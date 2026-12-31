@@ -32,6 +32,7 @@ import { useT } from '../../i18n'
 import { Spinner } from '../Spinner'
 import { AgentBrief, copyBrief } from './AgentBrief'
 import { BoardView } from './BoardView'
+import { FlowView } from './lazyFlow'
 import { CalendarView } from './CalendarView'
 import { CollectionMenu } from './CollectionMenu'
 import { EmptyDatabase } from './EmptyDatabase'
@@ -371,12 +372,14 @@ export function CollectionView({
                   members={memberNames}
                   onUpdateConfig={onUpdateConfig}
                 />
-                <PropertiesMenu
-                  view={view}
-                  fields={fields}
-                  onUpdateConfig={onUpdateConfig}
-                  onManage={() => setFieldsOpen(true)}
-                />
+                {view.type !== 'flow' && (
+                  <PropertiesMenu
+                    view={view}
+                    fields={fields}
+                    onUpdateConfig={onUpdateConfig}
+                    onManage={() => setFieldsOpen(true)}
+                  />
+                )}
               </>
             )}
             {!readOnly && (
@@ -486,6 +489,18 @@ export function CollectionView({
           onUpdateConfig={onUpdateConfig}
           onCreateRowInColumn={onCreateRowInColumn}
           onReorderRow={guest ? undefined : onReorderRow}
+        />
+      ) : view?.type === 'flow' ? (
+        <FlowView
+          view={view}
+          fields={fields}
+          rows={data.rows}
+          members={memberNames}
+          wsId={wsId}
+          collectionId={pageId}
+          onCommitProps={edit.onCommitProps}
+          onAddFields={schemaLocked ? undefined : (next) => updateFields.mutate({ fields: next, baseFields: fields }, { onError: (e) => toast({ message: (e as Error).message }) })}
+          adding={updateFields.isPending}
         />
       ) : view?.type === 'calendar' ? (
         <CalendarView

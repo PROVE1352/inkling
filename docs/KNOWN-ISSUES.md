@@ -452,6 +452,8 @@ Databases
 
 Local trial, setup link and zip imports
 - **Low** (SETUP-1, docs/adr/2160-*) The first-admin setup code is printed to stdout. Where container logs go to a service other people can read, the code is readable there until the first account exists. Create the first account right after the first start, or use `deploy/signup-key.sh` (deploy/DEPLOY.md 3-C). No switch to turn the link off yet.
+- **Low** (INSTALL-2, docs/adr/3201-*) What the installer does not guard against: another compose project started later under the name `inkling` (it is looked for only at the installation); a power cut or `kill -9` while the tunnel opens leaves the one-time `TS_AUTHKEY` in `.env` until `inkling tunnel on` or `tunnel off`; `inkling rollback` that is cut off after the database was put back has to be run again before Inkling is started.
+- **Info** (INSTALL-1, docs/adr/3201-*) The one-line installer was written without a run on every system: a real server with a domain and a real tunnel have not gone through it, and `install.ps1` was tried against a made-up Docker only. `inkling rollback` and `inkling restore` do not run in PowerShell (WSL or Git Bash; the latter not tried). A domain with an AAAA record that leads elsewhere passes the check when its A record is right, and the certificate may then fail.
 - **Info** (LOCAL-1, docs/adr/2161-*) `deploy/local.sh` binds 127.0.0.1 and uses http; it is for one person's trial. It needs bash, curl and Docker Compose v2 (`!override` needs Compose ≥ 2.24). On Windows run it from WSL or Git Bash. Its default path pulls the published image, so it shows the setup link only once a 0.17 image is published (`--build` builds the checkout).
 - **Low** (ZIP-1, docs/adr/2162-*) `import_zip` refuses Notion exports (415 `NOTION_IMPORT_IN_APP`): the Notion importer stores attachments outside the connection upload rules. Use the web app, or `source="markdown"` for plain files.
 - **Low** (ZIP-2, docs/adr/2162-*) Reverting a connection's changes does not undo pages it created (page events are not reverted, docs/adr/1620-* .. 1624-*); undo an import by trashing its top page(s). For a zip with several top-level files that is one trash per top page.
@@ -856,3 +858,11 @@ Vault sync
 - **Low** (VSYNC-5, docs/adr/2853-*) A page trashed and deleted for good between two vault syncs leaves its note in the vault; every run lists it until the note is deleted or its `inkling-id` line is removed.
 - **Low** (VSYNC-6, docs/adr/2853-*) After a server is restored from a backup at the same address, the next vault sync replaces unedited notes with the backup's older text.
 - **Low** (VSYNC-7) Outside vault sync, a link address with parentheses gains backslashes each time Markdown is read and written back.
+
+The order of tasks
+- **Info** (FLOW-1, docs/adr/3173-*) An agent is held back only by tasks it can see. A task that waits for one hidden from it can start as far as that agent goes; nothing says so, to it or on the board.
+- **Info** (FLOW-2, docs/adr/3172-*) A link that would close a loop over a row the person cannot see is refused in the same words as any loop, so they learn that there is one.
+- **Low** (FLOW-3, docs/adr/3174-*) In the flow view cards cannot be placed by hand.
+- **Low** (FLOW-4, docs/adr/3173-*) An agent can set a task from "to do" straight to "done" while something before it is open.
+- **Low** (FLOW-5, docs/adr/3172-*) The properties of a database are read before the transaction of a write to its cells: a link written in the very moment in which a relation is made "Comes after" is not checked for a loop.
+- **Info** (FLOW-6, docs/adr/3172-*) A link that would close a loop over a row now in another database is refused, because that row can come back. Choosing the earlier tasks of the row before it anew takes the old link away.

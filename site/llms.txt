@@ -22,7 +22,7 @@ The docs pages on this site are rendered from the repository; every page has its
 - [User guide](docs/GUIDE.md): where each feature is in the web app, including connecting an AI app, AI access of a page, reviewing suggestions, reverting agent edits and team agents
 
 ## Install and run a server
-- [README](https://github.com/PROVE1352/inkling/blob/main/README.md): quick start (`./deploy/local.sh` for a local trial, Docker Compose with Caddy on a server), configuration, limits
+- [README](https://github.com/PROVE1352/inkling/blob/main/README.md): quick start (one line: `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash`, on Windows `irm https://prove1352.github.io/inkling/install.ps1 | iex`; without questions `… | bash -s -- --yes` or `--domain notes.example.com --yes`; then `inkling update`, `backup`, `doctor`), configuration, limits
 - [Deployment](docs/DEPLOY.md): a Linux server step by step, HTTPS, signup keys, mail, sign-in options, semantic search, updates, the local trial
 - [Operations](docs/OPERATIONS.md): deployment checklist, upgrades, status summary, database tuning
 - [Backups](docs/BACKUP.md): the backup sidecar, retention, encryption, restore

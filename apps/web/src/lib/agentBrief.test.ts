@@ -31,3 +31,9 @@ test('an older board has no place for decisions, one that people made perhaps no
   assert.match(text, /상태=Shipped/)
   assert.doesNotMatch(text, /decisions|=\}|=\)|= the value|undefined|\n5\. /)
 })
+
+test('a board whose tasks have an order says how it is written and how to find what can start', () => {
+  const order = { id: 'after', name: '먼저 할 일', type: 'relation', relation: { targetPageId: 'b', comesAfter: true } }
+  assert.doesNotMatch(brief(ko, fields()), /is done/)
+  for (const dict of [ko, en]) assert.ok(brief(dict, [...fields(), order]).includes(`filter='"상태" = "할 일" AND "먼저 할 일" is done'`))
+})

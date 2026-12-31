@@ -16,7 +16,7 @@ import { and, eq, getTableColumns, inArray, isNull, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { z } from 'zod'
-import { CHART_GROUP_TYPES, CHART_TITLE_FIELD, chartCanMeasure, formatUniqueId, formulaResultType, isAutoFieldType, isPersonLikeType, parseUniqueId, SUB_ITEMS_MAX_DEPTH, subItemsField } from '@inkling/shared'
+import { CHART_GROUP_TYPES, CHART_TITLE_FIELD, chartCanMeasure, comesAfterField, formatUniqueId, formulaResultType, isAutoFieldType, isPersonLikeType, optionsOfState, parseUniqueId, SUB_ITEMS_MAX_DEPTH, subItemsField, taskFlowOf } from '@inkling/shared'
 import type { AutoSource, ChartBucket, ChartDimension, ChartFn, ChartMeasure, CollectionField, FormulaErrorCode, RowRefDTO, ViewConfig } from '@inkling/shared'
 import { asResultField, groupRows } from '../charts/aggregate'
 import type { RowGroups } from '../charts/aggregate'
@@ -52,6 +52,7 @@ import { collectionEtag, loadCollectionDTO, requireCollectionPage, rowsForViewer
 import { connectionKey } from '../leases'
 import { serverToday } from '../serverDay'
 import { agentCellLabels } from '../teamAgents'
+import { waitingAmong } from '../taskOrder'
 import { watchVotes } from '../votes'
 
 export const QUERY_DEFAULT_LIMIT = 25
@@ -77,6 +78,8 @@ export interface QueryRowsDTO {
   total?: number
   /** Rows listed here with a question of an agent that waits for an answer; absent when there is none (docs/adr/3074-*). */
   questionOpen?: string[]
+  /** Rows listed here that are to do while something before them is not done (docs/adr/3173-*), and the filter for those that can start: left out when an id in it is not plain. */
+  waiting?: { ids: string[]; filter?: string }
   /** groupBy / measure: counts and numbers instead of rows (docs/adr/2870-*) */
   groups?: RowGroups
   /**
@@ -159,6 +162,7 @@ async function summarizeFields(fields: CollectionField[], userId: string): Promi
     if (f.type === 'votes') s.votes = f.votes ?? {}
     if (f.type === 'uniqueId') s.prefix = f.uniqueId?.prefix ?? ''
     if (f.type === 'relation' && f.relation?.subItems) s.subItems = true
+    if (f.type === 'relation' && f.relation?.comesAfter) s.comesAfter = true
     return s
   })
 }
@@ -213,10 +217,11 @@ async function formatRows(
   }
   // Sub-items (docs/adr/2144-*): the parent cell is short — the parent's ID (TASK-3) when the
   // collection has one, else its title (visible parents only, as for any relation).
-  const parentField = subItemsField(fields)
+  // The rows before one (docs/adr/3172-*) are named the same way.
+  const byNumber = [subItemsField(fields), comesAfterField(fields)].filter((f) => !!f && shown.includes(f)) as CollectionField[]
   const uid = fields.find((f) => f.type === 'uniqueId')
-  if (parentField && uid && shown.includes(parentField)) {
-    const pids = [...new Set(rows.flatMap((r) => (Array.isArray(r.props[parentField.id]) ? (r.props[parentField.id] as string[]).slice(0, 1) : [])))].filter((x) => refTitles.has(x))
+  if (byNumber.length && uid) {
+    const pids = [...new Set(rows.flatMap((r) => byNumber.flatMap((f) => (Array.isArray(r.props[f.id]) ? (r.props[f.id] as string[]) : []))))].filter((x) => refTitles.has(x))
     if (pids.length) {
       const nums = await db.select({ id: pages.id, n: pages.rowNumber }).from(pages).where(inArray(pages.id, pids))
       for (const x of nums) if (x.n !== null) refTitles.set(x.id, formatUniqueId(uid, x.n))
@@ -246,6 +251,8 @@ function parseColumns(param: string | undefined, fields: CollectionField[], extr
     // the parent of a sub-item is always shown (docs/adr/2144-*)
     const parent = subItemsField(fields)
     if (parent && !names.includes(`#${parent.id}`)) names.push(`#${parent.id}`)
+    const order = comesAfterField(fields)
+    if (order && !names.includes(`#${order.id}`)) names.push(`#${order.id}`)
   } else if (param.trim() === '*' || param.trim() === '["*"]') {
     names = fields.map((f) => `#${f.id}`)
   } else if (param.trim().startsWith('[')) {
@@ -540,6 +547,11 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
     const rows = await formatRows(page.workspaceId, fields, columns, pageRows, user.id, now)
     const people = personIdsShown(columns, pageRows)
     const asked = await openQuestionCounts(rows.map((r) => r.id))
+    const flow = taskFlowOf(fields, id)
+    const waiting = flow ? await waitingAmong(db, user.id, { collectionId: id, fields }, rows.map((r) => r.id)) : new Set<string>()
+    const todo = flow && optionsOfState(flow.status, 'todo')[0]
+    // Ids of properties and options are free text of whoever made them, and the filter is given to agents as the server's word.
+    const plain = flow && [flow.status.id, flow.after.id, todo ?? 'x'].every((x) => /^[A-Za-z0-9_-]+$/.test(x))
     return {
       collection,
       workspaceId: page.workspaceId,
@@ -550,6 +562,7 @@ export async function registerCollectionQueryRoutes(app: FastifyInstance): Promi
       ...(total !== null ? { total } : {}),
       ...(people.length ? { people } : {}),
       ...(asked.size ? { questionOpen: rows.map((r) => r.id).filter((x) => asked.has(x)) } : {}),
+      ...(waiting.size ? { waiting: { ids: rows.map((r) => r.id).filter((x) => waiting.has(x)), ...(plain ? { filter: `#${flow!.status.id} ${todo ? `= ${todo}` : 'is empty'} AND #${flow!.after.id} is done` } : {}) } } : {}),
     }
   })
 

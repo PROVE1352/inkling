@@ -1,14 +1,18 @@
-import type { ReactNode } from 'react'
-import { Link } from 'react-router'
+import { lazy, Suspense, useMemo, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { flowStateOf } from '@inkling/shared'
 import type { OpenQuestionDTO, SuggestOnlyDTO, TaskState, TeamRunDTO, TeamRunTaskDTO } from '@inkling/shared'
 import { AgentIcon, CheckIcon, ChevronRightIcon, ClockIcon, MessageIcon, WarningIcon } from '../components/Icons'
 import { WorkspaceAvatar } from '../components/WorkspaceAvatar'
+import type { FlowTask } from '../components/flow/FlowCard'
 import { useQuestionList } from '../components/comments/OpenQuestions'
 import { Group } from '../components/ui/Group'
 import { fmtDate, useT, type TKey } from '../i18n'
+import { reloadOnceForStaleChunk } from '../lib/pwa'
 import { claimLeft, useClaimClock, workerName } from '../lib/rowClaim'
 import { needTitle, questionsByRun, runNeed, sortRuns } from '../lib/teamRuns'
 import { relativeTime } from '../lib/time'
+import { useIsPhone } from '../lib/useMediaQuery'
 
 // Team agents, first of all (docs/adr/3130-*): one line for each goal agents are at work on. Whose it is, what is left, and
 // when it waits for somebody, why. Pressed, the questions to the reader, to be answered there, and the tasks that say something.
@@ -62,6 +66,28 @@ function Task({ wsId, x }: { wsId: string; x: TeamRunTaskDTO }) {
   )
 }
 
+// drawn only when a goal is opened whose tasks have an order
+const FlowGraph = lazy(() => import('../components/flow/FlowGraph').then((m) => ({ default: m.FlowGraph }), reloadOnceForStaleChunk))
+const FlowList = lazy(() => import('../components/flow/FlowList').then((m) => ({ default: m.FlowList }), reloadOnceForStaleChunk))
+
+/** The tasks of a goal in their order (docs/adr/3175-*), in the look of the flow on a board. */
+function RunFlow({ wsId, flow }: { wsId: string; flow: NonNullable<TeamRunDTO['flow']> }) {
+  const navigate = useNavigate()
+  const phone = useIsPhone()
+  const tasks = useMemo<FlowTask[]>(() => {
+    // counted by the server: a task may wait for one outside of the goal, which is not in the picture
+    return flow.map((x) => ({ ...x, waitsFor: x.waitsFor ?? 0, state: flowStateOf(x.state, x.waitsFor ?? 0) }))
+  }, [flow])
+  const Picture = phone ? FlowList : FlowGraph
+  return (
+    <div className="py-2 pl-3 pr-2 sm:pl-[2.875rem]" data-testid="team-run-flow">
+      <Suspense fallback={null}>
+        <Picture bare tasks={tasks} onOpen={(id) => navigate(`/w/${wsId}/p/${id}`)} />
+      </Suspense>
+    </div>
+  )
+}
+
 function Run({
   wsId,
   r,
@@ -91,6 +117,8 @@ function Run({
     r.done ? t('teamRuns.closed') : !r.tasks ? t('teamRuns.noTasks') : r.left ? t('teamRuns.left', { count: r.left }) : t('teamRuns.allDone'),
     relativeTime(r.lastAt),
   ].filter(Boolean)
+  // what stands in the picture is not said again under it
+  const rest = r.shown.filter((x) => !r.flow?.some((f) => f.id === x.id))
   const why = need === 'asked' ? (asked.find((x) => !x.answered)?.q.text ?? '') : need === 'held' ? t('teamRuns.held') : needTitle(r, need)
   return (
     <li data-testid="team-run" data-need={need ?? undefined} data-unseen={isNew || undefined}>
@@ -132,9 +160,10 @@ function Run({
         <div className="pb-2" data-testid="team-run-open">
           {need === 'held' && notice}
           {asked.length > 0 && <div className="pl-9">{list}</div>}
-          {r.shown.length > 0 && (
+          {r.flow && <RunFlow wsId={wsId} flow={r.flow} />}
+          {rest.length > 0 && (
             <ul>
-              {r.shown.map((x) => (
+              {rest.map((x) => (
                 <Task key={x.id} wsId={wsId} x={{ ...x, questions: Math.max(0, x.questions - answered.filter((id) => id === x.id).length) }} />
               ))}
             </ul>

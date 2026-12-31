@@ -19,6 +19,7 @@ import type { CollectionField } from '@inkling/shared'
 import { pages, users } from '../db/schema'
 import { isWorkspaceMember } from '../collectionRelations'
 import { visibleTo } from '../pageDto'
+import { nothingBeforeSql } from '../taskOrder'
 import { dayStartIso } from '../serverDay'
 import { escapeLike } from '../util'
 import { FilterError, kindOf } from './filter'
@@ -194,6 +195,10 @@ function compileCond(c: Cond, ctx: CompileCtx): SQL {
         sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(${arr(fid)}) e(v) WHERE e.v IN ${visibleTargetIds(f!, ctx, match)})`
       if (c.op === 'empty') return sql`(NOT ${linked()})`
       if (c.op === 'notEmpty') return linked()
+      if (v?.t === 'settled') {
+        const free = nothingBeforeSql(v.flow, f!.relation!.targetPageId, ctx.userId)
+        return c.op === 'has' ? free : sql`(NOT ${free})`
+      }
       return c.op === 'has' ? linked(String(val)) : sql`(NOT ${linked(String(val))})`
     }
   }

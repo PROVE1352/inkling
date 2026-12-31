@@ -13,7 +13,8 @@ import { idParam, requireMembership, requireMembershipAcl } from '../helpers'
 import { requestLocale } from '../i18n'
 import { claimSection, pageClaims, releaseSection, sectionForClaim } from '../leases'
 import { findVisiblePage } from '../pageDto'
-import { claimRow, releaseRow } from '../rowClaims'
+import { claimRow, releaseRow, rowClaims } from '../rowClaims'
+import { assertMayClaim, sayWhatCanStart } from '../taskOrder'
 import { isManagerRole } from '../workspaceAdmin'
 import {
   acceptSuggestion,
@@ -138,6 +139,8 @@ export async function registerSuggestionRoutes(app: FastifyInstance): Promise<vo
       const refused = agentChangeRefused(await agentPolicyOf(page), 'changing the cells of an existing row')
       if (refused) throw refused
       await assertNotDemoted(page.workspaceId)
+      // what comes first (docs/adr/3173-*); a claim that lasts already is only made longer
+      if (!(await rowClaims([page.id], user)).some((c) => c.mine && !c.ended)) await sayWhatCanStart(() => assertMayClaim(db, user, page.id))
       return claimRow(user, page, body.ttlSeconds)
     }
     if (page.kind !== 'doc') throw badRequest('Only document pages have sections')

@@ -718,6 +718,11 @@ export const relationConfigSchema = z.object({
    * one-way relation to the same collection; one per collection; at most one link, never a cycle.
    */
   subItems: z.boolean().optional(),
+  /**
+   * Order (docs/adr/3172-*): this relation is the collection's "Comes after" field, the rows to be done before
+   * this one. Only on a one-way relation to the same collection; one per collection; never a cycle.
+   */
+  comesAfter: z.boolean().optional(),
 })
 export type RelationConfig = z.infer<typeof relationConfigSchema>
 /** What a page guest is given as the target of a relation to a database they cannot open (docs/adr/2146-*). */
@@ -835,7 +840,7 @@ export const viewConfigSchema = z.object({
 })
 export type ViewConfig = z.infer<typeof viewConfigSchema>
 
-export const viewTypeSchema = z.enum(['table', 'board', 'calendar', 'gallery', 'timeline', 'chart', 'form', 'list'])
+export const viewTypeSchema = z.enum(['table', 'board', 'calendar', 'gallery', 'timeline', 'chart', 'form', 'list', 'flow'])
 export type ViewType = z.infer<typeof viewTypeSchema>
 
 export const createViewSchema = z.object({
@@ -1372,6 +1377,7 @@ export * from './slack'
 // Team agents: board, hand-offs and assignments to a person's connection (docs/adr/1860-*)
 export * from './teamAgents'
 export * from './agentBoard'
+export * from './taskFlow'
 // Suggest-only connections after flagged content (docs/adr/2040-*)
 export * from './taint'
 // What AI connections may do on a page (docs/adr/2760-*)

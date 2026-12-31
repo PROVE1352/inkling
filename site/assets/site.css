@@ -2768,6 +2768,17 @@ table.tools td:nth-child(2) {
     radial-gradient(circle at 31px 50%, color-mix(in srgb, var(--sub) 40%, transparent) 4px, transparent 4.6px),
     radial-gradient(circle at 46px 50%, color-mix(in srgb, var(--sub) 40%, transparent) 4px, transparent 4.6px), var(--side);
 }
+.clip {
+  margin-bottom: 32px;
+}
+.clip video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--side);
+}
 .landing .shot {
   transition: transform 320ms var(--ease-out), box-shadow 320ms var(--ease-out);
 }

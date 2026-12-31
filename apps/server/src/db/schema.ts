@@ -561,7 +561,7 @@ export const collectionViews = pgTable('collection_views', {
     .references(() => pages.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   // TS-only enum (no CHECK in the database): 'chart' (0.13, docs/adr/1603-*) and 'list' (0.17, docs/adr/2145-*) needed no migration
-  type: text('type', { enum: ['table', 'board', 'calendar', 'gallery', 'timeline', 'chart', 'form', 'list'] }).notNull(),
+  type: text('type', { enum: ['table', 'board', 'calendar', 'gallery', 'timeline', 'chart', 'form', 'list', 'flow'] }).notNull(),
   /** ViewConfig — sorts/filters/groupByFieldId/columnOrder/hiddenFields */
   config: jsonb('config').notNull().default(sql`'{}'::jsonb`),
   sortOrder: doublePrecision('sort_order').notNull().default(0),

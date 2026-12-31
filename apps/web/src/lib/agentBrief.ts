@@ -1,5 +1,5 @@
 import type { CollectionField, TaskBoard, TaskState } from '@inkling/shared'
-import { BOARD_EVIDENCE_FIELD, taskStateOf } from '@inkling/shared'
+import { BOARD_EVIDENCE_FIELD, comesAfterField, taskStateOf } from '@inkling/shared'
 import type { t as translate } from '../i18n'
 
 /**
@@ -10,6 +10,7 @@ export function agentBrief(t: typeof translate, a: { board: TaskBoard; fields: C
   const { board, fields } = a
   const option = (s: TaskState) => board.status.options?.find((o) => taskStateOf(o) === s)?.name
   const prefix = board.taskId.uniqueId?.prefix
+  const order = comesAfterField(fields)
   const names = {
     status: board.status.name,
     parent: board.parent.name,
@@ -19,11 +20,13 @@ export function agentBrief(t: typeof translate, a: { board: TaskBoard; fields: C
     blocked: option('blocked') ?? '',
     decision: board.decision?.name ?? '',
     evidence: fields.find((f) => f.id === BOARD_EVIDENCE_FIELD)?.name ?? '',
+    order: order?.name ?? '',
     task: prefix ? `${prefix}-n` : 'n',
   }
   const steps = [
     t('agentBrief.goal', names),
     t('agentBrief.split', names),
+    ...(order ? [t('agentBrief.order', names)] : []),
     t(names.evidence ? 'agentBrief.workersEvidence' : 'agentBrief.workers', names),
     ...(board.decision ? [t('agentBrief.decide', names)] : []),
     t(names.blocked ? 'agentBrief.askBlocked' : 'agentBrief.ask', names),

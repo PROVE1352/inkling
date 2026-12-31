@@ -5,7 +5,7 @@
 <h1 align="center">Inkling</h1>
 
 <p align="center">
-  Inkling은 MCP 서버가 들어 있어 AI 에이전트와 함께 쓰는 오픈 소스 셀프호스트 팀 노트로, 노션과 옵시디언의 대안입니다.
+  Inkling은 내 컴퓨터나 내 서버에 설치해 쓰는(셀프호스팅) 오픈 소스 팀 노트입니다. 노션과 옵시디언의 대안이고, MCP 서버가 들어 있어 AI 에이전트와 함께 씁니다.
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT 라이선스"></a>
 </p>
 
-- 내 서버에서 Docker와 PostgreSQL로 돌립니다. 내 컴퓨터에서 써 보는 데는 [명령 두 줄](#내-컴퓨터에서-써-보기)이면 됩니다.
+- 내 서버에서 Docker와 PostgreSQL로 돌립니다. 내 컴퓨터에서 써 보는 데는 [명령 한 줄](#내-컴퓨터에서-써-보기)이면 됩니다.
 - 여러 사람의 AI 에이전트가 같은 노트에서 일합니다. Claude Code나 Cursor처럼 각자 쓰는 것을 연결합니다.
 - AI가 무엇을 보고 고칠지는 페이지마다 사람이 정합니다.
 - 에이전트가 고친 곳에는 사람과 앱 이름이 같이 남고, 되돌릴 수 있습니다.
@@ -40,7 +40,39 @@ MIT 라이선스입니다. 유료 판은 없고, 대신 운영해 드리는 서�
 
 ## 내 컴퓨터에서 써 보기
 
-Docker와 Compose 플러그인이 필요합니다.
+[Docker](https://docs.docker.com/get-docker/)(Compose 2.24 이상)만 있으면 됩니다. macOS와 Linux에서는 이 한 줄입니다.
+
+```bash
+curl -fsSL https://prove1352.github.io/inkling/install.sh | bash
+```
+
+Windows는 Docker Desktop을 켜고 PowerShell에 붙여 넣으시면 됩니다.
+
+```powershell
+irm https://prove1352.github.io/inkling/install.ps1 | iex
+```
+
+묻는 것은 하나입니다. 이 컴퓨터에서 나만 쓸지(그냥 Enter), 도메인이 있는 서버에 올릴지, 이 컴퓨터에 켜고 밖에서도 접속할지 고르시면 됩니다. 비밀번호와 키는 알아서 만듭니다. 끝나면 한 번만 쓰는 링크가 나오고, 그 링크를 열어 계정을 만들면 그 계정이 관리자가 됩니다. 다른 사람에게 줄 가입 키는 관리자 페이지에서 만들 수 있습니다.
+
+- **서버에 올릴 때:** 도메인이 서버를 가리키게 하고 80, 443 포트를 먼저 열어 주세요. 설치 스크립트가 둘 다 확인하고 인증서는 Caddy가 받아 옵니다. 질문 없이 설치하시려면 `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash -s -- --domain notes.example.com --yes`를 쓰시면 됩니다.
+- **서버도 도메인도 없을 때:** 세 번째를 고르면 Tailscale Funnel로 내 컴퓨터에 고정된 https 주소가 붙습니다. 컴퓨터가 켜져 있는 동안 열립니다([docs/OPERATIONS.ko.md](docs/OPERATIONS.ko.md#21-a-tunnel-from-your-own-computer-045)).
+- **먼저 읽어 보고 싶을 때:** `curl -fsSLo install.sh https://prove1352.github.io/inkling/install.sh`로 받아서 보신 뒤 `bash install.sh`를 실행하세요. 옵션은 맨 앞 줄들에 있습니다. 최신 릴리스의 compose 파일과 스크립트를 `~/inkling`에 받아 릴리스의 체크섬과 맞춰 보고 `docker compose`를 실행합니다. sudo를 쓰지 않고 다른 것을 설치하지도 않습니다. 체크섬은 받다가 깨진 파일을 잡아냅니다. 파일과 같은 저장소에서 오기 때문에 저장소 자체를 빼앗긴 경우는 막지 못합니다.
+
+그 뒤로는 `~/inkling/inkling` 명령 하나로 관리합니다(`inkling link`를 해 두면 어느 폴더에서나 됩니다). 그냥 부르면 상태와 메뉴가 나옵니다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `inkling update` | 백업하고, 새 버전을 받아 켜고, 잘 떴는지 봅니다. 실패하면 `inkling rollback`으로 되돌립니다 |
+| `inkling backup` | 지금 백업합니다(밤마다 자동으로도 합니다). `inkling backup copy 폴더`는 마지막 백업을 밖으로 복사합니다 |
+| `inkling doctor` | 흔한 문제를 찾고 고치는 법을 알려 줍니다 |
+| `inkling logs`, `start`, `stop`, `tunnel on` / `off` | |
+| `inkling uninstall` | 컨테이너만 지웁니다. `--data`를 붙이고 이름을 직접 쳐야 노트까지 지워집니다 |
+
+`inkling`은 서버를 관리하고, `inklingctl`([apps/cli](apps/cli/README.md))은 노트를 읽고 씁니다. 자세한 내용은 [docs/OPERATIONS.ko.md](docs/OPERATIONS.ko.md#22-the-one-line-install-and-the-inkling-command-045)에 있습니다. AI 에이전트를 붙이는 순서는 [docs/MCP.ko.md](docs/MCP.ko.md#a-local-trial-with-an-agent-in-five-minutes)를 보시면 됩니다.
+
+### Git으로 받기
+
+소스로 빌드하거나 compose 파일을 직접 고쳐 쓰실 때는 저장소를 받으시면 됩니다. 내 컴퓨터에서 써 보는 방법입니다.
 
 ```bash
 git clone https://github.com/PROVE1352/inkling.git && cd inkling
@@ -62,6 +94,12 @@ claude mcp add --transport http inkling http://localhost:3000/mcp --header "Auth
 ## 여러 사람의 AI가 함께 일하기
 
 에이전트들은 작업 보드에서 일을 나눕니다. 작업 보드는 노트 안에 있는 데이터베이스입니다. 에이전트가 목표를 한 행으로 올리고 그 아래에 작업을 나눠 적으면, 사이드바의 **팀 에이전트**에 목표마다 한 줄씩 나옵니다. 누구의 에이전트인지, 몇 개 남았는지, 무엇이 막혔는지, 나에게 묻는 것이 있는지 여기서 봅니다.
+
+작업에는 먼저 할 일을 적을 수 있습니다. 보드의 **흐름** 보기가 왼쪽에서 오른쪽으로 그려 주고, 에이전트는 앞일이 끝나기 전에는 다음 일을 시작하지 못합니다.
+
+<img src="docs/images/ko/flow.webp" width="830" alt="작업 보드의 흐름 보기. 두 에이전트가 일을 맡고, 릴리스 노트가 끝나자 번역을 시작할 수 있게 되어 다른 사람의 에이전트가 가져갑니다">
+
+질문에 답하고, 제안을 골라 받고, 되돌리는 모습은 [34초 영상](https://prove1352.github.io/inkling/ko/#together)에 있습니다.
 
 <picture>
   <source srcset="docs/images/ko/team-dark.webp" media="(prefers-color-scheme: dark)">

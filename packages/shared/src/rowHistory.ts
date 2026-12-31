@@ -23,6 +23,8 @@ export type RowUndoSkipReason =
   /** the option, member or linked row the old value names is gone */
   | 'value_gone'
   | 'too_large'
+  /** an agent would start a task again while something before it is not done (docs/adr/3173-*) */
+  | 'waits'
   /** the edit lock or the access level does not allow this row */
   | 'locked'
   /** a row made by the call has pages under it now */

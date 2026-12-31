@@ -98,7 +98,7 @@ export async function redactHiddenTargets(fields: CollectionField[], userId: str
   )
   return fields.map((f) =>
     f.type === 'relation' && f.relation && !seen.has(f.relation.targetPageId)
-      ? { ...f, relation: { targetPageId: HIDDEN_RELATION_TARGET, ...(f.relation.subItems ? { subItems: true } : {}) } }
+      ? { ...f, relation: { targetPageId: HIDDEN_RELATION_TARGET, ...(f.relation.subItems ? { subItems: true } : {}), ...(f.relation.comesAfter ? { comesAfter: true } : {}) } }
       : f,
   )
 }

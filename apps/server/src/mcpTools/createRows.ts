@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { BasisSourceDTO, CollectionField, CreateRowsResultDTO } from '@inkling/shared'
-import { CREATE_ROWS_MAX } from '@inkling/shared'
+import { CREATE_ROWS_MAX, parseUniqueId } from '@inkling/shared'
 import { formatCell, mapWrite, needsMembers, ValueError } from '../collectionQuery/values'
 import type { MappedWrite } from '../collectionQuery/values'
 import { connectionKey } from '../leases'
@@ -132,6 +132,8 @@ export function registerCreateRows(server: McpServer, ctx: ToolCtx): void {
           return { props: {}, relations: [] }
         }
       })
+      // rows of this call that come before others of it, by title (docs/adr/3172-*); what reads like an ID is one
+      const before = mapped.map((m, i) => afterHere(fields, mapped, m, i, problems))
       const titles = await relationTitles(ctx, mapped, fields)
       const links: Record<string, string[]>[] = []
       for (const [i, m] of mapped.entries()) {
@@ -149,7 +151,7 @@ export function registerCreateRows(server: McpServer, ctx: ToolCtx): void {
       const templateId = pickRowTemplate(templates, template)
       const res = await call(ctx, 'POST', `/api/pages/${collectionId}/collection/rows/many`, {
           json: {
-            rows: mapped.map((m, i) => ({ ...(m.title ? { title: m.title } : {}), props: { ...m.props, ...links[i] }, ...(own[i]?.length ? { from: own[i] } : {}) })),
+            rows: mapped.map((m, i) => ({ ...(m.title ? { title: m.title } : {}), props: { ...m.props, ...links[i] }, ...(before[i].length ? { after: before[i] } : {}), ...(own[i]?.length ? { from: own[i] } : {}) })),
             ...(from?.length ? { from } : {}),
             ...(templateId !== undefined ? { template: templateId } : {}),
             ...(inputs ? { inputs } : {}),
@@ -211,6 +213,23 @@ export function registerCreateRows(server: McpServer, ctx: ToolCtx): void {
       ), { status: 'added', rows: metaRows })
     }),
   )
+}
+
+/** Takes the names of other rows of the call out of a row's "Comes after" and gives their numbers, from 1. */
+function afterHere(fields: CollectionField[], rows: MappedWrite[], m: MappedWrite, i: number, problems: { row: number; message: string }[]): number[] {
+  const rel = m.relations.find((r) => r.field.relation?.comesAfter)
+  if (!rel) return []
+  const uid = fields.find((f) => f.type === 'uniqueId')
+  const out: number[] = []
+  rel.refs = rel.refs.filter((ref) => {
+    if (uid && parseUniqueId(uid, ref) !== null) return true
+    const hits = rows.flatMap((r, k) => (k !== i && r.title && r.title.toLowerCase() === ref.toLowerCase() ? [k + 1] : []))
+    if (!hits.length) return true
+    if (hits.length > 1) problems.push({ row: i + 1, message: `"${cleanText(ref)}" is the title of ${rowRanges(hits)}; give them different titles` })
+    else out.push(hits[0])
+    return false
+  })
+  return [...new Set(out)]
 }
 
 /** For each new row the cells the server filled: a template's title and defaults, the ID. */

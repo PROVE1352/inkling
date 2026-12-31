@@ -91,7 +91,7 @@ const LISTED: Record<string, [number, string]> = {
   'catchUp.ts': [1, AMONG],
   'charts/publicCharts.ts': [2, PUBLIC],
   'collab.ts': [4, JOB],
-  'collectionQuery/rowFields.ts': [2, TREE],
+  'collectionQuery/rowFields.ts': [4, TREE],
   'graphMentions.ts': [1, AMONG],
   'context/changeFeed.ts': [3, AMONG],
   'context/changeLog.ts': [6, JOB],

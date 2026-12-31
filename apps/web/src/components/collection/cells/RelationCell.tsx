@@ -72,7 +72,7 @@ export function RelationCell({
   field: CollectionField
   value: unknown
   onCommit: (value: unknown) => void
-  /** this row: the "Parent item" field (sub-items) never offers the row itself */
+  /** this row: the "Parent item" field (sub-items) and the order never offer the row itself */
   rowId?: string
 }) {
   // Parent item (sub-items, docs/adr/2144-*): at most one link, picking replaces it
@@ -100,7 +100,7 @@ export function RelationCell({
     const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
     onCommit(next.length ? next : null)
   }
-  const optionRows = (options.data?.rows ?? []).filter((r) => !(single && r.id === rowId))
+  const optionRows = (options.data?.rows ?? []).filter((r) => !((single || field.relation?.comesAfter) && r.id === rowId))
 
   return (
     <div ref={ref} className="h-full">

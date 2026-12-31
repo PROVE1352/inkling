@@ -9,7 +9,7 @@ import { useCollectionSetupLocked } from './readOnlyContext'
 import { VIEW_TYPE_LABEL as TYPE_LABEL } from './strings'
 import { ViewIcon } from './viewIcons'
 
-const CREATABLE_TYPES: ViewType[] = ['table', 'list', 'board', 'calendar', 'gallery', 'timeline', 'chart', 'form']
+const CREATABLE_TYPES: ViewType[] = ['table', 'list', 'board', 'flow', 'calendar', 'gallery', 'timeline', 'chart', 'form']
 
 type Props = {
   views: CollectionViewDTO[]

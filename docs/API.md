@@ -590,7 +590,7 @@ HTML responses without their own CSP get `Content-Security-Policy: frame-src 'se
 
 ## Collections: relations, rollups, batch rows, gallery/timeline, Sheets sync, iCal
 
-View types: `table | board | calendar | gallery | timeline`. `ViewConfig` adds `cardCover`
+View types: `table | board | calendar | gallery | timeline` (and `flow`, 0.43). `ViewConfig` adds `cardCover`
 (`none|cover|firstImage`), `cardFieldIds`, `cardSize` (`sm|md|lg`), `startFieldId`, `endFieldId`,
 `zoom` (`day|week|month`). Field types add `relation` (`relation: { targetPageId, twoWay?, pairFieldId? }`,
 value = `string[]` of row ids) and `rollup` (`rollup: { relationFieldId, targetFieldId | 'title', fn }`,
@@ -1324,7 +1324,8 @@ New routes (members only; guests 403):
   title | null, hidden, at }], lastAt }`. Rate limit 60/min. Since 0.37 also `runs: TeamRunDTO[]` (docs/adr/3130): goals of
   agents on task boards, `{ id, taskId, title, boardId, userId, person, client, connection | null, done, tasks, left, blocked,
   stopped, questions, asked[], lastAt, shown[{ id, title, state: 'todo' | 'doing' | 'blocked' | 'review' | 'done', questions,
-  claim? }] }`; `asked` holds the thread ids of the questions to the caller. Only of rows the caller sees, the counts too.
+  claim? }] }`; `asked` holds the thread ids of the questions to the caller. Only of rows the caller sees, the counts too. Since 0.43 `flow?: [{ id, title,
+  state, after: id[], waitsFor?, changedAt, questions?, claim? }]`: the tasks that have an order among themselves, at most 60 (docs/adr/3175).
 
 Changed (additive):
 - `POST /api/pages/:id/comments` body: `mentionConnections?: string[]` (≤ 10; `<userId>/grant:<id>`, `grant:<id>`,
@@ -1583,6 +1584,11 @@ unless noted; new fields are additive.
   value?, not? }`, group `{ mode, not?, items: condition[] }`, one level of groups, 10 items per level) next to the
   old flat `filters`; a plain AND filter is still saved as `filters`. `subItems: 'nested' | 'flat'`. View type `list`.
 - Built-in template key `agentBoard`.
+- The order of rows (0.43, docs/adr/3172, 3173): `relation.comesAfter: true` marks a one-way relation of a collection to itself (one per collection) as the
+  rows to be done before a row. A loop is 400 `FLOW_LOOP`. `POST …/collection/rows/many` takes `after?: number[]` in a row: rows of the same call, by number
+  from 1. A bearer connection that sets a row to "in progress" (`PATCH …/props`, `PATCH …/rows/batch`, new rows) or claims it while something it can see before
+  it is not done gets 409 `ROW_WAITS`; browser sessions do not. In `GET …/collection/query` the filter `"Comes after" is done` keeps rows with nothing left to
+  wait for, and `waiting: { ids, filter? }` names the listed rows that cannot start yet. View type `flow`.
 
 ### First-admin setup and the local trial (docs/adr/2160–2161)
 - `GET /api/auth/mode`: adds `setupPending: boolean` (no account yet and a setup link was printed).
@@ -2539,7 +2545,7 @@ One additive migration (table `row_changes`). Existing answers stay as they are.
   `behind: true`: the newest changes are still being stored (the answer waits for them up to 2 s); ask again in a few seconds.
 - **`POST /api/pages/:id/row-history/undo`** `{ call: <id> | "last", rowId?, fields? }` → `RowUndoResultDTO { call, undoCall, cells, rowsTrashed, rowsRestored, skippedCount,
   skipped: [{ pageId, title, field?, reason }] }`. A cell goes back only if it still holds what the call wrote; the rest is in `skipped` (`changed`, `already`, `property_deleted`,
-  `type_changed`, `value_gone`, `too_large`, `locked`, `has_subpages`). `undoCall` is the undo's own call, null when nothing was written. A connection undoes only its own calls (403
+  `type_changed`, `value_gone`, `too_large`, `locked`, `has_subpages`, and for connections `waits`: something before the task is not done, 0.43). `undoCall` is the undo's own call, null when nothing was written. A connection undoes only its own calls (403
   `ROW_CHANGE_NOT_YOURS`); 404 `ROW_CHANGE_NOT_FOUND` for a call that is not here or no longer kept; 409 `ROW_HISTORY_BEHIND` (Retry-After 3) while the change is still being stored, nothing was undone. A cell another call has written since is `changed`,
   also when it holds the same value; a later change that was undone does not count. Starts no automation and sends no assignment.
 - Kept 90 days (`ROW_HISTORY_RETENTION_DAYS`), at most 500 lines of one row.

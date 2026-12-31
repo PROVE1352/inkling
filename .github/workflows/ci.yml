@@ -2,7 +2,8 @@
 #
 #   check   - install (frozen lockfile), editor pin check, typecheck, unit tests, server + web build
 #   db      - Postgres 16 service, migrations, full test suite including the [db] suites
-#   docker  - builds the production image from the Dockerfile (never pushed)
+#   docker  - builds the production image from the Dockerfile (never pushed), then installs it with
+#             deploy/install.sh as people do and goes through the `inkling` commands (docs/adr/3201-*)
 #
 # Reproduce locally: see "Running CI locally" in CONTRIBUTING.md.
 name: CI
@@ -48,6 +49,10 @@ jobs:
 
       - name: Editor dependency pins (BlockNote / prosemirror-view)
         run: pnpm check:pins
+
+      # Errors only: the scripts also run under the bash 3.2 of macOS, which some of the advice would break
+      - name: Shell scripts (shellcheck)
+        run: shellcheck -S error deploy/*.sh
 
       - name: Typecheck
         run: pnpm -r typecheck
@@ -104,18 +109,61 @@ jobs:
         run: pnpm test:db
 
   docker:
-    name: Docker image build (no push)
+    name: Docker image build and install (no push)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - name: Version of this commit
+        run: echo "VERSION=$(jq -r .version apps/server/package.json)" >>"$GITHUB_ENV"
       - name: Build
         uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile
           push: false
-          tags: inkling:ci
+          load: true
+          # The name the installer looks for: an image that is already here is not pulled
+          tags: ghcr.io/prove1352/inkling:${{ env.VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Install it
+        env:
+          # The files of this commit instead of a release's
+          INKLING_FILES_URL: http://127.0.0.1:8099
+          INKLING_LANG: en
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8099 --bind 127.0.0.1 >/dev/null 2>&1 &
+          for _ in $(seq 20); do curl -fs "$INKLING_FILES_URL/compose.yaml" >/dev/null && break; sleep 0.5; done
+          install() { bash -s -- --version "$VERSION" --yes --name inkling-try --dir "$HOME/inkling-try" <deploy/install.sh; }
+          inkling() { "$HOME/inkling-try/inkling" "$@"; }
+          state() { inkling status --json | jq -r ".items[] | select(.id == \"$1\") | .state"; }
+
+          install | tee /tmp/install.txt
+          link=$(grep -Eo 'http://localhost:[0-9]+/setup\?code=[A-Z0-9-]+' /tmp/install.txt)
+          curl -fsS "$link" | grep -ci '<html'
+          [ "$(stat -c %a "$HOME/inkling-try/.env")" = 600 ]
+          docker ps --format '{{.Names}} {{.Ports}}' | grep inkling-try
+          before=$(sha256sum "$HOME/inkling-try/.env")
+          install
+          [ "$before" = "$(sha256sum "$HOME/inkling-try/.env")" ]
+
+          inkling backup
+          [ "$(state backup)" = ok ]
+          inkling backup copy /tmp/copied
+          ls /tmp/copied/*/manifest.json
+          inkling stop
+          [ "$(state app)" = fail ]
+          inkling start
+          [ "$(state app)" = ok ]
+          inkling doctor --json | jq -e .ok
+
+          inkling uninstall --yes
+          [ -z "$(docker ps -aq --filter label=com.docker.compose.project=inkling-try)" ]
+          [ -n "$(docker volume ls -q --filter label=com.docker.compose.project=inkling-try)" ]
+          inkling start
+          inkling uninstall --data --confirm inkling-try
+          [ -z "$(docker volume ls -q --filter label=com.docker.compose.project=inkling-try)" ]

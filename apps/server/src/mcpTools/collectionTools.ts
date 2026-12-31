@@ -28,6 +28,7 @@ import { contextAfterWrite, loadAgentContext, pageFacts, runAsConnection, withAp
 import { cleanText, wrapUntrusted } from './trust'
 import { loadCollection, viewLines } from './chartTools'
 import { noteAgentRead } from '../basis'
+import { closedText, resultsText, turnOf } from './orderText'
 import { FROM_ABOUT, fromArg, parseFrom, rowBasisLines, staleLine } from './basisText'
 import { agentPropKey, parseUniqueId, subItemsField } from '@inkling/shared'
 import type { AutomationDTO, BasisSourceDTO } from '@inkling/shared'
@@ -159,6 +160,9 @@ export async function loadMembers(ctx: ToolCtx, workspaceId: string): Promise<Me
   return all.map((m) => (listed.has(m.id) ? m : { ...m, unlisted: true }))
 }
 
+/** A relation of the collection to itself whose rows are named by ID as well: the parent, and what comes first (docs/adr/3172-*). */
+const namedById = (f: CollectionField) => f.type === 'relation' && !!(f.relation?.subItems || f.relation?.comesAfter)
+
 /** `<target> <title, lower case>` → the rows with that title. */
 export type RelationTitles = Map<string, { id: string; title: string }[]>
 const titleKey = (target: string, title: string) => `${target} ${title.trim().toLowerCase()}`
@@ -185,9 +189,9 @@ export async function relationTitles(ctx: ToolCtx, rows: MappedWrite[], fields: 
       for (const r of await rowsTitled(ctx, target, titles.slice(i, i + 200))) out.get(titleKey(target, r.title))?.push(r)
     }
   }
-  // a Parent item named by the parent's ID (TASK-3): the ID wins over a title, as for one row
+  // a Parent item, or a row to come after, named by its ID (TASK-3): the ID wins over a title, as for one row
   const uid = fields.find((f) => f.type === 'uniqueId')
-  const parent = fields.find((f) => f.type === 'relation' && f.relation?.subItems)?.relation?.targetPageId
+  const parent = fields.find(namedById)?.relation?.targetPageId
   if (uid && parent) {
     const refs = [...(wanted.get(parent) ?? [])].filter((r) => parseUniqueId(uid, r) !== null)
     for (let i = 0; i < refs.length; i += 40) {
@@ -235,7 +239,7 @@ export async function resolveRelationRefs(
         ids.push(ref.toLowerCase())
         continue
       }
-      if (field.relation?.subItems && uid && parseUniqueId(uid, ref) !== null && !known.has(titleKey(target, ref))) {
+      if (namedById(field) && uid && parseUniqueId(uid, ref) !== null && !known.has(titleKey(target, ref))) {
         const res = await call(ctx, 'GET', `/api/pages/${target}/collection/query`, { query: { filter: `#${uid.id} = ${parseUniqueId(uid, ref)}`, limit: '1', fields: '[]' } })
         const hit = (res.json() as QueryRowsDTO).rows[0]
         if (hit) {
@@ -455,6 +459,8 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
         // rows an agent wrote from pages it named (docs/adr/3162-*); none = no line
         ...basis,
         // someone waits for a person's answer about these rows (docs/adr/3074-*); none = no line
+        // to do, but not yet (docs/adr/3173-*); none = no line
+        ...(r.waiting ? [`not to be started yet, something before them is not done: ${r.waiting.ids.map((id) => id.slice(0, 8)).join(', ')}${r.waiting.filter ? `. Those that can start: filter='${r.waiting.filter}'` : ''}`] : []),
         ...(r.questionOpen?.length ? [`question open (list_comments): ${r.questionOpen.join(', ')}`] : []),
         ...(await fromPublicForm(ctx, r.rows.map((x) => x.id))),
       ]
@@ -507,6 +513,15 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       const out = res.json() as { row: { props: Record<string, unknown> }; version: string; basisChanged?: BasisSourceDTO[] }
       const done = new AfterWrite()
       const status = await done.read('statuses of the people assigned', () => assignedStatusLine(cur.workspaceId, cur.fields, mapped.props, out.row.props, ctx.user.id), null)
+      // the order of tasks (docs/adr/3173-*): said when one starts, unless its claim said it already, and when it ends
+      const turn = turnOf(cur.fields, mapped.props)
+      const held = turn === 'starts' && (await done.read('claims', () => runAsConnection(ctx, () => rowClaims([rowId], ctx.user)), [])).some((c) => c.mine && !c.ended)
+      const order =
+        turn === 'ends'
+          ? await closedText(ctx, done, { collectionId: cur.collection.id, fields: cur.fields, rowId, props: out.row.props })
+          : turn === 'starts' && !held
+            ? await resultsText(ctx, done, rowId)
+            : []
       const ac = await contextAfterWrite(ctx, [rowId], done)
       const missing = done.note()
       return text(
@@ -515,6 +530,7 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
           `Updated row ${missing ? rowId : rowId.slice(0, 8)}. New version: ${out.version}`,
           ...droppedLinks(cur.fields, rel, out.row.props),
           ...staleLine(out),
+          ...order,
           ...(status ? [status] : []),
           ...(missing ? [missing] : []),
         ].join('\n')),

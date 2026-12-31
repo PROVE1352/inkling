@@ -33,6 +33,7 @@ export default {
   'rowHistory.reason.type_changed': 'Type changed',
   'rowHistory.reason.value_gone': 'Old value is gone',
   'rowHistory.reason.too_large': 'Too large to undo',
+  'rowHistory.reason.waits': 'Waits for an earlier task',
   'rowHistory.didCells_one': '{count} value put back.',
   'rowHistory.didCells_other': '{count} values put back.',
   'rowHistory.didTrash_one': '{count} row moved to trash.',

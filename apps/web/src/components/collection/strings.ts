@@ -153,4 +153,5 @@ export const VIEW_TYPE_LABEL = {
   get chart() { return t('chart.viewType') },
   get form() { return t('view.typeForm') },
   get list() { return t('view.typeList') },
+  get flow() { return t('view.typeFlow') },
 } satisfies Record<ViewType, string>

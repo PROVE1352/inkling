@@ -205,8 +205,8 @@ default. Design records: [ADR 1180](adr/1180-row-templates-stored-apart-from-pag
 [1183](adr/1183-row-templates-in-copies-and-files.md) (copies and files),
 [1184](adr/1184-row-template-permissions-and-leaks.md) (permissions).
 
-- **New row** uses the default template, or makes an empty row when there is none. **▾** next to
-  it picks a template or **Empty row**. The board's **+** in a column and the calendar's **+** on a
+- **New row** uses the default template, or makes an empty row when there is none. Once there are
+  templates, **▾** next to it picks one or **Empty row**. The board's **+** in a column and the calendar's **+** on a
   day use the default too; the column's value or the day's date is applied on top of the template.
 - The template's icon becomes the row's icon. A title typed when creating the row wins over the
   title pattern.

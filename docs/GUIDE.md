@@ -79,8 +79,8 @@ Since 0.24 a new account finds the sample page already made in the workspace it 
 pages); the button above is for making another one after deleting it. The **Connect an AI agent** item ticks when your
 agent makes its first request, not when you copy the address. If Inkling is open at that moment it says "Your agent is
 connected" with a first question to ask and a button to the Team agents board; the connections screen shows the same
-line under its steps. From then on the sidebar shows **Activity** by default (**Team agents** in its header leads to
-the board), unless you have arranged the sidebar yourself.
+line under its steps. From then on the sidebar shows **Activity** and **Team agents** by
+default, unless you have arranged the sidebar yourself.
 
 Settings → About → Getting started: **Watch the intro again**, and a switch to show the checklist again.
 Accounts that existed before the upgrade start with the checklist off, and see the intro only if the
@@ -112,7 +112,7 @@ workspace is read-only for everyone and a notice above the page says so. Delete 
 then open the usage again: once the server counts the workspace under its limit, open pages can be edited again.
 
 **Groups and archive.** Open the workspace menu at the top of the sidebar and choose **Organize workspaces…**. Make
-groups such as "Contests" or "Classes", choose a group for each workspace, and drag (or use the arrows) to change the
+groups such as "Contests" or "Classes", choose a group for each workspace in its ⋯ menu, and drag (or use that menu) to change the
 order. Archive a workspace you are done with: it moves to **Archived** at the bottom of the menu, still one click
 away, and your searches across all workspaces (and your AI agents' default searches) skip it. This is only your list;
 other members see no change, and an archived workspace stays open and editable. **Unarchive** brings it back. The same
@@ -126,6 +126,11 @@ editor is in Settings → Sidebar.
   open page has the same order): New subpage, Rename, Duplicate, Copy link, Move to…, Share… and Delete. **Export** holds
   the files, **More** the rest: favorites, pin, divider, title order, subfolder, sub-database, Save as template. With the
   keyboard → opens a submenu and ← goes back.
+- **Quick note** (⌘J, the ˅ menu, or the button at the lower right of the home screen, lists and folders on a touch
+  screen) opens a small box over whatever
+  you are doing. Type and close it: closing saves. The first line becomes the title. Every note is a private page in
+  your **Quick notes** folder. Move it like any page, or use **Add to a page…** in its ⋯ menu to put it at the end of
+  another page.
 - Drag pages in the tree to reorder or nest them.
 - **Pin to top** in a page's ⋯ menu → **More** keeps it first among the pages next to it, for everyone in the workspace; a small
   pin shows next to its title, and **Unpin** undoes it. Pinned pages keep the order you drag them in, and new pages go
@@ -176,6 +181,8 @@ that header row and an empty row to fill in (⌘Z right after turns it back into
 empty table of 3 columns × 4 rows (`/표 3x4` and `3*4` work too). A Markdown table pasted as text becomes a table.
 
 You can also drop images and files onto the page. The title is the large text at the top; F2 jumps to it.
+In a table, paste an image into a cell, drop it on the cell, or type `/image` there: the picture goes into that cell and
+is as wide as its column. Click it to see it large; Backspace right behind it deletes it.
 
 Point at a block and press the handle (⠿) on its left for the block menu: **Turn into** (text, headings, lists),
 **Duplicate**, **Comment**, **Color** and **Delete**. With several blocks selected, the handle of one of them turns,
@@ -312,6 +319,16 @@ The panel then shows **Review by**, and Workspace settings → **Manage** → **
 pages that are read a lot first; **Only mine** keeps the ones you own. Pages edited on most days are left out; change that for one page
 with **Living doc** in the panel. A daily summary goes to webhooks that take "Review due", not to the bell.
 
+### Cover and recall
+
+**⋯** → **Page tools** → **Cover and recall** covers the bold and highlighted words of a page. Try to remember a word, then press
+it to see it; press again to cover it. With the keyboard, → and ← move between the covered words and Space or Enter opens and
+closes one. The bar on top counts what you have seen and has buttons to cover or show everything. **Done** or Esc ends it.
+
+Headings, code and the header cells of tables are not covered. A long bold sentence keeps its first word, and on a page that is
+mostly bold only the short parts are covered. The page does not change meanwhile, and handwriting is not shown. The entry is
+missing on a page with nothing to cover.
+
 ### Presenting a page
 
 **⋯** → **Page tools** → **Present** (a button of its own on a shared page) shows a document as full-screen slides. Slides start at the page's
@@ -345,7 +362,13 @@ The table below shows what you get; change a column's type there. If a value doe
 and waits: nothing you paste is left out. A paste takes up to 2,000 rows; for more, use **Import CSV / Excel…** on the same
 screen. **Ask an AI** gives you a request to copy into a connected AI.
 
-- **Views:** Table, Board, Calendar, Gallery, Timeline, Chart, Form, List. Add one with **New view** in the view tabs.
+A database without rows shows the ways to the first one: **Write a row**, **Set up columns**, **Import a file**, and a box to
+paste into. What you paste is shown as a table first; columns the database does not have yet are made. Column names alone are
+enough.
+
+- **Views:** Table, Board, Calendar, Gallery, Timeline, Chart, Form, List. Add one with **New view** in the view tabs
+  (press the open tab to rename or delete it). In a narrow window and on a phone the tabs are one button that lists the views.
+  On a phone the calendar marks days with dots and lists the chosen day's rows under the month.
 - **Properties:** Text, Number, Select, Multi-select, Date, Checkbox, Person, URL, Email, Phone, Relation, Rollup,
   Formula, Votes, and the automatic ones: Created time, Last edited time, Created by, Last edited by and **ID**. Add one with
   **Add a property**. Automatic properties fill themselves in and cannot be edited; "Last edited by" says "(via
@@ -356,17 +379,22 @@ screen. **Ask an AI** gives you a request to copy into a connected AI.
   dialog says how many values do not fit and shows some. Their cells will look empty; change the type back and they
   show again, unless you wrote something else in the cell.
 - **Sort & filter** sets sorting, filters and visible properties per view. Boards group by a select property.
-  **Match: All / Any** decides whether every condition or one of them must hold, **Not** turns a condition around,
+  **All match / Any matches** decides whether every condition or one of them must hold, **Not** turns a condition around,
   and **Add group** makes a group of conditions with its own All / Any.
 - **Sub-items:** **⋯ → Turn on sub-items** adds a **Parent item** property. Add a sub-item from a row's menu
   (**Add sub-item**) or by picking the parent. Table and list views show the rows as a tree you can fold; **Nested /
   Flat** in the view settings switches it. A row cannot be put under itself or its own sub-items.
 - **Show a database in a page:** type `/database view` and pick the database and the view. The block shows that view
-  with the rows each reader may see and updates with the database. Click a row to open it, or **Open database** for
-  the full view; switch the view from the block's header. The block is read-only, except that you can vote in it. A database someone cannot see shows
-  "Database not available" to them.
-- **Agent task board:** the template of the same name makes a database for AI agents that split work: tasks with
-  sub-tasks, an assignee (a person or their agent), evidence and `TASK-n` IDs ([RECIPES.md](RECIPES.md)).
+  with the rows each reader may see and updates with the database. Whoever may edit the database edits it right there:
+  click a cell of a table, or **New row** under a table, a list or a board column (it shows when the pointer is over the
+  block). A new row takes the values the view filters by. **Open** on a row, a card or a line opens it beside the page.
+  ⌘Z in the table takes back the cells you changed there, Esc goes back to the text, and Enter on the selected block goes
+  into the table. A card can be dragged to another column. Sort, filters, properties and the order of cards change on the
+  database's own page (**Open database**); calendar, gallery, timeline and chart only show. Someone who may not edit the
+  database sees its rows and can still vote if they may comment on it; who may not see it reads "Database not available".
+- **Agent task board:** the template of the same name makes a database for AI agents that split work: goals with their
+  tasks, what is blocked, evidence and what was decided. Over the empty board is a text to paste to your agent
+  ([RECIPES.md](RECIPES.md)).
 - **Keyboard** in a table: click a cell or Tab into the table, then move with the arrows, Tab / ⇧Tab and Home / End.
   Enter or F2 edits the cell (or opens its list, ticks its checkbox or votes); in a text cell Enter saves and moves down,
   Esc cancels. Space ticks a checkbox or votes, ⌫ clears the selected cells, ⇧+arrows extend the selection for ⌘C / ⌘V,
@@ -409,15 +437,25 @@ Add a property of the type **Votes** to let people choose: a meeting time, a top
 - A vote is not an edit: it sends no notification and does not change "Last edited". Copies of a row or a database start without
   votes. The vote of someone who left still counts, without a name.
 
+### Files and photos
+
+A property of the type **Files & photos** keeps files in the row and shows photos small in the table, on cards, in lists and on the row's page.
+
+- Select a cell and paste a photo (⌘V, Ctrl+V), drop files on the cell, or press the cell and **Choose files**. A cell holds up to 20.
+- Press a photo to see it large; press another file to download it. Press the cell to take one out; ⌘Z in the table brings it back.
+- Whoever can open the row can see its files. Guests and people who may not edit see them and change nothing.
+- In a gallery, **View settings → Card preview** can show the first photo of the property.
+- CSV, Excel and public pages have the names; a workspace export has the files too.
+
 ### Row templates
 
-A row template fills in a new row: its title, property values and body. Make one from **New row ▾ → New
-template** or **⋯ → Row templates…** and edit it like a page. Property values can be relative: a date can be
+A row template fills in a new row: its title, property values and body. Make one from **⋯ → Row
+templates…** and edit it like a page. Property values can be relative: a date can be
 **Today** or **Days after today**, a person can be **Person who adds the row**. The title and text can use
 template variables such as `{{date}}` or `{{input:Topic|Weekly}}` ([TEMPLATES.md](TEMPLATES.md#row-templates)).
 
-- **New row** uses the template marked **Default for new rows** (an empty row when there is none). **▾** picks
-  another template or **Empty row** and opens the new row.
+- **New row** uses the template marked **Default for new rows** (an empty row when there is none). Once there are
+  templates, **▾** beside it picks another one or **Empty row** and opens the new row.
 - The board's **+** in a column and the calendar's **+** on a day use the default template too, with the
   column's value or the day's date on top.
 - Everyone who can see the database can use its templates; changing them needs edit access (an edit lock
@@ -486,6 +524,13 @@ quotes. Dates are computed in UTC. A cell with a problem shows the error instead
 division by zero, a property that doesn't exist, …). Formulas follow when you rename a property. You can filter,
 sort, group and chart by a formula like by any other property, and exports contain its values.
 
+### Change history of rows
+
+Open a row and choose **Change history** in its **⋯** menu (top right): it shows what each value was, what it became, who changed it and when. The same entry in the database's **⋯** menu shows all rows. What changed
+together, such as a paste or one call of an AI, is one block, and you can undo a value, a row or the whole block. Rows the AI added go to the trash, rows it trashed come back. A
+value somebody changed since is not touched and says **Changed since**. An undo is in the history too, so it can be undone. The history is kept for 90 days. Changes of properties and views are not in it, and guests do not
+see it.
+
 ### Automations
 
 Open a database's **⋯** menu → **Automations** → **New automation**. Choose when it runs (a row is added, a property changes,
@@ -527,7 +572,7 @@ connections cannot write to other databases. Connected AI agents see a database'
 
 Several people can edit the same document or canvas at once. You see their cursors, and the header shows who is
 online and the connection state. Changes made while the connection is down merge when you reconnect. With offline
-copies on (see *Working offline*), they are kept on the device; without them, only as long as the tab stays open.
+copies on (see *Working offline*), they are kept on the device together with the page; without them, only until the server has stored them.
 
 While some of your edits have not reached the server, the connection dot turns amber. It reads **Not uploaded yet**
 when the edits are stored on this device, and **Not saved yet** when they exist only in this tab (hover it for
@@ -682,6 +727,26 @@ several at once. A guest who joins the workspace becomes an ordinary member, and
 workspace loses their page levels too. Guests use the web app only: their API tokens and AI connections
 don't reach the workspaces where they are guests. If the workspace requires two-step verification, so does
 every guest.
+
+### Pages only some people see
+
+Everyone in a workspace sees its shared pages. For the ones that are not for everyone, such as pay or board minutes:
+
+1. Make a **role** in Workspace settings › Members › **Roles** ("Execs", "HR") and tick the people who have it. Owners and admins do this; a person can have several roles.
+2. Open the page or folder, press **Share**, and under **Who can see it** choose **Only some roles**. Tick the roles. Before you press **Apply** the dialog says how many people
+   no longer see the page and how many public links go off, how many charts on other published pages lose data from here, and who is still invited by email. Invitations sent by people without full access are withdrawn; it names them too.
+
+- The limit holds for everything under the page. If a page further down has a limit too, people need both.
+- Owners and admins always see the page. So does someone you invite to that very page under **People**.
+- For everyone else the page is not there: not in the sidebar, search, the graph, lists, counts, AI answers or notifications. Someone who has it open is taken off it within a second or so.
+- **Moving never opens a page.** Dragged out of a limited folder, a page keeps its limit; the Share dialog shows it and lets you remove it. A copy keeps it too.
+- A limited page cannot be published to the web. A link that was on goes off and does not come back. Charts on other published pages leave its data out.
+- A workspace template made from the page before you limited it stays, with the text it had. Delete it in the template list if it should not be there.
+- Mail, phone notifications, webhook messages and downloaded files are already out and cannot be taken back.
+- Someone who does not see everything under a page cannot move or delete it as a whole. They are told that it is not possible, not what is there.
+- When a database has rows only some people see, counts, sums and charts differ from person to person. Those who see the rows get a line about it above the database.
+- Owners, admins and people with full access to the page set the limit, in the web app. An AI connection cannot: it sees what its person sees, and it can neither move a page to where other people would see it nor take a limited page to Private.
+- Whoever runs the server can read its database. This is for people who share a workspace, not against the operator.
 
 ## Sharing on the web
 
@@ -1016,7 +1081,9 @@ page text; renaming, moving and deleting pages follow the lock as before.
 
 In **Activity** or in the page's side panel (**History › Recent changes**), changes made through an agent have
 **Revert**. Choose only that change, everything that agent changed on this page, or (owners and admins) in the whole
-workspace, and a period. The preview shows what will be reverted and what stays because someone edited it afterwards.
+workspace, and a period. The preview shows the text that goes away and the text that comes back, and what stays because someone edited it afterwards.
+When you revert many changes at once, those that may take someone else's text with them are left out, and you tick the ones to revert after all: text that was
+moved there from another place on the page, and changes recorded before Inkling kept a person's typing and an agent's edits apart.
 Reverting is saved as your own change (a "Before revert" version is kept) and can be undone with **Undo revert**.
 
 Next to a section heading, a small mark shows that someone else or an agent changed that section last: the agent sign
@@ -1030,9 +1097,19 @@ person who accepted it.
 
 ### Team agents
 
-**Team agents** in the header of **Activity** shows what each person's AI connections are working on: the sections they claimed
-with the minutes left, their suggestions waiting for a person, and what each one did today. Pages you can't open
-are listed without their title.
+**Team agents** in the sidebar starts with one line for each goal agents are working on in an agent task board:
+whose agent, how many tasks are left, what is blocked, and when it was last touched. A goal whose agent asks you something comes
+first, then the ones that are stuck. Press a line to answer and to see who has which task. You only see goals and tasks on
+pages you can open, and the numbers count only those.
+
+When one of your own agents closes a goal, it stays there as a **New result** until you open its line, also on the next day. **N** (or **Next** at the top) goes
+through what waits for you: questions, then your work that is stuck, then new results.
+
+Below it is what each person's AI connections are working on: the sections
+and database rows they claimed with the minutes left, their suggestions waiting for a person, and what each one did today. Pages
+you can't open are listed without their title. A row whose agent stopped before it was done stays listed for a day, and other
+people's agents leave it alone. **Give back** next to a row of your own agents lets them have it; owners and
+admins of the workspace can do that for anybody's.
 
 You can hand work to one person's agent instead of the person:
 
@@ -1074,6 +1151,7 @@ select text if you like and click it: a small window opens with the title, addre
 and where to save (the last place is remembered, and you can set a default), add tags, choose **Link and note** or
 **Article text** (the server fetches the page and keeps its main text), then **Save**. If you clipped the same address
 before, the window says so. Some sites block bookmarklets; then paste the address into `/clip` in the app.
+**Save as a quick note** puts it in your quick notes instead, also without a connection.
 
 On an Android phone: install Inkling as an app, then share a link from any app to Inkling (not yet checked on a
 real Android phone).
@@ -1162,10 +1240,10 @@ Saved on this device only (marked **This device** next to the setting):
 
 ### Sidebar menus
 
-Settings → **Sidebar** chooses which of Search, Later, Threads, Graph, Tags, Web shares, Due, Calendar, Activity and Today appear
+Settings → **Sidebar** chooses which of Search, Later, Threads, Graph, Tags, Web shares, Due, Calendar, Templates, Activity, Team agents and Today appear
 at the top of the sidebar, and in what order (drag, or the ↑/↓ buttons, which appear when you hover
-over a row or reach it with the keyboard). Until you change it, the sidebar shows Search, Later, Due and Calendar;
-**Reset to default** goes back to those four. You
+over a row or reach it with the keyboard). Search can be hidden, but its place above the others is fixed. Until you change it, the sidebar shows Search, Later, Due, Calendar and Templates,
+and Activity and Team agents once an agent of yours has connected; **Reset to default** goes back to those. You
 can also right-click (or long-press) a menu → **Hide from sidebar**. Hidden menus still open from the ⌘P palette
 and their shortcuts.
 
@@ -1198,8 +1276,8 @@ keeps for itself (⌘N, ⌘⇧N) or browser functions (⌘F find, ⌘R reload, z
 without a default key, such as *Today's daily note*, *Later*, *Threads* or *Save this page for later*, can get one too. Keys built into the editor (bold, italic,
 headings, lists, moving blocks, undo) and the table's copy and paste are marked **Built in** and stay as they are.
 A new key works at once, in open pages and in the editor too, and the `?` window, the palette and the menus show it.
-**Default** puts one command back, **Reset all** every command. Your keys are saved in this browser only; **Export**
-saves them as a JSON file and **Import** loads such a file on another device (a file that would put two commands on
+The arrow beside a changed key puts that command back. The ⋯ menu beside the search field has the rest: **Reset all**
+puts every command back, **Export** saves your keys (kept in this browser only) as a JSON file and **Import** loads it on another device (a file that would put two commands on
 one key is refused).
 
 **Command palette.** ⌘P lists every command that can run on the current screen, each with its key, and finds pages
@@ -1216,6 +1294,7 @@ that have a key show it at the right (page ⋯ menu, the tree's row menu, the si
 | Full-text search | ⌘⇧F | Ctrl+Shift+F |
 | Command palette | ⌘P | Ctrl+P |
 | New page | ⌘⌥N or ⌘N | Ctrl+Alt+N |
+| Quick note | ⌘J | Ctrl+J |
 | Back | ⌘⌥← | Alt+← |
 | Forward | ⌘⌥→ | Alt+→ |
 | Graph | ⌘G | Ctrl+G |
@@ -1312,15 +1391,23 @@ screen share and the right panel move into **⋯** too.
 ### Working offline
 
 Turn on Settings → Offline → **Keep offline copies on this device** (it is on by default in the installed app, off in
-a browser tab). Every page you open is then kept on the device: without a connection the app still starts, shows the
-page list from your last visit, and opens those pages for reading and editing. A banner says when you are offline;
-the dot next to the page says **Not uploaded yet** while your edits wait on the device. When the connection is back
-they are uploaded and you see **Offline edits uploaded**. If someone restored an older version of the page, reverted
+a browser tab). Every page and canvas you open is then kept on the device: without a connection the app still starts, shows the
+page list from your last visit, and opens those pages for reading and editing. You can also make pages, folders and
+quick notes; they get their place in the tree at once and go up when the connection is back. If their place is gone by
+then, they stand in your private section and a message says so. A banner says when you are offline; the dot next to
+the page says **Not uploaded yet** while your edits wait on the device. When the connection is back they are uploaded,
+also from pages you no longer have open, and you see **Offline edits uploaded**. If someone restored an older version of the page, reverted
 or split it, moved it to the trash or took away your edit right in the meantime, your offline edits are not mixed
-into it: they are kept under Settings → Offline → **Recovery**, where you can read them and copy what you need.
-Offline you cannot create, move or delete pages, open databases, attachments or the canvas, or search. If the
+into it: they are kept under Settings → Offline → **Recovery**. **Bring all back** puts the paragraphs you wrote into
+their pages again and asks only about those that changed on both sides. On a canvas, cards you
+and somebody else changed apart are put together by themselves; only words you both changed on one card are kept there and
+asked about. Where the page cannot be edited any more, you
+get them as a new private page. Offline you cannot move or delete pages the server already has, open or make databases,
+make canvases, open attachments, or search. If the
 browser's storage does not answer, the page opens from the server after about 5 seconds instead of waiting on
-"Connecting…"; that tab then keeps no device copies until you reload it. Logging out deletes everything the device kept. The copies are not encrypted, so leave the setting off on a shared computer.
+"Connecting…"; that tab then keeps no device copies until you reload it. Logging out deletes everything the device kept, after asking when
+something was not uploaded yet. If your session ends by itself, pages the server never got stay hidden on the device for
+30 days and go up when you sign in there again. The copies are not encrypted, so leave the setting off on a shared computer.
 
 ## FAQ
 

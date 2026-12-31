@@ -183,3 +183,19 @@ def verify_inkling(header: str, raw_body: bytes, secret: str, tolerance: int = 3
 ## 자동으로 끄기
 
 범용 웹훅은 마지막 이벤트 다섯 개 이상이 모두 실패했고 **동시에** 그 실패 가운데 첫 번째가 24시간 이상 지났을 때 꺼집니다. 그래서 배포나 재시작 같은 짧은 중단으로는 꺼지지 않고, 없어진 엔드포인트는 하루가 지나면 더는 부르지 않습니다. 워크스페이스 소유자에게 알림이 갑니다. **사용**(`Enabled`)을 다시 켜면 웹훅이 켜지고 실패 횟수도 처음부터 다시 셉니다. Slack과 Discord 웹훅은 원래 규칙대로 이벤트 다섯 개가 연달아 실패하면 꺼집니다.
+
+<a id="the-other-way-rows-from-another-site"></a>
+## 반대 방향: 다른 사이트에서 행 넣기
+
+다른 사이트에서 데이터베이스에 행을 넣는 데는 웹훅이 필요 없습니다. 데이터베이스의 **⋯ › 다른 사이트 연결**에서 주소를 만들고, 그 사이트에 붙일 글이나 코드를 복사합니다([ADR 3165](adr/3165-another-site-sends-rows-through-a-public-form.md)).
+
+```js
+await fetch('https://notes.example.com/api/public/forms/<token>', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ byName: { title: '자막이 잘립니다', 링크: location.href } }),
+})
+```
+
+주소를 아는 사람은 누구나 행을 넣을 수 있고, 읽지는 못합니다. 한 주소(IP)에서 1분에 10번, 모두 합쳐 1시간에 300번까지 받습니다.
+카드가 어떻게 됐는지 사이트에 알리려면 데이터베이스의 자동화(**⋯ › 자동화**)에서 속성이 바뀔 때 범용 웹훅을 보내게 하세요. `type`은 `automation`, `page`는 그 행, `message`는 규칙에 적은 말입니다. 받는 쪽에 서버가 있어야 합니다.

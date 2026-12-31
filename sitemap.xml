@@ -161,6 +161,9 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/TEMPLATES.html"/>
   </url>
   <url>
+    <loc>https://prove1352.github.io/inkling/docs/UI.html</loc>
+  </url>
+  <url>
     <loc>https://prove1352.github.io/inkling/docs/VAULT-SYNC.html</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/VAULT-SYNC.html"/>
     <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/VAULT-SYNC.ko.html"/>
@@ -181,35 +184,35 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/WEBHOOKS.html"/>
   </url>
   <url>
-    <loc>https://prove1352.github.io/inkling/docs/index.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/index.html"/>
+    <loc>https://prove1352.github.io/inkling/docs/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/"/>
     <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/index.ko.html"/>
   </url>
   <url>
     <loc>https://prove1352.github.io/inkling/docs/index.ko.html</loc>
     <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/index.ko.html"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/index.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/"/>
   </url>
   <url>
-    <loc>https://prove1352.github.io/inkling/index.html</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/index.html"/>
-    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/ko/index.html"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://prove1352.github.io/inkling/index.html"/>
+    <loc>https://prove1352.github.io/inkling/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/ko/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://prove1352.github.io/inkling/"/>
   </url>
   <url>
-    <loc>https://prove1352.github.io/inkling/ko/index.html</loc>
-    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/ko/index.html"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/index.html"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://prove1352.github.io/inkling/index.html"/>
+    <loc>https://prove1352.github.io/inkling/ko/</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/ko/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://prove1352.github.io/inkling/"/>
   </url>
   <url>
-    <loc>https://prove1352.github.io/inkling/ko/tour/index.html</loc>
-    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/ko/tour/index.html"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/tour/index.html"/>
+    <loc>https://prove1352.github.io/inkling/ko/tour/</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/ko/tour/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/tour/"/>
   </url>
   <url>
-    <loc>https://prove1352.github.io/inkling/tour/index.html</loc>
-    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/ko/tour/index.html"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/tour/index.html"/>
+    <loc>https://prove1352.github.io/inkling/tour/</loc>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/ko/tour/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/tour/"/>
   </url>
 </urlset>

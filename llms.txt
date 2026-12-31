@@ -1,6 +1,16 @@
 # Inkling
 
-> Self-hosted notes app with a built-in MCP server, where people and their AI agents read and edit the same notes. Agents find the sections that answer a question within a token budget (find_context), change one section against the version they read (patch_section), and can leave their edits as suggestions for a person to accept. For each page, people choose what AI connections may do there and below: hidden, read only, add at the end, suggest, or edit (the default). This site describes Inkling v0.29.1.
+> Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents. Repository: https://github.com/PROVE1352/inkling. This site describes Inkling v0.42.2.
+
+People and their agents read and edit the same pages. Inkling has no AI model of its own; each person connects their own agent, which sees no more than that person does.
+
+## What agents and people do in it
+- [Share work](docs/RECIPES.md#agent-task-board-splitting-a-large-task-across-agents): the agents of several people use one task board. An agent claims a row before it works on it and other agents cannot write there meanwhile, it is told which other goals are in progress, and what it cannot decide it asks a person, with answers to pick from. [Team agents](docs/GUIDE.md#team-agents) shows one line for each goal
+- [Sources](docs/MCP.md#suggestions-edit-policy-and-claims): an agent can name the pages it wrote a text or a row from (`from`), and whoever reads it later is told whether they changed since
+- [Review](docs/GUIDE.md#reviewing-what-agents-suggest) and [revert](docs/GUIDE.md#reverting-agent-edits): agent edits can wait as suggestions that a person accepts, in whole or in part. A direct edit is a change of one section against the version the agent read; it is labelled with the person and the app and can be taken back. [Database rows](docs/GUIDE.md#change-history-of-rows) keep old and new values
+- [AI access of a page](docs/GUIDE.md#what-the-ai-can-see): hidden, read only, add at the end, suggest, or edit (the default), for the page and everything under it
+- [Pages only some people see](docs/GUIDE.md#pages-only-some-people-see): a page can be limited to roles; for everybody else and their agents it is not there
+- [Finding](docs/MCP.md#guide-for-agents): `find_context` returns the sections that match a question within a token budget; a long page answers with its outline first
 
 The docs pages on this site are rendered from the repository; every page has its Markdown source next to it (docs/NAME.html and docs/NAME.md). The links below point at the Markdown. The MCP server of a running Inkling instance is at https://<its domain>/mcp; each person connects their own client with OAuth 2.1 or an agent connection token. Source code: https://github.com/PROVE1352/inkling
 
@@ -30,7 +40,7 @@ The docs pages on this site are rendered from the repository; every page has its
 - [구조 (Architecture, Korean)](docs/ARCHITECTURE.ko.md)
 - [백업과 복원 (Backup and restore, Korean)](docs/BACKUP.ko.md)
 - [비교 (Comparison, Korean)](docs/COMPARISON.ko.md)
-- [DEMO (DEMO, Korean)](docs/DEMO.ko.md)
+- [데모 인스턴스 운영 (Running a demo instance, Korean)](docs/DEMO.ko.md)
 - [배포 (Deployment, Korean)](docs/DEPLOY.ko.md)
 - [사용 설명서 (User guide, Korean)](docs/GUIDE.ko.md)
 - [알려진 문제 (Known issues, Korean)](docs/KNOWN-ISSUES.ko.md)

@@ -64,7 +64,7 @@ typing is rejected by the server and merged instead.
 * Images and files: stored in Inkling, mirrored to `assets/<id>.<ext>` in the vault; `![[photo.png]]`
   embeds are uploaded and rewritten to standard markdown image links. Allowed types: png, jpg, gif,
   webp, avif, pdf, mp4, webm, mp3, m4a, wav, txt. An image inside a line of text moves to its own line. An image in a table cell stays in
-  the note; in Inkling the cell shows a link that opens it.
+  its cell, in the note and in Inkling.
 * ```` ```dataview ```` blocks stay as they are and run as Query blocks in Inkling
   ([QUERY.md](QUERY.md)).
 

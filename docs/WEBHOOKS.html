@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Receiving Inkling webhooks · Inkling</title>
+  <title>Receiving Inkling webhooks · self-hosted team notes</title>
   <meta name="description" content="Receiving workspace events on your own endpoint.">
   <link rel="canonical" href="https://prove1352.github.io/inkling/docs/WEBHOOKS.html">
   <link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/WEBHOOKS.html">
@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Inkling">
-  <meta property="og:title" content="Receiving Inkling webhooks · Inkling">
+  <meta property="og:title" content="Receiving Inkling webhooks · self-hosted team notes">
   <meta property="og:description" content="Receiving workspace events on your own endpoint.">
   <meta property="og:url" content="https://prove1352.github.io/inkling/docs/WEBHOOKS.html">
   <meta property="og:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
@@ -21,7 +21,7 @@
   <meta property="og:image:height" content="900">
   <meta property="og:image:alt" content="A launch plan with one edit suggested by an agent waiting for review, a mark on the section it changed, and a line named Not for AI in the sidebar">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Receiving Inkling webhooks · Inkling">
+  <meta name="twitter:title" content="Receiving Inkling webhooks · self-hosted team notes">
   <meta name="twitter:description" content="Receiving workspace events on your own endpoint.">
   <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
   <meta property="og:locale" content="en_US">
@@ -44,9 +44,9 @@
   </div>
 </header>
 <div class="docs-layout has-toc">
-  <nav class="docs-side" aria-label="Documentation"><h2>Using Inkling</h2><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li></ul><h2>Running a server</h2><ul><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li></ul><h2>Integrating</h2><ul><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html" aria-current="page">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li></ul><h2>Project</h2><ul><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul><h2>More</h2><ul><li><a href="DEMO.html">DEMO</a></li></ul><h2>On GitHub</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">Design decisions (ADRs)</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">Security policy</a></li></ul></nav>
+  <nav class="docs-side" aria-label="Documentation"><h2>Using Inkling</h2><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li></ul><h2>Running a server</h2><ul><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li></ul><h2>Integrating</h2><ul><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html" aria-current="page">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li></ul><h2>Project</h2><ul><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul><h2>On GitHub</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">Design decisions (ADRs)</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">Security policy</a></li></ul></nav>
   <main id="main" class="prose">
-    <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li><li><a href="DEMO.html">DEMO</a></li></ul></details>
+    <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul></details>
     <header class="doc-head"><p class="doc-kicker">Integrating</p><h1 id="receiving-inkling-webhooks">Receiving Inkling webhooks</h1><p class="doc-desc">Receiving workspace events on your own endpoint.</p><p class="doc-meta doc-meta-top">Rendered from <code>docs/WEBHOOKS.md</code> in the repository. <a href="WEBHOOKS.md" type="text/markdown">Markdown source</a></p></header><p>A workspace owner can send workspace events to any https endpoint: n8n, Zapier, Make, a serverless
 function or your own server. This guide is for the person writing the receiving side. Slack and
 Discord webhooks are configured in the same place but get a chat message, not the JSON described here. 한국어: <a href="WEBHOOKS.ko.html">WEBHOOKS.ko.md</a>.</p>
@@ -209,13 +209,25 @@ failures is at least 24 hours old. A short outage (a deploy, a restart) therefor
 while an endpoint that is gone stops being called after a day. Workspace owners get a notification;
 <strong>Enabled</strong> turns it back on and resets the count. Slack and Discord webhooks keep their rule: five
 failed events in a row.</p>
+<h2 id="the-other-way-rows-from-another-site">The other way: rows from another site</h2>
+<p>A site can put rows into a database without a webhook. In the database, <strong>⋯ › Connect another site</strong> makes an address and copies
+the text (or the code) that makes the site use it (<a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/3165-another-site-sends-rows-through-a-public-form.md">ADR 3165</a>):</p>
+<pre><code class="language-js">await fetch(&#39;https://notes.example.com/api/public/forms/&lt;token&gt;&#39;, {
+  method: &#39;POST&#39;,
+  headers: { &#39;Content-Type&#39;: &#39;application/json&#39; },
+  body: JSON.stringify({ byName: { title: &#39;The caption is cut off&#39;, Link: location.href } }),
+})
+</code></pre>
+<p>Anyone who knows the address can add rows and nobody can read with it; 10 a minute from one address, 300 an hour altogether.
+To tell the site what became of a card, let an automation of the database (<strong>⋯ › Automations</strong>) send a generic webhook when a property
+changes: its <code>type</code> is <code>automation</code>, <code>page</code> is the row and <code>message</code> the rule&#39;s text. The site needs a server to receive it.</p>
 <p class="doc-meta"><a href="WEBHOOKS.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/WEBHOOKS.md">View on GitHub</a><a href="index.html">All docs</a></p>
   </main>
-  <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#setting-one-up">Setting one up</a></li><li><a href="#scope-the-workspace-a-page-or-a-section">Scope: the workspace, a page or a section</a></li><li><a href="#the-request">The request</a></li><li><a href="#the-body-version-1">The body (version 1)</a></li><li><a href="#verifying-the-signature">Verifying the signature</a></li><li><a href="#responding-retries-and-duplicates">Responding, retries and duplicates</a></li><li><a href="#delivery-list">Delivery list</a></li><li><a href="#rotating-the-secret">Rotating the secret</a></li><li><a href="#automatic-disabling">Automatic disabling</a></li></ul></nav>
+  <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#setting-one-up">Setting one up</a></li><li><a href="#scope-the-workspace-a-page-or-a-section">Scope: the workspace, a page or a section</a></li><li><a href="#the-request">The request</a></li><li><a href="#the-body-version-1">The body (version 1)</a></li><li><a href="#verifying-the-signature">Verifying the signature</a></li><li><a href="#responding-retries-and-duplicates">Responding, retries and duplicates</a></li><li><a href="#delivery-list">Delivery list</a></li><li><a href="#rotating-the-secret">Rotating the secret</a></li><li><a href="#automatic-disabling">Automatic disabling</a></li><li><a href="#the-other-way-rows-from-another-site">The other way: rows from another site</a></li></ul></nav>
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.29.1</span>
+    <span>Inkling v0.42.2</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>

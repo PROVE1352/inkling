@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UI parts · Inkling, self-hosted team notes</title>
+  <meta name="description" content="The parts screens of the web app are built from, and when to use them.">
+  <link rel="canonical" href="https://prove1352.github.io/inkling/docs/UI.html">
+  
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inkling">
+  <meta property="og:title" content="UI parts · Inkling, self-hosted team notes">
+  <meta property="og:description" content="The parts screens of the web app are built from, and when to use them.">
+  <meta property="og:url" content="https://prove1352.github.io/inkling/docs/UI.html">
+  <meta property="og:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="A launch plan with one edit suggested by an agent waiting for review, a mark on the section it changed, and a line named Not for AI in the sidebar">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="UI parts · Inkling, self-hosted team notes">
+  <meta name="twitter:description" content="The parts screens of the web app are built from, and when to use them.">
+  <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
+  <meta property="og:locale" content="en_US">
+  <link rel="alternate" type="text/markdown" href="UI.md" title="This page as Markdown">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+</head>
+<body class="docs-body">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap wide">
+    <a class="brand" href="../index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <nav class="nav" aria-label="Main">
+      <a class="hide-sm" href="../tour/index.html">Tour</a>
+      <a href="index.html">Docs</a>
+      <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
+      <span class="langs" role="group" aria-label="Language"><a href="../ko/index.html" hreflang="ko" lang="ko">한국어</a><a href="UI.html" hreflang="en" lang="en" aria-current="true">English</a></span>
+    </nav>
+  </div>
+</header>
+<div class="docs-layout has-toc">
+  <nav class="docs-side" aria-label="Documentation"><h2>Using Inkling</h2><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li></ul><h2>Running a server</h2><ul><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li></ul><h2>Integrating</h2><ul><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li></ul><h2>Project</h2><ul><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html" aria-current="page">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul><h2>On GitHub</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">Design decisions (ADRs)</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">Security policy</a></li></ul></nav>
+  <main id="main" class="prose">
+    <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul></details>
+    <header class="doc-head"><p class="doc-kicker">Project</p><h1 id="ui-parts">UI parts</h1><p class="doc-desc">The parts screens of the web app are built from, and when to use them.</p><p class="doc-meta doc-meta-top">Rendered from <code>docs/UI.md</code> in the repository. <a href="UI.md" type="text/markdown">Markdown source</a></p></header><p>How screens of the web app are built. The parts are in <code>apps/web/src/components/ui</code>, their values and classes at the
+end of <code>apps/web/src/index.css</code> (&quot;Screens&quot;). The measure is the workspace menu (<code>WorkspaceSwitcher.tsx</code>).</p>
+<h2 id="rules">Rules</h2>
+<ol>
+<li><strong>Surfaces, not lines.</strong> A list or a form stands on a surface (<code>--color-panel</code>) one step lighter than the ground
+(<code>--color-ground</code>). Rows are divided by room. No <code>border</code> around or between things.</li>
+<li><strong>One row</strong>: an icon, a clear name, at most one grey line under it, one thing at the end. In the list of a screen it
+is 36px with a mouse and 44px under a finger (<code>--nd-row-h</code>). In a menu it is 32px with 14px text everywhere, a phone
+included: menus are close on purpose, and their rows meet without a gap, so a press never falls between two.</li>
+<li><strong>Two sizes of text</strong>: the name (<code>--nd-row-text</code>) and 12px grey for group names, times and the second line.</li>
+<li><strong>Chosen = a filled round face.</strong> Never a frame or coloured words.</li>
+<li><strong>Colour is rare</strong>: the one primary button, the tile of a person or workspace, red for what is late or destroys.</li>
+<li><strong>What people came for is first.</strong> What is used daily is a tile or the first row; what is rare opens from a button.</li>
+<li><strong>Explanations go behind &quot;?&quot;</strong> (<code>help</code>), except what cannot be undone, who can see it, and what it costs.</li>
+<li>The same action is not written out in every row: the row itself opens the thing, and further tools appear at its end
+on hover and keyboard focus. Under a finger they must also be reachable in what the row opens.</li>
+</ol>
+<h2 id="parts">Parts</h2>
+<div class="table-wrap"><table class="t-auto" data-cols="2"><thead><tr><th scope="col">Part</th><th scope="col">Use</th></tr></thead><tbody><tr class="rec"><td class="c-title" data-label="Part"><code>Screen</code>, <code>ScreenHeader</code>, <code>ScreenBody</code></td><td class="c-field c-wide" data-label="Use">The frame of a screen: a bar and one column. On a wide window the name stands over the column with the quiet actions at its right end; on a phone both are in the bar.</td></tr><tr class="rec"><td class="c-title c-name" data-label="Part"><code>Group</code></td><td class="c-field c-wide" data-label="Use">A small grey name (count, quiet action) over a surface. <code>tone=&quot;late&quot;</code> for overdue.</td></tr><tr class="rec"><td class="c-title c-name" data-label="Part"><code>ListRow</code>, <code>RowText</code></td><td class="c-field c-wide" data-label="Use">A row that opens something (<code>to</code> or <code>onClick</code>). With a checkbox or buttons: <code>&lt;li className=&quot;nd-row nd-row-press&quot;&gt;</code>, the control, then <code>&lt;button className=&quot;nd-row-main&quot;&gt;</code> around <code>RowText</code>.</td></tr><tr class="rec"><td class="c-title" data-label="Part"><code>Button</code>, <code>IconButton</code>, <code>buttonClass()</code></td><td class="c-field c-wide" data-label="Use"><code>primary</code> (one per screen or dialog), default, <code>quiet</code>, <code>danger</code> (opens a step that destroys), <code>dangerFill</code> (its last press). Sizes <code>md</code>, <code>sm</code>. <code>buttonClass()</code> gives a link the same look.</td></tr><tr class="rec"><td class="c-title" data-label="Part"><code>Field</code>, <code>Input</code>, <code>SelectInput</code>, <code>DateInput</code></td><td class="c-field c-wide" data-label="Use">A label over a control. <code>DateInput</code> shows the date in words and opens the platform&#39;s picker.</td></tr><tr class="rec"><td class="c-title" data-label="Part"><code>Choice</code>, <code>Segmented</code>, <code>Switch</code></td><td class="c-field c-wide" data-label="Use">One of a few with an explanation each; two to four short ones side by side; on or off at once.</td></tr><tr class="rec"><td class="c-title c-name" data-label="Part"><code>Slider</code></td><td class="c-field" data-label="Use">A range, in the look of the switch.</td></tr><tr class="rec"><td class="c-title c-name" data-label="Part"><code>EmptyState</code></td><td class="c-field c-wide" data-label="Use">What would be here and one button for the next step.</td></tr><tr class="rec"><td class="c-title c-name" data-label="Part"><code>Notice</code></td><td class="c-field c-wide" data-label="Use"><code>info</code>, <code>warn</code>, <code>danger</code>. Something that is merely switched off is none of them.</td></tr><tr class="rec"><td class="c-title c-name" data-label="Part"><code>HelpButton</code></td><td class="c-field c-wide" data-label="Use">The &quot;?&quot; that opens an explanation. Settings rows take <code>help</code> instead.</td></tr><tr class="rec"><td class="c-title" data-label="Part"><code>DECIDE_BAR</code>, <code>DECIDE_BTN</code> (<code>ui/decide.ts</code>)</td><td class="c-field c-wide" data-label="Use">The buttons that answer an AI (suggested edits, access requests). They stay at the lower edge of a long box; on a phone they are equal and wide. Say who asks, where and for what above them.</td></tr><tr class="rec"><td class="c-title" data-label="Part"><code>SidebarButton</code>, <code>WaitingDot</code></td><td class="c-field c-wide" data-label="Use">The first button of every bar. An amber dot on it, and on <code>⋯</code> of the page it is about, says that an AI waits for an answer this person can give; blue dots say what is set on the page.</td></tr></tbody></table></div>
+<p>Settings sections use <code>Group</code> and <code>Row</code> of <code>components/SettingsRows.tsx</code>: rows without a box, the control at the right,
+one grey line of explanation, a thin line between groups (<code>components/settings.css</code>; do not add margins of your own).
+A group with nothing in it takes <code>empty</code>. A new row goes into <code>lib/settingsIndex.ts</code>, where the search finds it. Dialogs are <code>Modal</code>, questions <code>askConfirm</code>; both draw the box of a menu.
+A dialog with a box of its own takes <code>useDialogFocus</code> (<code>lib/dialogFocus.ts</code>): the focus goes in, stays in and goes back,
+and no key reaches the page under it. Listen for keys on the dialog, not on <code>window</code>.
+A screen of settings is <code>SettingsFrame</code>: a window over the page (ADR 2947); on a phone a list and its parts. What may be
+done to one row of a list is <code>RowMenu</code>, and screens outside the app (sign in, invitations) are <code>AuthScreen</code>.</p>
+<pre><code class="language-tsx">&lt;Screen title={t(&#39;later.title&#39;)}&gt;
+  &lt;Group title={t(&#39;later.open&#39;)} count={items.length}&gt;
+    {items.map((i) =&gt; (
+      &lt;ListRow key={i.id} to={href(i)} icon={&lt;ClockIcon size={16} /&gt;} title={i.pageTitle} end={relativeTime(i.createdAt)} /&gt;
+    ))}
+  &lt;/Group&gt;
+&lt;/Screen&gt;
+</code></pre>
+<p>Checks: <code>components/ui/ui.test.ts</code> (names, one tab stop, converted screens draw nothing of their own; add a screen to its
+list when it is converted) and <code>lib/contrast.test.ts</code> (4.5:1 on the ground, on surfaces and on hovered rows).</p>
+<h2 id="around-a-page-of-text">Around a page of text</h2>
+<p>The text is what the page is for: its ground stays <code>--color-app</code>, and what stands around it is quiet (<code>pages/pageView.css</code>).</p>
+<ul>
+<li>The bar of a phone has the sidebar, <code>⋯</code> and the bell. The page&#39;s name comes up in it once the title has gone by.</li>
+<li>What only shows under a pointer (<code>Add cover</code>, <code>Add icon</code>) takes no room where nothing hovers, and has an item in <code>⋯</code>.</li>
+<li>The heights over the text are frozen for handwriting: see ADR 2942 before changing one.</li>
+<li>The right panel is surfaces on the ground (<code>.nd-pane</code>); its rows are <code>.nd-pane-row</code>, 30px and 13px text, 44px under a finger.</li>
+<li>A line over the text with several facts is <code>NoteParts</code>: no line of it starts with a dot, and its height is that of the
+plain text.</li>
+</ul>
+<p class="doc-meta"><a href="UI.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/UI.md">View on GitHub</a><a href="index.html">All docs</a></p>
+  </main>
+  <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#rules">Rules</a></li><li><a href="#parts">Parts</a></li><li><a href="#around-a-page-of-text">Around a page of text</a></li></ul></nav>
+</div>
+<footer class="foot">
+  <div class="wrap wide">
+    <span>Inkling v0.42.2</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/PROVE1352/inkling">GitHub</a>
+      <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">ADR</a>
+      <a href="../llms.txt">llms.txt</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

@@ -1040,12 +1040,13 @@ More: [MCP.md](MCP.md).
 ### Search by meaning (server admins)
 
 By default the AI finds sections by the words in them. A server admin can also let it search by meaning: then a
-question finds a section written in other words, and a Korean question can find an English page. Set
-`EMBEDDING_URL` (an OpenAI-compatible embeddings API, for example a local Ollama at `http://host:11434/v1`) and
-`EMBEDDING_MODEL` in the server's `.env` and restart. The server then sends the text of the notes to that service in
-the background, so pick one on your own network if notes must not leave it. Admin → **Server status** shows how
-many sections are indexed and the last error. To turn it off, remove the two variables and restart. Details:
-[OPERATIONS.md](OPERATIONS.md), section 5.
+question finds a section written in other words, and a Korean question can find an English page. Open **Server admin ›
+Server settings**, enter the address of an OpenAI-compatible embeddings API (for example a local Ollama at
+`http://host:11434/v1`) and the model, try it out and turn it on. No restart is needed. `EMBEDDING_URL` and
+`EMBEDDING_MODEL` in the server's `.env` do the same and win over the screen. The server then sends the text of the notes
+to that service in the background, so pick one on your own network if notes must not leave it. **Server status** shows how
+many sections are indexed and the last error. Turn it off in the same place, or, if it is set in `.env`, by removing the
+two variables and restarting. Details: [OPERATIONS.md](OPERATIONS.md), sections 5 and 23.
 
 ### Reviewing what agents suggest
 

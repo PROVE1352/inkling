@@ -62,17 +62,17 @@
     <div class="wrap hero-grid">
       <div class="hero-text">
       <p class="eyebrow"><b>{{VERSION}}</b> 오픈 소스</p>
-      <h1 id="hero-title">내 서버에 두고 팀과 AI가 같이 쓰는 노트</h1>
+      <h1 id="hero-title">내 컴퓨터나 서버에 설치해 팀과 AI가 같이 쓰는 노트</h1>
       <p class="lede">
         MCP 서버가 들어 있는 노션·옵시디언 대안입니다. 페이지, 위키 링크, 데이터베이스를 브라우저에서 팀이 함께 쓰고, 팀원마다 자기 AI(Claude, Cursor 등)를 연결하고,
         AI가 할 수 있는 일은 페이지마다 정합니다. 아예 못 보게 하거나, 읽기만, 아래에 더하기만, 제안만, 고치기까지 고를 수
         있습니다. AI가 고친 것은 기록에 남아 되돌릴 수 있습니다.
       </p>
-      <p class="fine dev-line">내 서버에 Docker로 설치해 씁니다. MIT 라이선스이고 돈을 받지 않습니다. 한 사람이 만들고 있습니다.</p>
+      <p class="fine dev-line">Docker로 설치합니다. MIT 라이선스이고 돈을 받지 않습니다. 한 사람이 만들고 있습니다.</p>
       <div class="cta">{{#DEMO}}
         <a class="btn primary" href="{{#DEMO_TRIAL}}{{DEMO_ROOT}}{{/DEMO_TRIAL}}{{^DEMO_TRIAL}}{{DEMO_URL}}{{/DEMO_TRIAL}}">데모로 바로 써 보기</a>{{/DEMO}}{{^DEMO}}
         <a class="btn primary" href="tour/index.html">둘러보기</a>{{/DEMO}}
-        <a class="btn" href="#start">내 서버에 설치하기</a>
+        <a class="btn" href="#start">설치하기</a>
       </div>
       <p class="fine">{{#DEMO}}<a href="tour/index.html">둘러보기</a> · {{/DEMO}}<a href="https://github.com/PROVE1352/inkling">GitHub</a></p>{{#DEMO}}
       <p class="fine">
@@ -550,7 +550,7 @@ Current §체크리스트 (v=54b8bd8b3ec8):
       <div class="side-head">
       <div class="section-head">
         <p class="kicker">설치</p>
-        <h2 id="install-title">서버에 올리기</h2>
+        <h2 id="install-title">서버에 설치하기</h2>
         <p>Docker와 Compose 플러그인이 필요합니다. 앱은 미리 빌드된 이미지 <code>ghcr.io/prove1352/inkling</code>(amd64, arm64)을 받아 오므로 램 1 GB 서버에서도 직접 빌드할 필요가 없습니다.</p>
       </div>
       {{FIG:stack}}
@@ -602,7 +602,7 @@ Current §체크리스트 (v=54b8bd8b3ec8):
         <a class="card" href="{{DOC:MCP}}"><h3>MCP 연결과 에이전트 안내{{EN:MCP}}</h3><p>클라이언트 연결, 도구 목록, 에이전트가 도구를 쓰는 순서.</p></a>
         <a class="card" href="{{DOC:GUIDE}}"><h3>사용 설명서{{EN:GUIDE}}</h3><p>다른 분이 운영하는 서버에 초대받아 쓰시는 분을 위한 문서입니다.</p></a>
         <a class="card" href="{{DOC:RECIPES}}"><h3>다른 MCP 서버와 같이 쓰기{{EN:RECIPES}}</h3><p>게임 엔진, 디자인 도구, 코드 저장소와 같이 쓰는 예시.</p></a>
-        <a class="card" href="{{DOC:DEPLOY}}"><h3>배포{{EN:DEPLOY}}</h3><p>리눅스 서버에 올리는 순서: HTTPS, 가입 키, 메일, 로그인 방식, 의미 검색.</p></a>
+        <a class="card" href="{{DOC:DEPLOY}}"><h3>배포{{EN:DEPLOY}}</h3><p>리눅스 서버에 설치하는 순서: HTTPS, 가입 키, 메일, 로그인 방식, 의미 검색.</p></a>
         <a class="card" href="{{DOC:OPERATIONS}}"><h3>운영{{EN:OPERATIONS}}</h3><p>배포 점검표, 업그레이드, 상태 요약, 데이터베이스 튜닝.</p></a>
         <a class="card" href="{{DOCS_INDEX}}"><h3>전체 문서</h3><p>백업, REST API, 웹훅, 템플릿, 쿼리 블록, 성능 기록, 구조, 로드맵.</p></a>
       </div>
@@ -614,7 +614,7 @@ Current §체크리스트 (v=54b8bd8b3ec8):
 
 <footer class="foot">
   <div class="wrap">
-    <span>Inkling {{VERSION}} · 내 서버에 설치해 쓰는 팀 노트</span>
+    <span>Inkling {{VERSION}} · 내 컴퓨터나 내 서버에 설치해서 쓰는 팀 노트</span>
     <nav aria-label="바닥글">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a>

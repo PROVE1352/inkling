@@ -498,7 +498,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'If-None-Match: <etag from above>' -
 Off unless both `EMBEDDING_URL` and `EMBEDDING_MODEL` are set (docs/adr/1740-*). When on, the server sends the text of
 every section chunk (page title, heading path, chunk text) to that endpoint, once per change, and find_context also
 ranks sections by meaning. With a hosted provider that is a third party: use a local model server if notes must not
-leave the machine. Turned off, nothing of it runs: no request, no timer, no query.
+leave the machine. Turned off, nothing of it runs: no request, no timer, no query. The address, the model, the key and the
+dimensions can also be set on the screen, without a restart (section 23).
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -547,9 +548,9 @@ failed"; configure the final URL.
 - **Health:** `/api/health` and `/api/health/ready` do not depend on the embedding endpoint.
 - **Backups:** `page_chunk_vectors` is in the database dump. It is derived data; truncate it before a dump to save
   space (it is rebuilt in the background).
-- **Turning it off:** remove the variables and restart. The table stays (nothing reads it);
+- **Turning it off:** on the screen, or, if it is set in `.env`, remove the variables and restart. The table stays (nothing reads it);
   `TRUNCATE page_chunk_vectors;` frees the space. Turning it on again embeds only what changed.
-- **Switching models:** change `EMBEDDING_MODEL` and restart; every chunk is embedded again in the background, and the
+- **Switching models:** change the model on the screen, or `EMBEDDING_MODEL` in `.env` and restart; every chunk is embedded again in the background, and the
   10-minute clean-up deletes the old model's rows.
 - **Size:** query time grows with the chunks of the searched workspaces (about 10 ms per 2,700 cached 768-dim
   vectors, docs/PERFORMANCE.md). Past ~50k chunks per workspace pgvector (docs/adr/1214-*) would be the fix

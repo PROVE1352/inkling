@@ -19,7 +19,9 @@ The tool descriptions say what each tool does. This is the order to use them in.
 2. Not enough? `read_page(pageId, outline=true)`, then `read_page(pageId, section=<anchor>)`. Several pages:
    `read_pages(ids)`. Read a whole page or `list_pages` only when you really need all of it.
 3. Keep the `v=` of each section you read. You need it to edit.
-4. A page marked `stale` or `verified, changed since` may be out of date: say so when you rely on it.
+4. An answer may end with `Others changed this since you read it`: somebody changed a section or row you were given. Read it
+   again before you rely on it or edit it.
+5. A page marked `stale` or `verified, changed since` may be out of date: say so when you rely on it.
 
 ## Writing
 - Change a few words: `patch_section(pageId, section, mode="replace", find="old text", markdown="new text")`. The old text must
@@ -61,6 +63,8 @@ Tasks live on a board: a database with IDs, sub-tasks and a status. There is a t
   `ROW_CLAIMED`: somebody else has it.
 - Pass the same `as` with every write. It is a label for people; it gives you no rights.
 - Write the result into the row, how to check it into `Evidence`, set `Status` to "Done" (or "Review"), then `release_section`.
+  `Not closed yet, nothing was written`: something the task rests on has changed. Look at what the answer names, correct your
+  result if needed, then send the same call again.
 - You cannot decide something: `add_comment(pageId=<task id>, …, options=["…", "…"])`, set `Status` to "Blocked", tell your
   coordinator, and stop. Do not guess.
 

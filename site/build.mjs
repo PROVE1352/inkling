@@ -45,7 +45,7 @@ const SITE_VERIFICATION = {
   'naver-site-verification': '',
 }
 /** What the app is, after its name: other apps and AI models are called Inkling too. */
-const WHAT = { en: ['Inkling', 'self-hosted team notes'], ko: ['Inkling', '내 서버에 두는 팀 노트'] }
+const WHAT = { en: ['Inkling', 'self-hosted team notes'], ko: ['Inkling', '내 컴퓨터나 서버에 설치하는 팀 노트'] }
 const pageTitle = (title, lang) => `${title} · ${(title.includes('Inkling') ? WHAT[lang].slice(1) : WHAT[lang]).join(', ')}`
 const VERSION = JSON.parse(readFileSync(join(REPO, 'apps/server/package.json'), 'utf8')).version
 /**
@@ -134,7 +134,7 @@ const GROUPS = [
     en: 'Running a server',
     ko: '서버 운영',
     docs: [
-      ['DEPLOY', 'Deployment', 'A Linux server step by step: HTTPS, signup keys, mail, sign-in options, semantic search, updates.', '배포', '리눅스 서버에 올리는 순서: HTTPS, 가입 키, 메일, 로그인 방식, 의미 검색, 업데이트.'],
+      ['DEPLOY', 'Deployment', 'A Linux server step by step: HTTPS, signup keys, mail, sign-in options, semantic search, updates.', '배포', '리눅스 서버에 설치하는 순서: HTTPS, 가입 키, 메일, 로그인 방식, 의미 검색, 업데이트.'],
       ['OPERATIONS', 'Operations', 'Deployment checklist, upgrades, the status summary, database tuning.', '운영', '배포 점검표, 업그레이드, 상태 요약, 데이터베이스 튜닝.'],
       ['DEMO', 'Running a demo instance', 'A server strangers may try: limits, trial accounts, terms and its own disk.', '데모 인스턴스 운영', '모르는 사람에게 여는 서버: 한도, 체험 계정, 약관, 전용 디스크.'],
       ['BACKUP', 'Backup and restore', 'Schedules, encryption, GFS retention, restore tests, rclone copies.', '백업과 복원', '일정, 암호화, GFS 보관, 복원 테스트, rclone 외부 사본.'],
@@ -157,7 +157,7 @@ const GROUPS = [
     docs: [
       ['ARCHITECTURE', 'Architecture', 'How the server, collaboration and web app fit together.', '구조', '서버, 동시 편집, 웹 앱이 어떻게 맞물리는지.'],
       ['UI', 'UI parts', 'The parts screens of the web app are built from, and when to use them.', '화면 부품', '웹 앱의 화면을 만드는 부품과 쓰는 때.'],
-      ['COMPARISON', 'Comparison', 'Five self-hosted Notion alternatives side by side: Inkling, Docmost, AFFiNE, Outline and salt.md, with sources.', '비교', '직접 운영하는 노션 대안 다섯 가지(Inkling, Docmost, AFFiNE, Outline, salt.md)를 근거 링크와 함께 나란히 놓은 표.'],
+      ['COMPARISON', 'Comparison', 'Five self-hosted Notion alternatives side by side: Inkling, Docmost, AFFiNE, Outline and salt.md, with sources.', '비교', '내 컴퓨터나 내 서버에 설치하는 노션 대안 다섯 가지(Inkling, Docmost, AFFiNE, Outline, salt.md)를 근거 링크와 함께 나란히 놓은 표.'],
       ['ROADMAP', 'Roadmap', 'Planned work and non-goals.', '로드맵', '앞으로 할 일과 하지 않을 일.'],
       ['PERFORMANCE', 'Performance log', 'Every performance change with numbers before and after, and how they were measured.', '성능 기록', '성능을 손본 변경마다 전후 수치와 잰 방법을 적은 기록.'],
     ],
@@ -719,7 +719,7 @@ for (const lang of ['en', 'ko']) {
   const name = ko ? 'index.ko' : 'index'
   writeFileSync(
     join(OUT, 'docs', `${name}.html`),
-    cardMeta(page({ lang, name, title: ko ? '문서' : 'Documentation', description: ko ? '내 서버에 설치해 쓰는 팀 노트 Inkling의 문서 목록: 사용 설명서, MCP 연결, 서버 운영, REST API.' : 'Documentation of Inkling, self-hosted team notes with an MCP server: user guide, connecting agents, running a server, REST API.', body, toc: null }), `docs/${name}.html`),
+    cardMeta(page({ lang, name, title: ko ? '문서' : 'Documentation', description: ko ? '내 컴퓨터나 내 서버에 설치해서 쓰는 팀 노트 Inkling의 문서 목록: 사용 설명서, MCP 연결, 서버 운영, REST API.' : 'Documentation of Inkling, self-hosted team notes with an MCP server: user guide, connecting agents, running a server, REST API.', body, toc: null }), `docs/${name}.html`),
   )
 }
 

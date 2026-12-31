@@ -227,6 +227,9 @@ Turned on by setting `SMTP_HOST` + `MAIL_FROM` (`SMTP_PORT`, `SMTP_SECURE`, `SMT
 `SMTP_PASS`, link address `APP_URL`). When off, the related buttons are hidden and only
 copy-and-paste remains.
 
+Since 0.47 an administrator can also set this up under **Server admin › Server settings**, without a restart: it sends a mail to you, and can be turned on once you have pressed the button in it
+([OPERATIONS.md, section 23](../docs/OPERATIONS.md#23-server-settings-on-the-screen-047)). What is in `.env` wins.
+
 - Admins: [Send by email] for reset codes, temporary passwords and signup keys (invites). The
   recipient defaults to that user's email and can be changed (empty for the fake domain of
   delegated accounts).
@@ -283,7 +286,9 @@ working next to it.
    the redirect URI `<PUBLIC_URL>/api/auth/oidc/callback`, e.g.
    `https://notes.example.com/api/auth/oidc/callback`. `PUBLIC_URL` is required; the server does not
    start with OIDC configured and no `PUBLIC_URL`.
-2. Put the issuer, client id and secret in `.env` and restart:
+2. Put the issuer, client id and secret in `.env` and restart, or, since 0.47, enter them under **Server admin › Server
+   settings** and try a sign-in in a second tab before you turn it on ([OPERATIONS.md, section 23](../docs/OPERATIONS.md#23-server-settings-on-the-screen-047)).
+   What is in `.env` wins, and the last four settings of this table are only there:
 
 | env | Meaning | Default |
 |---|---|---|
@@ -332,8 +337,9 @@ container's outbound network).
 Off unless both `EMBEDDING_URL` and `EMBEDDING_MODEL` are set (docs/adr/1740-*). When on, find_context also ranks
 sections by meaning, and the server sends the text of every section chunk (page title, heading path, chunk text) to
 that endpoint, once per change. With a hosted provider that is a third party; a local model server (Ollama,
-text-embeddings-inference) keeps notes on your network. Put the variables in `.env` (examples in `.env.example`) and
-restart:
+text-embeddings-inference) keeps notes on your network. Since 0.47 the first four can be set under **Server admin › Server
+settings**, without a restart ([OPERATIONS.md, section 23](../docs/OPERATIONS.md#23-server-settings-on-the-screen-047)). Or put the variables in `.env` (examples in
+`.env.example`) and restart; what is in `.env` wins:
 
 | env | Meaning | Default |
 |---|---|---|
@@ -521,5 +527,5 @@ import it there (pages and attachments move; comments and version history stay b
 
 ## Notes
 
-- To use the Notion upload feature, set `NOTION_TOKEN=secret_...` in `.env` (create an internal integration at notion.so/my-integrations and give it access to the target pages).
+- To use the Notion upload feature, enter the token under **Server admin › Server settings** (since 0.47) or set `NOTION_TOKEN=secret_...` in `.env` (create an internal integration at notion.so/my-integrations and give it access to the target pages).
 - Moving data from another machine: `./deploy/backup.sh` there, `./deploy/backup.sh copy-out <set> <dir>`, copy the set to the new server and follow "Restoring on a new server" in docs/BACKUP.md.

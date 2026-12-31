@@ -99,7 +99,7 @@ claude mcp add --transport http notion https://mcp.notion.com/mcp
 
 5. AI에게 페이지를 하나 만들어 보라고 합니다. 브라우저에 그 페이지가 생기고 내 이름 옆에 '(Claude Code 경유)'가 붙습니다.
 
-이렇게 설치하면 내 컴퓨터에서만 열립니다. 백업은 밤마다 같은 컴퓨터에 만듭니다. 다른 사람과 같이 쓰려면 https 주소가 필요합니다. 도메인이 있는 서버에 올리거나([배포 문서](../deploy/DEPLOY.ko.md)), [내 컴퓨터를 터널로 여는 방법](OPERATIONS.ko.md#21-a-tunnel-from-your-own-computer-045)이 있습니다. 그때는 사람마다 자기 계정으로 로그인하면 되고 토큰은 필요 없습니다.
+이렇게 설치하면 내 컴퓨터에서만 열립니다. 백업은 밤마다 같은 컴퓨터에 만듭니다. 다른 사람과 같이 쓰려면 https 주소가 필요합니다. 도메인이 있는 서버에 설치하거나([배포 문서](../deploy/DEPLOY.ko.md)), [내 컴퓨터를 터널로 여는 방법](OPERATIONS.ko.md#21-a-tunnel-from-your-own-computer-045)이 있습니다. 그때는 사람마다 자기 계정으로 로그인하면 되고 토큰은 필요 없습니다.
 
 **이게 지나친 때:** 혼자 컴퓨터 한 대에서 쓸 때입니다. 폴더 하나면 될 일에 데이터베이스를 돌리게 됩니다.
 

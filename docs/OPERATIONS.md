@@ -1128,7 +1128,7 @@ the number of people, and a demo server that strangers can sign up to. Setting u
 | `OAUTH_UNUSED_CLIENT_MAX` | whole number ≥ 1 | none | Most never-used self-registered OAuth clients kept: a new registration first deletes the oldest, never one younger than 15 minutes (below) | 503 `temporarily_unavailable` on `/oauth/register` when only younger ones are left |
 | `LIMIT_WORKSPACES_TOTAL` | whole number ≥ 1 | none | Workspaces on the whole server, deleted ones that can still be restored included, counted under one server-wide lock. Sign-up makes a personal workspace, so it is refused at the limit too (the setup code is not) | 403 `LIMIT_WORKSPACES_TOTAL`; 403 `SIGNUP_FULL` at sign-up |
 | `LIMIT_INSTANCE_STORAGE_MB` | number > 0 (decimals allowed) | none | Storage fuse of the whole server: the database size plus the files under the data folder, measured at most once a minute. At it the server only reads, signs in, exports and deletes (below) | 503 `INSTANCE_FULL`; 503 `temporarily_unavailable` on `/oauth/register` |
-| `TRIAL_ACCOUNTS` | `1` or `0` | off | "Try without an account" on the sign-in and sign-up screens: one click makes a trial account, its workspace and the sample page (0.23, below) | 404 `TRIAL_OFF` |
+| `TRIAL_ACCOUNTS` | `1` or `0` | off | "Try it now" instead of the fields on the sign-in screen: one click makes a trial account and its workspace with an example in it (0.23, below) | 404 `TRIAL_OFF` |
 | `TRIAL_LIFETIME_HOURS` | whole number 1–720 | 24 | Hours a trial account lives, at most 30 days; then it is deleted whatever `ACCOUNT_LIFETIME_DAYS` says | - |
 | `TRIAL_MAX_ACCOUNTS` | whole number ≥ 1 | 30 | Trial accounts at once, expired ones not yet deleted included, counted again under a lock. They do not count toward `SIGNUP_MAX_USERS` | 403 `TRIAL_FULL` |
 | `TRIAL_PER_IP_PER_DAY` | whole number ≥ 1 | 3 | Trial accounts one address (IPv4, or the IPv6 /56) makes in 24 hours, apart from `SIGNUP_PER_IP_PER_DAY`. `SIGNUP_PER_HOUR` applies to trial accounts on a count of their own | 429 `SIGNUP_IP_LIMIT` |
@@ -1417,9 +1417,11 @@ these rows on a server open to strangers (docs/adr/2536-*). Both are off by defa
   a date; they never give a date to an account that has none.
 
 ### Trial accounts
-- `TRIAL_ACCOUNTS=1` (docs/adr/2555-*) puts **Try without an account** above the sign-in and sign-up forms.
-  `POST /api/auth/trial` makes an account, its workspace and the sample page and signs the browser in. The button
-  is hidden while the server has no admin (the trial path never makes one) and while `LEGAL_DIR`'s `signup.json`
+- `TRIAL_ACCOUNTS=1` (docs/adr/2555-*, 3260-*) opens the sign-in screen with **Try it now**; the fields come after
+  **Sign in** or **Sign up**, and at once for somebody with an invitation, an ended session or an account of their own in
+  that browser. `POST /api/auth/trial` makes an account and its workspace with an example in it (a few pages, one
+  suggested edit, one question; in the visitor's language) and signs the browser in. With `ONBOARDING=off` the
+  workspace is empty. The screen with the fields is shown as on any other server while every seat is taken, while the server has no admin (the trial path never makes one) and while `LEGAL_DIR`'s `signup.json`
   has tick boxes; documents without tick boxes show the one-line agreement under it.
 - A trial account has an address in the reserved domain `@trial.invalid` (also with `LOGIN_ID_MODE=username`),
   no password anyone knows, and no mail ever goes to it. It cannot sign in again from another browser.

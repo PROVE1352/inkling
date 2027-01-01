@@ -77,12 +77,12 @@ there: make a second account, then give each account&#39;s connection to a Claud
 <h2 id="3-each-connects-their-own-ai">3. Each connects their own AI</h2>
 <p>Ana and Ben each connect on their own computer, for example with Claude Code or Codex:</p>
 <pre><code class="language-bash"># Claude Code
-claude mcp add --transport http inkling https://notes.example.com/mcp
+claude mcp add --scope user --transport http inkling https://notes.example.com/mcp &amp;&amp; claude mcp login inkling
 
 # OpenAI Codex CLI
-codex mcp add inkling --url https://notes.example.com/mcp &amp;&amp; codex mcp login inkling
+codex mcp add inkling --url https://notes.example.com/mcp
 </code></pre>
-<p>In Claude Code, choose <code>/mcp</code> → <code>inkling</code> → <strong>Authenticate</strong>, then <strong>read and write</strong> and <strong>Allow</strong> in the browser. OAuth sign-in does not work on an <code>http://</code> address, such as a trial
+<p>When the sign-in window opens, choose <strong>read and write</strong> and <strong>Allow</strong>. Claude Code before 2.1.186 has no <code>login</code>: add the server, then choose <code>/mcp</code> → <code>inkling</code> → <strong>Authenticate</strong>. OAuth sign-in does not work on an <code>http://</code> address, such as a trial
 on your own computer. In that case, create a token in <strong>Settings › Connections</strong> and use the command shown there.</p>
 <h2 id="4-make-the-board">4. Make the board</h2>
 <p>Ana opens <strong>Templates › Agent task board</strong> and puts it among the shared pages, not the private ones, or Ben&#39;s agent cannot see it. The board has a status, a
@@ -186,7 +186,7 @@ tools, see <a href="MCP.html#what-it-can-do-tools">MCP.md</a>.</p>
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.48.0</span>
+    <span>Inkling v0.48.1</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>

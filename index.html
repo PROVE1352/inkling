@@ -40,7 +40,7 @@
     "description": "Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents.",
     "applicationCategory": "BusinessApplication",
     "url": "https://prove1352.github.io/inkling/",
-    "softwareVersion": "0.48.0",
+    "softwareVersion": "0.48.1",
     "operatingSystem": "Docker (amd64, arm64)",
     "inLanguage": ["en", "ko"],
     "license": "https://github.com/PROVE1352/inkling/blob/main/LICENSE",
@@ -71,7 +71,7 @@
   <section class="hero" aria-labelledby="hero-title">
     <div class="wrap hero-grid">
       <div class="hero-text">
-      <p class="eyebrow"><b>v0.48.0</b> open source</p>
+      <p class="eyebrow"><b>v0.48.1</b> open source</p>
       <h1 id="hero-title">Team notes where AI works like a teammate</h1>
       <p class="lede">Connect the AI you already use to your team notes. It reads only what it needs, its edits can wait for your approval, and undoing them is easy.</p>
       <p class="fine dev-line">Runs on your computer or server · Every feature is free</p>
@@ -444,10 +444,10 @@ Current §checklist (v=96198f73e6eb):
           <h3>Connect your AI</h3>
           <p>Everyone connects an AI with their own account, and it sees only what they can see.</p>
           <div class="term" data-copy><pre><code><span class="c"># Claude Code</span>
-<span class="k">claude</span> mcp add --transport http inkling https://notes.example.com/mcp
+<span class="k">claude</span> mcp add --scope user --transport http inkling https://notes.example.com/mcp &amp;&amp; <span class="k">claude</span> mcp login inkling
 
 <span class="c"># OpenAI Codex CLI</span>
-<span class="k">codex</span> mcp add inkling --url https://notes.example.com/mcp &amp;&amp; <span class="k">codex</span> mcp login inkling</code></pre></div>
+<span class="k">codex</span> mcp add inkling --url https://notes.example.com/mcp</code></pre></div>
           <p class="after">For Cursor, ChatGPT, Gemini CLI, Antigravity and other apps, or to connect with a token, see <a href="docs/MCP.html">Connect your AI</a> and <a href="docs/DEPLOY.html">Deployment</a>.</p>
         </div></li>
       </ol>
@@ -477,7 +477,7 @@ Current §checklist (v=96198f73e6eb):
 
 <footer class="foot">
   <div class="wrap">
-    <span>Inkling v0.48.0 · Team notes where AI works like a teammate</span>
+    <span>Inkling v0.48.1 · Team notes where AI works like a teammate</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a>

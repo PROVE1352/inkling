@@ -40,7 +40,7 @@
     "description": "로컬이나 내 서버에 설치해 쓰는 오픈소스 팀 노트. 노션형 데이터베이스, 옵시디언형 링크, 내장 MCP 서버를 하나로 묶었습니다.",
     "applicationCategory": "BusinessApplication",
     "url": "https://prove1352.github.io/inkling/ko/",
-    "softwareVersion": "0.48.0",
+    "softwareVersion": "0.48.1",
     "operatingSystem": "Docker (amd64, arm64)",
     "inLanguage": ["ko", "en"],
     "license": "https://github.com/PROVE1352/inkling/blob/main/LICENSE",
@@ -71,7 +71,7 @@
   <section class="hero" aria-labelledby="hero-title">
     <div class="wrap hero-grid">
       <div class="hero-text">
-      <p class="eyebrow"><b>v0.48.0</b> 오픈소스</p>
+      <p class="eyebrow"><b>v0.48.1</b> 오픈소스</p>
       <h1 id="hero-title">AI도 팀원처럼 일하는 우리 팀 노트</h1>
       <p class="lede">
         각자 쓰고 있는 AI를 같은 노트에 연결해 보세요. 필요한 부분만 똑똑하게 읽고, 원하면 사람 확인을 거쳐 수정하며, 쉽게 되돌립니다.
@@ -480,10 +480,10 @@ Current §체크리스트 (v=54b8bd8b3ec8):
           <h3>각자의 AI 연결</h3>
           <p>팀원마다 자기 계정으로 AI를 연결합니다. 연결한 AI는 본인이 볼 수 있는 문서만 봅니다.</p>
           <div class="term" data-copy><pre><code><span class="c"># Claude Code</span>
-<span class="k">claude</span> mcp add --transport http inkling https://notes.example.com/mcp
+<span class="k">claude</span> mcp add --scope user --transport http inkling https://notes.example.com/mcp &amp;&amp; <span class="k">claude</span> mcp login inkling
 
 <span class="c"># OpenAI Codex CLI</span>
-<span class="k">codex</span> mcp add inkling --url https://notes.example.com/mcp &amp;&amp; <span class="k">codex</span> mcp login inkling</code></pre></div>
+<span class="k">codex</span> mcp add inkling --url https://notes.example.com/mcp</code></pre></div>
           <p class="after">Cursor, ChatGPT, Gemini CLI, Antigravity 등 다른 앱과 토큰 연결 방법은 <a href="../docs/MCP.ko.html">AI 연결 안내</a>와 <a href="../docs/DEPLOY.ko.html">배포 안내</a>를 참고하세요.</p>
         </div></li>
       </ol>
@@ -513,7 +513,7 @@ Current §체크리스트 (v=54b8bd8b3ec8):
 
 <footer class="foot">
   <div class="wrap">
-    <span>Inkling v0.48.0 · AI도 팀원처럼 일하는 우리 팀 노트</span>
+    <span>Inkling v0.48.1 · AI도 팀원처럼 일하는 우리 팀 노트</span>
     <nav aria-label="바닥글">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a>

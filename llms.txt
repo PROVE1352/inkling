@@ -1,6 +1,6 @@
 # Inkling
 
-> Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server, so AI agents such as Claude Code, Codex, Cursor and Gemini CLI work in the same pages and task boards as the team. It is free, MIT licensed and runs with Docker and PostgreSQL. Repository: https://github.com/PROVE1352/inkling. In the official MCP registry: io.github.PROVE1352/inkling. Not related to other products named Inkling. This site describes Inkling v0.48.0.
+> Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server, so AI agents such as Claude Code, Codex, Cursor and Gemini CLI work in the same pages and task boards as the team. It is free, MIT licensed and runs with Docker and PostgreSQL. Repository: https://github.com/PROVE1352/inkling. In the official MCP registry: io.github.PROVE1352/inkling. Not related to other products named Inkling. This site describes Inkling v0.48.1.
 
 People and their agents read and edit the same pages. Inkling has no AI model of its own; each person connects their own agent, which sees no more than that person does.
 
@@ -15,7 +15,7 @@ People and their agents read and edit the same pages. Inkling has no AI model of
 The docs pages on this site are rendered from the repository; every page has its Markdown source next to it (docs/NAME.html and docs/NAME.md). The links below point at the Markdown. The MCP server of a running Inkling instance is at https://<its domain>/mcp; each person connects their own client with OAuth 2.1 or an agent connection token. Source code: https://github.com/PROVE1352/inkling
 
 ## Connect an agent
-- [Demo server](https://demo.inkling.kro.kr/): a public Inkling server to try it on, run by one person. "Try without an account" on its sign-in screen lets you in at once (that account and what is in it are deleted after 30 days). Sign-up takes an ID and a password, no email address; signed-up accounts are deleted after 60 days. Limits are tight and the server may stop or be reset without notice; keep nothing important there
+- [Demo server](https://demo.inkling.kro.kr/): a public Inkling server to try it on, run by one person. "Try it now" on its sign-in screen lets you in at once (that account and what is in it are deleted after 30 days). Sign-up takes an ID and a password, no email address; signed-up accounts are deleted after 60 days. Limits are tight and the server may stop or be reset without notice; keep nothing important there
 - [MCP connector and agent guide](docs/MCP.md): connecting Claude Code, claude.ai and other MCP clients, agent connection tokens, tool profiles, every tool, and the order an agent should use them in (find_context, read_page outline and section, patch_section, suggestions, claims, inbox, catch_up, changes_since, get_instructions)
 - [Recipes with other MCP servers](docs/RECIPES.md): Inkling as the shared memory next to game engines, design tools and code hosts
 - [User guide](docs/GUIDE.md): where each feature is in the web app, including connecting an AI app, AI access of a page, reviewing suggestions, reverting agent edits and team agents

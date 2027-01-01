@@ -79,7 +79,8 @@
   `PATCH /api/workspaces/:id/settings`에서 403 `TRIAL_RESTRICTED`를 받습니다. API 토큰과 MCP 도구도 같습니다.
   `SIGNUP_MAX_USERS`, `LIMIT_WORKSPACES_TOTAL`, `signupFull`은 체험 계정을 세지 않고, `SIGNUP_PER_HOUR`는 따로 셉니다.
   `expiresAt`이 지난 체험 계정의 세션, API 토큰, MCP grant는 지워지기 전에도 401을 받습니다. 체험 계정의 브라우저 세션에서
-  `DELETE /api/me`는 `confirm`만 있으면 됩니다(`GET /api/me/delete-preview`의 `needs`가 모두 false).
+  `DELETE /api/me`는 `confirm`만 있으면 됩니다(`GET /api/me/delete-preview`의 `needs`가 모두 false). `POST /api/auth/trial`의 응답은
+  `{ user, workspaceId, samplePageId }`이고, `samplePageId`는 예시의 첫 페이지이거나 null입니다(docs/adr/3260-*).
 
 <a id="sidebar-menus-per-user-docsadr1020-"></a>
 ## 사이드바 메뉴(사용자별, docs/adr/1020-*)
@@ -128,7 +129,7 @@
 |---|---|---|---|
 | GET | `/api/workspaces` | - | `{ workspaces: WorkspaceDTO[] }`(내가 멤버인 것, 역할과 `can` 포함, docs/adr/0945-*). 워크스페이스에서 차단된 MCP 연결에는 그 워크스페이스가 보이지 않습니다(docs/adr/0947-*). `inviteCode`는 소유자이거나, 초대 링크가 켜져 있을 때의 관리자가 아니면 ''입니다 |
 | POST | `/api/workspaces` | `createWorkspaceSchema` | `{ workspace: WorkspaceDTO }`(초대 코드는 자동으로 만들고, 내가 소유자가 됩니다) |
-| POST | `/api/workspaces/join` | `joinWorkspaceSchema` | `{ workspace: WorkspaceDTO }`. 코드는 대문자로 정규화한 뒤 비교합니다. 모르는 코드이거나 초대 링크가 꺼져 있으면 → 404 `INVALID_CODE`. 이미 멤버이면 → 그냥 200(멱등). `member.joined`로 감사 기록을 남깁니다. |
+| POST | `/api/workspaces/join` | `joinWorkspaceSchema` | `{ workspace: WorkspaceDTO, askAi?: true }`. `askAi`는 이 사람에게 어떤 AI를 쓰는지 지금 물으라는 뜻이고, 한 사람에게 한 번만 나옵니다(docs/adr/3270-*). 코드는 대문자로 정규화한 뒤 비교합니다. 모르는 코드이거나 초대 링크가 꺼져 있으면 → 404 `INVALID_CODE`. 이미 멤버이면 → 그냥 200(멱등). `member.joined`로 감사 기록을 남깁니다. |
 | GET | `/api/workspaces/:id/members` | - | `{ members: MemberDTO[] }` |
 | PATCH | `/api/workspaces/:id` | `renameWorkspaceSchema { name?, icon? }`(icon ≤ 16자, null이면 지움, 필드가 적어도 하나) | `{ workspace: WorkspaceDTO }`: **소유자만** 됩니다(아니면 403). `workspace.updated`로 감사 기록을 남깁니다 |
 
@@ -1367,7 +1368,8 @@ Slack에서 오는 요청(세션 없음. 본문을 v0 서명, 5분 타임스탬�
 - `GET /api/workspaces/:id/team-agents?since=<ISO>` → `TeamAgentsDTO { since, now, totals: { claims, openSuggestions, edits, created, suggestions, reverted }, people: [{ userId, name, claims[], suggestions[], agents[] }] }`. `since`의 기본값은 24시간 전이고, 최대 7일 전까지 거슬러 갑니다. 잡아 둔 섹션(claims)은 `{ pageId, pageTitle | null, anchor | null, hidden, connection, client, expiresAt, ttlSeconds }`, 제안(suggestions)은 `{ id, pageId, pageTitle | null, anchor | null, hidden, mode, client, createdAt }`, 에이전트(agents)는 `{ client, connections[], edits, created, suggestions, reverted, recentPages[{ pageId, title | null, hidden, at }], lastAt }`입니다. 호출 제한 60/min. 0.37부터 `runs: TeamRunDTO[]`(docs/adr/3130)가 붙습니다. 태스크 보드에 올라온 에이전트의 목표이고, `{ id, taskId, title, boardId, userId, person, client, connection | null, done, tasks, left, blocked, stopped, questions, asked[], lastAt, shown[{ id, title, state: 'todo' | 'doing' | 'blocked' | 'review' | 'done', questions, claim? }] }`입니다. `asked`는 호출자에게 온 질문의 스레드 id입니다. 호출자가 볼 수 있는 행만 나오고 개수도 그것만 셉니다.
 - 위 응답의 `runs[]`에는 0.43부터 `flow?: [{ id, title, state, after: id[], waitsFor?, changedAt, questions?, claim? }]`가 붙습니다. `waitsFor`는 아직 끝나지 않은 선행 작업의 수이고 목표 밖의 행도 셉니다. 서로 순서가 있는 작업이며 60개까지입니다. 호출자가 볼 수 있는 행만 나옵니다(docs/adr/3175). 0.47.2부터 막힌 작업 가운데 AI가 답변을 받은 것은 `shown`과 `flow`에서 `answered: true`이고, `blocked`가 아니라 `answered?`에 셉니다(docs/adr/3230).
 - `GET /api/workspaces/:id/agent-timeline?userId=&client=&before=&limit=&tz=`(웹 앱 전용, 60/min) → `AgentTimelineDTO { items, next, since }`. 한 사람의 AI 하나가 지난 30일 동안 한 일을 새것부터 줍니다(docs/adr/3221-*). 항목의 `kind`는 `edited`(페이지와 날짜로 묶음, `places`), `rowsAdded`, `status`, `ended`, `claimed`, `asked`, `suggested`이고, 에이전트 지침 페이지면 `rule: true`가 붙습니다. `claimed`에는 진행 중인 동안 `expiresAt`이, 끝났으면 `end`(`released`, `revoked`, `lapsed`, `gone`, `demoted`)와 알 수 있을 때 `from`이 있습니다(docs/adr/3222-*). `limit`은 1~100(기본 50), `before`는 앞 응답의 `next`, `tz`는 UTC보다 앞선 분입니다. 호출한 사람이 지금 열 수 있는 페이지의 일만 나오고, 빠진 것이 있다는 말은 하지 않습니다.
-- `GET /api/workspaces/:id/home`(웹 앱 전용, 120/min) → `HomeDTO { needs, tasks, boards, recent }`. 워크스페이스 첫 화면에 쓰는 내용입니다(docs/adr/3233-*). `needs[]`는 아직 처리하지 않은 `question`, `suggestions`(페이지마다 하나, `count`), `mention`이고 50개까지입니다. `tasks[]`는 AI가 진행 중인 목표와 행 `{ id, title, client, person?, since, tasks, done, blocked, answered?, asks }`이고(`answered`는 막힌 일이 답을 받은 것, docs/adr/3230) 50개까지 줍니다. 전체 수는 `taskCount`입니다. `boards`는 그 행이 있는 데이터베이스입니다. `recent[]`는 최근에 수정한 24개의 `{ key, id, updatedAt, line, by? }`이고, 같은 데이터베이스의 행이 이어지면 하나로 셉니다. 게스트에게는 `recent`(다른 사람 이름 없이)와 자신을 언급한 댓글만 줍니다.
+- `GET /api/workspaces/:id/first-task`(웹 앱 전용, 멤버만, 30/min) → `{ board: { id, title } | null }`. 아무도 맡지 않았고 먼저 할 일도 없는 작업이 있는 보드입니다. 부른 사람과 그 사람의 AI가 볼 수 있는 보드만 나옵니다(docs/adr/3270-*).
+- `GET /api/workspaces/:id/home`(웹 앱 전용, 120/min) → `HomeDTO { needs, tasks, boards, recent }`. 워크스페이스 첫 화면에 쓰는 내용입니다(docs/adr/3233-*). `needs[]`는 아직 처리하지 않은 `question`, `suggestions`(페이지마다 하나, `count`), `mention`이고 50개까지입니다. `tasks[]`는 AI가 진행 중인 목표와 행 `{ id, title, client, person?, since, tasks, done, blocked, answered?, asks }`이고(`answered`는 막힌 일이 답을 받은 것, docs/adr/3230) 50개까지 줍니다. 전체 수는 `taskCount`입니다. `boards`는 그 행이 있는 데이터베이스입니다. `recent[]`는 최근에 수정한 24개의 `{ key, id, updatedAt, line, by? }`이고, 같은 데이터베이스의 행이 이어지면 하나로 셉니다. 게스트에게는 `recent`(다른 사람 이름 없이)와 자신을 언급한 댓글만 줍니다. 체험 계정에는 `trial: { example, connected }`도 줍니다(docs/adr/3260-*). 예시 페이지가 아직 있는지, 내 AI를 연결한 적이 있는지입니다.
 - `GET /api/workspaces/:id/agent-rules`(웹 앱 전용, 120/min) → `AgentRulesDTO { hasPage, canDecide, candidates, more, rules, size, limits }`. 지적받은 내용에서 나온 규칙입니다(docs/adr/3225-*, 3226-*). 호출한 사람이 볼 수 있는 것만 나오고, 열 수 없는 목표에서 나온 규칙은 있다는 말도 하지 않습니다. 같은 주소의 `POST` `{ suggestionId, item, decision: 'approve' | 'drop' | 'same', text?, scopePageId?, ruleId? }`와 `PATCH /api/agent-rules/:id` `{ on?, scopePageId?, checked? }`는 같은 목록으로 답합니다. 소유자와 관리자만 쓸 수 있고(403), 200줄이나 25KB를 넘으면 409 `RULES_FULL`, 이미 처리된 제안이면 409 `SUGGESTION_DECIDED`입니다. 토큰과 에이전트는 셋 다 403입니다.
 - `PUT /api/pages/:id/run-seen`(웹 앱 전용) → 204. 내 에이전트가 끝낸 목표(행)를 봤다고 적습니다. 그 전까지 위 응답의 `runs[]`에 `unseen: true`가 붙고, 이 값은 본인에게만 나옵니다(docs/adr/3163-*).
 
@@ -1684,7 +1686,7 @@ Slack에서 오는 요청(세션 없음. 본문을 v0 서명, 5분 타임스탬�
 
 | 메서드 | 경로 | 본문 | 응답 | 비고 |
 | --- | --- | --- | --- | --- |
-| GET | `/api/me/onboarding` | - | `OnboardingDTO` `{ enabled, audience: owner\|member\|guest, intro, checklist: { show, collapsed, dismissed, complete, items: [{ id, done }] }, samples: { [workspaceId]: pageId }, agentConnected }` | 처음 부르면 그 사람의 행을 만듭니다. 새 계정이면 가입할 때 받은 워크스페이스에 샘플 페이지도 만듭니다(0.24부터. 그 전에는 새 서버의 첫 관리자만). 120/min |
+| GET | `/api/me/onboarding` | - | `OnboardingDTO` `{ enabled, audience: owner\|member\|guest, intro, checklist: { show, collapsed, dismissed, complete, items: [{ id, done }] }, samples: { [workspaceId]: pageId }, agentConnected, agentSignedIn? }`(`agentSignedIn: true`는 앱이 로그인했지만 아직 아무것도 묻지 않은 상태) | 처음 부르면 그 사람의 행을 만듭니다. 새 계정이면 가입할 때 받은 워크스페이스에 샘플 페이지도 만듭니다(0.24부터. 그 전에는 새 서버의 첫 관리자만). 120/min |
 | PATCH | `/api/me/onboarding` | `{ introSeen: true, collapsed, dismissed, event: slash\|link\|explore\|install }` 중 아무것이나 (strict. 0.24부터 `ai`는 거절합니다) | `OnboardingDTO` | 비었거나 모르는 필드는 400. 60/min |
 | POST | `/api/me/onboarding/sample` | `{ workspaceId }` | `{ pageId, workspaceId, created }` | 그 워크스페이스의 멤버(게스트 제외). 개인 페이지로 만듭니다. 살아 있는 샘플이 있으면 그것을 돌려줍니다(`created: false`). 만드는 중이면 409 `SAMPLE_IN_PROGRESS`, 404 `ONBOARDING_OFF`. 10/min |
 

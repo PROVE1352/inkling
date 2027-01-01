@@ -13,11 +13,11 @@ Claude, ChatGPT, Cursor, Codex CLI, Gemini CLI, Antigravity, VS Code 등 MCP를 
 
 | 앱 | 연결 방식 | 설정 위치 / 명령 |
 |---|---|---|
-| **Claude Code** | OAuth 로그인 또는 토큰 | `claude mcp add --transport http inkling https://notes.example.com/mcp` |
+| **Claude Code** | OAuth 로그인 또는 토큰 | `claude mcp add --scope user --transport http inkling https://notes.example.com/mcp && claude mcp login inkling` |
 | **claude.ai · Claude Desktop** | OAuth 로그인 | Connectors → Add custom connector |
 | **ChatGPT** | OAuth 로그인 | 웹의 Plugins → + → Add custom MCP server |
 | **Cursor** | OAuth 로그인 또는 토큰 | `.cursor/mcp.json` 또는 `~/.cursor/mcp.json` |
-| **OpenAI Codex CLI** | OAuth 로그인 또는 토큰 | `~/.codex/config.toml` → `codex mcp login inkling` |
+| **OpenAI Codex CLI** | OAuth 로그인 또는 토큰 | `codex mcp add inkling --url https://notes.example.com/mcp` |
 | **Gemini CLI** | OAuth 로그인 또는 토큰 | `gemini mcp add --transport http inkling …` → `/mcp auth inkling` |
 | **Google Antigravity** | OAuth 로그인 또는 토큰 | `~/.gemini/config/mcp_config.json` (`"serverUrl"`) |
 | **VS Code (Copilot)** | OAuth 로그인 또는 토큰 | `~/.copilot/mcp-config.json` 또는 `.mcp.json` |
@@ -31,12 +31,14 @@ HTTPS 주소라면 대부분 별도 키 없이 OAuth 로그인으로 바로 연�
 ### Claude Code
 
 ```bash
-claude mcp add --transport http inkling https://notes.example.com/mcp
+claude mcp add --scope user --transport http inkling https://notes.example.com/mcp && claude mcp login inkling
 # 핵심 도구 32개만 쓰려면:
-claude mcp add --transport http inkling "https://notes.example.com/mcp?profile=core"
+claude mcp add --scope user --transport http inkling "https://notes.example.com/mcp?profile=core" && claude mcp login inkling
 ```
 
-추가한 뒤 Claude Code에서 `/mcp` → `inkling` → **Authenticate**를 실행하세요. 브라우저에서 Inkling에 로그인하고 **허용**을 누르면 연결됩니다. 액세스 토큰은 자동으로 갱신됩니다(리프레시 토큰 60일 유효).
+PowerShell에서는 `&& claude mcp login inkling` 대신 `; if ($?) { claude mcp login inkling }`을 씁니다. Claude Code 2.1.186보다 옛 버전에는 `login`이 없으니 추가한 뒤 Claude Code에서 `/mcp` → `inkling` → **Authenticate**를 누르세요. `--scope user`는 모든 폴더에서 연결되게 합니다.
+
+브라우저에서 Inkling에 로그인하고 **허용**을 누르면 연결됩니다. 액세스 토큰은 자동으로 갱신됩니다(리프레시 토큰 60일 유효).
 
 <a id="claudeai"></a>
 <a id="claudeai-and-claude-desktop"></a>
@@ -69,11 +71,10 @@ ChatGPT 웹의 **Plugins → + → Add custom MCP server**에서 이름에 `Inkl
 <a id="openai-codex-cli"></a>
 ### OpenAI Codex CLI
 
-CLI 명령으로 바로 추가하거나 `~/.codex/config.toml`에 적은 뒤 로그인합니다.
+명령 하나로 추가하면 로그인 창까지 열립니다. 이미 `inkling`이 있으면 이 주소로 바뀝니다. 다시 로그인할 때는 `codex mcp login inkling`을 실행합니다.
 
 ```bash
 codex mcp add inkling --url https://notes.example.com/mcp
-codex mcp login inkling
 ```
 
 설정 파일(`~/.codex/config.toml` 또는 프로젝트의 `.codex/config.toml`)에 직접 적을 때:
@@ -181,7 +182,7 @@ opencode mcp add inkling --url https://notes.example.com/mcp
 - OAuth 연결과 동일하게 워크스페이스 규칙, AI 권한, 잠금, 제안 모드, 팀 에이전트 보드가 모두 적용됩니다.
 
 ```bash
-claude mcp add --transport http inkling https://notes.example.com/mcp --header "Authorization: Bearer ink_agt_…"
+claude mcp add --scope user --transport http inkling https://notes.example.com/mcp --header "Authorization: Bearer ink_agt_…"
 ```
 
 토큰은 `/mcp`에서만 동작합니다. 한 계정당 활성 토큰은 최대 20개이며, **설정 › 연결**에서 폐기하면 즉시 차단됩니다([ADR 2060](adr/2060-agent-connection-tokens-are-hand-made-grants.md)–[2063](adr/2063-issuing-agent-tokens-names-audit-and-the-connections-screen.md)).
@@ -620,7 +621,7 @@ Client ID Metadata Documents는 로컬 문서 서버, 테스트 모음, Chrome�
 | 2 | 같음, URL `/mcp?profile=core` | 설정 안 함 | DCR. `tools/list`에 core 도구(32개)가 나옴 |
 | 3 | claude.ai, URL `/mcp`(Advanced에서 client ID를 비워 두거나 "use Claude's published ID") | `OAUTH_CIMD=1` | "Identified by claude.ai", 이름 "Claude", `claude.ai`로 돌아감. localhost 경고 없음. 연결하고 도구 호출이 됨 |
 | 4 | 같음, URL `/mcp?profile=core` | `OAUTH_CIMD=1` | 3과 같고 core 도구. Claude가 resource mismatch로 거절하면 AGT-4에 적음 |
-| 5 | Claude Code: `claude mcp add --transport http inkling https://<host>/mcp` 다음 `/mcp` → authenticate | 설정 안 함 | DCR, loopback 콜백 페이지("Return to the app on this computer", 이 컴퓨터의 앱으로 돌아가기) |
+| 5 | Claude Code: `claude mcp add --scope user --transport http inkling https://<host>/mcp && claude mcp login inkling` | 설정 안 함 | DCR, loopback 콜백 페이지("Return to the app on this computer", 이 컴퓨터의 앱으로 돌아가기) |
 | 6 | 같음, `/mcp?profile=core` | 설정 안 함 | DCR, core 도구 |
 | 7 | Claude Code, `/mcp` | `OAUTH_CIMD=1` | "Identified by claude.ai", 이름 "Claude Code", 주황색 localhost 경고. `http://localhost:<port>/callback`으로 돌아감 |
 | 8 | Claude Code, `/mcp?profile=core` | `OAUTH_CIMD=1` | 7과 같고 core 도구 |

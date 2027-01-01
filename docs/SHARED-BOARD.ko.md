@@ -42,13 +42,13 @@ curl -fsSL https://prove1352.github.io/inkling/install.sh | bash -s -- --domain 
 
 ```bash
 # Claude Code
-claude mcp add --transport http inkling https://notes.example.com/mcp
+claude mcp add --scope user --transport http inkling https://notes.example.com/mcp && claude mcp login inkling
 
 # OpenAI Codex CLI
-codex mcp add inkling --url https://notes.example.com/mcp && codex mcp login inkling
+codex mcp add inkling --url https://notes.example.com/mcp
 ```
 
-Claude Code에서는 `/mcp` → `inkling` → **Authenticate**를 고르고, 브라우저에서 **읽기와 쓰기**, **허용**을 누릅니다. 내 컴퓨터에서 시험하는 `http://` 주소에서는 OAuth 로그인이 되지 않으니, **설정 › 연결**에서 토큰을 만들어 그 화면이 보여 주는 명령을 씁니다.
+로그인 창이 열리면 브라우저에서 **읽기와 쓰기**, **허용**을 누릅니다. Claude Code 2.1.186보다 옛 버전에서는 추가한 뒤 `/mcp` → `inkling` → **Authenticate**를 고릅니다. 내 컴퓨터에서 시험하는 `http://` 주소에서는 OAuth 로그인이 되지 않으니, **설정 › 연결**에서 토큰을 만들어 그 화면이 보여 주는 명령을 씁니다.
 
 <a id="4-make-the-board"></a>
 ## 4. 보드 만들기

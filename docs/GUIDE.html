@@ -77,8 +77,10 @@ lists both.</p>
 <ul>
 <li><strong>New account:</strong> you need a signup key from the person who runs the server. Open the sign-in page, choose
 <strong>Sign up with a signup key</strong>, paste the key, and fill in your name, email and password (8+ characters).</li>
-<li><strong>Try without an account.</strong> Some servers show <strong>Try without an account</strong> above the sign-in form. One click opens a
-workspace of your own with the sample page, under a name like &quot;Trial 4F2A&quot;. The sidebar shows &quot;Trial account ·
+<li><strong>Try it without an account.</strong> Some servers open with <strong>Try it now</strong>; <strong>Sign in</strong> and <strong>Sign up</strong> are below it. One
+click opens a workspace of your own, under a name like &quot;Trial 4F2A&quot;, with an example in it: a few pages about
+preparing for a hackathon, one suggested edit to accept or reject and one question to answer. They were written in
+advance, and no AI is involved until you connect yours with <strong>Connect my AI</strong>. The sidebar shows &quot;Trial account ·
 deleted in N h&quot;; open it to see what a trial account cannot do (publishing to the web, inviting people, joining
 workspaces, webhooks, Slack, a second workspace). There is no password: you cannot come back from another browser,
 and everything is deleted when the time is up, so export what you want to keep. To leave earlier, Settings ›
@@ -628,7 +630,9 @@ app, member, page or kind of change, and open <strong>Show changes</strong> to s
 <strong>Revert</strong> (see <a href="#reverting-agent-edits">Reverting agent edits</a>).</p>
 <h3 id="members">Members</h3>
 <p>Workspace menu → <strong>Members</strong> to see members, add people you already share another workspace with, and copy or
-regenerate the invite link. <strong>Copy invite link</strong> is also in the menu under your name, at the bottom of the sidebar.</p>
+regenerate the invite link. <strong>Copy invitation</strong> copies a line that says what the link is for, and the link; <strong>Copy link only</strong> the
+link. <strong>Copy invitation</strong> is also in the menu under your name, at the bottom of the sidebar. Whoever joins with the link and has not
+connected an AI yet is asked once which one they use, and gets the one way to connect it.</p>
 <h3 id="your-status">Your status</h3>
 <p>Settings → <strong>Account</strong> → <strong>Status</strong> → <strong>Set status</strong>: pick an emoji, write a short message (&quot;Exam week, back
 Friday&quot;) and choose when it clears: <strong>In an hour</strong>, <strong>Today</strong>, <strong>This week</strong>, <strong>At a date and time…</strong> or <strong>Don&#39;t
@@ -797,9 +801,9 @@ options</strong>: under <strong>Tools</strong>, <strong>Core tools</strong> give
 tokens in every session; the rest stay one call away) and <strong>All tools</strong> gives it everything, for an agent that builds
 databases, charts or templates. Core tools add <code>?profile=core</code> to the URL.</p>
 <p><strong>Claude Code</strong></p>
-<pre><code class="language-bash">claude mcp add --transport http inkling https://notes.example.com/mcp
+<pre><code class="language-bash">claude mcp add --scope user --transport http inkling https://notes.example.com/mcp &amp;&amp; claude mcp login inkling
 </code></pre>
-<p>Then run <code>/mcp</code> in Claude Code, choose <code>inkling</code> and authenticate. Your browser opens Inkling&#39;s consent screen.
+<p>Your browser opens Inkling&#39;s consent screen.
 Sign in if asked, pick the access level and click <strong>Allow</strong>.</p>
 <p>If Claude Code runs on another machine over SSH, the &quot;return to the app&quot; button can&#39;t reach it. Use
 <strong>Copy command</strong> on the consent screen and run that command in a terminal on that machine, within 5 minutes.</p>
@@ -1230,7 +1234,7 @@ workspace with its pages and files and cannot be undone: type its name and press
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.48.0</span>
+    <span>Inkling v0.48.1</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>

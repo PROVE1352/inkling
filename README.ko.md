@@ -17,8 +17,8 @@
 </p>
 
 <picture>
-  <source srcset="docs/images/ko/app-dark.webp" media="(prefers-color-scheme: dark)">
-  <img src="docs/images/ko/app-light.webp" alt="Inkling에서 연 출시 계획 문서. 에이전트가 제안한 편집 1개가 검토를 기다리고, 수정된 섹션에 표시가 있습니다. 사이드바에는 'AI에게 비공개' 구분선 아래에 페이지 세 개가 있습니다">
+  <source srcset="docs/images/ko/home-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="docs/images/ko/home-light.webp" alt="워크스페이스 첫 화면. 이번 주 일정, 내 확인이 필요한 AI의 질문과 제안, 진행 중인 AI 작업 세 개, 최근에 수정한 페이지가 보입니다">
 </picture>
 
 <p align="center">

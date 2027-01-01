@@ -17,8 +17,8 @@
 </p>
 
 <picture>
-  <source srcset="docs/images/en/app-dark.webp" media="(prefers-color-scheme: dark)">
-  <img src="docs/images/en/app-light.webp" alt="A launch plan open in Inkling. One edit suggested by an agent waits for review, the section it changed is marked, and the sidebar has a line named Not for AI with three pages below it">
+  <source srcset="docs/images/en/home-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="docs/images/en/home-light.webp" alt="The home of a workspace: the dates of this week, a question and a suggested edit from an AI that wait for an answer, three tasks AIs are working on, and the newest pages">
 </picture>
 
 <p align="center">

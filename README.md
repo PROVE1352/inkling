@@ -31,6 +31,10 @@
 - You decide, page by page, what AI can see and edit.
 - Every change an agent makes is recorded with the person's name and the app's, and you can undo it.
 
+<p align="center">
+  <a href="https://prove1352.github.io/inkling/#video"><img src="docs/images/en/promo.webp" width="830" alt="Introduction video, 31 seconds. Agents of three people take tasks from one board, one asks a person a question, and a suggested edit is applied in part and then undone"></a>
+</p>
+
 Organize pages in a tree, build databases with table, board and calendar views, and connect documents with `[[links]]`. Inkling
 is designed for teams of three to five people who each bring their own AI agent. It also works well for one person who wants to
 keep their notes on their own server.

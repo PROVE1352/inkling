@@ -24,6 +24,23 @@ describe('diffBlocks', () => {
     assert.deepEqual(diffBlocks([del('completely different words'), add('nothing of that here')]).map((b) => b.t), ['-', '+'])
   })
 
+  it('pictures, links and code, whole or without an end', () => {
+    const seen = (md) => inlineTokens(md).map((t) => `${t.k}${t.style ?? ''}:${t.s}${t.url ? `>${t.url}` : ''}`).join(' | ')
+    assert.equal(seen('[a [b](c) [d] ![](e "f") ![x] [](g) [h](i(j)k "l")'), 'text:a [b | url:c | text: [d]  | img:>e | text: ![x] [](g)  | text:h | url:i(j)k')
+    assert.equal(seen('``a`b`` ```` `c ` d\\`e` f'), 'textcode:a`b | text:  | textcode:`` | text:  | textcode:c  | text: d`e` f')
+  })
+
+  it('a long line of signs without an end is read at once', () => {
+    for (const unit of ['[', '![', '[[a](', '*', '*a ', '**a ', '_', '`', '`a ', '!', '(', '<', '<br ', '~', '~~a ']) {
+      const line = unit.repeat(Math.ceil(100_000 / unit.length))
+      const t = performance.now()
+      inlineTokens(line)
+      assert.ok(performance.now() - t < 1_500, `${unit}: ${performance.now() - t} ms`)
+    }
+    const long = '['.repeat(100_000)
+    assert.equal(read(diffBlocks([add(long)])[0].pieces), `[+${long}+]`)
+  })
+
   it('the signs of Markdown are not shown; a changed look or address is a change', () => {
     assert.deepEqual(inlineTokens('a **b** `c*d*` a\\_b [t](https://x.y/a_(b)) <br>'), [
       { k: 'text', s: 'a ' },

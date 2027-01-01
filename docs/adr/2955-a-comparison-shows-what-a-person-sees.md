@@ -17,6 +17,8 @@ characters, which a user took for a token that had leaked, and columns were comm
 - "Show snapshot" draws a version the same way, without colours.
 - **Nothing a suggestion brings is hidden.** Only the exact marks of columns are taken out. An unknown comment or tag is shown as written, and the address of a link is
   shown where it is new or another one. A picture of another site is named, not loaded.
+- Since 0.47.2 the parts of a suggestion one may pick (1621) are drawn the same way (`ChangeView`). A part that changes only signs nobody sees on the page, such as `*` for `-`
+  before an item, is shown as it is written, both texts: a part never looks empty.
 
 ## Alternatives considered
 - **The page as the editor draws it, with colours over it**: a second read-only editor for both versions, and nothing to show for text that is gone.

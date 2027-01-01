@@ -16,7 +16,7 @@ export default {
   'activity.openPage': '페이지 열기',
   'activity.details': '{title}, {who}: {what}',
   'activity.none': '아직 변경이 없습니다',
-  'activity.noneHint': '사람과 AI가 고친 내용이 여기에 모입니다.',
+  'activity.noneHint': '사람과 AI가 수정한 내용이 여기에 모입니다.',
 
   'settings.signIn': '로그인',
   'settings.change': '변경',

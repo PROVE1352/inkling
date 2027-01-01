@@ -32,6 +32,11 @@ export function hoursLeft(expiresAt: string, now: number): number | null {
   return ms <= 0 ? 0 : Math.ceil(ms / 3_600_000)
 }
 
+/** That time in words: hours below two days, whole days from there on, never more than there is left. */
+export function trialTime(hours: number): { key: 'trial.hours' | 'trial.days'; count: number } {
+  return hours < 48 ? { key: 'trial.hours', count: hours } : { key: 'trial.days', count: Math.floor(hours / 24) }
+}
+
 /** The translation key of a trial error the button or a refused action shows, or null for any other code. */
 export function trialErrorKey(code: string): string | null {
   switch (code) {

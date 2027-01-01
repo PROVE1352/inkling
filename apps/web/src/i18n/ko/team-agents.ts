@@ -15,7 +15,7 @@ export default {
   'teamAgents.more': '{count}개 더 보기',
   'teamAgents.agentsOf': 'AI {count}개',
   'teamAgents.connectionsOf': '연결 {count}개',
-  'teamAgents.recent': '최근에 고친 글',
+  'teamAgents.recent': '최근에 수정한 글',
   'teamAgents.resting': '지금 맡은 일이 없는 AI: {names}',
   'teamAgents.actions': '{title} 메뉴',
   'teamAgents.hiddenPage': '열 수 없는 페이지',
@@ -60,7 +60,7 @@ export default {
   'rowClaim.by': '맡은 AI',
   'rowClaim.agent': 'AI 에이전트',
   'rowClaim.of': '{name}님의 AI',
-  'rowClaim.free': '작업 중이라는 표시입니다. 사람은 언제든 고칠 수 있습니다.',
+  'rowClaim.free': '작업 중이라는 표시입니다. 사람은 언제든 수정할 수 있습니다.',
   'rowClaim.stopped': '끝내지 않고 멈췄습니다. 하던 일이 남아 있을 수 있습니다.',
   'questions.onRow': '답을 기다리는 AI의 질문 {count}개',
 }

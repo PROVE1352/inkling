@@ -372,6 +372,8 @@ export interface EditBudget {
 export const REPLACE_BUDGET: Readonly<EditBudget> = { textOps: 2_000, diffWork: 40_000_000 }
 /** A pair whose two content nodes hold more characters than this together is never diffed. */
 const INLINE_MAX_TOKENS = 200_000
+/** Nor one where a single insertion changes its marks more often than this: Yjs walks to the place again for each (docs/adr/3231-*). */
+const INSERT_MAX_RUNS = 2_000
 let budgetOverride: EditBudget | null = null
 /**
  * A replace whose old and new blocks hold at most this many characters together has no budget: its
@@ -549,7 +551,11 @@ function planInline(oldContent: Y.XmlElement, newContent: Y.XmlElement, budget: 
   // Backwards; at equal positions deletions/formats of token `pos` before insertions in gap `pos`.
   edits.sort((x, y) => y.pos - x.pos || (x.kind === 'ins' ? 1 : 0) - (y.kind === 'ins' ? 1 : 0))
   let textOps = 0
-  for (const e of edits) textOps += e.kind === 'ins' ? insertRuns(e.toks) : 1
+  for (const e of edits) {
+    const n = e.kind === 'ins' ? insertRuns(e.toks) : 1
+    if (budget && n > INSERT_MAX_RUNS) return null
+    textOps += n
+  }
   if (budget) {
     if (textOps > budget.textOps) return null
     budget.textOps -= textOps

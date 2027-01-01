@@ -1,4 +1,5 @@
 import { ServerBlockNoteEditor } from '@blocknote/server-util'
+import { wellFormed } from '../wellFormed'
 import { serverSchema } from './serverSchema'
 
 /**
@@ -44,12 +45,31 @@ function installMemoryStorage(ed: ServerBlockNoteEditor): void {
   }
 }
 
+/**
+ * Half of a surrogate pair (what a cut emoji leaves) becomes U+FFFD before anything is parsed. parse5 7 counts two lone low halves in a row
+ * as a code point that does not exist and throws (GHSA-wp8c-jm64-5g84): saving such a text answered 500. Every parser the server
+ * has goes through this editor or its window: Markdown, HTML, and the DOMParser of clipped pages (clip/extract.ts).
+ */
+function parseWellFormed(ed: ServerBlockNoteEditor): void {
+  const whole = (obj: Record<string, unknown>, name: string) => {
+    const parse = obj[name] as (text: string, ...rest: unknown[]) => unknown
+    obj[name] = function (this: unknown, text: string, ...rest: unknown[]) {
+      return parse.call(this, wellFormed(text), ...rest)
+    }
+  }
+  const own = ed as unknown as Record<string, unknown> & { jsdom: { window: { DOMParser: { prototype: Record<string, unknown> } } } }
+  whole(own, 'tryParseMarkdownToBlocks')
+  whole(own, 'tryParseHTMLToBlocks')
+  whole(own.jsdom.window.DOMParser.prototype, 'parseFromString')
+}
+
 export function getServerEditor(): ServerBlockNoteEditor {
   if (!editor) {
     // serverSchema is untyped here (core's types are not resolvable from this package, see serverSchema.ts)
     type Options = Parameters<typeof ServerBlockNoteEditor.create>[0]
     editor = ServerBlockNoteEditor.create({ schema: serverSchema } as unknown as Options) as unknown as ServerBlockNoteEditor
     installMemoryStorage(editor)
+    parseWellFormed(editor)
   }
   return editor
 }

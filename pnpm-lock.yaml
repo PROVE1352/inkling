@@ -8,7 +8,7 @@ overrides:
   prosemirror-view: 1.42.4
 
 patchedDependencies:
-  '@blocknote/core@0.51.4': dc554d35584e4620232a869a1097a7cf4104bc8da0a5d950d41ae99cd9831f3c
+  '@blocknote/core@0.51.4': afded6760d9475b4ea35311d2119c36c1dd385b89ce4ea6c7109986de307816a
   postgres@3.4.9: b85c43f5577ccd67b001c9bb0b09c5a6857d70151d17199781c9048d7834f1f4
   prosemirror-view@1.42.4: 188fb345e205b273f6ab41549fa793a06708955213d4540516ef2326f9eb24a2
 
@@ -125,10 +125,10 @@ importers:
     dependencies:
       '@blocknote/code-block':
         specifier: 0.51.4
-        version: 0.51.4(@blocknote/core@0.51.4(patch_hash=dc554d35584e4620232a869a1097a7cf4104bc8da0a5d950d41ae99cd9831f3c)(@types/hast@3.0.5))
+        version: 0.51.4(@blocknote/core@0.51.4(patch_hash=afded6760d9475b4ea35311d2119c36c1dd385b89ce4ea6c7109986de307816a)(@types/hast@3.0.5))
       '@blocknote/core':
         specifier: 0.51.4
-        version: 0.51.4(patch_hash=dc554d35584e4620232a869a1097a7cf4104bc8da0a5d950d41ae99cd9831f3c)(@types/hast@3.0.5)
+        version: 0.51.4(patch_hash=afded6760d9475b4ea35311d2119c36c1dd385b89ce4ea6c7109986de307816a)(@types/hast@3.0.5)
       '@blocknote/mantine':
         specifier: 0.51.4
         version: 0.51.4(@floating-ui/dom@1.7.6)(@mantine/core@9.4.1(@mantine/hooks@9.4.1(react@19.2.7))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@mantine/hooks@9.4.1(react@19.2.7))(@types/hast@3.0.5)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -6189,16 +6189,16 @@ snapshots:
       '@babel/helper-string-parser': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
 
-  '@blocknote/code-block@0.51.4(@blocknote/core@0.51.4(patch_hash=dc554d35584e4620232a869a1097a7cf4104bc8da0a5d950d41ae99cd9831f3c)(@types/hast@3.0.5))':
+  '@blocknote/code-block@0.51.4(@blocknote/core@0.51.4(patch_hash=afded6760d9475b4ea35311d2119c36c1dd385b89ce4ea6c7109986de307816a)(@types/hast@3.0.5))':
     dependencies:
-      '@blocknote/core': 0.51.4(patch_hash=dc554d35584e4620232a869a1097a7cf4104bc8da0a5d950d41ae99cd9831f3c)(@types/hast@3.0.5)
+      '@blocknote/core': 0.51.4(patch_hash=afded6760d9475b4ea35311d2119c36c1dd385b89ce4ea6c7109986de307816a)(@types/hast@3.0.5)
       '@shikijs/core': 4.3.1
       '@shikijs/engine-javascript': 4.3.1
       '@shikijs/langs-precompiled': 4.3.1
       '@shikijs/themes': 4.3.1
       '@shikijs/types': 4.3.1
 
-  '@blocknote/core@0.51.4(patch_hash=dc554d35584e4620232a869a1097a7cf4104bc8da0a5d950d41ae99cd9831f3c)(@types/hast@3.0.5)':
+  '@blocknote/core@0.51.4(patch_hash=afded6760d9475b4ea35311d2119c36c1dd385b89ce4ea6c7109986de307816a)(@types/hast@3.0.5)':
     dependencies:
       '@emoji-mart/data': 1.2.1
       '@handlewithcare/prosemirror-inputrules': 0.1.4(prosemirror-model@1.25.10)(prosemirror-state@1.4.4)(prosemirror-view@1.42.4(patch_hash=188fb345e205b273f6ab41549fa793a06708955213d4540516ef2326f9eb24a2))
@@ -6238,7 +6238,7 @@ snapshots:
 
   '@blocknote/mantine@0.51.4(@floating-ui/dom@1.7.6)(@mantine/core@9.4.1(@mantine/hooks@9.4.1(react@19.2.7))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@mantine/hooks@9.4.1(react@19.2.7))(@types/hast@3.0.5)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
-      '@blocknote/core': 0.51.4(patch_hash=dc554d35584e4620232a869a1097a7cf4104bc8da0a5d950d41ae99cd9831f3c)(@types/hast@3.0.5)
+      '@blocknote/core': 0.51.4(patch_hash=afded6760d9475b4ea35311d2119c36c1dd385b89ce4ea6c7109986de307816a)(@types/hast@3.0.5)
       '@blocknote/react': 0.51.4(@floating-ui/dom@1.7.6)(@types/hast@3.0.5)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@mantine/core': 9.4.1(@mantine/hooks@9.4.1(react@19.2.7))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@mantine/hooks': 9.4.1(react@19.2.7)
@@ -6259,7 +6259,7 @@ snapshots:
 
   '@blocknote/react@0.51.4(@floating-ui/dom@1.7.6)(@types/hast@3.0.5)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
-      '@blocknote/core': 0.51.4(patch_hash=dc554d35584e4620232a869a1097a7cf4104bc8da0a5d950d41ae99cd9831f3c)(@types/hast@3.0.5)
+      '@blocknote/core': 0.51.4(patch_hash=afded6760d9475b4ea35311d2119c36c1dd385b89ce4ea6c7109986de307816a)(@types/hast@3.0.5)
       '@emoji-mart/data': 1.2.1
       '@floating-ui/react': 0.27.19(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@floating-ui/utils': 0.2.11
@@ -6289,7 +6289,7 @@ snapshots:
 
   '@blocknote/server-util@0.51.4(prosemirror-model@1.25.10)(prosemirror-state@1.4.4)(prosemirror-view@1.42.4(patch_hash=188fb345e205b273f6ab41549fa793a06708955213d4540516ef2326f9eb24a2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@8.1.1)':
     dependencies:
-      '@blocknote/core': 0.51.4(patch_hash=dc554d35584e4620232a869a1097a7cf4104bc8da0a5d950d41ae99cd9831f3c)(@types/hast@3.0.5)
+      '@blocknote/core': 0.51.4(patch_hash=afded6760d9475b4ea35311d2119c36c1dd385b89ce4ea6c7109986de307816a)(@types/hast@3.0.5)
       '@blocknote/react': 0.51.4(@floating-ui/dom@1.7.6)(@types/hast@3.0.5)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@tiptap/core': 3.27.3(@tiptap/pm@3.27.3)
       '@tiptap/pm': 3.27.3

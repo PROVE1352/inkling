@@ -166,6 +166,8 @@ accepted except to change its status; a new decision supersedes it.
    calling `editor.getBlock(id)`, which walks the whole document — O(n²) when a large document
    builds its node views. The patch is keyed to the exact version; after a bump pnpm stops
    applying it.
+   It also makes the Markdown reader look up the end of each sign once per text, and limits how deep quotes
+   and HTML may nest (docs/adr/3231-*); `apps/server/src/md/longLines.test.ts` does not end without it.
 2. `apps/web/src/lib/codeBlockOptions.ts` mirrors the language table of `@blocknote/code-block`,
    and `apps/web/src/lib/perf.test.ts` checks it matches verbatim (ADR 0704).
 3. The server converts Yjs documents with the same schema the editor writes; web and server

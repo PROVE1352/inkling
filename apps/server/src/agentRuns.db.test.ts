@@ -237,6 +237,47 @@ describe('[db] runs of agents', { skip: !HAS_DB }, async () => {
       assert.deepEqual(await runsFor(bob), [])
       assert.ok(deep)
     })
+    it('blocked by the agent that asked, and answered since: waits for the agent; what a person or another AI blocked stays blocked', async () => {
+      const b = await board()
+      await add(anns, b, [{ Title: 'Staffing for March', Status: 'In progress' }])
+      const { ids } = await add(anns, b, ['By the agent', 'By a person', 'By another AI', 'Made blocked', 'Open again'].map((Title, i) => ({ Title, Status: i === 3 ? 'Blocked' : 'To do', 'Parent task': 'TASK-1' })))
+      const codex = await agentOf(ann, 'Codex')
+      open.push(codex)
+      const version = async (id: string) => (await good(web(ann, 'GET', `/pages/${id}/row?raw=1`))).row.version
+      const block = async (a: A, id: string) => ok(await a.tool('update_row', { rowId: id, properties: { Status: 'Blocked' }, baseVersion: await version(id) }))
+      const person = (id: string, status: string) => good(web(ann, 'PATCH', `/pages/${id}/props`, { props: { status } }))
+      for (const id of ids) ok(await anns.tool('add_comment', { pageId: id, body: 'Which one?', options: ['a', 'b'] }))
+      await block(anns, ids[0])
+      await person(ids[1], 'blocked')
+      await block(codex, ids[2])
+      await block(anns, ids[4])
+      await drainChangeLog()
+      const now = async () => {
+        const [r] = await runsFor(ann)
+        return { blocked: r.blocked, answered: r.answered ?? 0, rows: r.shown.filter((x) => x.answered).map((x) => x.title).sort() }
+      }
+      assert.deepEqual(await now(), { blocked: 5, answered: 0, rows: [] }, 'nothing is answered yet')
+      const { questions } = await good(web(ann, 'GET', `/threads?workspaceId=${ws}`))
+      for (const q of questions) await good(web(ann, 'POST', `/pages/${q.pageId}/comments`, { threadId: q.threadId, blockId: q.blockId, choice: 0, body: 'a' }))
+      assert.deepEqual(await now(), { blocked: 2, answered: 3, rows: ['By the agent', 'Made blocked', 'Open again'] })
+      assert.equal((await good(web(ann, 'GET', `/pages/${ids[0]}/row?raw=1`))).row.props.status, 'blocked', 'the cell is not written')
+      // the connection is taken away: nobody goes on with it, so a person has to look
+      const grant = (expires: string) => db.execute(sql`UPDATE oauth_grants SET refresh_expires_at = now() + ${expires}::interval WHERE id = ${anns.grantId}`)
+      await grant('-1 minute')
+      assert.deepEqual(await now(), { blocked: 5, answered: 0, rows: [] })
+      await grant('30 days')
+      assert.equal((await now()).answered, 3)
+      // asked once more: a person is waited for again
+      ok(await anns.tool('add_comment', { pageId: ids[4], body: 'And this?', options: ['c', 'd'] }))
+      assert.deepEqual((await now()).rows, ['By the agent', 'Made blocked'])
+      // a person who looks at it and says "blocked" means it; and an agent that says it again after the answer too
+      await person(ids[0], 'todo')
+      await person(ids[0], 'blocked')
+      await person(ids[3], 'todo')
+      await block(anns, ids[3])
+      await drainChangeLog()
+      assert.deepEqual(await now(), { blocked: 5, answered: 0, rows: [] })
+    })
     it('what asks the reader comes first, then what stands still', async () => {
       const b = await board()
       const goals: Record<string, string> = {}

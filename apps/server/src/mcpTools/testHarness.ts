@@ -21,12 +21,14 @@ import { blocksToStateBuffer } from '../md/convert'
 import type { AnyBlock } from '../md/convert'
 import { buildMcpServer } from '../mcp'
 import { sha256 } from '../oauth'
+import { registerJsonBody } from '../jsonBody'
 import { registerRequestLimit } from '../requestLimit'
 import type { ToolCtx } from './core'
 
 /** `rateLimit`: the request limits of index.ts too (most suites run without them). */
 export async function buildTestApp(opts: { rateLimit?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify()
+  registerJsonBody(app)
   await app.register(import('@fastify/cookie'))
   if (opts.rateLimit) {
     await registerRequestLimit(app)

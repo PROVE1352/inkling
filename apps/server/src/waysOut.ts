@@ -194,6 +194,7 @@ export const SOCKET_MESSAGES: Record<string, string> = {
   sections: 'on the page itself, to members',
   suggestions: 'on the page itself',
   votes: 'to people who have just read the database: its id',
+  workspaces: 'to the person: their list of workspaces is another one; nothing else in it, no name and no id (workspaceListNotice.db.test.ts)',
 }
 
 /** Where mail is sent: file → number of calls, and what it says of pages. */

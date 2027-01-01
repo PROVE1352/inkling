@@ -21,6 +21,7 @@ import { badRequest, forbidden, notFound } from '../errors'
 import { idParam } from '../helpers'
 import { isGuestIn } from '../pageGrants'
 import { listingsFor } from '../workspaceListing'
+import { tellOwnWorkspaceList } from '../workspaceListNotice'
 
 /**
  * A person's own workspace list (docs/adr/2300-*, 2301-*, 3171-*): groups, groups inside groups, order, archive.
@@ -45,6 +46,8 @@ function sessionOnly(req: FastifyRequest): void {
 // requireUser as the preHandler itself, so the handler runs inside the request's guest scope
 // (isGuestIn below); the browser-only check follows it.
 const requireSessionUser = [requireUser, async (req: FastifyRequest) => sessionOnly(req)]
+/** What changes the list: the person's other windows are told (docs/adr/3232-*). */
+const changes = { preHandler: requireSessionUser, onSend: tellOwnWorkspaceList }
 
 const groupParams = z.object({ id: z.uuid().toLowerCase() })
 
@@ -136,7 +139,7 @@ export async function registerWorkspaceListingRoutes(app: FastifyInstance): Prom
     return { groups: await listGroups(getUser(req).id) }
   })
 
-  app.post('/me/workspace-groups', { preHandler: requireSessionUser }, async (req) => {
+  app.post('/me/workspace-groups', changes, async (req) => {
     const user = getUser(req)
     const { name, parentId } = createWorkspaceGroupSchema.parse(req.body)
     const group = await changeGroups(user.id, async (tx, groups) => {
@@ -151,7 +154,7 @@ export async function registerWorkspaceListingRoutes(app: FastifyInstance): Prom
     return { group: toGroupDTO(group) }
   })
 
-  app.patch('/me/workspace-groups/:id', { preHandler: requireSessionUser }, async (req) => {
+  app.patch('/me/workspace-groups/:id', changes, async (req) => {
     const user = getUser(req)
     const { id } = groupParams.parse(req.params)
     const body = updateWorkspaceGroupSchema.parse(req.body)
@@ -164,7 +167,7 @@ export async function registerWorkspaceListingRoutes(app: FastifyInstance): Prom
     return { group: toGroupDTO(g) }
   })
 
-  app.delete('/me/workspace-groups/:id', { preHandler: requireSessionUser }, async (req, reply) => {
+  app.delete('/me/workspace-groups/:id', changes, async (req, reply) => {
     const user = getUser(req)
     const { id } = groupParams.parse(req.params)
     await changeGroups(user.id, async (tx, groups) => {
@@ -187,7 +190,7 @@ export async function registerWorkspaceListingRoutes(app: FastifyInstance): Prom
     return reply.code(204).send()
   })
 
-  app.put('/me/workspace-groups/order', { preHandler: requireSessionUser }, async (req) => {
+  app.put('/me/workspace-groups/order', changes, async (req) => {
     const user = getUser(req)
     const { ids, parentId } = workspaceGroupOrderSchema.parse(req.body)
     // listed groups first in the given order, the others there after them as they were
@@ -199,7 +202,7 @@ export async function registerWorkspaceListingRoutes(app: FastifyInstance): Prom
     return { groups: groups.map(toGroupDTO) }
   })
 
-  app.post('/me/workspace-groups/:id/archive', { preHandler: requireSessionUser }, async (req) => {
+  app.post('/me/workspace-groups/:id/archive', changes, async (req) => {
     const user = getUser(req)
     const { id } = groupParams.parse(req.params)
     const { archived } = workspaceGroupArchiveSchema.parse(req.body)
@@ -217,7 +220,7 @@ export async function registerWorkspaceListingRoutes(app: FastifyInstance): Prom
     return { count: rows.length }
   })
 
-  app.patch('/me/workspaces/:id/listing', { preHandler: requireSessionUser }, async (req) => {
+  app.patch('/me/workspaces/:id/listing', changes, async (req) => {
     const user = getUser(req)
     const workspaceId = idParam(req.params)
     const body = workspaceListingPatchSchema.parse(req.body)
@@ -245,7 +248,7 @@ export async function registerWorkspaceListingRoutes(app: FastifyInstance): Prom
     return { listing }
   })
 
-  app.put('/me/workspace-order', { preHandler: requireSessionUser }, async (req, reply) => {
+  app.put('/me/workspace-order', changes, async (req, reply) => {
     const user = getUser(req)
     const { groupId, ids } = workspaceOrderSchema.parse(req.body)
     if (groupId) await ownGroup(groupId, user.id)

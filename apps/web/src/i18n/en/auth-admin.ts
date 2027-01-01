@@ -61,7 +61,7 @@ export default {
   'login.noAccount': 'No account?',
   'login.registerWithKey': 'Sign up with a signup key',
   'login.register': 'Sign up',
-  'login.delegatedHint': 'Have a {name} username? You can sign in with it directly.',
+  'login.delegatedHint': 'You can also sign in directly with your {name} username.',
   // OpenID Connect sign-in (docs/adr/1160-*)
   'login.oidc': 'Sign in with {name}',
   'login.or': 'or',

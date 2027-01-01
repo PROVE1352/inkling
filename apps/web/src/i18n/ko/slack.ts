@@ -66,7 +66,7 @@ export default {
   'slack.unsealed': 'APP_SECRET_KEY가 없어 암호화되지 않은 채 저장됨',
   'slack.unreadable': '저장된 토큰과 서명 비밀을 읽을 수 없습니다(APP_SECRET_KEY가 없거나 바뀌었습니다). 둘 다 다시 넣고 저장하세요.',
   'slack.blocked': '채널 알림이 멈췄습니다: {reason}',
-  'slack.blockedHint': 'Slack 쪽 문제를 고친 뒤 저장하거나 테스트 메시지를 보내면 다시 시작합니다.',
+  'slack.blockedHint': 'Slack 쪽 문제를 해결한 뒤 저장하거나 테스트 메시지를 보내면 다시 시작합니다.',
   'slack.lastSuccess': '마지막 전송',
   'slack.lastError': '마지막 오류',
   'slack.never': '없음',

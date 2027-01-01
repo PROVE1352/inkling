@@ -10,6 +10,7 @@ import { pages, runSeen } from './db/schema'
 import { visibleTo } from './pageDto'
 import { rowClaims } from './rowClaims'
 import { openToAllCond } from './sight'
+import { connectionLiveSql } from './teamAgents'
 
 /**
  * The runs of a workspace (docs/adr/3130-*): goals agents are at work on. A run is no object of its own but a row: one without
@@ -192,6 +193,25 @@ async function questionsOn(ids: string[], viewerId: string): Promise<{ pageId: s
 }
 
 /**
+ * Of these blocked rows, those whose agent got its answer (docs/adr/3230-*): a connection asked on the row and said "blocked", and a person has
+ * answered after that. "Blocked" is a cell, and stays until the agent goes on; only what the screen says of it changes. Whatever a person set to
+ * "blocked", or another connection than the one that asked, stays blocked; and so does a task whose connection is gone, for nobody is there who
+ * goes on. The caller saw the rows and knows that no question is open on them.
+ */
+async function answeredSince(workspaceId: string, rows: { id: string; field: string; value: string }[]): Promise<Set<string>> {
+  if (!rows.length) return new Set()
+  const out = (await db.execute(sql`
+    SELECT b.id FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS b(id uuid, field text, value text)
+     CROSS JOIN LATERAL (SELECT h.kind, h.conn, h.at, h.cells FROM row_changes h
+                          WHERE h.page_id = b.id AND (h.kind = 'added' OR (h.kind = 'cells' AND h.cells ? b.field)) ORDER BY h.id DESC LIMIT 1) l
+     WHERE ${connectionLiveSql(sql`l.conn`, sql`${workspaceId}::uuid`)} AND (l.kind = 'added' OR l.cells -> b.field ->> 1 = b.value)
+       AND EXISTS (SELECT 1 FROM comment_questions q JOIN comments c ON c.id = q.thread_id JOIN comments a ON a.id = q.answer_id
+                    WHERE c.page_id = b.id AND q.connection = l.conn AND a.created_at > l.at)
+  `)) as unknown as { id: string }[]
+  return new Set(out.map((r) => r.id))
+}
+
+/**
  * Closed goals of the viewer's own agents that the viewer has not looked at since they were closed (docs/adr/3163-*). What the viewer closed by
  * hand is known to them. An edit after the closing does not bring a goal back, closing it anew does.
  */
@@ -242,6 +262,14 @@ export async function readRuns(workspaceId: string, user: AuthUser, sinceMs: num
   const claimOf = new Map(claims.map((c) => [c.pageId, c]))
   const askedOn = new Map<string, typeof asked>()
   for (const q of asked) askedOn.set(q.pageId, [...(askedOn.get(q.pageId) ?? []), q])
+  const answered = await answeredSince(
+    workspaceId,
+    runs.flatMap((r) =>
+      r.state === 'done'
+        ? []
+        : [{ row: r.row, state: r.state }, ...r.tasks].filter((x) => x.state === 'blocked' && !askedOn.has(x.row.id)).map((x) => ({ id: x.row.id, field: r.board.def.status.id, value: x.row.status! })),
+    ),
+  )
 
   const list = runs.map((r): TeamRunDTO => {
     const rows = [{ row: r.row, state: r.state }, ...r.tasks]
@@ -250,10 +278,11 @@ export async function readRuns(workspaceId: string, user: AuthUser, sinceMs: num
     const shown = open
       .map((x): TeamRunTaskDTO => {
         const c = x.state === 'done' ? undefined : claimOf.get(x.row.id)
-        return { id: x.row.id, title: x.row.title, state: x.state, questions: askedOn.get(x.row.id)?.length ?? 0, ...(c ? { claim: claimShown(r, c) } : {}) }
+        return { id: x.row.id, title: x.row.title, state: x.state, questions: askedOn.get(x.row.id)?.length ?? 0, ...(answered.has(x.row.id) ? { answered: true as const } : {}), ...(c ? { claim: claimShown(r, c) } : {}) }
       })
       .filter((x) => x.questions || x.state === 'blocked' || x.claim || (x.id !== r.row.id && (x.state === 'doing' || x.state === 'review')))
       .sort((a, b) => urgency(a) - urgency(b))
+    const told = open.filter((x) => answered.has(x.row.id)).length
     return {
       id: r.row.id,
       taskId: taskName(r.board.def, r.row.n!),
@@ -267,13 +296,14 @@ export async function readRuns(workspaceId: string, user: AuthUser, sinceMs: num
       ...(unseen.has(r.row.id) ? { unseen: true as const } : {}),
       tasks: r.tasks.length,
       left: tasksLeft(r),
-      blocked: open.filter((x) => x.state === 'blocked').length,
+      blocked: open.filter((x) => x.state === 'blocked').length - told,
+      ...(told ? { answered: told } : {}),
       stopped: shown.filter((x) => x.claim?.ended).length,
       questions: questions.length,
       asked: questions.filter((q) => q.mine).map((q) => q.threadId),
       lastAt: new Date(r.lastAt).toISOString(),
       shown: shown.slice(0, MAX_SHOWN),
-      ...flowOf(r, askedOn, claimOf),
+      ...flowOf(r, askedOn, claimOf, answered),
     }
   })
   const rank = (r: TeamRunDTO) => (r.asked.length ? 0 : r.questions || r.blocked || r.stopped ? 1 : r.unseen ? 2 : r.done ? 4 : 3)
@@ -287,7 +317,7 @@ function claimShown(r: Run, c: RowClaimDTO): NonNullable<TeamRunTaskDTO['claim']
 }
 
 /** The tasks of a run that come before or after another of it (docs/adr/3175-*). All of them passed `visibleTo`, and a link to one that did not is not there. */
-function flowOf(r: Run, askedOn: Map<string, unknown[]>, claimOf: Map<string, RowClaimDTO>): { flow?: TeamRunFlowTaskDTO[] } {
+function flowOf(r: Run, askedOn: Map<string, unknown[]>, claimOf: Map<string, RowClaimDTO>, answered: ReadonlySet<string>): { flow?: TeamRunFlowTaskDTO[] } {
   const ids = new Set(r.tasks.map((t) => t.row.id))
   const after = new Map(r.tasks.map((t) => [t.row.id, idList(t.row.after).filter((id) => ids.has(id) && id !== t.row.id)]))
   const joined = new Set([...after].flatMap(([id, a]) => (a.length ? [id, ...a] : [])))
@@ -299,9 +329,9 @@ function flowOf(r: Run, askedOn: Map<string, unknown[]>, claimOf: Map<string, Ro
       .map((t) => {
         const claim = t.state === 'done' ? undefined : claimOf.get(t.row.id)
         const questions = askedOn.get(t.row.id)?.length
-        return { id: t.row.id, title: t.row.title, state: t.state, after: after.get(t.row.id)!, ...(t.waitsFor ? { waitsFor: t.waitsFor } : {}), changedAt: new Date(t.row.updatedAt).toISOString(), ...(questions ? { questions } : {}), ...(claim ? { claim: claimShown(r, claim) } : {}) }
+        return { id: t.row.id, title: t.row.title, state: t.state, after: after.get(t.row.id)!, ...(t.waitsFor ? { waitsFor: t.waitsFor } : {}), changedAt: new Date(t.row.updatedAt).toISOString(), ...(questions ? { questions } : {}), ...(answered.has(t.row.id) ? { answered: true as const } : {}), ...(claim ? { claim: claimShown(r, claim) } : {}) }
       }),
   }
 }
 
-const urgency = (t: TeamRunTaskDTO): number => (t.questions ? 0 : t.state === 'blocked' ? 1 : t.claim?.ended ? 2 : t.claim ? 3 : t.state === 'review' ? 5 : 4)
+const urgency = (t: TeamRunTaskDTO): number => (t.questions ? 0 : t.state === 'blocked' && !t.answered ? 1 : t.claim?.ended ? 2 : t.claim ? 3 : t.state === 'review' ? 5 : 4)

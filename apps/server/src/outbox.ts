@@ -6,6 +6,7 @@ import { db } from './db/index'
 import { notAwaited } from './db/txGuard'
 import { env } from './env'
 import { errorMessage, errorText } from './errors'
+import { jsonbText } from './wellFormed'
 
 /**
  * Transactional outbox: scheduling and plumbing (docs/adr/1080-*, 1081-*).
@@ -92,7 +93,7 @@ export function outboxInsertSql(rows: OutboxRow[], when?: SQL): SQL {
   return sql`
       INSERT INTO outbox (topic, origin, dedupe_key, workspace_id, payload, available_at)
       SELECT x.topic, x.origin, x.dedupe_key, x.workspace_id, x.payload, now() + make_interval(secs => x.delay_s)
-        FROM jsonb_to_recordset(${JSON.stringify(data)}::jsonb)
+        FROM jsonb_to_recordset(${jsonbText(data)}::jsonb)
              AS x(topic text, origin text, dedupe_key text, workspace_id uuid, payload jsonb, delay_s float8)
        WHERE ${when ?? sql`true`}
          AND (x.topic <> 'webhook' OR (

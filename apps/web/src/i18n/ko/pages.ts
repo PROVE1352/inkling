@@ -5,7 +5,7 @@ export default {
   'home.emptyTitle': '아직 페이지가 없습니다',
   'home.emptyHint': '새 페이지를 만들면 여기에서 이어 쓸 수 있습니다.',
   'home.newPage': '새 페이지',
-  'home.recent': '최근에 고친 페이지',
+  'home.recent': '최근에 수정한 페이지',
   'home.dueToday': '오늘 마감',
   'home.dueNone': '오늘 마감인 항목이 없습니다.',
   'home.overdue': '지난 마감 {count}개',

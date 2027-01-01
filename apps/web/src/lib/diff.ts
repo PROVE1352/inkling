@@ -39,39 +39,109 @@ export type View = Block | { b: 'skip'; blocks: Block[] }
 const ESCAPED = /\\([!-/:-@[-`{-~])/g
 const plain = (s: string) => s.replace(ESCAPED, '$1').replace(/&#x20;|&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 
-const INLINE = new RegExp(
+/** What a sign opens, where the end is never far: from a picture, a link or code only the beginning. */
+const SIGN = new RegExp(
   [
-    /!\[((?:\\.|[^\]\\])*)\]\(((?:\\.|[^()\s\\]|\([^()\s]*\))*)(?:\s+"[^"]*")?\)/.source, // 1 name, 2 address of a picture
-    /\[((?:\\.|[^\]\\])+)\]\(((?:\\.|[^()\s\\]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)/.source, // 3 text, 4 address of a link
-    '(`+)(.+?)\\5(?!`)', // 6 code
-    /\*\*((?:\\.|[^*\\])+)\*\*/.source, // 7 bold
-    /~~((?:\\.|[^~\\])+)~~/.source, // 8 struck
-    /\*((?:\\.|[^*\s\\])(?:(?:\\.|[^*\\])*(?:\\.|[^*\s\\]))?)\*/.source, // 9 italic
-    /(<br\s*\/?>)/.source, // 10
+    /(!?)\[/.source, // 1
+    '(`+)', // 2 code
+    /\*\*((?:\\.|[^*\\])+)\*\*/.source, // 3 bold
+    /~~((?:\\.|[^~\\])+)~~/.source, // 4 struck
+    /\*((?:\\.|[^*\s\\])(?:(?:\\.|[^*\\])*(?:\\.|[^*\s\\]))?)\*/.source, // 5 italic
+    /(<br\s*\/?>)/.source, // 6
     /\\./.source,
   ].join('|'),
   'gi',
 )
+const IMAGE_ADDRESS = /\(((?:\\.|[^()\s\\]|\([^()\s]*\))*)(?:\s+"[^"]*")?\)/y
+const LINK_ADDRESS = /\(((?:\\.|[^()\s\\]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)/y
 
-/** The inline part of a line of Markdown, without its signs. */
+/** The first `]` from `from` on that is not escaped. */
+function closing(md: string, from: number): number {
+  for (let i = from; i < md.length; i++) {
+    if (md[i] === '\\') i++
+    else if (md[i] === ']') return i
+  }
+  return md.length
+}
+
+/**
+ * Code that opens with the `length` backticks at `at`: as many of them as another run has, or as fit twice into this one. `runs` are all runs of the
+ * line. The same as /(`+)(.+?)\1(?!`)/, which takes seconds for a long line of backticks.
+ */
+function codeAt(md: string, at: number, length: number, runs: { at: number; n: number; longest: number }[]): { s: string; end: number } | null {
+  const own = Math.floor((length - 1) / 2)
+  let next = 0
+  for (let hi = runs.length; next < hi; ) {
+    const mid = (next + hi) >> 1
+    if (runs[mid].at > at) hi = mid
+    else next = mid + 1
+  }
+  const n = Math.max(Math.min(length, runs[next]?.longest ?? 0), own)
+  if (n < 1) return null
+  let end = at + length
+  if (n > own) {
+    while (runs[next].n < n) next++
+    end = runs[next].at + runs[next].n
+  }
+  return { s: md.slice(at + n, end - n), end }
+}
+
+/** The inline part of a line of Markdown, without its signs. Each sign is looked at once, however many of them wait for an end that never comes. */
 export function inlineTokens(md: string, style?: Token['style']): Token[] {
   const out: Token[] = []
   const text = (s: string, st = style) => {
     if (s) out.push({ k: 'text', s: st === 'code' ? s : plain(s), ...(st ? { style: st } : {}) })
   }
   let from = 0
-  for (const m of md.matchAll(INLINE)) {
+  const upTo = (at: number, end: number) => {
+    text(md.slice(from, at))
+    from = end
+  }
+  let close = -1
+  /** The address behind `close`, as of a picture and as of a link. */
+  let address: [RegExpExecArray | null, RegExpExecArray | null] = [null, null]
+  const addressAt = (rule: RegExp, at: number) => {
+    rule.lastIndex = at
+    return rule.exec(md)
+  }
+  let runs: { at: number; n: number; longest: number }[] | undefined
+  const sign = new RegExp(SIGN)
+  for (let m = sign.exec(md); m; m = sign.exec(md)) {
+    const at = m.index
     if (m[0].startsWith('\\')) continue // an escaped sign is text, and nothing starts at it
-    text(md.slice(from, m.index))
-    from = m.index + m[0].length
-    if (m[2] !== undefined) out.push({ k: 'img', s: plain(m[1]), url: plain(m[2]) })
-    else if (m[4] !== undefined) {
-      out.push(...inlineTokens(m[3], style))
-      out.push({ k: 'url', s: plain(m[4]) })
-    } else if (m[6] !== undefined) text(m[6], 'code')
-    else if (m[7] !== undefined) out.push(...inlineTokens(m[7], 'b'))
-    else if (m[8] !== undefined) out.push(...inlineTokens(m[8], 's'))
-    else if (m[9] !== undefined) out.push(...inlineTokens(m[9], 'i'))
+    if (m[1] !== undefined) {
+      const inside = at + m[0].length
+      if (close < inside) {
+        close = closing(md, inside)
+        address = [addressAt(IMAGE_ADDRESS, close + 1), addressAt(LINK_ADDRESS, close + 1)]
+      }
+      const to = address[m[1] ? 0 : 1]
+      if (to && (m[1] || close > inside)) {
+        upTo(at, close + 1 + to[0].length)
+        const s = md.slice(inside, close)
+        if (m[1]) out.push({ k: 'img', s: plain(s), url: plain(to[1]) })
+        else out.push(...inlineTokens(s, style), { k: 'url', s: plain(to[1]) })
+        sign.lastIndex = from
+      } else sign.lastIndex = at + 1
+      continue
+    }
+    if (m[2] !== undefined) {
+      if (!runs) {
+        runs = Array.from(md.matchAll(/`+/g), (r) => ({ at: r.index, n: r[0].length, longest: r[0].length }))
+        for (let i = runs.length - 2; i >= 0; i--) runs[i].longest = Math.max(runs[i].n, runs[i + 1].longest)
+      }
+      const code = codeAt(md, at, m[2].length, runs)
+      if (code) {
+        upTo(at, code.end)
+        text(code.s, 'code')
+        sign.lastIndex = from
+      } else sign.lastIndex = at + 1
+      continue
+    }
+    upTo(at, at + m[0].length)
+    if (m[3] !== undefined) out.push(...inlineTokens(m[3], 'b'))
+    else if (m[4] !== undefined) out.push(...inlineTokens(m[4], 's'))
+    else if (m[5] !== undefined) out.push(...inlineTokens(m[5], 'i'))
     else out.push({ k: 'br', s: '\n' })
   }
   text(md.slice(from))
@@ -217,7 +287,7 @@ function lineOf(t: Mark, s: string, code: boolean): Line {
 }
 
 const shapeOf = ({ kind, level, marker, checked }: Shape): Shape => ({ kind, ...(level !== undefined ? { level } : {}), ...(marker !== undefined ? { marker } : {}), ...(checked !== undefined ? { checked } : {}) })
-const looks = (l: Shape) => `${l.kind}${l.level ?? ''}${l.checked ?? ''}`
+const looks = (l: Shape) => `${l.kind}${l.level ?? ''}${l.checked ?? ''}${l.marker && l.marker !== '•' ? '1' : ''}`
 
 function lineBlocks(lines: Line[]): LineBlock[] {
   const out: LineBlock[] = []
@@ -463,6 +533,26 @@ export function countChanges(blocks: Block[]): { changed: number; added: number;
     }
   }
   return n
+}
+
+/** The blocks of a change that is known by its two texts alone (a part of a suggestion); null when nothing of it would be seen. */
+export function changeBlocks(before: string, after: string): Block[] | null {
+  const lines = (s: string) => (s ? joinTableRows(s).split('\n') : [])
+  const [a, b] = [lines(before), lines(after)]
+  // line by line, so that a table meets the table it was and a paragraph its own
+  const ops = script(a, b, (x, y) => x === y)?.map((o): DiffOpDTO => ({ t: o.t, s: (o.b ?? o.a)! })) ?? [...a.map((s): DiffOpDTO => ({ t: '-', s })), ...b.map((s): DiffOpDTO => ({ t: '+', s }))]
+  const blocks = diffBlocks(ops)
+  const seen = (b: Block) => b.b !== 'line' || b.t !== '~' || b.pieces.some((p) => p.t !== '=')
+  return blocks.some((b) => b.t !== '=' && seen(b)) ? blocks : null
+}
+
+/** What a line of Markdown says, without its signs: for a name in a list. */
+export function plainLine(md: string): string {
+  const cells = TABLE_LINE.test(md) ? tableCells(md) : [md]
+  return cells
+    .map((c) => lineOf('=', c, false).tokens.map((t) => (t.k === 'url' ? '' : t.k === 'br' ? ' ' : t.s)).join(''))
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** The blocks of one text, nothing marked. */

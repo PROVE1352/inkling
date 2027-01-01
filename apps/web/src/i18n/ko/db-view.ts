@@ -18,7 +18,7 @@ export default {
   'dbView.undoKept': '그사이 다른 사람이 바꾼 칸은 그대로 두었습니다.',
   'dbView.undoRowKept': '추가한 뒤에 내용이 바뀐 행이라 그대로 두었습니다.',
   'dbView.rowTrashed': '행을 휴지통으로 옮겼습니다.',
-  'dbView.rowBack': '행을 되돌려 놓았습니다.',
+  'dbView.rowBack': '행을 되돌렸습니다.',
   'dbView.rowBeside': '행',
   'dbView.openRowPage': '전체 화면으로 열기',
 } as const

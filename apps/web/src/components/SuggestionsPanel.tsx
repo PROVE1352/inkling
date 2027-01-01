@@ -3,11 +3,12 @@ import type { SuggestionDTO, SuggestionHunkDTO, SuggestionMergeDTO } from '@inkl
 import { ApiError } from '../api'
 import { useT } from '../i18n'
 import type { TKey } from '../i18n'
+import { plainLine } from '../lib/diff'
 import { relativeTime } from '../lib/time'
 import { toast } from '../lib/toast'
 import { DECIDE_BAR } from './ui/decide'
 import { useDecideSuggestion, usePageSuggestionHistory, usePageSuggestions } from '../suggestionsApi'
-import { DiffView } from './DiffView'
+import { ChangeView, DiffView, MarkdownText } from './DiffView'
 import { Modal } from './Modal'
 import { Spinner } from './Spinner'
 import { EditIcon } from './Icons'
@@ -378,27 +379,7 @@ function HunkItem({
   onToggle: (id: number, on: boolean) => void
   t: ReturnType<typeof useT>
 }) {
-  const lines = (text: string, tone: 'del' | 'add' | 'now') =>
-    text
-      ? text.split('\n').map((l, i) =>
-          l === '' ? (
-            <div key={i} className="h-1.5" aria-hidden />
-          ) : (
-          <div
-            key={i}
-            className={`whitespace-pre-wrap break-words px-2.5 ${
-              tone === 'del'
-                ? 'bg-red-500/10 text-red-700 line-through decoration-red-400/60 dark:text-red-300'
-                : tone === 'add'
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-amber-500/10 text-amber-800 dark:text-amber-200'
-            }`}
-          >
-            {l}
-          </div>
-          ),
-        )
-      : null
+  const context = h.context ? plainLine(h.context) : ''
   return (
     <li
       data-testid="suggestion-hunk"
@@ -414,21 +395,20 @@ function HunkItem({
           aria-label={t('suggestions.hunkLabel', { n })}
         />
         <span className="font-medium text-ink">{t('suggestions.hunkLabel', { n })}</span>
-        {h.context && <span className="min-w-0 flex-1 truncate text-sub">· {h.context}</span>}
+        {context && <span className="min-w-0 flex-1 truncate text-sub">· {context}</span>}
         {h.same ? (
           <span className="ml-auto shrink-0 text-sub">{t('suggestions.hunkSame')}</span>
         ) : h.conflict ? (
           <span className="ml-auto shrink-0 rounded bg-amber-500/15 px-1.5 text-amber-700 dark:text-amber-300">{t('suggestions.hunkConflict')}</span>
         ) : null}
       </label>
-      <div className="pb-1 leading-relaxed">
-        {lines(h.before, 'del')}
-        {lines(h.after, 'add')}
+      <div className="px-1 pb-1.5">
+        <ChangeView before={h.before} after={h.after} />
       </div>
       {h.conflict && h.ours !== null && (
-        <div>
-          <div className="px-2 pt-1 text-xs text-amber-700 dark:text-amber-300">{t('suggestions.hunkNow')}</div>
-          <div className="pb-1 leading-relaxed">{lines(h.ours, 'now')}</div>
+        <div className="bg-amber-500/10 px-1 pb-1.5">
+          <div className="px-2 py-1 text-xs text-amber-700 dark:text-amber-300">{t('suggestions.hunkNow')}</div>
+          {h.ours ? <MarkdownText text={h.ours} /> : <p className="px-2 text-xs text-sub">{t('diff.empty')}</p>}
         </div>
       )}
     </li>

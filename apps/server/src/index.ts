@@ -32,6 +32,7 @@ import { env, mailEnabled } from './env'
 import { databaseBootWarning } from './status/evaluate'
 import { AppError, installLogSafeConsole, lockTimeoutError, logSafeError } from './errors'
 import { registerApiCachePolicy, staticCacheControl } from './httpCache'
+import { registerJsonBody } from './jsonBody'
 import { guardHook, initGuard } from './guard'
 import { registerMcpRoutes } from './mcp'
 import { registerAdminRoutes } from './routes/admin'
@@ -418,23 +419,7 @@ async function main(): Promise<void> {
   })
   appRef = app
 
-  // Allow POST/DELETE without a body (logout, invite code regeneration, snapshot restore...).
-  // The web fetch wrapper always sets Content-Type: application/json, and the default JSON parser
-  // rejects an empty body with FST_ERR_CTP_EMPTY_JSON_BODY, causing a 500 → empty body = undefined.
-  app.addContentTypeParser(
-    'application/json',
-    { parseAs: 'string' },
-    (_req, body, done) => {
-      const raw = body as string
-      if (!raw || raw.trim() === '') return done(null, undefined)
-      try {
-        done(null, JSON.parse(raw))
-      } catch (err) {
-        ;(err as { statusCode?: number }).statusCode = 400
-        done(err as Error, undefined)
-      }
-    },
-  )
+  registerJsonBody(app)
 
   // 4) Plugins
   await app.register(import('@fastify/cookie'))

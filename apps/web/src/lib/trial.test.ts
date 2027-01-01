@@ -2,7 +2,7 @@
 // (a quick click must not get 400 SIGNUP_CHECK_FAILED), the badge's hours, the error keys, the landing.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { hoursLeft, TRIAL_MIN_FORM_MS, trialDelayMs, trialErrorKey, trialFormMs, trialLandingPath } from './trial'
+import { hoursLeft, TRIAL_MIN_FORM_MS, trialDelayMs, trialErrorKey, trialFormMs, trialLandingPath, trialTime } from './trial'
 
 describe('trial button: waiting for the bot check', () => {
   it('a click before 2 s waits for the rest; after it, at once', () => {
@@ -41,6 +41,7 @@ describe('trial badge: hours left', () => {
     assert.equal(hoursLeft('2026-11-24T12:00:00Z', now), 0)
     assert.equal(hoursLeft('2026-11-24T10:00:00Z', now), 0)
     assert.equal(hoursLeft('not a date', now), null)
+    assert.deepEqual([0, 1, 24, 47, 48, 71, 168, 719, 720].map((h) => Object.values(trialTime(h)).join(' ')), ['trial.hours 0', 'trial.hours 1', 'trial.hours 24', 'trial.hours 47', 'trial.days 2', 'trial.days 2', 'trial.days 7', 'trial.days 29', 'trial.days 30'])
   })
 })
 

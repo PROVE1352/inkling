@@ -65,7 +65,8 @@ export default {
   'login.register': '가입하기',
   'login.delegatedHint': '{name} 아이디가 있다면 그 아이디로 바로 로그인할 수 있습니다.',
   // OpenID Connect 로그인 (docs/adr/1160-*)
-  'login.oidc': '{name}로 로그인',
+  // no particle after a name the server chose: which one is right depends on how the name ends
+  'login.oidc': '{name} 로그인',
   'login.or': '또는',
   'oidc.error.OIDC_DISABLED': '이 서버에는 통합 로그인이 설정되어 있지 않습니다.',
   'oidc.error.OIDC_STATE_INVALID': '로그인 시간이 지났거나 다른 브라우저에서 시작한 로그인입니다. 다시 시도해 주세요.',
@@ -150,7 +151,7 @@ export default {
   'reset.note': '관리자에게 남길 말 (선택)',
   'reset.notePlaceholder': '누구인지, 연락받을 방법(다른 이메일·메신저 등)',
   'reset.sendRequest': '초기화 요청 보내기',
-  'reset.delegatedHint': '{name}으로 로그인하는 계정의 비밀번호는 그 서비스에서 바꿔야 합니다.',
+  'reset.delegatedHint': '{name} 아이디로 로그인하는 계정의 비밀번호는 그 서비스에서 바꿔야 합니다.',
 
   // verify email
   'verify.noToken': '링크에 인증 토큰이 없습니다.',
@@ -207,7 +208,7 @@ export default {
   'oauth.denied': '거부했습니다.',
   'oauth.returning': '앱으로 돌아가는 중… 이 창은 닫아도 됩니다.',
   'oauth.requestSuffix': ' 앱이 내 Inkling 노트에 접근하려고 합니다.',
-  'oauth.scopeRead': '내가 멤버인 워크스페이스의 페이지를 읽고, 검색하고, 만들고, 고칠 수 있습니다.',
+  'oauth.scopeRead': '내가 멤버인 워크스페이스의 페이지를 읽고, 검색하고, 만들고, 수정할 수 있습니다.',
   'oauth.scopePrivate': '내 개인 페이지도 포함됩니다. 다른 사람의 개인 페이지는 볼 수 없습니다.',
   'oauth.scopeTrash': '페이지를 휴지통으로 옮길 수 있지만 영구 삭제는 할 수 없습니다.',
   'oauth.scopeRevoke': '언제든 명령 팔레트의 “MCP 연결 관리”에서 연결을 끊을 수 있습니다.',
@@ -238,7 +239,7 @@ export default {
 
   // settings
   'settings.account': '계정',
-  'settings.delegatedAccount': '{name}으로 로그인한 계정입니다.',
+  'settings.delegatedAccount': '{name} 아이디로 로그인한 계정입니다.',
   'settings.emailVerified': '이메일 인증됨',
   'settings.emailNotVerified': '이메일 인증이 아직 안 됐습니다.',
   'settings.verifySent': '인증 메일을 보냈습니다. 메일함을 확인해 주세요.',
@@ -246,7 +247,7 @@ export default {
   'settings.logins': '로그인 수단',
   'settings.loginLinked': '{date}에 연결함',
   'settings.loginConnect': '{name} 연결',
-  'settings.loginConnectHint': '연결하면 {name}로도 로그인할 수 있습니다.',
+  'settings.loginConnectHint': '연결하면 {name} 로그인도 쓸 수 있습니다.',
   'settings.loginConnectAsk': '비밀번호를 입력하면 {name} 연결을 시작합니다. 연결한 뒤에는 그 서비스에 로그인한 사람이 비밀번호 없이 이 계정을 열 수 있습니다.',
   'settings.loginContinue': '계속',
   'settings.loginLastUsed': '마지막 사용 {date}',
@@ -256,7 +257,7 @@ export default {
   'settings.loginDisconnectAsk': '앞으로 {name} 계정으로는 로그인할 수 없습니다. 이 브라우저를 뺀 다른 브라우저는 로그아웃됩니다.',
   'settings.loginDisconnectUnknown': '직접 연결한 것이 아니라면 끊은 뒤에 비밀번호도 바꿔 주세요. 그러면 토큰과 연결된 앱도 모두 끊깁니다.',
   'settings.slackLinked': '{date}에 연결함. 이 Slack 계정은 내가 볼 수 있는 노트에서 검색합니다.',
-  'settings.slackByEmail': 'Slack에서 확인한 이메일 주소가 같아 {date}에 저절로 연결됐습니다. 내가 볼 수 있는 노트에서 검색합니다.',
+  'settings.slackByEmail': 'Slack에서 확인한 이메일 주소가 같아 {date}에 자동으로 연결됐습니다. 내가 볼 수 있는 노트에서 검색합니다.',
   'settings.slackDisconnectAsk': '‘{name}’에 연결한 Slack 명령이 더는 내 노트로 답하지 않습니다.',
   'settings.currentPassword': '현재 비밀번호',
   'settings.newPassword': '새 비밀번호',
@@ -478,7 +479,7 @@ export default {
   // admin
   'admin.title': '관리자',
   'admin.intro': '가입 키를 발급하면 그 키로 잉클링 전용 계정을 만들 수 있습니다.',
-  'admin.introDelegated': '{name}으로 들어온 사용자는 비밀번호가 외부에 있어 여기서 초기화할 수 없습니다.',
+  'admin.introDelegated': '{name} 아이디로 들어온 사용자는 비밀번호가 외부에 있어 여기서 초기화할 수 없습니다.',
   'admin.soleOwnerTitle': '탈퇴시킬 수 없습니다',
   'admin.soleOwnerBody':
     '{name}({email}) 님이 유일한 소유자인 워크스페이스가 있습니다. 탈퇴시키면 아무도 이 워크스페이스의 멤버·공개 링크를 관리할 수 없게 됩니다.',
@@ -502,7 +503,7 @@ export default {
   'admin.tempPasswordHint': '이 비밀번호로 로그인한 뒤 설정에서 바꾸도록 안내하세요.',
   'admin.issuedOnce': '이 창을 닫으면 다시 볼 수 없습니다. 그 사람의 기존 로그인은 모두 끊겼습니다.',
   'admin.disconnected': '이 계정에서 연결을 끊은 로그인 서비스: {names}. 본인이 설정 › 계정에서 다시 연결할 수 있습니다.',
-  'admin.onlyAdminKey': '지금 관리자는 한 명뿐입니다. 가입할 때 쓴 키({key})로 비밀번호를 계속 재설정할 수 있고, 이 키는 저절로 끝나지 않습니다. 다른 사람이 봤을 수 있다면 회수해 주세요.',
+  'admin.onlyAdminKey': '지금 관리자는 한 명뿐입니다. 가입할 때 쓴 키({key})로 비밀번호를 계속 재설정할 수 있고, 이 키는 자동으로 만료되지 않습니다. 다른 사람이 봤을 수 있다면 회수해 주세요.',
   'admin.onlyAdminKeyMail': '회수한 뒤 비밀번호를 잊으면 메일로 재설정합니다.',
   'admin.onlyAdminKeyServer': '회수한 뒤 비밀번호를 잊으면 서버에서만 재설정할 수 있습니다(reset-password.sh).',
   'admin.onlyAdminKeyRevoke': '내 키 회수',

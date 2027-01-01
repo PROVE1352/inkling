@@ -12,6 +12,7 @@ export function Group({
   children,
   testId,
   className = '',
+  spread,
 }: {
   title?: ReactNode
   count?: number
@@ -22,10 +23,12 @@ export function Group({
   children: ReactNode
   testId?: string
   className?: string
+  /** On a screen with `spread` (Screen.tsx): the width in px that what is inside needs; the window gives what it has. */
+  spread?: number
 }) {
   const id = useId()
   return (
-    <section data-testid={testId} data-group={typeof title === 'string' ? title : ''} aria-labelledby={title ? id : undefined} className={className}>
+    <section style={spread ? { maxWidth: `max(var(--nd-column), ${spread}px)` } : undefined} data-testid={testId} data-group={typeof title === 'string' ? title : ''} aria-labelledby={title ? id : undefined} className={className}>
       {title && (
         <div className="nd-label mb-0.5">
           <h2 id={id} className={`flex min-w-0 items-center gap-1.5 ${tone === 'late' ? 'text-red-600' : ''}`}>

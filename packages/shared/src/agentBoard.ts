@@ -66,6 +66,7 @@ export interface TeamRunFlowTaskDTO {
   waitsFor?: number
   changedAt: string
   questions?: number
+  answered?: true
   claim?: TeamRunTaskDTO['claim']
 }
 
@@ -75,6 +76,8 @@ export interface TeamRunTaskDTO {
   title: string
   state: TaskState
   questions: number
+  /** Blocked by the agent that asked, answered since (docs/adr/3230-*): it waits for the agent, for no person. Not among `blocked`. */
+  answered?: true
   /** Who has it in hand (a claim on the row, docs/adr/3080-*). */
   claim?: { client?: string; person?: string; agent?: string; run?: boolean; expiresAt: string; ended: boolean }
 }
@@ -102,6 +105,8 @@ export interface TeamRunDTO {
   tasks: number
   left: number
   blocked: number
+  /** Tasks that still say "blocked" though the question of the agent was answered; absent when none. */
+  answered?: number
   /** Tasks whose claim ran out before they were done. */
   stopped: number
   /** Open questions on the goal and its tasks. */

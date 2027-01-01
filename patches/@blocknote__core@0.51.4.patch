@@ -24,6 +24,556 @@ index 5279c17..2a37a43 100644
  	if (o.type !== r) throw Error("Block type does not match");
  	return o;
  }
+diff --git a/dist/extensions-Co4y7P63.js b/dist/extensions-Co4y7P63.js
+index 3ab79ac..cbc7f0c 100644
+--- a/dist/extensions-Co4y7P63.js
++++ b/dist/extensions-Co4y7P63.js
+@@ -55,7 +55,7 @@
+ 		let t = r.serializeFragment(y.from([e]), i);
+ 		o.appendChild(t);
+ 	}
+-	return o.childNodes.length === 1 && o.firstChild?.nodeType === 1 && Le(o.firstChild), o;
++	return o.firstChild !== null && o.firstChild === o.lastChild && o.firstChild.nodeType === 1 && Le(o.firstChild), o;
+ }
+ function ze(e, t, n, r, i, a, o, s) {
+ 	let c = s?.document ?? document, l = t.pmSchema.nodes.blockContainer, u = n.props || {};
+diff --git a/dist/src-Bcud0PIg.js b/dist/src-Bcud0PIg.js
+index 0db1393..1fc34e9 100644
+--- a/dist/src-Bcud0PIg.js
++++ b/dist/src-Bcud0PIg.js
+@@ -609,13 +609,12 @@
+ }
+ function an(e) {
+ 	let t = new Set(["PRE", "CODE"]), n = e.ownerDocument.createTreeWalker(e, 4, { acceptNode(n) {
+-		let r = n.parentElement;
+-		for (; r && r !== e;) {
+-			if (t.has(r.tagName)) return 2;
+-			r = r.parentElement;
+-		}
+-		return 1;
+-	} }), r = [], i;
++		let r = n.parentElement, i = [];
++		for (; r && r !== e && !a.has(r);) i.push(r), r = r.parentElement;
++		let o = a.get(r) ?? !1;
++		for (let e of i.reverse()) a.set(e, o ||= t.has(e.tagName));
++		return o ? 2 : 1;
++	} }), r = [], a = /* @__PURE__ */ new Map(), i; // inkling patch: whether an element is in code, told once
+ 	for (; i = n.nextNode();) r.push(i);
+ 	for (let e of r) e.nodeValue && /[\r\n]/.test(e.nodeValue) && (e.nodeValue = e.nodeValue.replace(/[ \t\r\n\f]+/g, " "));
+ }
+@@ -624,8 +623,129 @@
+ }
+ //#endregion
+ //#region src/api/parsers/html/parseHTML.ts
++// inkling patch (docs/adr/3231-*): deeper than any page is written, what is left is text
++var MAX_DEPTH = 1e3, MAX_NESTED = 100, MAX_WORK = 1e6;
++var SPECIAL = /^(address|applet|article|aside|blockquote|button|caption|center|colgroup|d[dlt]|details|dir|div|fieldset|figcaption|figure|footer|form|h[1-6]|header|hgroup|iframe|li|listing|main|marquee|menu|nav|noembed|noframes|noscript|object|[ou]l|p|plaintext|pre|script|section|select|style|summary|t(able|body|d|emplate|extarea|foot|h|head|itle|r)|xmp)$/;
++var FORMAT = /^(a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)$/, RAW = /^(iframe|noembed|noframes|script|style|textarea|title|xmp)$/;
++var NO_END = /^(area|base|basefont|bgsound|body|br|col|embed|frame|frameset|head|hr|html|image|img|input|keygen|link|meta|param|source|track|wbr)$/;
++/** What an open `<p>` ends at, and what an element cannot reach out of to end another. */
++var ENDS_P = /^(address|article|aside|blockquote|center|d[dlt]|details|dialog|dir|div|fieldset|figcaption|figure|footer|form|h[1-6]|header|hgroup|li|listing|main|menu|nav|[ou]l|p|plaintext|pre|search|section|summary|table|xmp)$/;
++var SCOPE = /^(applet|caption|foreignobject|marquee|object|t(able|d|emplate|h))$/, FOREIGN = /^(svg|math)$/, HTML_IN = /^(annotation-xml|desc|foreignobject|m[inos]|mtext|title)$/;
++var LEAVES_FOREIGN = /^(b|big|blockquote|body|br|center|code|d[dlt]|div|em|embed|h[1-6]|head|hr|i|img|li|listing|menu|meta|nobr|[ou]l|p|pre|ruby|s|small|span|strike|strong|sub|sup|table|tt|u|var)$/;
++/** Where the tag ends whose name ends at `t`, by the rules for attributes (a `>` in quotes is not it), and whether it ends with `/>`. */
++function tagEnd(e, t) {
++	let n = /[\s/]*[^\s/>][^\s/>=]*(?:\s*=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s"'>][^\s>]*|(?=>)))?/y;
++	for (n.lastIndex = t; n.test(e);) t = n.lastIndex;
++	let r = t;
++	for (; /[\s/]/.test(e[t] ?? "");) t++;
++	return e[t] === ">" ? [t, t > r && e[t - 1] === "/"] : [-1];
++}
++/**
++ * The same HTML; tags that open inside of MAX_DEPTH others, or quotes inside of MAX_NESTED, are written as text. Each node put into the
++ * document costs as much as it is deep: past MAX_WORK no more are made inside of MAX_NESTED elements. Which elements are
++ * open is told as a browser tells it: an `<a>`, a `<p>` or an `<li>` without its end is over where the next one begins.
++ */
++function shallow(e) {
++	let t = [], n = 0, r = 0, i = "", a = 0, w = 0, o = /<(?:(!--)|([!?]|\/[^a-zA-Z>])|(\/?)([a-zA-Z][^\s/>]*))/g, s = (e) => {
++		for (; t.length > e;) t.pop() === "blockquote" && n--;
++	}, c = (e, n) => {
++		for (let r = t.length - 1; r >= 0; r--) {
++			if (e.test(t[r])) return r;
++			if (n.test(t[r])) break;
++		}
++		return -1;
++	}, l = (e, t) => {
++		let n = c(e, t);
++		n >= 0 && s(n);
++	}, u = () => {
++		if (!t.includes("svg") && !t.includes("math")) return !1;
++		let e = c(FOREIGN, HTML_IN);
++		return e >= 0 && FOREIGN.test(t[e]);
++	};
++	/** A formatting element ends: a block in it stays open, and so do the others that were opened in it. */
++	let leave = (e) => {
++		let n = t.splice(e);
++		for (let s = n.some((e) => SPECIAL.test(e)), i = 1; i < n.length; i++) (s || FORMAT.test(n[i])) && t.push(n[i]);
++	};
++	let text = (n, r) => {
++		i += e.slice(a, n) + e.slice(n, r).replace(/</g, "&lt;"), a = r;
++	};
++	for (let d; d = o.exec(e);) {
++		let f = o.lastIndex, full = t.length > MAX_NESTED && (w += t.length) > MAX_WORK;
++		if (d[1]) {
++			let t = /^-?>/.exec(e.substring(f, f + 2)), n = t ? null : /--!?>/g;
++			if (n && (n.lastIndex = f, !n.test(e))) break;
++			o.lastIndex = t ? f + t[0].length : n.lastIndex, full && text(d.index, o.lastIndex);
++			continue;
++		}
++		let [p, self] = d[2] ? [e.indexOf(">", f)] : tagEnd(e, f);
++		if (p < 0) break;
++		if (o.lastIndex = p + 1, d[2]) {
++			full && text(d.index, p + 1);
++			continue;
++		}
++		let m = d[4].toLowerCase(), h = d[3] !== "";
++		if (h ? r > 0 : full || !NO_END.test(m) && (t.length >= MAX_DEPTH || m === "blockquote" && n >= MAX_NESTED)) {
++			NO_END.test(m) || (r += h ? -1 : 1), text(d.index, p + 1);
++			continue;
++		}
++		let g = (!h || /^(br|p)$/.test(m)) && u();
++		if (g && (h || LEAVES_FOREIGN.test(m))) {
++			for (; g;) s(c(FOREIGN, HTML_IN)), g = u();
++		}
++		if (h) {
++			if (FORMAT.test(m)) {
++				let e = t.lastIndexOf(m);
++				e >= 0 && leave(e);
++			} else if (/^h[1-6]$/.test(m)) l(/^h[1-6]$/, SCOPE);
++			else {
++				let e = t.lastIndexOf(m);
++				if (e >= 0 && !t.slice(e + 1).some((e) => m === "table" ? !1 : /^t(body|d|foot|h|head|r)$/.test(m) ? e === "table" : SPECIAL.test(m) ? SCOPE.test(e) || m === "li" && /^[ou]l$/.test(e) || m === "p" && e === "button" : SPECIAL.test(e))) s(e);
++			}
++			continue;
++		}
++		if (!g) {
++			if (NO_END.test(m)) continue;
++			if (ENDS_P.test(m)) {
++				m === "li" ? t.includes("li") && l(/^li$/, LIST_HOLDS) : /^d[dt]$/.test(m) && (t.includes("dt") || t.includes("dd")) && l(/^d[dt]$/, LIST_HOLDS);
++				let e = t.includes("p") ? c(/^p$/, P_SCOPE) : -1;
++				e >= 0 && s(e), m === "table" && t.includes(m) && t[c(/^(caption|t(able|d|h))$/, /^template$/)] === "table" && s(t.lastIndexOf("table")), /^h/.test(m) && /^h[1-6]$/.test(t.at(-1)) && /^h[1-6]$/.test(m) && s(t.length - 1);
++			} else if (m === "a" || m === "nobr") {
++				let e = t.includes(m) ? c(m === "a" ? /^a$/ : /^nobr$/, SCOPE) : -1;
++				e >= 0 && leave(e);
++			} else if (m === "button") {
++				let e = t.includes(m) ? c(/^button$/, SCOPE) : -1;
++				if (e >= 0) {
++					let n = t.slice(e + 1).filter((e) => FORMAT.test(e));
++					s(e), t.push(...n);
++				}
++			} else if (/^r(b|p|t|tc)$/.test(m)) for (; t.includes("ruby") && /^r[bpt]$/.test(t.at(-1));) s(t.length - 1);
++			else if (/^(caption|colgroup|t(body|d|foot|h|head|r))$/.test(m)) {
++				let e = t.lastIndexOf("table");
++				if (e < 0) continue;
++				l(m === "td" || m === "th" ? /^t[dh]$/ : m === "tr" ? /^(tr|caption|colgroup)$/ : /^(caption|colgroup|t(body|foot|head))$/, /^table$/);
++				/^t[dhr]$/.test(m) && t.at(-1) === "table" && t.push("tbody"), /^t[dh]$/.test(m) && /^t(body|foot|head)$/.test(t.at(-1)) && t.push("tr");
++			} else if (/^(option|optgroup)$/.test(m)) t.includes("select") ? l(m === "option" ? /^option$/ : /^optgroup$/, /^select$/) : t.at(-1) === "option" && s(t.length - 1);
++			else if (m === "select" && t.includes("select")) {
++				s(t.lastIndexOf("select"));
++				continue;
++			}
++			if (m === "form" && t.includes("form")) continue;
++			if (RAW.test(m)) {
++				let t = RegExp(`</${m}(?=[\\s/>])`, "gi");
++				if (t.lastIndex = p + 1, !t.test(e)) break;
++				o.lastIndex = t.lastIndex;
++				continue;
++			}
++		}
++		if (self && (g || FOREIGN.test(m))) continue;
++		m === "blockquote" && n++, t.push(m);
++	}
++	return i + e.slice(a);
++}
++var LIST_HOLDS = RegExp(SPECIAL.source.replace("address|", "").replace("|div|", "|").replace("|p|", "|")), P_SCOPE = RegExp(SCOPE.source.replace("applet", "applet|button"));
+ function H(e, t) {
+-	let n = nn(e);
++	let n = nn(typeof e == "string" ? shallow(e) : e);
+ 	on(n);
+ 	let r = Ie.fromSchema(t).parse(n, { topNode: t.nodes.blockGroup.create() }), i = [];
+ 	for (let e = 0; e < r.childCount; e++) i.push(m(r.child(e), t));
+@@ -642,6 +762,70 @@
+ function W(e, t, n) {
+ 	let r = t > 0 ? e[t - 1] : void 0, i = t + n < e.length ? e[t + n] : void 0;
+ 	return sn(r) && sn(i);
++}
++// inkling patch (docs/adr/3231-*): where each sign of a text finds its end, looked up once for the whole text. The rules are
++// those of the functions below, which read on to the end of the text from every sign that has none.
++var Ends = class {
++	constructor(e) {
++		this.text = e, this.next = {};
++	}
++	get escaped() {
++		if (!this.esc) {
++			let e = this.text, t = this.esc = new Uint8Array(e.length + 1);
++			for (let n = 0; n < e.length - 1; n++) e[n] === "\\" && (t[++n] = 1);
++		}
++		return this.esc;
++	}
++	pairs(e, t) {
++		let n = this.text, r = this.escaped, i = new Int32Array(n.length).fill(-1), a = [];
++		for (let o = 0; o < n.length; o++) r[o] || (n[o] === e ? a.push(o) : n[o] === t && a.length && (i[a.pop()] = o));
++		return i;
++	}
++	bracket(e) {
++		return (this.brackets ||= this.pairs("[", "]"))[e];
++	}
++	paren(e) {
++		return (this.parens ||= this.pairs("(", ")"))[e];
++	}
++	delimiter(e, t) {
++		let n = this.next[e];
++		if (!n) {
++			let t = this.text, r = this.escaped, i = e.length, a = e[0], o = -1;
++			n = this.next[e] = new Int32Array(t.length + 2).fill(-1);
++			for (let s = t.length - i; s > 0; s--) {
++				if (t[s] === a && !r[s] && t[s - 1] !== " " && t[s - 1] !== "	" && t.startsWith(e, s) && !(i === 1 && (t[s - 1] === a && !(s >= 2 && t[s - 2] === "\\") || t[s + 1] === a))) o = s;
++				n[s] = o;
++			}
++		}
++		return n[t];
++	}
++	code(e) {
++		if (!this.runs) {
++			this.runs = [], this.sizes = /* @__PURE__ */ new Map();
++			for (let e of this.text.matchAll(/`+/g)) {
++				let t = [e.index, e.index + e[0].length], n = e[0].length;
++				this.runs.push(t), this.sizes.has(n) ? this.sizes.get(n).push(t) : this.sizes.set(n, [t]);
++			}
++		}
++		let t = after(this.runs, e, 1)[1], n = this.sizes.get(t - e);
++		return [t, n && after(n, t, 0)];
++	}
++	last(e) {
++		return this.next[e] ??= this.text.lastIndexOf(e);
++	}
++};
++function after(e, t, n) {
++	let r = 0;
++	for (let i = e.length; r < i;) {
++		let a = r + i >> 1;
++		e[a][n] < t + n ? r = a + 1 : i = a;
++	}
++	return e[r];
++}
++function trimEnd(e, t) {
++	let n = e.length;
++	for (; n > 0 && t.includes(e[n - 1]);) n--;
++	return e.substring(0, n);
+ }
+ function cn(e, t) {
+ 	if (e[t] !== "\\" || t + 1 >= e.length) return null;
+@@ -654,26 +838,26 @@
+ 		end: t + 2
+ 	} : null;
+ }
+-function ln(e, t) {
+-	return e[t] === "`" ? Tn(e, t) : null;
++function ln(e, t, x) {
++	return e[t] === "`" ? Tn(e, t, x) : null;
+ }
+-function un(e, t) {
+-	return e[t] !== "!" || e[t + 1] !== "[" ? null : En(e, t);
++function un(e, t, x) {
++	return e[t] !== "!" || e[t + 1] !== "[" ? null : En(e, t, x);
+ }
+-function dn(e, t) {
+-	return e[t] === "[" ? Dn(e, t) : null;
++function dn(e, t, x) {
++	return e[t] === "[" ? Dn(e, t, x) : null;
+ }
+-function fn(e, t) {
+-	return e[t] !== "~" || e[t + 1] !== "~" ? null : K(e, t, "~~", "<del>", "</del>");
++function fn(e, t, x) {
++	return e[t] !== "~" || e[t + 1] !== "~" ? null : K(e, t, "~~", "<del>", "</del>", x);
+ }
+-function pn(e, t) {
+-	return e[t] === "*" && e[t + 1] === "*" && e[t + 2] === "*" || e[t] === "_" && e[t + 1] === "_" && e[t + 2] === "_" && !W(e, t, 3) ? K(e, t, e.substring(t, t + 3), "<strong><em>", "</em></strong>") : null;
++function pn(e, t, x) {
++	return e[t] === "*" && e[t + 1] === "*" && e[t + 2] === "*" || e[t] === "_" && e[t + 1] === "_" && e[t + 2] === "_" && !W(e, t, 3) ? K(e, t, e.substring(t, t + 3), "<strong><em>", "</em></strong>", x) : null;
+ }
+-function mn(e, t) {
+-	return e[t] === "*" && e[t + 1] === "*" || e[t] === "_" && e[t + 1] === "_" && !W(e, t, 2) ? K(e, t, e.substring(t, t + 2), "<strong>", "</strong>") : null;
++function mn(e, t, x) {
++	return e[t] === "*" && e[t + 1] === "*" || e[t] === "_" && e[t + 1] === "_" && !W(e, t, 2) ? K(e, t, e.substring(t, t + 2), "<strong>", "</strong>", x) : null;
+ }
+-function hn(e, t) {
+-	return e[t] === "*" || e[t] === "_" && !W(e, t, 1) ? K(e, t, e[t], "<em>", "</em>") : null;
++function hn(e, t, x) {
++	return e[t] === "*" || e[t] === "_" && !W(e, t, 1) ? K(e, t, e[t], "<em>", "</em>", x) : null;
+ }
+ function gn(e, t) {
+ 	return e[t] === "\n" ? {
+@@ -682,16 +866,17 @@
+ 	} : null;
+ }
+ var _n = /^<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/, vn = /^<!--[\s\S]*?-->/, yn = /^<!\[CDATA\[[\s\S]*?\]\]>/, bn = /^<\?[\s\S]*?\?>/, xn = /^<![A-Za-z][\s\S]*?>/;
+-function Sn(e, t) {
++function Sn(e, t, x) {
+ 	if (e[t] !== "<") return null;
+ 	let n = e.substring(t);
+-	for (let e of [
+-		vn,
+-		yn,
+-		bn,
+-		xn,
+-		_n
++	for (let [e, i] of [
++		[vn, "-->"],
++		[yn, "]]>"],
++		[bn, "?>"],
++		[xn, ">"],
++		[_n, ">"]
+ 	]) {
++		if (x.last(i) < t) continue;
+ 		let r = n.match(e);
+ 		if (r) return {
+ 			html: r[0],
+@@ -712,16 +897,26 @@
+ 	Sn,
+ 	gn
+ ];
++var nested = 0;
+ function G(e) {
+-	let t = "", n = 0;
++	if (nested >= MAX_NESTED) return U(e);
++	nested++;
++	try {
++		return inline(e);
++	} finally {
++		nested--;
++	}
++}
++function inline(e) {
++	let t = "", n = 0, x = new Ends(e);
+ 	for (; n < e.length;) {
+ 		if (e[n] === "\n" && n >= 2 && e[n - 1] === " " && e[n - 2] === " ") {
+-			t = t.replace(/ +$/, ""), t += "<br>\n", n++;
++			t = trimEnd(t, " "), t += "<br>\n", n++;
+ 			continue;
+ 		}
+ 		let r = !1;
+ 		if (Cn.has(e[n])) for (let i of wn) {
+-			let a = i(e, n);
++			let a = i(e, n, x);
+ 			if (a) {
+ 				t += a.html, n = a.end, r = !0;
+ 				break;
+@@ -735,29 +930,21 @@
+ 	}
+ 	return t;
+ }
+-function Tn(e, t) {
+-	let n = 0, r = t;
+-	for (; r < e.length && e[r] === "`";) n++, r++;
+-	let i = r;
+-	for (; i < e.length;) if (e[i] === "`") {
+-		let t = 0, a = i;
+-		for (; i < e.length && e[i] === "`";) t++, i++;
+-		if (t === n) {
+-			let t = e.substring(r, a);
+-			return t = t.replace(/\n/g, " "), t.length >= 2 && t[0] === " " && t[t.length - 1] === " " && /[^ ]/.test(t) && (t = t.substring(1, t.length - 1)), {
+-				html: `<code>${U(t)}</code>`,
+-				end: i
+-			};
+-		}
+-	} else i++;
+-	return null;
++function Tn(e, t, x) {
++	let [n, r] = x.code(t);
++	if (!r) return null;
++	let i = e.substring(n, r[0]).replace(/\n/g, " ");
++	return i.length >= 2 && i[0] === " " && i[i.length - 1] === " " && /[^ ]/.test(i) && (i = i.substring(1, i.length - 1)), {
++		html: `<code>${U(i)}</code>`,
++		end: r[1]
++	};
+ }
+-function En(e, t) {
+-	let n = On(e, t + 1);
++function En(e, t, x) {
++	let n = x.bracket(t + 1);
+ 	if (n === -1) return null;
+ 	let r = t + 2;
+ 	if (e[n + 1] !== "(") return null;
+-	let i = n + 2, a = kn(e, i - 1);
++	let i = n + 2, a = x.paren(i - 1);
+ 	if (a === -1) return null;
+ 	let o = e.substring(r, n), { url: s, title: c } = An(e.substring(i, a));
+ 	if (te(s)) {
+@@ -773,10 +960,10 @@
+ 		end: a + 1
+ 	};
+ }
+-function Dn(e, t) {
+-	let n = t + 1, r = On(e, t);
++function Dn(e, t, x) {
++	let n = t + 1, r = x.bracket(t);
+ 	if (r === -1 || e[r + 1] !== "(") return null;
+-	let i = r + 2, a = kn(e, r + 1);
++	let i = r + 2, a = x.paren(r + 1);
+ 	if (a === -1) return null;
+ 	let o = e.substring(n, r), { url: s, title: c } = An(e.substring(i, a)), l = c === void 0 ? "" : ` title="${U(c)}"`;
+ 	return {
+@@ -784,28 +971,6 @@
+ 		end: a + 1
+ 	};
+ }
+-function On(e, t) {
+-	let n = 0;
+-	for (let r = t; r < e.length; r++) {
+-		if (e[r] === "\\" && r + 1 < e.length) {
+-			r++;
+-			continue;
+-		}
+-		if (e[r] === "[" && n++, e[r] === "]" && (n--, n === 0)) return r;
+-	}
+-	return -1;
+-}
+-function kn(e, t) {
+-	let n = 0;
+-	for (let r = t; r < e.length; r++) {
+-		if (e[r] === "\\" && r + 1 < e.length) {
+-			r++;
+-			continue;
+-		}
+-		if (e[r] === "(" && n++, e[r] === ")" && (n--, n === 0)) return r;
+-	}
+-	return -1;
+-}
+ function An(e) {
+ 	e = e.trim();
+ 	let t, n;
+@@ -836,44 +1001,29 @@
+ 		title: r
+ 	};
+ }
+-function K(e, t, n, r, i) {
++function K(e, t, n, r, i, x) {
+ 	let a = n.length, o = t + a;
+ 	if (o >= e.length || e[o] === " " || e[o] === "	") return null;
+-	let s = o;
+-	for (; s < e.length;) {
+-		if (e[s] === "\\" && s + 1 < e.length) {
+-			s += 2;
+-			continue;
+-		}
+-		if (e.substring(s, s + a) === n) {
+-			if (e[s - 1] === " " || e[s - 1] === "	") {
+-				s++;
+-				continue;
+-			}
+-			if (a === 1 && (s > 0 && e[s - 1] === n[0] && !(s >= 2 && e[s - 2] === "\\") || s + a < e.length && e[s + a] === n[0])) {
+-				s++;
+-				continue;
+-			}
+-			let t = e.substring(o, s);
+-			if (t.length === 0) {
+-				s++;
+-				continue;
+-			}
+-			return {
+-				html: r + G(t) + i,
+-				end: s + a
+-			};
+-		}
+-		s++;
+-	}
+-	return null;
++	let s = x.delimiter(n, o + 1);
++	return s === -1 ? null : {
++		html: r + G(e.substring(o, s)) + i,
++		end: s + a
++	};
+ }
++// /^(#{1,6})\s+(.+?)(?:\s+#+\s*|\s*)$/, without reading the spaces of the line again from each of them
++function heading(e) {
++	let t = e.match(/^(#{1,6})\s+(?=\S)/);
++	if (!t) return e.match(/^(#{1,6})\s+(.)\s*$/);
++	let n = e.substring(t[0].length).trimEnd(), r = trimEnd(n, "#"), i = r.trimEnd();
++	return i && r !== n && i !== r && (n = i), /[\n\r\u2028\u2029]/.test(n) ? null : [e, t[1], n];
++}
+ var jn = new Set(/* @__PURE__ */ "address.article.aside.audio.base.basefont.blockquote.body.caption.center.col.colgroup.dd.details.dialog.dir.div.dl.dt.fieldset.figcaption.figure.footer.form.frame.frameset.h1.h2.h3.h4.h5.h6.head.header.hr.html.iframe.legend.li.link.main.menu.menuitem.nav.noframes.ol.optgroup.option.p.param.section.source.summary.table.tbody.td.tfoot.th.thead.title.tr.track.ul".split("."));
+ function Mn(e) {
+ 	if (/^ {0,3}<(!--|\?|![A-Za-z]|!\[CDATA\[)/.test(e)) return !0;
+ 	let t = e.match(/^ {0,3}<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s|\/?>|$)/);
+ 	return t ? jn.has(t[1].toLowerCase()) : !1;
+ }
++var quoted = 0;
+ function q(e) {
+ 	let t = e.split("\n"), n = [], r = 0, i = !0;
+ 	for (; r < t.length;) {
+@@ -899,7 +1049,7 @@
+ 			}), i = !1;
+ 			continue;
+ 		}
+-		let o = e.match(/^(#{1,6})\s+(.+?)(?:\s+#+\s*|\s*)$/);
++		let o = heading(e);
+ 		if (o) {
+ 			n.push({
+ 				type: "heading",
+@@ -938,12 +1088,12 @@
+ 			n.push(s.token), r = s.nextLine, i = !1;
+ 			continue;
+ 		}
+-		if (/^\s{0,3}>/.test(e)) {
++		if (quoted < MAX_NESTED && /^\s{0,3}>/.test(e)) {
+ 			let e = [];
+ 			for (; r < t.length && /^\s{0,3}>/.test(t[r]);) e.push(t[r].replace(/^\s{0,3}>\s?/, "")), r++;
+ 			for (; r < t.length;) {
+ 				let n = t[r];
+-				if (n.trim() === "" || /^\s{0,3}>/.test(n) || /^(#{1,6})\s/.test(n) || /^(`{3,}|~{3,})/.test(n) || /^(\s{0,3})([-*_])\s*(\2\s*){2,}$/.test(n) || /^\s*([-*+]|\d+[.)])\s+/.test(n) || /^\s*\|(.+\|)+\s*$/.test(n)) break;
++				if (n.trim() === "" || /^\s{0,3}>/.test(n) || /^(#{1,6})\s/.test(n) || /^(`{3,}|~{3,})/.test(n) || /^(\s{0,3})([-*_])\s*(\2\s*){2,}$/.test(n) || /^\s*([-*+]|\d+[.)])\s+/.test(n) || /^\s*\|.+\|\s*$/.test(n)) break;
+ 				e.push(n), r++;
+ 			}
+ 			n.push({
+@@ -969,7 +1119,7 @@
+ 					let e = r + 1;
+ 					for (; e < t.length && t[e].trim() === "";) e++;
+ 					if (e < t.length && h(t[e])) {
+-						g.push(""), r++;
++						for (; r < e; r++) g.push("");
+ 						continue;
+ 					}
+ 					break;
+@@ -1001,12 +1151,12 @@
+ 		let l = [e];
+ 		for (r++; r < t.length;) {
+ 			let e = t[r];
+-			if (e.trim() === "" || /^(#{1,6})\s/.test(e) || /^(`{3,}|~{3,})/.test(e) || /^\s{0,3}>/.test(e) || /^(\s{0,3})([-*_])\s*(\2\s*){2,}$/.test(e) || /^\s*([-*+]|\d+[.)])\s+/.test(e) || /^\s*\|(.+\|)+\s*$/.test(e) || Mn(e) || r + 1 < t.length && /^[=-]+\s*$/.test(t[r + 1]) && e.trim().length > 0) break;
++			if (e.trim() === "" || /^(#{1,6})\s/.test(e) || /^(`{3,}|~{3,})/.test(e) || /^\s{0,3}>/.test(e) || /^(\s{0,3})([-*_])\s*(\2\s*){2,}$/.test(e) || /^\s*([-*+]|\d+[.)])\s+/.test(e) || /^\s*\|.+\|\s*$/.test(e) || Mn(e) || r + 1 < t.length && /^[=-]+\s*$/.test(t[r + 1]) && e.trim().length > 0) break;
+ 			l.push(e), r++;
+ 		}
+ 		n.push({
+ 			type: "paragraph",
+-			content: l.map((e) => e.replace(/^ {1,3}/, "")).join("\n").replace(/[ \t]+$/, "")
++			content: trimEnd(l.map((e) => e.replace(/^ {1,3}/, "")).join("\n"), " \t")
+ 		}), i = !1;
+ 	}
+ 	return n;
+@@ -1014,7 +1164,7 @@
+ function Nn(e, t) {
+ 	if (t + 1 >= e.length) return null;
+ 	let n = e[t], r = e[t + 1];
+-	if (!r.includes("|") || !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(r) || !n.includes("|")) return null;
++	if (!r.includes("|") || !/^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/.test(r) || !n.includes("|")) return null;
+ 	let i = J(n), a = Pn(r), o = [], s = t + 2;
+ 	for (; s < e.length;) {
+ 		let t = e[s];
+@@ -1061,8 +1211,12 @@
+ 				break;
+ 			}
+ 			case "blockquote": {
+-				let e = Y(q(r.content));
+-				t += `<blockquote>${e}</blockquote>`, n++;
++				quoted++;
++				try {
++					t += `<blockquote>${Y(q(r.content))}</blockquote>`, n++;
++				} finally {
++					quoted--;
++				}
+ 				break;
+ 			}
+ 			case "hr":
 diff --git a/src/schema/blocks/internal.ts b/src/schema/blocks/internal.ts
 index eed8cf9..e58fc50 100644
 --- a/src/schema/blocks/internal.ts

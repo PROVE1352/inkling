@@ -3,7 +3,7 @@
   "name": "io.github.PROVE1352/inkling",
   "title": "Inkling: self-hosted team notes",
   "description": "Open source, self-hosted team notes: a Notion alternative with a built-in MCP server for AI agents",
-  "version": "0.47.1",
+  "version": "0.47.2",
   "websiteUrl": "https://prove1352.github.io/inkling/docs/MCP.html",
   "repository": {
     "url": "https://github.com/PROVE1352/inkling",

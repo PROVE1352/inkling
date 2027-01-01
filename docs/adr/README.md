@@ -1612,3 +1612,11 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [3214](3214-services-are-tried-out-before-they-are-on.md) | Mail, company sign-in, semantic search and Notion: tried out, then on | Accepted |
 | [3215](3215-settings-of-the-screen-as-lines-for-the-file.md) | What was set on the screen, as lines for the file | Accepted |
 | [3216](3216-what-to-do-next.md) | What to do next: the first steps, what is to be fixed, a new version | Accepted |
+
+## 323x What the team sees of its agents (0.47.2)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3230](3230-blocked-after-the-answer-waits-for-the-agent.md) | A task whose question was answered waits for the agent, not for a person | Accepted |
+| [3231](3231-long-lines-of-signs.md) | Very long lines of signs are read in one pass | Accepted |
+| [3232](3232-the-list-of-workspaces-follows.md) | The list of workspaces follows in every open window | Accepted |

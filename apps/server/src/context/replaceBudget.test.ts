@@ -103,6 +103,16 @@ describe('replace edit budget (docs/adr/2550-*)', () => {
     assert.equal(textOf(top[2]), '[B]Beta paragraph four FIVE six.')
   })
 
+  it('one insertion of thousands of styled pieces swaps the block, on a small page too (docs/adr/3231-*)', async () => {
+    const server = await docFromMarkdown(PAGE)
+    const id = String(topContainers(server)[1].getAttribute('id'))
+    const md = '*a* b '.repeat(2_500).trim()
+    await replace(server, PAGE.replace('Alpha paragraph one two three.', md))
+    assert.equal(lastReplaceWork().swapped, 1)
+    assert.equal(textOf(topContainers(server)[1]), md.replaceAll('*', ''))
+    assert.equal(String(topContainers(server)[1].getAttribute('id')), id)
+  })
+
   it('past the budget the remaining changed blocks are swapped whole: ids and block colors stay, typing and underline in them are lost', async () => {
     // one Yjs operation: Alpha's insertion fits, the next changed block finds the budget spent
     setReplaceBudgetForTests({ textOps: 1 })

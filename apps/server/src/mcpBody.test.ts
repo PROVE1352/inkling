@@ -3,7 +3,7 @@
 // Run: cd apps/server && DATABASE_URL=postgres://… node ../../scripts/run-tests.mjs --db (the HTTP part)
 import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
-import { countJsonValues, MCP_MAX_JSON_VALUES } from './mcpBody'
+import { countJsonValues, MCP_MAX_JSON_VALUES, registerMcpJsonParser } from './mcpBody'
 
 const HAS_DB = !!process.env.DATABASE_URL
 
@@ -28,6 +28,15 @@ describe('countJsonValues', () => {
     assert.ok(body.length > 5_000_000)
     assert.ok(countJsonValues(body, MCP_MAX_JSON_VALUES) < 1_000)
   })
+})
+
+it('half of a surrogate pair in the arguments of a tool is U+FFFD', async () => {
+  const app = (await import('fastify')).default()
+  registerMcpJsonParser(app)
+  app.post('/', async (req) => ({ said: req.body }))
+  const r = await app.inject({ method: 'POST', url: '/', headers: { 'content-type': 'application/json' }, payload: '{"params":{"arguments":{"a \\udc00":["x \\ud83d","\\ud83d\\ude00"]}}}' })
+  assert.deepEqual(r.json().said, { params: { arguments: { 'a \ufffd': ['x \ufffd', '😀'] } } })
+  await app.close()
 })
 
 describe('[db] POST /mcp body handling', { skip: !HAS_DB }, async () => {

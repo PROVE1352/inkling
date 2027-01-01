@@ -35,7 +35,7 @@ import { DISABLED_FEATURE_NAMES, isDisabledFeatureName, type DisabledFeatureName
  *   LIMIT_WORKSPACES_TOTAL      integer ≥ 1      workspaces on the whole server, deleted-but-restorable included (contract §14)
  *   LIMIT_INSTANCE_STORAGE_MB   number > 0       fuse: database size + upload folder; at it the server is read-only (contract §14)
  *   TRIAL_ACCOUNTS              1 | 0            "Try without an account": one-click trial accounts (docs/adr/2555-*)
- *   TRIAL_LIFETIME_HOURS        integer 1..168   hours a trial account lives (default 24)
+ *   TRIAL_LIFETIME_HOURS        integer 1..720   hours a trial account lives (default 24)
  *   TRIAL_MAX_ACCOUNTS          integer ≥ 1      trial accounts at once, expired ones not yet deleted included (default 30)
  *   TRIAL_PER_IP_PER_DAY        integer ≥ 1      trial accounts one address can make in 24 hours (default 3)
  *
@@ -111,7 +111,8 @@ export const INSTANCE_LABEL_MAX = 20
 export const TRASH_DAYS_MIN = 7
 export const INSTANCE_NOTICE_MAX = 500
 export const INSTANCE_CONTACT_MAX = 300
-export const TRIAL_LIFETIME_HOURS_MAX = 168
+/** 30 days: nobody can sign in to a trial account again, and its one session ends after that (SESSION_TTL_MS, auth.ts). */
+export const TRIAL_LIFETIME_HOURS_MAX = 720
 export const TRIAL_DEFAULTS = { lifetimeHours: 24, maxAccounts: 30, perIpPerDay: 3 } as const
 /**
  * Live section claims of one person, all their connections together (docs/adr/2578-*): beside the

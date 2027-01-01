@@ -62,7 +62,7 @@ export default {
   'form.deadlineTime': '마감 시각',
   'form.deadlineClear': '기한 없애기',
   'form.deadlineNone': '기한이 없습니다. 끌 때까지 링크가 열려 있습니다.',
-  'form.deadlineSet': '{date}까지 받고, 그 뒤에는 공개 링크가 저절로 닫힙니다. 멤버는 그 뒤에도 여기서 작성할 수 있습니다.',
+  'form.deadlineSet': '{date}까지 받고, 그 뒤에는 공개 링크가 자동으로 닫힙니다. 멤버는 그 뒤에도 여기서 작성할 수 있습니다.',
   'form.deadlineManagers': '공개 링크가 켜져 있는 동안에는 소유자와 관리자만 기한을 바꿀 수 있습니다.',
   'form.publicPast': '기한이 지나 응답을 받지 않습니다. 다시 받으려면 기한을 뒤로 옮기세요.',
   'form.openUntil': '{date}까지 받습니다',

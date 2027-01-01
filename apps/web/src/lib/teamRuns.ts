@@ -1,4 +1,10 @@
 import type { OpenQuestionDTO, SuggestOnlyDTO, TeamRunDTO } from '@inkling/shared'
+import { planFlow } from './flowLayout'
+
+/** Around the picture of a flow, in the card of the goals (pages/TeamRuns.tsx): its own ground, what stands left of it, the card. */
+const AROUND_PX = 108
+/** How wide the card of the goals has to be to show the order of these without moving it sideways. 0: none has an order. */
+export const spreadOf = (runs: Pick<TeamRunDTO, 'flow'>[]): number => Math.max(0, ...runs.map((r) => (r.flow ? planFlow(r.flow).width + AROUND_PX : 0)))
 
 /** Why a run waits for a person: a question to the reader, an agent held back after flagged text, a blocked task, somebody else's question, a worker that stopped. */
 export type RunNeed = 'asked' | 'held' | 'blocked' | 'asks' | 'stopped'
@@ -63,7 +69,7 @@ export function nextStop(stops: Stop[], been: Set<string>): Stop | undefined {
 
 /** The task that a run's line names: the first that is why it waits. */
 export function needTitle(r: TeamRunDTO, need: RunNeed | null): string {
-  const t = need === 'blocked' ? r.shown.find((x) => x.state === 'blocked') : need === 'asks' ? r.shown.find((x) => x.questions) : need === 'stopped' ? r.shown.find((x) => x.claim?.ended) : undefined
+  const t = need === 'blocked' ? r.shown.find((x) => x.state === 'blocked' && !x.answered) : need === 'asks' ? r.shown.find((x) => x.questions) : need === 'stopped' ? r.shown.find((x) => x.claim?.ended) : undefined
   return t && t.id !== r.id ? t.title : ''
 }
 

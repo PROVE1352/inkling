@@ -78,7 +78,7 @@ const LISTED: Record<string, [number, string]> = {
   'agentDefaultParent.ts': [1, TREE],
   'agentInk.ts': [1, 'how many strokes the pages have that were just read'],
   'agentInstructions.ts': [3, AMONG],
-  'agentRuns.ts': [2, AMONG],
+  'agentRuns.ts': [3, AMONG],
   'agentTaint.ts': [2, AMONG],
   'agentTokens.ts': [1, TREE],
   'aiAccess.ts': [4, TREE],
@@ -207,6 +207,7 @@ const LISTED: Record<string, [number, string]> = {
   'webhookUpdates.ts': [1, JOB],
   'webhooks.ts': [1, JOB],
   'workspaceDeletion.ts': [1, TREE],
+  'workspaceListNotice.ts': [1, TREE],
 }
 
 if (process.env.SIGHT_LIST) {

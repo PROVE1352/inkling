@@ -46,6 +46,7 @@ export function Screen({
   back,
   actions,
   width = 'md',
+  spread,
   children,
 }: {
   title: ReactNode
@@ -53,13 +54,15 @@ export function Screen({
   actions?: ReactNode
   /** md: one list; xl: on a very wide window room for two of them */
   width?: 'md' | 'xl'
+  /** A Group with `spread` inside may take the width of the window; everything else stays in the column. */
+  spread?: boolean
   children: ReactNode
 }) {
   const wide = useWide()
   return (
     <div className="nd-ground flex h-full min-h-0 flex-col">
       {wide ? <ScreenHeader title={null} /> : <ScreenHeader title={title} back={back} actions={actions} />}
-      <ScreenBody width={width}>
+      <ScreenBody width={width} spread={spread}>
         {wide && title && (
           <div className="flex min-h-9 items-center gap-2">
             {back}
@@ -76,10 +79,11 @@ export function Screen({
 }
 
 /** The scrolling column under the bar, for a screen that builds its own frame. */
-export function ScreenBody({ width = 'md', children, ref }: { width?: 'md' | 'xl'; children: ReactNode; ref?: Ref<HTMLDivElement> }) {
+export function ScreenBody({ width = 'md', spread = false, children, ref }: { width?: 'md' | 'xl'; spread?: boolean; children: ReactNode; ref?: Ref<HTMLDivElement> }) {
+  const room = width === 'xl' ? 'min-[1700px]:max-w-[96rem]' : 'min-[1700px]:max-w-4xl'
   return (
     <div ref={ref} className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
-      <div className={`nd-enter mx-auto flex w-full max-w-3xl ${width === 'xl' ? 'min-[1700px]:max-w-[96rem]' : 'min-[1700px]:max-w-4xl'} flex-col gap-5 px-3 pb-16 pt-2 sm:px-6 sm:pt-6`}>
+      <div className={`nd-enter mx-auto flex w-full ${spread ? 'nd-spread' : `max-w-3xl ${room}`} flex-col gap-5 px-3 pb-16 pt-2 sm:px-6 sm:pt-6`} data-width={width}>
         {children}
       </div>
     </div>

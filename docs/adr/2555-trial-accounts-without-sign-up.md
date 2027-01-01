@@ -10,7 +10,7 @@ not become an admin, a way to publish pages on the server's domain, a mail sende
 people's workspaces, and it must go away on its own.
 
 ## Decision
-- `TRIAL_ACCOUNTS=1` (off by default) with `TRIAL_LIFETIME_HOURS` (1–168, default 24),
+- `TRIAL_ACCOUNTS=1` (off by default) with `TRIAL_LIFETIME_HOURS` (1–720, default 24; at most 168 before 0.47.2),
   `TRIAL_MAX_ACCOUNTS` (default 30) and `TRIAL_PER_IP_PER_DAY` (default 3), read in `limits.ts`. The
   three numbers are checked even while the switch is off. The name is `TRIAL_*`, not `GUEST_*`: a guest
   is already someone a page is shared with (docs/adr/1250-*).

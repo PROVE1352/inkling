@@ -49,7 +49,13 @@ function Task({ wsId, x }: { wsId: string; x: TeamRunTaskDTO }) {
   const who = [worker, time].filter(Boolean).join(' · ')
   return (
     <li className="nd-row nd-row-press relative py-0.5! pl-[2.875rem]!" data-testid="team-run-task" data-state={x.state}>
-      <span className={`w-14 shrink-0 text-xs ${STATE[x.state].tone}`}>{t(STATE[x.state].key)}</span>
+      {x.answered ? (
+        <span className="w-14 shrink-0 text-xs text-sub" title={t('teamRuns.answeredTip')}>
+          {t('teamRuns.answered')}
+        </span>
+      ) : (
+        <span className={`w-14 shrink-0 text-xs ${STATE[x.state].tone}`}>{t(STATE[x.state].key)}</span>
+      )}
       <span className="flex min-w-0 flex-1 flex-col justify-center sm:flex-row sm:items-center sm:justify-start sm:gap-3">
         <Link to={`/w/${wsId}/p/${x.id}`} className="nd-row-main static! sm:flex-1" title={x.title || t('common.untitled')}>
           <span className="truncate">{x.title || t('common.untitled')}</span>
@@ -74,10 +80,12 @@ const FlowList = lazy(() => import('../components/flow/FlowList').then((m) => ({
 function RunFlow({ wsId, flow }: { wsId: string; flow: NonNullable<TeamRunDTO['flow']> }) {
   const navigate = useNavigate()
   const phone = useIsPhone()
+  const t = useT()
   const tasks = useMemo<FlowTask[]>(() => {
     // counted by the server: a task may wait for one outside of the goal, which is not in the picture
-    return flow.map((x) => ({ ...x, waitsFor: x.waitsFor ?? 0, state: flowStateOf(x.state, x.waitsFor ?? 0) }))
-  }, [flow])
+    // answered: its agent can go on with it, as with one that can start
+    return flow.map((x) => ({ ...x, waitsFor: x.waitsFor ?? 0, ...(x.answered ? { state: 'ready', word: t('teamRuns.answered') } : { state: flowStateOf(x.state, x.waitsFor ?? 0) }) }))
+  }, [flow, t])
   const Picture = phone ? FlowList : FlowGraph
   return (
     <div className="py-2 pl-3 pr-2 sm:pl-[2.875rem]" data-testid="team-run-flow">
@@ -150,6 +158,7 @@ function Run({
           )}
           <Mark icon={<MessageIcon size={14} />} tone={AMBER} word={t('teamRuns.questions')} count={r.questions - answered.length} testId="team-run-questions" />
           <Mark icon={<WarningIcon size={14} />} tone={RED} word={t('teamRuns.blocked')} count={r.blocked} testId="team-run-blocked" />
+          <Mark icon={<MessageIcon size={14} />} tone="text-sub" word={t('teamRuns.answered')} count={r.answered ?? 0} testId="team-run-answered" />
           <Mark icon={<ClockIcon size={14} />} tone="text-sub" word={t('teamRuns.stopped')} count={r.stopped} testId="team-run-stopped" />
         </span>
         <span className="nd-chevron shrink-0 text-sub" data-open={open}>
@@ -159,7 +168,7 @@ function Run({
       {open && (
         <div className="pb-2" data-testid="team-run-open">
           {need === 'held' && notice}
-          {asked.length > 0 && <div className="pl-9">{list}</div>}
+          {asked.length > 0 && <div className="max-w-3xl pl-9">{list}</div>}
           {r.flow && <RunFlow wsId={wsId} flow={r.flow} />}
           {rest.length > 0 && (
             <ul>
@@ -191,9 +200,12 @@ export function TeamRuns({
   notice,
   open,
   looked,
+  spread,
   onToggle,
 }: {
   wsId: string
+  /** The width the open goals need (spreadOf), when that is more than the column. */
+  spread?: number
   runs: TeamRunDTO[]
   /** The questions that wait for the reader, in the workspace. */
   questions: OpenQuestionDTO[]
@@ -212,6 +224,7 @@ export function TeamRuns({
   return (
     <Group
       testId="team-runs"
+      spread={spread}
       title={
         <span className="flex items-center gap-1.5">
           <AgentIcon size={14} />

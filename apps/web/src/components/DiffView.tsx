@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
 import type { DiffOpDTO } from '@inkling/shared'
-import { countChanges, diffBlocks, foldBlocks, textBlocks, type Block, type CellDiff, type LineBlock, type Piece, type State, type TableBlock } from '../lib/diff'
+import { changeBlocks, countChanges, diffBlocks, foldBlocks, textBlocks, type Block, type CellDiff, type LineBlock, type Piece, type State, type TableBlock } from '../lib/diff'
 import { useT } from '../i18n'
 import { CheckIcon } from './Icons'
 import { openImageViewer } from './imageViewer/openImageViewer'
@@ -75,6 +75,24 @@ function Changes({ blocks }: { blocks: Block[] }) {
           ),
         )}
       </div>
+    </div>
+  )
+}
+
+/** One change by its two texts, as it reads on the page. What changes nothing that is seen (a list written with other signs) is shown as it is written. */
+export function ChangeView({ before, after }: { before: string; after: string }) {
+  const blocks = useMemo(() => changeBlocks(before, after), [before, after])
+  if (!blocks)
+    return (
+      <div className="font-mono text-xs leading-relaxed" data-testid="change-raw">
+        {[before, after].map((s, i) => s && <div key={i} className={`whitespace-pre-wrap rounded-md px-2 py-0.5 [overflow-wrap:anywhere] ${i ? LINE['+'] : LINE['-']}`}>{s}</div>)}
+      </div>
+    )
+  return (
+    <div className="flex flex-col gap-1.5 text-sm leading-relaxed text-ink" data-testid="change-view">
+      {blocks.map((b, i) => (
+        <BlockView key={i} block={b} />
+      ))}
     </div>
   )
 }

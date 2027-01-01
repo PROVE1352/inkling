@@ -13,7 +13,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import fsp from 'node:fs/promises'
 import { createRequire, syncBuiltinESMExports } from 'node:module'
-import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
+import { connect, createServer, type Socket } from 'node:net'
 import { pathToFileURL } from 'node:url'
 import { after, before, describe, it, mock } from 'node:test'
 import postgres from 'postgres'
@@ -64,9 +64,20 @@ class Proxy {
         }, at.hold ?? 0)
     })
   })
+  /**
+   * The port is given up in `refuse` and taken again here. One the system picks for everybody who asks for any (from 32768 on Linux, 49152 on
+   * Windows and macOS) was taken by another test meanwhile now and then, and every test from there on failed. So it is one from below those.
+   */
   async up() {
-    await new Promise<void>((r) => this.server.listen(this.port, '127.0.0.1', r))
-    this.port = (this.server.address() as AddressInfo).port
+    for (let left = this.port ? 1 : 50; ; left--) {
+      const port = this.port || 20_000 + Math.floor(Math.random() * 12_000)
+      const err = await new Promise<Error | null>((r) => {
+        this.server.once('error', r)
+        this.server.listen(port, '127.0.0.1', () => (this.server.off('error', r), r(null)))
+      })
+      if (!err) return void (this.port = port)
+      if (left <= 1) throw err
+    }
   }
   /** Nobody gets through any more; what was sent on `keep` connections still arrives. */
   refuse() {

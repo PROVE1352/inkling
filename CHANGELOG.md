@@ -7,6 +7,26 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.47.2] - 2027-01-01
+
+No migration.
+
+### Changed
+- Korean wording of the app follows the rewritten docs: shorter names for what AI may do on a page (비공개, 읽기 전용, 덧붙이기, 제안, 편집), and plainer words elsewhere.
+- Suggestions: the parts to pick are drawn like the page, with what changed in them, instead of in the signs of Markdown.
+- Team agents: a card of the flow shows the whole name of the AI, and the card of the goals is as wide as an open goal's order needs.
+- Trial accounts ("Try without an account") can last up to 30 days (`TRIAL_LIFETIME_HOURS`, 720 at most; before 168). The sign-in screen says days instead of hours from two days on.
+
+### Fixed
+- **A workspace made, joined, renamed or moved in one window shows up in the other open windows** within a second, without a reload.
+- **One long line of brackets or other signs could stop the server for everyone.** 100 KB of `[` took about 40 seconds to read; it is now saved in about a second.
+  A table row without its last `|` under a line of text took twice as long with every cell, and a few kilobytes of nested `>` could end the process.
+  Quotes and nested marks are read 100 levels deep; what is deeper stays as text. Large pages of ordinary text are not faster yet (see Known issues).
+- Comparing versions with such a line no longer freezes the page.
+- Half of an emoji (a broken character some tools send) made a save answer 500. It is now stored as `�`, over HTTP and MCP.
+- Team agents: a question stands on the line of its goal as soon as it is asked. A blocked task that a person has answered says "Answered"; when the AI's
+  connection is gone it goes back to "Blocked".
+
 ## [0.47.1] - 2026-12-31
 
 No migration.

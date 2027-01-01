@@ -867,3 +867,8 @@ The order of tasks
 - **Low** (FLOW-4, docs/adr/3173-*) An agent can set a task from "to do" straight to "done" while something before it is open.
 - **Low** (FLOW-5, docs/adr/3172-*) The properties of a database are read before the transaction of a write to its cells: a link written in the very moment in which a relation is made "Comes after" is not checked for a loop.
 - **Info** (FLOW-6, docs/adr/3172-*) A link that would close a loop over a row now in another database is refused, because that row can come back. Choosing the earlier tasks of the row before it anew takes the old link away.
+
+## Added in 0.47.2
+
+- **Medium** (LONG-1, docs/adr/3231-*) A page of ordinary text with thousands of blocks (93 KB in the measurement) takes about 7 seconds to save or to preview as a suggestion, and other requests wait 4 to 8 seconds meanwhile. Planned for 0.50.
+- **Low** (LONG-2, docs/adr/3231-*) Tens of thousands of marks or formulas in 100 KB still take 2 to 6 seconds to write back.

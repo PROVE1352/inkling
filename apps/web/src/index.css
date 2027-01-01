@@ -1978,6 +1978,23 @@ span.nd-math-error {
   .nd-ground {
     background-color: var(--color-ground);
   }
+  /* a screen with one part as wide as the window (ui/Screen.tsx `spread`): the others stay in the column they have without it */
+  .nd-spread {
+    --nd-column: 45rem;
+  }
+  @media (min-width: 1700px) {
+    .nd-spread {
+      --nd-column: 53rem;
+    }
+    .nd-spread[data-width='xl'] {
+      --nd-column: 93rem;
+    }
+  }
+  .nd-spread > * {
+    width: 100%;
+    max-width: var(--nd-column);
+    margin-inline: auto;
+  }
   /* A surface with rows. 6px of air around them and the corner of a row is the surface's minus that air, as in
      .nd-menu. What stands inside (sticky heads, checkboxes) is on this ground. */
   .nd-panel {

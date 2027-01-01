@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { UserDTO } from '@inkling/shared'
 import { api, ApiError, qk, signedIn, useAuthMode } from '../../api'
 import { useT, tMaybe } from '../../i18n'
-import { trialDelayMs, trialErrorKey, trialFormMs, trialLandingPath } from '../../lib/trial'
+import { trialDelayMs, trialErrorKey, trialFormMs, trialLandingPath, trialTime } from '../../lib/trial'
 import { useSignupShownAt } from '../account/SignupExtras'
 import { SignupAgreementLine } from '../legal/SignupConsent'
 import { Spinner } from '../Spinner'
@@ -34,6 +34,7 @@ export function TrialButton({ placement }: { placement: 'login' | 'register' }) 
   const [error, setError] = useState<string | null>(null)
   const trial = mode.data?.trial
   if (!trial?.available) return null
+  const life = trialTime(trial.hours)
 
   const start = async () => {
     if (busy) return
@@ -71,7 +72,7 @@ export function TrialButton({ placement }: { placement: 'login' | 'register' }) 
       </button>
       {error && <Notice tone="danger">{error}</Notice>}
       <SignupAgreementLine />
-      <p className="break-keep text-center text-xs leading-relaxed text-sub">{t('trial.hint', { hours: trial.hours })}</p>
+      <p className="break-keep text-center text-xs leading-relaxed text-sub">{t('trial.hint', { time: t(life.key, { count: life.count }) })}</p>
     </div>
   )
 }

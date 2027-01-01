@@ -45,8 +45,20 @@ export function FlowMark({ state }: { state: FlowState }) {
 
 const TONE: Record<FlowState, string> = { doing: 'text-accent font-medium', ready: 'text-ink font-medium', waiting: 'text-sub', blocked: `${RED} font-medium`, review: 'text-ink', done: 'text-sub' }
 
-export function StateLine({ task }: { task: FlowTask }) {
+/** On a card a claim that ran out says so in the place of "in progress", which is not true any more; its other end has the name. */
+const stoppedOn = (task: FlowTask, card: boolean, clock: number) => card && task.state === 'doing' && !!task.claim && claimLeft(task.claim, clock).ended
+const endedAt = (c: { expiresAt: string }) => fmtDate(c.expiresAt, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+export function StateLine({ task, card = false }: { task: FlowTask; card?: boolean }) {
   const t = useT()
+  const clock = useClaimClock()
+  if (stoppedOn(task, card, clock))
+    return (
+      <span className="flex shrink-0 items-center gap-1.5 text-sub">
+        <ClockIcon size={13} className="shrink-0" />
+        {t('teamAgents.claimEnded', { time: endedAt(task.claim!) })}
+      </span>
+    )
   return (
     <span className={`flex shrink-0 items-center gap-1.5 ${TONE[task.state]}`}>
       <FlowMark state={task.state} />
@@ -57,9 +69,9 @@ export function StateLine({ task }: { task: FlowTask }) {
 
 /**
  * Whose agent has it and until when, or when it stopped; else the person it is given to, and for a task that is said to go on while
- * nobody has it in hand, when it was last changed.
+ * nobody has it in hand, when it was last changed. `card`: the room is narrow, and the name of the AI matters more than its minutes.
  */
-export function Who({ task }: { task: FlowTask }) {
+export function Who({ task, card = false }: { task: FlowTask; card?: boolean }) {
   const t = useT()
   const clock = useClaimClock()
   const c = task.claim
@@ -78,13 +90,17 @@ export function Who({ task }: { task: FlowTask }) {
     )
   }
   const { ended, minutes } = claimLeft(c, clock)
-  const time = ended ? t('teamAgents.claimEnded', { time: fmtDate(c.expiresAt, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) }) : t('teamAgents.claimLeft', { min: minutes })
+  const time = ended ? t('teamAgents.claimEnded', { time: endedAt(c) }) : t('teamAgents.claimLeft', { min: minutes })
   const client = c.client ?? t('rowClaim.agent')
+  const said = stoppedOn(task, card, clock)
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-sub" data-testid="flow-claim" data-ended={ended || undefined} title={[c.person, client, workerName(c.agent, c.run), time].filter(Boolean).join(' · ')}>
-      {ended ? <ClockIcon size={13} className="shrink-0" /> : c.person && <WorkspaceAvatar name={c.person} size={16} />}
-      <span className="truncate">{client}</span>
-      <span className="shrink-0 tabular-nums">{ended ? time : t('flow.minutes', { min: minutes })}</span>
+      {ended && !said ? <ClockIcon size={13} className="shrink-0" /> : c.person && <WorkspaceAvatar name={c.person} size={16} />}
+      {/* on a card the time goes to a second line, which is not shown, before a letter of the name is cut */}
+      <span className={card ? 'flex h-4 min-w-0 flex-wrap justify-end gap-x-1.5 overflow-hidden' : 'contents'}>
+        <span className="min-w-0 max-w-full truncate">{client}</span>
+        {!said && <span className="shrink-0 tabular-nums">{ended ? time : t('flow.minutes', { min: minutes })}</span>}
+      </span>
     </span>
   )
 }
@@ -153,10 +169,10 @@ export const FlowCard = memo(function FlowCard({
       >
         <span className="nd-flow-title text-[length:var(--nd-row-text)] font-medium leading-snug">{title}</span>
         <span className="flex w-full min-w-0 items-center gap-2 text-xs leading-4">
-          <StateLine task={task} />
+          <StateLine task={task} card />
           <span className="ml-auto flex min-w-0 items-center gap-2">
             <Asked count={task.questions} />
-            <Who task={task} />
+            <Who task={task} card />
           </span>
         </span>
       </button>

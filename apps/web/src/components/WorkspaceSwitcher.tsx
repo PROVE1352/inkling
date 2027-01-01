@@ -26,6 +26,7 @@ import { WorkspaceOrganizer } from './WorkspaceOrganizer'
 import { Button } from './ui/Button'
 import { Input } from './ui/Field'
 import { useDismiss } from '../lib/useDismiss'
+import { useFreshWorkspaceList } from '../workspaceListingApi'
 import { t, useT } from '../i18n'
 
 const tile =
@@ -53,6 +54,7 @@ export function WorkspaceSwitcher({
   const guest = current?.role === 'guest'
   // asked for when the menu is open; the count is a detail, the button works without it
   const memberCount = useMembers(open && !guest ? wsId : '').data?.length
+  useFreshWorkspaceList(open)
 
   useDismiss(ref, open, () => setOpen(false))
 

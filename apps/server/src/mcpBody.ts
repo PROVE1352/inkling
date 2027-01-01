@@ -2,6 +2,7 @@ import { pipeline, Transform, type Readable } from 'node:stream'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { AppError } from './errors'
 import { MCP_BASE_BODY_BYTES } from './agentUploads'
+import { wellFormedJson } from './wellFormed'
 
 /**
  * Request bodies of POST /mcp (B-L10, docs/adr/1526-*).
@@ -74,7 +75,7 @@ export function registerMcpJsonParser(scope: FastifyInstance): void {
       return
     }
     if (body.length <= MCP_BASE_BODY_BYTES) {
-      parse(req, body.toString('utf8'), done)
+      parse(req, wellFormedJson(body.toString('utf8')), done)
       return
     }
     // Bodies past 12 MB exist only for upload_file / import_zip with a raised AGENT_UPLOAD_MAX_MB (docs/adr/2065-*, 2162-*).

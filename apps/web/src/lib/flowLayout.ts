@@ -39,7 +39,7 @@ export interface FlowSize {
   gapY: number
 }
 
-export const FLOW_SIZE: FlowSize = { w: 216, h: 58, gapX: 48, gapY: 12 }
+export const FLOW_SIZE: FlowSize = { w: 228, h: 58, gapX: 40, gapY: 12 }
 
 /** Room for a line that passes a stage. */
 const PASS_H = 12

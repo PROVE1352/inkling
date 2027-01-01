@@ -1,7 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { placeGroups, type WorkspaceDTO, type WorkspaceGroupDTO, type WorkspaceListingDTO } from '@inkling/shared'
 import { api, qk, useMe } from './api'
 import { t } from './i18n'
+import { refresh } from './lib/liveNotices'
 import { toast } from './lib/toast'
 import * as offline from './lib/offline/runtime'
 
@@ -10,6 +12,28 @@ import * as offline from './lib/offline/runtime'
 // refetches that list; the groups have their own small query.
 
 export const qkWorkspaceGroups = (userId: string) => ['workspaceGroups', userId] as const
+
+const LISTS = [qk.workspaces, ['workspaceGroups']]
+const ARRANGE = ['arrangeWorkspaces']
+
+/** This window is changing the order itself: it shows what it did, and reads both lists once the server has answered. */
+export const arrangingWorkspaces = (qc: QueryClient) => qc.isMutating({ mutationKey: ARRANGE }) > 0
+
+/** Reads the workspaces and their groups again; what is there stays on the screen until then. */
+export function refreshWorkspaceList(qc: QueryClient): void {
+  if (!arrangingWorkspaces(qc)) for (const key of LISTS) refresh(qc, key)
+}
+
+/** The list is opened: it is read again unless that was a moment ago, for a notice may have been missed (asleep, no connection). */
+export function useFreshWorkspaceList(open: boolean): void {
+  const qc = useQueryClient()
+  useEffect(() => {
+    if (!open || arrangingWorkspaces(qc)) return
+    for (const queryKey of LISTS)
+      void qc.refetchQueries({ queryKey, type: 'active', predicate: (q) => Date.now() - q.state.dataUpdatedAt > LIST_OPENED_MS }, { cancelRefetch: false })
+  }, [open, qc])
+}
+const LIST_OPENED_MS = 5_000
 
 const NO_GROUPS: WorkspaceGroupDTO[] = []
 
@@ -117,6 +141,7 @@ export function useWorkspaceListingChange() {
   const userId = useMe().data?.id ?? ''
   const gKey = qkWorkspaceGroups(userId)
   return useMutation({
+    mutationKey: ARRANGE,
     scope: { id: 'workspaceListing' },
     mutationFn: send,
     onMutate: async (c) => {

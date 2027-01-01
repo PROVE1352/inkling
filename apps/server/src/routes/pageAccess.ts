@@ -34,6 +34,7 @@ import { subtreeIds } from '../editLock'
 import { effectiveLevel, isManager, nearestGrants } from '../pageGrants'
 import { loadPolicy, recordAudit } from '../workspaceAdmin'
 import { refreshUserAccess } from '../liveAccess'
+import { tellWorkspaceList } from '../workspaceListNotice'
 import { closeUserWorkspaceConnections } from '../liveConnections'
 import { verificationEnforced } from '../accounts'
 import { mailEnabled } from '../env'
@@ -396,7 +397,10 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
     if (!exists) throw notFound()
     await assertMayChange(ctx, user.id, targetId, body.level)
     const changed = await writeRow(ctx, user, targetId, body.level)
-    if (changed) await refreshUserAccess(targetId, ctx.page.workspaceId) // in place (docs/adr/3148-*)
+    if (changed) {
+      await refreshUserAccess(targetId, ctx.page.workspaceId) // in place (docs/adr/3148-*)
+      tellWorkspaceList(targetId) // a guest's first page there puts the workspace on their list
+    }
     return { access: await accessDTO(await loadCtx(ctx.page.id, user.id), user.id) }
   })
 
@@ -430,6 +434,7 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
     })
     if (!removed) throw notFound()
     await refreshUserAccess(userId, ctx.page.workspaceId)
+    tellWorkspaceList(userId)
     return { access: await accessDTO(await loadCtx(id, user.id), user.id) }
   })
 
@@ -601,6 +606,7 @@ export async function registerPageAccessRoutes(app: FastifyInstance): Promise<vo
         })
       })
       await refreshUserAccess(user.id, inv.workspaceId) // a guest whose level went up (docs/adr/2721-*)
+      tellWorkspaceList(user.id)
       return { workspaceId: inv.workspaceId, pageId: inv.pageId }
     },
   )

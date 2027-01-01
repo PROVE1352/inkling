@@ -1,7 +1,7 @@
 // @ts-nocheck — Node test file (node:test types are not part of the web tsconfig); not bundled.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { needTitle, nextStop, questionsByRun, runNeed, sortRuns, stopKey, waitingStops, withLooked } from './teamRuns'
+import { needTitle, nextStop, questionsByRun, runNeed, sortRuns, spreadOf, stopKey, waitingStops, withLooked } from './teamRuns'
 
 const run = (id, over = {}) => ({ id, asked: [], blocked: 0, questions: 0, stopped: 0, done: false, connection: `grant:${id}`, lastAt: '2026-12-27T01:00:00Z', shown: [], ...over })
 
@@ -25,6 +25,19 @@ test('the line names the task it waits for, not the goal again', () => {
   assert.equal(needTitle(r, 'blocked'), '')
   r.shown = [{ id: 'a', title: 'A', state: 'doing', claim: { ended: true } }, { id: 'b', title: 'B', state: 'blocked' }]
   assert.deepEqual([needTitle(r, 'blocked'), needTitle(r, 'stopped'), needTitle(r, null)], ['B', 'A', ''])
+})
+
+test('a blocked task that got its answer is not why the goal waits', () => {
+  const r = run('g', { blocked: 1, answered: 1, shown: [{ id: 'a', title: 'A', state: 'blocked', answered: true }, { id: 'b', title: 'B', state: 'blocked' }] })
+  assert.equal(needTitle(r, 'blocked'), 'B')
+  assert.equal(runNeed({ ...r, blocked: 0 }, undefined), null)
+})
+
+test('the card of the goals is as wide as the longest order in it', () => {
+  const chain = (n) => ({ flow: Array.from({ length: n }, (_, i) => ({ id: `${i}`, after: i ? [`${i - 1}`] : [] })) })
+  assert.equal(spreadOf([{}]), 0)
+  assert.ok(spreadOf([chain(2)]) < 720 && spreadOf([chain(4)]) > 720)
+  assert.equal(spreadOf([chain(2), chain(5), {}]), spreadOf([chain(5)]))
 })
 
 test('a result I have not looked at stands before what goes on, and keeps its place while I am here', () => {

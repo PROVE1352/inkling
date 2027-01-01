@@ -44,7 +44,7 @@ export default {
   'offline.reason.trashed': '휴지통에 있는 페이지',
   'offline.reason.outdated': '이전 버전 앱에서 한 편집',
   'offline.reason.unplaced': '둘 곳이 없어진 새 페이지',
-  'offline.reason.both': '다른 사람도 고친 카드의 글',
+  'offline.reason.both': '다른 사람도 수정한 카드의 글',
   'offline.newPageOff': '연결이 없어 새 페이지를 만들지 못했습니다. 설정에서 오프라인 사본을 켜면 연결 없이도 만들 수 있습니다.',
   'offline.onlyHere': '이 기기에만 있음',
   'offline.movedToPrivate': '만들려던 자리를 쓸 수 없어 ‘{title}’ 페이지를 개인 영역에 두었습니다.',

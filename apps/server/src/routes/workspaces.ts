@@ -78,6 +78,7 @@ import {
 import type { AuditActor } from '../workspaceAdmin'
 import { collectDateItems } from '../md/dateItems'
 import { broadcastToUser } from '../collab'
+import { tellWorkspaceList, tellWorkspacePeople } from '../workspaceListNotice'
 import { addressKey } from '../rateLimitKey'
 import { registerAgentInclusionRoutes } from './agentInclusion'
 import { invalidateWebhookCache } from '../webhooks'
@@ -293,6 +294,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
       return created
     })
     if (agentVia) broadcastToUser(user.id, { t: 'notifications' })
+    else tellWorkspaceList(user.id)
 
     const dto: WorkspaceDTO = toWorkspaceDTO(ws, 'owner', ws)
     return { workspace: dto }
@@ -324,7 +326,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
 
     // Under the member lock, re-checked: a removal regenerates the code and a settings change can
     // turn the link off in a transaction that holds the same lock.
-    const { ws, role } = await db.transaction(async (tx) => {
+    const { ws, role, joined } = await db.transaction(async (tx) => {
       await lockWorkspaceMembers(tx, found.id)
       const [ws] = await tx
         .select()
@@ -357,9 +359,10 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
         })
       }
       const role = (await memberRoleTx(tx, ws.id, user.id)) ?? 'member'
-      return { ws, role }
+      return { ws, role, joined: inserted.length > 0 }
     })
     await refreshUserAccess(user.id, ws.id) // a guest until now may have pages open (docs/adr/2721-*)
+    if (joined) tellWorkspaceList(user.id)
 
     const satisfied = ws.twoFactorRequiredAt ? await userSatisfiesTwoFactor(user.id) : true
     const dto: WorkspaceDTO = toWorkspaceDTO(
@@ -535,6 +538,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
     await requireMembership(id, user.id)
     await changeMemberRole(user, id, userId, body.role)
     await refreshUserAccess(userId, id) // pages open right now follow the new role (docs/adr/2721-*)
+    tellWorkspaceList(userId) // the list says what they may do there
 
     const row = (
       await db
@@ -580,6 +584,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
       // The removed member's open collab sockets in this workspace stop receiving/sending now
       // (authorisation is otherwise only checked at connect time — docs/adr/0754-*).
       await closeUserWorkspaceConnections(userId, id)
+      tellWorkspaceList(userId)
       if (purged) await afterLastMemberLeft(id, purged, (m) => req.log.warn(m))
 
       return reply.code(204).send()
@@ -618,7 +623,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
     const role = await requireMembership(id, user.id)
     if (role !== 'owner') throw forbidden('Only owners can rename the workspace')
 
-    const ws = await db.transaction(async (tx) => {
+    const { ws, changed } = await db.transaction(async (tx) => {
       const [cur] = await tx
         .select({ name: workspaces.name, icon: workspaces.icon })
         .from(workspaces)
@@ -640,8 +645,9 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
           ...diff,
         })
       }
-      return ws
+      return { ws, changed: !!diff }
     })
+    if (changed) await tellWorkspacePeople(id)
 
     const dto: WorkspaceDTO = toWorkspaceDTO(ws, role, ws)
     return { workspace: dto }
@@ -708,6 +714,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
     await refreshUserAccess(user.id, id)
     await refreshUserAccess(userId, id)
     broadcastToUser(userId, { t: 'notifications' })
+    tellWorkspaceList(user.id)
     const rows = await db
       .select({ id: users.id, name: users.name, email: users.email, role: workspaceMembers.role })
       .from(workspaceMembers)

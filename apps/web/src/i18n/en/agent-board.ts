@@ -30,6 +30,8 @@ export default {
   'teamRuns.nextLong': 'Next thing that waits for me',
   'teamRuns.nextHint': 'on Team agents',
   'teamRuns.blocked': 'Blocked',
+  'teamRuns.answered': 'Answered',
+  'teamRuns.answeredTip': 'The question was answered. The status changes when the AI goes on.',
   'teamRuns.questions': 'Questions',
   'teamRuns.stopped': 'Stopped',
   'teamRuns.held': 'Read suspicious text: suggestions only',

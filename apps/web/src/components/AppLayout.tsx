@@ -36,6 +36,7 @@ import { TwoFactorBanner, TwoFactorGate, useTwoFactorRequiredListener } from './
 import { useAppCommands } from './appCommands'
 import { useVoteNotice } from '../lib/votesApi'
 import { refreshSight } from '../rolesApi'
+import { arrangingWorkspaces, refreshWorkspaceList } from '../workspaceListingApi'
 import { announce, INBOX, refresh, watchNotices } from '../lib/liveNotices'
 import { CommandPalette } from './CommandPalette'
 import { ShortcutsModal } from './ShortcutsModal'
@@ -108,6 +109,8 @@ function InboxRealtime({ userId }: { userId: string }) {
               // It may be a "you were added to a workspace" notification → refresh the switcher list too
               queryClient.invalidateQueries({ queryKey: qk.workspaces })
             }
+            // made, joined, left, renamed or arranged, by this person in another window or by someone else (docs/adr/3232-*)
+            if (msg?.t === 'workspaces' && !arrangingWorkspaces(queryClient)) announce(INBOX, 'workspaces')
           } catch {
             // ignore malformed payloads
           }
@@ -125,6 +128,7 @@ function InboxRealtime({ userId }: { userId: string }) {
       watchNotices(queryClient, INBOX, 'notifications', () => refresh(queryClient, qk.notifications, false)),
       watchNotices(queryClient, INBOX, 'threads', () => refresh(queryClient, ['threads'])),
       watchNotices(queryClient, INBOX, 'later', () => refresh(queryClient, ['later'])),
+      watchNotices(queryClient, INBOX, 'workspaces', () => refreshWorkspaceList(queryClient)),
     ]
     return () => {
       cancelled = true

@@ -278,8 +278,8 @@ describe('trial accounts: names, addresses and settings', () => {
     const l = parseLimitsEnv({ TRIAL_ACCOUNTS: '1' })
     assert.deepEqual(l.trial, { lifetimeHours: 24, maxAccounts: 30, perIpPerDay: 3 })
     assert.deepEqual(limitsBootLines(l), ['restricted mode: trial accounts (30 at once, 24 hours each, 3 per IP per day)'])
-    const m = parseLimitsEnv({ TRIAL_ACCOUNTS: '1', TRIAL_LIFETIME_HOURS: '168', TRIAL_MAX_ACCOUNTS: '5', TRIAL_PER_IP_PER_DAY: '1' })
-    assert.deepEqual(m.trial, { lifetimeHours: 168, maxAccounts: 5, perIpPerDay: 1 })
+    const m = parseLimitsEnv({ TRIAL_ACCOUNTS: '1', TRIAL_LIFETIME_HOURS: '720', TRIAL_MAX_ACCOUNTS: '5', TRIAL_PER_IP_PER_DAY: '1' })
+    assert.deepEqual(m.trial, { lifetimeHours: 720, maxAccounts: 5, perIpPerDay: 1 })
   })
 
   it('off (unset, empty or 0): no key at all; the other three alone only warn', () => {
@@ -297,12 +297,12 @@ describe('trial accounts: names, addresses and settings', () => {
     const bad = (e: Record<string, string>, re: RegExp) =>
       assert.throws(() => parseLimitsEnv(e), (err: unknown) => err instanceof LimitsConfigError && re.test(err.message))
     bad({ TRIAL_ACCOUNTS: 'yes' }, /TRIAL_ACCOUNTS=yes is not 1 or 0/)
-    bad({ TRIAL_ACCOUNTS: '1', TRIAL_LIFETIME_HOURS: '169' }, /TRIAL_LIFETIME_HOURS=169 is above 168/)
+    bad({ TRIAL_ACCOUNTS: '1', TRIAL_LIFETIME_HOURS: '721' }, /TRIAL_LIFETIME_HOURS=721 is above 720/)
     bad({ TRIAL_ACCOUNTS: '1', TRIAL_LIFETIME_HOURS: '0' }, /TRIAL_LIFETIME_HOURS=0 is not a whole number/)
     bad({ TRIAL_ACCOUNTS: '1', TRIAL_LIFETIME_HOURS: '1.5' }, /not a whole number/)
     bad({ TRIAL_ACCOUNTS: '1', TRIAL_MAX_ACCOUNTS: '0' }, /TRIAL_MAX_ACCOUNTS=0/)
     bad({ TRIAL_ACCOUNTS: '1', TRIAL_PER_IP_PER_DAY: '-1' }, /TRIAL_PER_IP_PER_DAY=-1/)
-    bad({ TRIAL_LIFETIME_HOURS: '500' }, /above 168/)
+    bad({ TRIAL_LIFETIME_HOURS: '1000' }, /above 720/)
   })
 })
 

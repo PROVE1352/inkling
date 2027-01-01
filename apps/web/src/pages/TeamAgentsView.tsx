@@ -20,8 +20,9 @@ import { AI_CONNECT_PATH, samplePageOf } from '../onboarding/firstSteps'
 import { OpenQuestions } from '../components/comments/OpenQuestions'
 import { useThreads } from '../laterApi'
 import { shortcutLabel, useCommand, useShortcutKeys } from '../lib/shortcuts'
-import { nextStop, questionsByRun, stopKey, waitingStops, withLooked } from '../lib/teamRuns'
-import { markRunSeen, startOfToday, suggestOnlyOf, useReleaseConnectionHere, useReleaseRow, useTeamAgents } from '../teamAgentsApi'
+import { useAskedNow } from '../lib/askedNow'
+import { nextStop, questionsByRun, spreadOf, stopKey, waitingStops, withLooked } from '../lib/teamRuns'
+import { markRunSeen, qkTeamAgents, startOfToday, suggestOnlyOf, useReleaseConnectionHere, useReleaseRow, useTeamAgents } from '../teamAgentsApi'
 import { OldSuggestions } from './OldSuggestions'
 import { TeamRuns } from './TeamRuns'
 
@@ -277,11 +278,16 @@ function TeamAgents({ ws }: { ws: string }) {
   // my own first: those are the ones I direct
   const people = useMemo(() => (d ? [...withoutOld(d)] : []).sort((a, b) => Number(b.userId === meId) - Number(a.userId === meId)), [d, meId])
   // the list the sidebar's number comes from: not asked for again
-  const asked = useThreads(ws).data?.questions ?? []
+  const threads = useThreads(ws).data
+  const asked = threads?.questions ?? [] // absent when there are none
+  useAskedNow(qkTeamAgents.board(ws, since), threads && asked, d && (d.runs ?? []))
   // Which lines are open, and the results looked at: these stay as they are until the screen is left (docs/adr/3163-*).
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const [looked, setLooked] = useState<ReadonlyMap<string, TeamRunDTO>>(new Map())
   const runs = withLooked(d?.runs ?? [], looked) // absent while an older server answers
+  // the order of an open goal's tasks, when it is wider than the column (45rem)
+  const needs = useMemo(() => spreadOf((d?.runs ?? []).filter((r) => open.has(r.id))), [d, open])
+  const spread = needs > 720 ? needs : undefined
   const show = (r: TeamRunDTO, on: boolean) => {
     setOpen((v) => {
       const next = new Set(v)
@@ -320,6 +326,7 @@ function TeamAgents({ ws }: { ws: string }) {
     <Screen
       title={t('teamAgents.title')}
       width={d && d.people.length > 1 ? 'xl' : 'md'}
+      spread={!!spread}
       actions={
         stops.length > 0 && (
           <Button variant="quiet" size="sm" onClick={goNext} title={t('teamRuns.nextLong')} data-testid="team-next">
@@ -364,6 +371,7 @@ function TeamAgents({ ws }: { ws: string }) {
             held={d.suggestOnly}
             open={open}
             looked={looked}
+            spread={spread}
             onToggle={(r) => show(r, !open.has(r.id))}
             notice={(r) => {
               const state = r.connection ? d.suggestOnly?.[r.connection] : undefined

@@ -127,7 +127,7 @@ status", "Task tree", "List" and "Decisions".
 
 1. Templates › Agent task board. Put it where the whole team can see it: other people's agents are told of your goal only
    then.
-2. Over the empty board there is a text to paste to the agent that directs the others. Type the goal, press **Copy the task**,
+2. Over the empty board there is a text to paste to the lead agent. Type the goal, press **Copy the task**,
    and paste it into Claude Code, Codex or any other tool with an Inkling connection (Settings › Connections). Subagents use
    the connection of the agent that started them. Later the text is in the board's ⋯ menu.
 3. **Team agents** in the sidebar shows a line for every goal: whose agent, how many tasks are left, what is blocked, and
@@ -135,25 +135,25 @@ status", "Task tree", "List" and "Decisions".
 
 **What the agents do**
 
-1. The coordinator puts the goal on the board: `create_rows(collectionId=…, rows=[{"Title": "Ship X", "Status": "In progress"}])`.
+1. The lead agent puts the goal on the board: `create_rows(collectionId=…, rows=[{"Title": "Ship X", "Status": "In progress"}])`.
    The answer names the other runs at work in the workspace and how many decisions the board holds. An agent that makes a
    database or a page is told in the same way when another run made something like it in the last 24 hours.
 2. It adds the parts as sub-tasks:
    `create_rows(collectionId=…, rows=[{"Title": "Write the X API", "Parent task": "TASK-1", "Status": "To do"}, …])`
-3. It gives each worker a name and a task. The worker claims it, `claim_section(pageId=<row id>, as="TASK-1/2")`, and reads in the
-   answer who put it there: a task that another person, a public form or an automation slipped under the goal is not started, nor
-   one whose title or text somebody else changed. While the claim lasts, and each write makes
-   it last 10 minutes more, no other agent changes the row.
-4. When done it records how to check the work, closes the part and lets go of it:
+3. It gives each worker a name and one task. The worker claims it with `claim_section(pageId=<row id>, as="TASK-1/2")` and checks in the
+   answer who added it. It does not start a task that another person, a public form or an automation slipped under the goal, or one
+   whose title or text somebody else changed. While the claim lasts, no other agent can change the row. Each write to the row
+   resets the claim to 10 minutes.
+4. When a worker is done, it records how to check the work, closes the task and releases the claim:
    `update_row(rowId=…, baseVersion=…, properties={"Evidence": "PR #123, tests green", "Status": "Done"}, as="TASK-1/2")`, then
    `release_section(pageId=<row id>, as="TASK-1/2")`
-5. What it cannot decide it asks on the row: `add_comment(pageId=<row id>, …, options=["…", "…"])`. The person gets a
+5. If it cannot decide something, it asks on the row: `add_comment(pageId=<row id>, …, options=["…", "…"])`. The person gets a
    notification; the answer comes to the `inbox` of the connection that asked.
-6. The coordinator follows with `query_rows(collectionId=…, under="TASK-1", groupBy="Status")`, which reads no rows, and closes
-   the goal when every part is Done. After a restart `query_rows(collectionId=…, under="TASK-1")` says what is left.
+6. The lead agent checks progress with `query_rows(collectionId=…, under="TASK-1", groupBy="Status")`, which counts rows without reading them, and
+   closes the goal when every task is Done. If the session ends, `query_rows(collectionId=…, under="TASK-1")` still shows what is left.
 
-Without a coordinator, agents pick open tasks themselves: `query_rows(collectionId=…, filter='Status = "To do"', limit=10)`, one of
-them at random, `claim_section`. Tasks without a parent that several agents share are not listed as goals.
+Agents can also pick up open tasks without a lead agent: `query_rows(collectionId=…, filter='Status = "To do"', limit=10)`, choose one
+at random, then `claim_section`. Tasks added this way, without a parent, are not counted as goals.
 
 A board made before 0.37 stays as it is and works the same way, without Review and Decision. Any database with an ID, sub-items
 and a status with an option such as "Done" counts as a board.

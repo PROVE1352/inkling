@@ -1,62 +1,58 @@
-# Inkling MCP 커넥터
+# Inkling MCP 연결 안내
 
-Claude(Claude Code, claude.ai)를 연결해서 **내 Inkling 노트**를 읽고 쓰게 합니다. 사용자마다 자기 계정으로 로그인하고 허용하기 때문에, Claude는 그 사용자가 웹에서 볼 수 있는 것만 봅니다. 내가 멤버인 워크스페이스, 공유 페이지, 내 🔒 개인 페이지까지이고, 다른 사람의 개인 페이지와 다른 워크스페이스는 볼 수 없습니다. English: [MCP.md](MCP.md).
+Claude, ChatGPT, Cursor, Codex CLI, Gemini CLI, Antigravity, VS Code 등 MCP를 지원하는 AI 앱을 **내 Inkling 워크스페이스**에 연결하는 방법입니다. 팀원마다 자기 계정으로 로그인해 허용하므로, 연결한 AI는 본인이 웹에서 볼 수 있는 워크스페이스와 페이지에만 접근합니다. English: [MCP.md](MCP.md).
 
-MCP 서버 URL은 `https://<your domain>/mcp`입니다(`<your domain>` 자리에 내 도메인을 넣습니다. 아래 예시에서는 `notes.example.com`을 씁니다). 도구 목록을 줄이려면 `?profile=core`를 붙이세요(아래 "도구 프로필" 참고). 붙이지 않으면 모든 도구가 목록에 나옵니다.
+- **MCP 서버 주소**: `https://<내 도메인>/mcp` (아래 예시에서는 `notes.example.com` 사용)
+- **가벼운 도구 목록**: 주소 뒤에 `?profile=core`를 붙이면 50개 대신 핵심 32개 도구만 먼저 불러옵니다.
+- **자동 설정 생성**: 웹 앱의 **설정 › 연결 › AI 앱 연결**에서 클라이언트별 설정 JSON과 명령어를 바로 복사할 수 있습니다.
+
+<a id="other-clients"></a>
+<a id="settings-for-other-clients"></a>
+<a id="supported-ai-apps"></a>
+## 지원하는 AI 앱 한눈에 보기
+
+| 앱 | 연결 방식 | 설정 위치 / 명령 |
+|---|---|---|
+| **Claude Code** | OAuth 로그인 또는 토큰 | `claude mcp add --transport http inkling https://notes.example.com/mcp` |
+| **claude.ai · Claude Desktop** | OAuth 로그인 | Connectors → Add custom connector |
+| **ChatGPT** | OAuth 로그인 | 웹의 Plugins → + → Add custom MCP server |
+| **Cursor** | OAuth 로그인 또는 토큰 | `.cursor/mcp.json` 또는 `~/.cursor/mcp.json` |
+| **OpenAI Codex CLI** | OAuth 로그인 또는 토큰 | `~/.codex/config.toml` → `codex mcp login inkling` |
+| **Gemini CLI** | OAuth 로그인 또는 토큰 | `gemini mcp add --transport http inkling …` → `/mcp auth inkling` |
+| **Google Antigravity** | OAuth 로그인 또는 토큰 | `~/.gemini/config/mcp_config.json` (`"serverUrl"`) |
+| **VS Code (Copilot)** | OAuth 로그인 또는 토큰 | `~/.copilot/mcp-config.json` 또는 `.mcp.json` |
+| **OpenCode** | OAuth 로그인 또는 토큰 | `opencode mcp add inkling --url …` → `opencode mcp auth inkling` |
+| **Zed** | OAuth 로그인 또는 토큰 | 설정 파일 `context_servers` |
+| **Cline** | OAuth 로그인 또는 토큰 | `~/.cline/data/settings/cline_mcp_settings.json` |
+
+HTTPS 주소라면 대부분 별도 키 없이 OAuth 로그인으로 바로 연결됩니다. 로컬 `http://` 주소이거나 로그인을 지원하지 않는 앱은 아래 **에이전트 연결 토큰**을 헤더에 넣어 연결하세요.
 
 <a id="claude-code"></a>
-## Claude Code
+### Claude Code
 
 ```bash
 claude mcp add --transport http inkling https://notes.example.com/mcp
-# or, with the core tools only (32 instead of 50, see "Tool profiles")
+# 핵심 도구 32개만 쓰려면:
 claude mcp add --transport http inkling "https://notes.example.com/mcp?profile=core"
 ```
 
-두 번째 명령은 핵심 도구만 받는 방법입니다(50개 대신 32개, "도구 프로필" 참고).
-
-그다음 Claude Code에서 `/mcp` → `inkling` → Authenticate를 실행합니다. 브라우저에 Inkling 연결 확인 화면이 열립니다. 로그인하지 않은 상태라면 로그인 화면을 거쳐 돌아오고, 위임 로그인(외부 계정 ID)으로도 됩니다. **허용**을 누르면 Claude Code로 돌아가 연결이 끝납니다. 토큰은 한 시간마다 저절로 새로 받습니다(refresh token은 60일 동안 유효합니다).
+추가한 뒤 Claude Code에서 `/mcp` → `inkling` → **Authenticate**를 실행하세요. 브라우저에서 Inkling에 로그인하고 **허용**을 누르면 연결됩니다. 액세스 토큰은 자동으로 갱신됩니다(리프레시 토큰 60일 유효).
 
 <a id="claudeai"></a>
-## claude.ai
+<a id="claudeai-and-claude-desktop"></a>
+### claude.ai · Claude Desktop
 
-Customize → Connectors → **+ Add** → **Add custom connector**를 열고 이름에 `Inkling`, URL에 `https://notes.example.com/mcp`를 넣은 뒤 Add → Connect를 누릅니다. Team과 Enterprise에서는 소유자가 Organization settings → Connectors에서 추가합니다. 새 창이 열리면 로그인하고 **허용**을 누르세요. OAuth Client ID와 Secret 칸은 비워 둡니다. 동적 클라이언트 등록(dynamic client registration)을 쓰기 때문입니다. Claude Desktop도 같은 커넥터를 씁니다. 접속은 Anthropic 서버에서 오기 때문에 서버가 인터넷에서 보여야 합니다.
+**Customize → Connectors → + Add → Add custom connector**에서 이름에 `Inkling`, URL에 `https://notes.example.com/mcp`를 넣고 **Add → Connect**를 누릅니다. OAuth Client ID와 Secret은 비워 두세요. Team·Enterprise 플랜은 조직 설정에서 추가합니다. Anthropic 서버에서 접속하므로 외부에서 접근 가능한 HTTPS 주소가 필요합니다.
 
-<a id="client-id-metadata-documents-optional-018"></a>
-### Client ID Metadata Documents (선택, 0.18)
+<a id="chatgpt"></a>
+### ChatGPT
 
-어떤 MCP 클라이언트는 등록하는 대신 https URL로 자기를 밝힙니다(Client ID Metadata Documents, MCP authorization 2025-11-25). claude.ai의 사용자 지정 커넥터("use Claude's published ID")와 Claude Code가 그렇습니다. Inkling은 서버를 `OAUTH_CIMD=1`로 돌릴 때 이 방식을 받아들입니다. 기본값은 꺼짐이고, `OAUTH_CIMD_ALLOWED_HOSTS=claude.ai`를 넣으면 Claude의 문서만 받습니다([docs/OPERATIONS.ko.md 12절](OPERATIONS.ko.md#12-offline-copies-web-push-automations-the-web-clipper-and-cimd-018)). 꺼져 있으면 이런 클라이언트는 예전처럼 동적 등록으로 넘어가므로 클라이언트 쪽에서 할 일은 없습니다. 이 방식으로 들어온 앱은 연결 확인 화면에서 이름 아래에 "claude.ai에서 온 앱"(`Identified by claude.ai`)이 나옵니다. 이름은 앱이 스스로 올린 문서에서 가져오고, 앱이 누구인지는 호스트로 판단합니다. 로그인 뒤 `localhost`로 돌아가는 연결(Claude Code, 데스크톱 편집기)에는 경고도 함께 나옵니다. 방금 직접 연결을 시작했을 때만 허용하세요. 아직 실제 클라이언트가 이 방식으로 연결한 적은 없습니다. 시험해 보는 방법은 이 문서 맨 끝의 점검 목록에 있습니다([ADR 2280](adr/2280-oauth-client-id-metadata-documents-behind-a-switch.md)–[2282](adr/2282-cimd-consent-screen-host-and-iss.md)).
+ChatGPT 웹의 **Plugins → + → Add custom MCP server**에서 이름에 `Inkling`, URL에 `https://notes.example.com/mcp`를 입력하고 OAuth로 로그인합니다. 휴대폰 앱에서는 추가할 수 없습니다. Business·Enterprise·Edu 플랜은 관리자가 추가하거나 권한을 줘야 합니다. 외부에서 접근 가능한 HTTPS 서버가 필요합니다.
 
-<a id="other-clients"></a>
-## 다른 클라이언트
+<a id="cursor"></a>
+### Cursor
 
-설정 → 연결 → **AI 앱 연결**(`Connect an AI app`)에서 Claude Code, claude.ai / Claude Desktop, Cursor(`.cursor/mcp.json`), VS Code(`.vscode/mcp.json`)용 설정과 일반 `mcpServers` JSON을 만들어 줍니다. 도구 프로필(전체 도구 또는 `?profile=core`)도 여기서 고릅니다. 각 형식과 그 출처는 [ADR 2020](adr/2020-connection-settings-generator.md)에 있습니다. 다른 클라이언트의 설정은 다음 절에 있습니다.
-
-<a id="settings-for-other-clients"></a>
-### 다른 클라이언트의 설정
-
-각 클라이언트의 공식 문서에서 옮겼고, 문서는 2026-11-25에 읽었습니다. **이 설정은 문서를 보고 적은 것이고, 이 절을 쓰면서 Inkling에 붙여 보지는 않았습니다.** Cursor와 VS Code는 `http://` LAN 서버에 토큰 헤더로 붙는 것과 `/mcp?profile=core`로 OAuth 연결하는 것을 실제 앱으로 해 보지 않았다는 기록도 KNOWN-ISSUES AGT-4에 있습니다. 써 보셨다면 되는지 알려 주세요.
-
-- URL에 `?profile=core`를 붙이면 서버 쪽에서 도구 목록이 줄어듭니다. 각 클라이언트가 이 쿼리 문자열을 그대로 보내는지는 해 보지 않았습니다(셸 명령에서는 URL을 따옴표로 감쌉니다).
-- 로그인: Inkling은 동적 클라이언트 등록을 쓰는 OAuth를 지원하고, 이 클라이언트들도 기본으로 그렇게 합니다. 표에 "스스로 등록"이라고 적은 것은 문서에 그렇게 나온 클라이언트이고, 나머지 문서는 원격 서버에 로그인한다는 말만 있습니다. 로그인이 안 되거나 서버가 LAN의 평범한 `http://` 주소에 있으면 **에이전트 연결 토큰**(다음 절)을 `Authorization: Bearer ink_agt_…` 헤더로 넣으세요. 표의 "에이전트 연결 토큰으로" 칸이 그 방법입니다. 개인 API 토큰(`ink_pat_`)은 `/mcp`에서 거절됩니다.
-- 되도록 환경 변수를 쓰는 형태를 고르세요. 함께 쓰거나 커밋하는 파일에 토큰을 적으면 그 파일을 읽는 사람 누구나 토큰을 봅니다.
-
-| 클라이언트 | 설정 위치 | 원격 서버 키 | 로그인 | 에이전트 연결 토큰으로 | 출처 |
-|---|---|---|---|---|---|
-| Cursor | `.cursor/mcp.json`(프로젝트) 또는 `~/.cursor/mcp.json` | `"url"` | OAuth, 스스로 등록(동적 등록) | `"headers": {"Authorization": "Bearer ${env:INKLING_TOKEN}"}` | [cursor.com/docs/context/mcp](https://cursor.com/docs/context/mcp) |
-| VS Code (GitHub Copilot) | `~/.copilot/mcp-config.json`(모든 워크스페이스) 또는 워크스페이스 루트의 `.mcp.json`. **AI 앱 연결** 상자가 만드는 `.vscode/mcp.json`은 이제 사용 중단된 편집기 형식입니다 | `"type": "http"`(Streamable HTTP) | "요청이 오면 인증을 마친다"(`complete authorization when prompted`)고만 적혀 있음 | `"headers": {"Authorization": "Bearer ${INKLING_TOKEN}"}`, 변수는 VS Code가 도는 곳에 둠 | [code.visualstudio.com/docs/agents/reference/mcp-configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
-| OpenAI Codex CLI | `~/.codex/config.toml`, 또는 신뢰한 프로젝트의 `.codex/config.toml` | `[mcp_servers.inkling]`의 `url`(Streamable HTTP) | `codex mcp login inkling`, 동적 등록 또는 Client ID Metadata Documents | `bearer_token_env_var = "INKLING_TOKEN"` | [developers.openai.com/codex/mcp](https://developers.openai.com/codex/mcp)(지금은 learn.chatgpt.com/docs/extend/mcp로 넘어감) |
-| Gemini CLI | `~/.gemini/settings.json` 또는 `.gemini/settings.json` | `"httpUrl"`(Streamable HTTP. `"url"`은 SSE라 Inkling에서는 안 됨) | 첫 401에서 찾아내고 스스로 등록, `/mcp auth inkling` | `gemini mcp add`에 `--header "Authorization: Bearer ink_agt_…"`, 또는 `"headers"` | [geminicli.com/docs/tools/mcp-server](https://geminicli.com/docs/tools/mcp-server/) |
-| OpenCode | 프로젝트의 `opencode.jsonc`(모든 프로젝트는 `--global`), `mcp.servers` 아래 | `"type": "remote"`(Streamable HTTP) | 기본으로 켜짐, 스스로 등록하거나 Client ID Metadata Documents 사용, `/mcps` 또는 `opencode mcp auth inkling` | `"oauth": false, "headers": {"Authorization": "Bearer {env:INKLING_TOKEN}"}` | [opencode.ai/docs/mcp-servers](https://opencode.ai/docs/mcp-servers/) |
-| Google Antigravity | `~/.gemini/config/mcp_config.json` 또는 `<workspace>/.agents/mcp_config.json` | `"serverUrl"`(Streamable HTTP만) | 자동, Client ID Metadata Documents 또는 동적 등록 | `"headers": {"Authorization": "Bearer ink_agt_…"}`(토큰이 파일에 남음) | [antigravity.google/docs/mcp](https://antigravity.google/docs/mcp) |
-| Zed | 설정 파일의 `context_servers` 아래(Settings → AI → MCP Servers → Add Server → Add Remote Server가 써 줌) | `"url"`(문서에 전송 방식이 나와 있지 않음) | `Authorization` 헤더가 없으면 "표준 MCP OAuth 흐름"(`the standard MCP OAuth flow`) | `"headers": {"Authorization": "Bearer ink_agt_…"}`(토큰이 파일에 남음) | [zed.dev/docs/ai/mcp](https://zed.dev/docs/ai/mcp) |
-| Cline | CLI: `~/.cline/data/settings/cline_mcp_settings.json`, IDE 확장: MCP Servers → Configure → Configure MCP Servers | `"type": "streamableHttp"`(빼면 SSE를 써서 Inkling에서는 안 됨) | `cline mcp`의 "Authorize OAuth" | `cline mcp add`에 `--header "Authorization: Bearer ink_agt_…"`, 또는 `"headers"` | [docs.cline.bot/mcp/mcp-overview](https://docs.cline.bot/mcp/mcp-overview) |
-
-Windsurf는 표에 없습니다. Windsurf의 MCP 문서(docs.windsurf.com/windsurf/cascade/mcp)가 이제 Devin Desktop 문서로 넘어가고, 그 문서는 Devin 자체의 설정 파일을 설명합니다.
-
-서버에 `OAUTH_CIMD=1`을 켜면 Client ID Metadata Documents를 지원하는 클라이언트(문서상 Codex, OpenCode, Antigravity)는 등록하지 않고 자기 문서로 자기를 밝힐 수 있습니다. 이때 `OAUTH_CIMD_ALLOWED_HOSTS`를 넣었다면 그 클라이언트의 호스트도 들어 있어야 합니다. 시험해 보지는 않았습니다.
-
-Cursor(`.cursor/mcp.json`):
+프로젝트의 `.cursor/mcp.json` 또는 `~/.cursor/mcp.json`에 추가합니다.
 
 ```json
 {
@@ -68,7 +64,57 @@ Cursor(`.cursor/mcp.json`):
 }
 ```
 
-VS Code(`~/.copilot/mcp-config.json` 또는 `.mcp.json`):
+토큰으로 연결할 때는 `"headers": {"Authorization": "Bearer ${env:INKLING_TOKEN}"}`를 함께 넣습니다.
+
+<a id="openai-codex-cli"></a>
+### OpenAI Codex CLI
+
+CLI 명령으로 바로 추가하거나 `~/.codex/config.toml`에 적은 뒤 로그인합니다.
+
+```bash
+codex mcp add inkling --url https://notes.example.com/mcp
+codex mcp login inkling
+```
+
+설정 파일(`~/.codex/config.toml` 또는 프로젝트의 `.codex/config.toml`)에 직접 적을 때:
+
+```toml
+[mcp_servers.inkling]
+url = "https://notes.example.com/mcp"
+```
+
+토큰으로 연결할 때는 `bearer_token_env_var = "INKLING_TOKEN"`을 추가합니다.
+
+<a id="gemini-cli"></a>
+### Gemini CLI
+
+아래 명령으로 추가한 뒤 Gemini CLI 안에서 `/mcp auth inkling`을 실행합니다.
+
+```bash
+gemini mcp add --transport http inkling https://notes.example.com/mcp
+```
+
+설정 파일(`~/.gemini/settings.json`)에 직접 적을 때는 `"httpUrl"` 키를 사용하세요(`"url"`은 SSE 방식이라 동작하지 않습니다). 토큰 연결 시 `--header "Authorization: Bearer ink_agt_…"`를 붙입니다.
+
+<a id="google-antigravity"></a>
+### Google Antigravity
+
+`~/.gemini/config/mcp_config.json` 또는 `<workspace>/.agents/mcp_config.json`에 `"serverUrl"`로 추가합니다.
+
+```json
+{
+  "mcpServers": {
+    "inkling": {
+      "serverUrl": "https://notes.example.com/mcp"
+    }
+  }
+}
+```
+
+<a id="vs-code-github-copilot"></a>
+### VS Code (GitHub Copilot)
+
+`~/.copilot/mcp-config.json` 또는 워크스페이스 루트의 `.mcp.json`에 추가합니다.
 
 ```json
 {
@@ -81,38 +127,18 @@ VS Code(`~/.copilot/mcp-config.json` 또는 `.mcp.json`):
 }
 ```
 
-OpenAI Codex CLI(`~/.codex/config.toml`). 적은 뒤 `codex mcp login inkling`을 실행합니다.
+토큰으로 연결할 때는 `"headers": {"Authorization": "Bearer ${INKLING_TOKEN}"}`를 함께 넣습니다.
 
-```toml
-[mcp_servers.inkling]
-url = "https://notes.example.com/mcp"
-```
+<a id="opencode-zed-and-cline"></a>
+### OpenCode · Zed · Cline
 
-Gemini CLI. 추가한 뒤 Gemini CLI 안에서 `/mcp auth inkling`을 실행합니다.
-
-```bash
-gemini mcp add --transport http inkling https://notes.example.com/mcp
-```
-
-OpenCode. 추가한 뒤 `opencode mcp auth inkling`을 실행합니다.
+**OpenCode** (`opencode mcp auth inkling`으로 로그인):
 
 ```bash
 opencode mcp add inkling --url https://notes.example.com/mcp
 ```
 
-Google Antigravity(`~/.gemini/config/mcp_config.json`):
-
-```json
-{
-  "mcpServers": {
-    "inkling": {
-      "serverUrl": "https://notes.example.com/mcp"
-    }
-  }
-}
-```
-
-Zed(설정 파일):
+**Zed** (설정 파일 `context_servers`):
 
 ```json
 {
@@ -124,7 +150,7 @@ Zed(설정 파일):
 }
 ```
 
-Cline(`cline_mcp_settings.json`):
+**Cline** (`~/.cline/data/settings/cline_mcp_settings.json`, `"type": "streamableHttp"` 필수):
 
 ```json
 {
@@ -137,43 +163,56 @@ Cline(`cline_mcp_settings.json`):
 }
 ```
 
-<a id="apps-that-cannot-sign-in-agent-connection-tokens"></a>
-### 로그인을 못 하는 앱: 에이전트 연결 토큰
+<a id="client-id-metadata-documents-optional-018"></a>
+<a id="client-id-metadata-documents-optional"></a>
+### Client ID Metadata Documents (선택)
 
-어떤 앱은 로그인을 위해 자기를 등록하지 못합니다. 서버가 LAN의 평범한 `http://` 주소에 있거나 앱이 믿지 않는 인증서를 쓰는 경우에도 로그인이 안 됩니다. 이럴 때는 설정 › 연결에서 **에이전트 연결 토큰**을 만드세요. 이름(그 토큰으로 한 편집에 "via <이름>"으로 나옵니다), 읽기 전용 또는 읽기와 쓰기, 볼 수 있는 범위, 만료(7일, 30일, 90일, 365일 중 하나이고 기본값은 90일입니다. "만료 없음"은 없습니다)를 고릅니다. 토큰은 화면에 보일 때 복사해 두세요. 다시 보여 주지 않습니다. 토큰이 화면에 있는 동안에는 **AI 앱 연결** 상자가 토큰을 채워 넣어 줍니다.
+서버에서 `OAUTH_CIMD=1`을 켜면 동적 클라이언트 등록 대신 HTTPS 메타데이터 문서(CIMD)로 클라이언트를 식별하는 앱(Claude, Codex, OpenCode, Antigravity 등)을 지원합니다. 특정 호스트만 허용하려면 `OAUTH_CIMD_ALLOWED_HOSTS`를 설정하세요([운영 문서 12절](OPERATIONS.ko.md#12-offline-copies-web-push-automations-the-web-clipper-and-cimd-018)). 기본값은 꺼짐이며, 꺼져 있어도 동적 클라이언트 등록으로 정상 동작합니다. 로그인 뒤 `localhost`로 돌아가는 연결에는 확인 화면에 경고가 나옵니다. 방금 직접 연결을 시작했을 때만 허용하세요.
+
+<a id="apps-that-cannot-sign-in-agent-connection-tokens"></a>
+<a id="로그인을-못-하는-앱-에이전트-연결-토큰"></a>
+<a id="connect-without-oauth-agent-connection-tokens"></a>
+## OAuth 없이 연결하기: 에이전트 연결 토큰
+
+로컬 `http://` 환경이거나 OAuth 로그인을 지원하지 않는 앱은 **설정 › 연결**에서 **에이전트 연결 토큰**(`ink_agt_…`)을 발급해 `Authorization: Bearer` 헤더로 전달합니다. 개인 API 토큰(`ink_pat_`)은 `/mcp`에서 사용할 수 없습니다.
+
+- 이름, 읽기 전용 또는 읽기·쓰기 권한, 접근 범위, 만료 기간(7일·30일·90일·365일, 기본 90일)을 선택합니다.
+- 토큰은 발급 직후 한 번만 표시됩니다. 함께 쓰는 설정 파일에 직접 적지 말고 환경 변수로 넘기는 것을 권장합니다.
+- OAuth 연결과 동일하게 워크스페이스 규칙, AI 권한, 잠금, 제안 모드, 팀 에이전트 보드가 모두 적용됩니다.
 
 ```bash
 claude mcp add --transport http inkling https://notes.example.com/mcp --header "Authorization: Bearer ink_agt_…"
 ```
 
-토큰으로 한 연결도 로그인한 앱과 같은 종류의 연결입니다. 워크스페이스 지침, 에이전트 잠금, 에이전트 편집 방식, 섹션 잡기, 차단, 넘기기, 제안만 규칙, 도구 프로필, 리소스와 프롬프트가 모두 똑같이 적용되고, 연결된 에이전트 목록과 팀 에이전트 보드에 그 이름으로 나옵니다. 토큰은 `/mcp`에서만 동작하고(다른 경로에서는 401), 한 계정에 살아 있는 토큰은 20개까지입니다. 알 수 없는 `ink_agt_` 토큰은 로그인 실패처럼 IP 차단 횟수에 들어갑니다. 설정 › 연결에서 폐기하면 바로 막힙니다([ADR 2060](adr/2060-agent-connection-tokens-are-hand-made-grants.md)–[2063](adr/2063-issuing-agent-tokens-names-audit-and-the-connections-screen.md)).
+토큰은 `/mcp`에서만 동작합니다. 한 계정당 활성 토큰은 최대 20개이며, **설정 › 연결**에서 폐기하면 즉시 차단됩니다([ADR 2060](adr/2060-agent-connection-tokens-are-hand-made-grants.md)–[2063](adr/2063-issuing-agent-tokens-names-audit-and-the-connections-screen.md)).
 
 <a id="a-local-trial-with-an-agent-in-five-minutes"></a>
-### 5분 만에 에이전트와 로컬에서 써 보기
+<a id="try-it-locally-in-five-minutes"></a>
+## 5분 만에 로컬에서 테스트하기
 
-1. 저장소를 받은 폴더에서 `./deploy/local.sh`를 실행하고([deploy/DEPLOY.ko.md의 "로컬 체험"](../deploy/DEPLOY.ko.md#local-trial-deploylocalsh)), 출력된 `/setup?code=…` 링크를 엽니다. 계정을 만들면 그 계정이 관리자입니다.
-2. **설정 › 연결**(`http://localhost:<port>/settings/connections`)을 열고 **에이전트 연결 토큰**을 만듭니다. 이름은 클라이언트 이름으로 붙이고(예: "Claude Code"), 읽기와 쓰기를 고릅니다. 써 보는 데는 7일이면 충분합니다. 토큰은 한 번만 보이니 복사해 두세요.
-3. 클라이언트에 서버를 추가합니다. Claude Code라면 이렇게 합니다.
-   `claude mcp add --transport http inkling http://localhost:<port>/mcp --header "Authorization: Bearer <token>"`
-   (URL에 `?profile=core`를 붙이면 도구가 적게 나옵니다. 같은 화면의 **AI 앱 연결**이 다른 클라이언트용 설정을 만들어 줍니다.)
-4. 에이전트에게 페이지를 만들어 보라고 하거나 `find_context`로 무언가를 찾아보라고 하세요. 에이전트가 한 편집은 "내 이름 (Claude Code 경유)"(`you (via Claude Code)`)로 표시됩니다.
+1. `./deploy/local.sh` 또는 `install.sh`로 서버를 띄우고 출력된 `/setup?code=…` 링크에서 첫 계정을 만듭니다.
+2. `http://localhost:<port>/settings/connections`에서 **에이전트 연결 토큰**(읽기·쓰기, 7일)을 발급해 복사합니다.
+3. 사용 중인 AI 앱에 `http://localhost:<port>/mcp` 주소와 `Authorization: Bearer <token>` 헤더를 추가합니다.
+4. AI에게 페이지를 만들거나 내용을 찾아보라고 시켜 보세요. 편집 이력에 연결한 앱 이름이 함께 기록됩니다.
 
 <a id="from-a-shell-inklingctl"></a>
-## 터미널에서: inklingctl
+## 터미널 CLI로 쓰기: inklingctl
 
-셸을 쓸 수 있는 에이전트는 MCP 도구 목록을 받는 대신 `inklingctl`을 실행하면 됩니다(0.29). 명령은 같은 종류의 연결로 같은 도구를 부르기 때문에 검토 방식, 잠금, 범위, "경유" 표시, 연결 끊기가 똑같이 적용됩니다. 에이전트는 도구 목록 대신 24줄짜리 안내를 읽고, 파일과 행은 모델을 거치지 않고 바로 서버로 갑니다.
+셸을 쓸 수 있는 코딩 에이전트는 MCP 대신 `inklingctl` CLI를 바로 호출할 수 있습니다. MCP와 같은 권한·검토·잠금 규칙이 그대로 적용되며, 파일 업로드와 대량 행 처리를 모델을 거치지 않고 바로 전송합니다.
 
 ```bash
-inklingctl login --server https://notes.example.com   # Claude Code와 같은 연결 확인 화면
-inklingctl install-skill --claude                     # ~/.claude/skills/inklingctl/SKILL.md, AGENTS.md에는 --agents
+inklingctl login --server https://notes.example.com
+inklingctl install-skill --claude   # Claude Code
+inklingctl install-skill --agents   # Codex 등 AGENTS.md 기반 에이전트
 ```
 
-명령과 종료 코드, 브라우저 없이 로그인하는 방법은 [apps/cli/README.md](../apps/cli/README.md)에, 토큰 비교는 [ADR 2624](adr/2624-tokens-of-the-cli-and-of-mcp.md)에 있습니다. 셸이 없는 앱(claude.ai, Claude Desktop)은 MCP로 연결하세요. 아래 스킬은 MCP 도구용입니다. 쓰는 방식에 맞는 것 하나만 설치하세요.
+자세한 명령은 [apps/cli/README.md](../apps/cli/README.md), 토큰 비교는 [ADR 2624](adr/2624-tokens-of-the-cli-and-of-mcp.md)를 참고하세요.
 
 <a id="claude-code-skill"></a>
-## Claude Code 스킬
+<a id="install-the-agent-skill"></a>
+## 에이전트 스킬 설치
 
-[examples/claude-skill/inkling/SKILL.md](../examples/claude-skill/inkling/SKILL.md)는 Claude Code에게 도구를 어떤 순서로 쓸지 알려 줍니다(아래 "에이전트를 위한 안내"를 줄인 것입니다). `inkling` 폴더를 `~/.claude/skills/`(모든 프로젝트)나 프로젝트 안의 `.claude/skills/`에 복사하면, 노트가 필요한 작업에서 Claude Code가 이 스킬을 불러옵니다([ADR 2022](adr/2022-claude-code-skill-and-team-memory-recipe.md)).
+[examples/claude-skill/inkling/SKILL.md](../examples/claude-skill/inkling/SKILL.md)에는 에이전트가 Inkling 도구를 효율적인 순서로 쓰도록 돕는 안내가 담겨 있습니다. `inkling` 폴더를 `~/.claude/skills/`나 프로젝트의 `.claude/skills/`에 복사해 두면 노트 작업 시 자동으로 불러옵니다([ADR 2022](adr/2022-claude-code-skill-and-team-memory-recipe.md)).
 
 <a id="what-it-can-do-tools"></a>
 ## 할 수 있는 일 (도구)
@@ -218,7 +257,7 @@ inklingctl install-skill --claude                     # ~/.claude/skills/inkling
 | `list_suggestions` | 읽기 | 제안된 편집과 그 결과를 보여 줍니다. `pageId`를 주면 그 페이지의 제안(열린 제안은 Markdown을 신뢰할 수 없는 데이터로 붙입니다)과 지금 잡혀 있는 섹션을, 주지 않으면 연결한 사람의 제안을 보여 줍니다(샘플 페이지와 함께 들어가는 예시 제안은 빼고, [ADR 2388](adr/2388-example-suggestions-on-the-sample-page.md)). `status`는 `open`(기본), `decided`(accepted, accepted_partial, rejected), `all`, 또는 상태 하나(withdrawn, superseded, …)이고, 두 경우 모두 같은 필터입니다. 한 줄씩 `id \| status \| page §section \| mode \| by (via client) \| time \| decided by … at …`로 나옵니다. 대체된 제안에는 "replaced by <id>"(어느 제안으로 대체됐는지), `accepted_partial`인 제안에는 "(n of m changes applied)"(m개 중 n개 적용)가 붙습니다([ADR 1530](adr/1530-suggestions-are-section-rows-until-a-person-decides.md), [1622](adr/1622-accepted-partial-status.md), [1626](adr/1626-one-status-filter-for-suggestion-lists.md)) |
 | `withdraw_suggestion` | 쓰기 | 내 열린 제안 하나를 거둬들입니다. 이미 열려 있지 않은 제안이면 그 상태로 답합니다. 어느 새 제안으로 대체됐는지, 누가 이미 결정했는지, 이미 거둬들였는지를 알려 주고, 다시 시도할 것은 없습니다([ADR 1626](adr/1626-one-status-filter-for-suggestion-lists.md)). 수락과 거절은 사람만 할 수 있고(웹 앱이나 개인 API 토큰), 이를 위한 도구는 없습니다([ADR 1533](adr/1533-accept-applies-on-the-current-section-after-a-warning.md)) |
 | `claim_section` | 쓰기 | 이 연결이 "이 섹션을 작업 중"이라고 잡아 둡니다. `minutes`는 기본 5, 최대 30이고, 다시 잡으면 늘어납니다. 끝날 때까지 다른 에이전트가 그 섹션에 하는 `patch_section` / `patch_sections`(그리고 그 페이지의 `update_page` replace)는 `SECTION_CLAIMED`로 거절됩니다. `suggest=true`는 그대로 되고, 사람은 절대 막히지 않습니다. `read_page`는 `claimed by "<client>" until <time>Z`를 보여 줍니다(전체, 개요, 섹션 읽기 모두). 제목을 바꾸기 전의 앵커로 잡으면 새 앵커의 섹션을 잡고, 모르는 섹션이면 지금 앵커들을 알려 주며, 모호해진 짧은 앵커면 전체 앵커를 달라고 합니다([ADR 1960](adr/1960-a-section-name-another-section-answered-to-needs-the-version.md), [1535](adr/1535-section-claims-in-a-table.md), [1536](adr/1536-writes-on-claimed-sections-are-refused.md), [1655](adr/1655-not-found-hints-name-the-target.md)) `section`을 빼고 `pageId`에 데이터베이스의 행을 주면 행을 10분 동안 잡고, 그 행에 쓸 때마다 다시 10분으로 늘어납니다([ADR 3080](adr/3080-a-claimed-row-is-one-workers-until-it-ends.md)) |
-| `release_section` | 쓰기 | 잡아 둔 섹션을 놓습니다(잡기는 시간이 지나면 저절로도 끝납니다) |
+| `release_section` | 쓰기 | 잠근 섹션을 해제합니다(시간이 지나면 자동으로 풀립니다) |
 | `create_from_template` | 쓰기 | 템플릿으로 페이지나 페이지 트리를 만듭니다. `parentId` 없이 만들면 워크스페이스의 에이전트 기본 페이지 아래로 갈 수 있고, 그때는 답의 `placed`에 그렇게 적힙니다([ADR 2592](adr/2592-agents-default-place-for-new-pages.md)) |
 | `read_ink` | 읽기 | 페이지의 필기(펜과 형광펜 획)를 PNG 이미지로 돌려줍니다. 웹의 필기 레이어처럼 그립니다(폭 896 px 종이, y는 본문 맨 위부터, 획만 있고 글자는 없음). 긴 페이지는 한 번에 이미지 3장까지 오고 `top=`으로 이어서 받습니다. `top`/`height`로 범위를, `scale`(0.25–2)로 배율을 정합니다. **워크스페이스에서 "에이전트가 필기를 읽을 수 있음"(`Agents can read handwriting`)을 켜야만 동작합니다**(소유자·관리자, 워크스페이스 설정 › 연결된 에이전트). 꺼져 있는 동안에는 도구가 그렇다고 답하고 페이지에도 필기 이야기가 나오지 않습니다. 켜져 있으면 `read_page`/`find_context`가 필기가 있는 페이지에 `ink: N strokes (read_ink to view)`를 덧붙입니다([ADR 1510](adr/1510-agents-read-handwriting-off-by-default.md)–[1512](adr/1512-ink-marker-in-page-headers.md)) |
 | `list_versions` | 읽기 | 페이지의 저장된 버전을 최근 것부터 보여 줍니다. `id \| when \| "label" \| by <person> via <client>` 모양이고, AI 단계는 `AI step n \| by … via … \| <tool> <mode> §anchors ±lines`로 나옵니다. 최근 20개를 보여 주고 4단계보다 긴 연속 단계는 접습니다. `all=true`는 모든 버전(50개 이하)을 보여 줍니다([ADR 2182](adr/2182-list-versions-shows-steps-folded.md)). 데이터베이스나 행을 주면 호출마다 행을 어떻게 바꿨는지 `Status: Todo → Done`처럼 보여 줍니다. 최근 10개 호출(`all`이면 50개)입니다([ADR 2820](adr/2820-old-and-new-values-of-rows-are-kept-in-their-own-table.md)) |
@@ -234,9 +273,16 @@ inklingctl install-skill --claude                     # ~/.claude/skills/inkling
 토큰은 `/mcp`에서만 씁니다. 같은 토큰으로 REST API를 직접 부르면 거절됩니다(멤버 관리, 공개 공유, 관리자 기능은 없습니다).
 
 <a id="tool-annotations"></a>
-### 도구 주석
+### 도구 주석 (Annotations)
 
-모든 도구는 MCP 주석 힌트 네 가지를 밝힙니다. 그래서 클라이언트는 읽기와 쓰기를 구분하고, 쓰기 중에서도 더하기만 하는 것과 덮어쓰거나 지우는 것을 구분할 수 있습니다([ADR 2460](adr/2460-mcp-tool-annotations-on-every-tool.md)). `destructive`는 원래 있던 것을 지우거나 덮어쓸 수 있는 호출이면 true입니다. 버전 기록이나 휴지통에서 되살릴 수 있어도 마찬가지입니다. `idempotent`는 같은 인자로 다시 불러도 더 바뀌는 것이 없으면 true입니다. `openWorld`인 도구는 없습니다. 모든 도구는 이 서버의 노트와 워크스페이스 멤버에게만 작용합니다(변경 때문에 나가는 메일, 푸시, 웹훅 알림은 브라우저에서 편집했을 때처럼 멤버와 소유자가 정한 곳으로 갑니다). `catch_up`은 이 연결의 "마지막 catch_up" 표시 위치를 옮기기 때문에 읽기 전용이 아닙니다(`peek=true`면 옮기지 않습니다). 그래도 읽기 전용 연결이 부를 수 있습니다. 읽기 전용 연결이 거절하는 도구는 모두 `readOnly`가 false입니다. `more_tools(tool=…)`는 도구 이름 뒤에 그 도구의 힌트 중 true인 것을 찍습니다. 아래 표가 모든 힌트를 어떻게 정했는지 보여 줍니다. tools/list에서는 MCP 기본값과 같은 힌트를 빼기 때문에, 읽기 전용 도구는 `{"readOnlyHint":true,"openWorldHint":false}`로 나오고 쓰기 도구는 `destructiveHint`(언제나), `idempotentHint`(true일 때만), `openWorldHint: false`(언제나)로 나옵니다.
+모든 도구는 MCP 표준 힌트 4가지를 제공해 클라이언트가 읽기·추가·덮어쓰기·삭제 동작을 구분할 수 있게 합니다([ADR 2460](adr/2460-mcp-tool-annotations-on-every-tool.md)).
+
+- `destructive`: 기존 내용을 지우거나 덮어쓸 수 있는 호출이면 `true`입니다(버전 기록이나 휴지통으로 복구할 수 있어도 `true`).
+- `idempotent`: 같은 인자로 반복 호출해도 결과가 더 바뀌지 않으면 `true`입니다.
+- `openWorld`: 모든 도구가 이 서버의 노트와 워크스페이스 멤버 안에서만 동작하므로 전부 `false`입니다(변경에 따른 메일·푸시·웹훅 알림은 브라우저에서 편집했을 때처럼 나갑니다).
+- `readOnly`: 읽기 전용 연결에서 허용되는 순수 조회 도구만 `true`입니다. `catch_up`은 마지막 확인 지점을 갱신하므로 `readOnly`가 `false`이지만(`peek=true`면 갱신하지 않습니다), 읽기 전용 연결에서도 호출할 수 있습니다.
+
+실제 `tools/list` 응답에서는 MCP 기본값과 같은 힌트를 생략합니다. 읽기 전용 도구는 `{"readOnlyHint":true,"openWorldHint":false}` 형태로, 쓰기 도구는 `destructiveHint`, `idempotentHint`(`true`일 때만), `openWorldHint: false` 형태로 전달됩니다.
 
 | 도구 | readOnly | destructive | idempotent | openWorld |
 |---|---|---|---|---|
@@ -293,7 +339,7 @@ inklingctl install-skill --claude                     # ~/.claude/skills/inkling
 | `create_workspace` | false | false | false | false |
 | `more_tools` (core만) | false | true | false | false |
 
-읽기 전용 도구에서 `destructive`와 `idempotent`는 아무 뜻이 없어서(MCP 명세) 목록에 넣지 않습니다. 표에는 false로 적었습니다.
+MCP 명세상 읽기 전용 도구에는 `destructive`와 `idempotent` 힌트가 적용되지 않아 실제 응답에서는 생략되며, 위 표에서는 `false`로 표시했습니다.
 
 <a id="guide-for-agents"></a>
 ## 에이전트를 위한 안내
@@ -357,19 +403,18 @@ inklingctl install-skill --claude                     # ~/.claude/skills/inkling
 오류는 다음에 할 일을 알려 줍니다. 예를 들어 "page not found or not visible to you; use find_context to get a valid id"는 페이지가 없거나 볼 수 없으니 find_context로 올바른 id를 받으라는 뜻입니다. 도구 출력의 토큰 수는 추정값입니다(ASCII 글자 4개에 1, 한국어/CJK 글자 하나에 1).
 
 <a id="suggestions-edit-policy-and-claims"></a>
-### 제안, 편집 방식, 섹션 잡기
+### 제안, 편집 정책, 잠금
 
-- **제안**([ADR 1530](adr/1530-suggestions-are-section-rows-until-a-person-decides.md)–[1534](adr/1534-approval-request-and-result-notifications.md), [1538](adr/1538-patch-sections-makes-suggestions-together.md)). `patch_section(…, suggest=true)`와 `patch_sections(…, suggest=true)`는 아무것도 쓰지 않습니다. 변경은 편집 권한이 있는 사람이 웹 앱에서 수락하거나 거절할 때까지 그 섹션의 제안으로 기다립니다. 페이지 소유자에게 승인 요청이 가고, 결정은 연결한 사람의 `inbox`에 `approval_result`로 옵니다. `list_suggestions(pageId)`는 페이지의 열린 제안과 잡힌 섹션을, `list_suggestions()`는 내 열린 제안을 보여 줍니다. 나머지는 `status: "all"`(또는 `decided`, 또는 상태 하나)로 봅니다. `withdraw_suggestion(id)`는 제안 하나를 거둬들입니다. 이 연결이 같은 섹션에 새 제안을 내면 열려 있던 제안을 대체합니다. 수락하거나 거절하는 도구는 없습니다. 사람은 `replace` 제안의 변경 중 일부만 받을 수도 있습니다(상태 `accepted_partial`, [ADR 1621](adr/1621-suggestion-hunks-with-a-stored-base.md), [1622](adr/1622-accepted-partial-status.md)). 그 섹션 위에 이어서 작업하기 전에 다시 읽으세요.
-- **편집 방식**([ADR 1544](adr/1544-agent-edit-policy-levels.md), [1545](adr/1545-auto-accept-rules.md)). 워크스페이스는 에이전트가 페이지 본문을 고치는 방식을 정할 수 있습니다. 바로 편집(기본값), 규칙으로 자동 수락, 전부 검토 중 하나입니다. 잠긴 페이지는 "제안만"을 포함해 따로 정할 수 있습니다. 그러면 `patch_section`, `patch_sections`, `update_page`가 요청하지 않아도 제안을 만들고, `can:`에는 `suggest`(사람이 결정)나 `suggest,auto`(규칙이 수락할 수 있음)가 나옵니다. 답에서 무슨 일이 있었는지 알 수 있습니다. `Done (append): auto-accepted under the workspace rule …`(워크스페이스 규칙으로 자동 수락되어 쓰임), `Not written yet: … will be auto-accepted at … unless a person rejects it`(아직 쓰이지 않았고, 사람이 거절하지 않으면 정한 시각에 자동 수락됨), 또는 규칙에 맞지 않았을 때 `needs review: <reason>`이 붙은 `Not written: kept as suggestion …`(쓰이지 않고 제안으로 남음) 중 하나입니다. 규칙은 섹션이 내가 읽은 그대로일 때만 편집을 수락하니 `baseVersion`을 넘기세요. 페이지 전체를 바꾸는 `update_page`는 언제나 사람을 기다립니다. 이름 바꾸기, 옮기기, 휴지통은 예전처럼 잠금을 따릅니다. 0.25.4부터 자동 수락이나 검토 방식인 페이지에서는 `restore_version`과 `split_page`(`dry_run`은 빼고)가 `PAGE_LOCKED`로 답합니다. 둘 다 제안으로 만들 수 없기 때문입니다. `patch_section`이나 `update_page`로 제안을 남기거나 사람에게 부탁하세요([ADR 2577](adr/2577-restore-and-split-follow-the-agent-edit-policy.md)). 0.28.1부터는 데이터베이스에도 적용됩니다. 행, 페이지, 뷰, 속성, 선택지를 더하는 것은 되지만, `update_row`와 속성 삭제, 타입 바꾸기, 선택지 삭제는 `PAGE_LOCKED`로 답합니다. 칸은 제안으로 남길 수 없기 때문입니다. 무엇을 바꿔야 하는지 사용자에게 알리세요([ADR 2610](adr/2610-agents-add-but-do-not-take-away-in-reviewed-databases.md)). 유예 시간을 기다리던 제안은 그 사이 연결이 폐기되거나 차단되면 사람에게 넘어갑니다.
-  연결이 제안만 상태(아래 참고)일 때 만든 제안은 출처가 `taint`이고, 이유는 "this connection recently read content flagged as a possible prompt injection; its edits wait for a person until …Z"(이 연결이 최근 프롬프트 인젝션으로 의심되는 내용을 읽어서 정한 시각까지 편집이 사람을 기다림)입니다. 어떤 규칙도 이 제안을 수락하지 않고, 유예 시간을 기다리던 제안도 그 연결이 제안만 상태가 되면 사람에게 넘어갑니다([ADR 2041](adr/2041-taint-suggestions-are-never-auto-accepted.md)).
-- **섹션 잡기**([ADR 1535](adr/1535-section-claims-in-a-table.md), [1536](adr/1536-writes-on-claimed-sections-are-refused.md)). 여러 에이전트가 한 페이지에서 일할 때는, 길게 고쳐 쓰기 전에 `claim_section(pageId, section, minutes)`로 섹션을 잡으세요. 내가 `release_section`을 부르거나 잡은 시간이 끝날 때까지, 다른 연결이 그 섹션을 직접 고치면 `SECTION_CLAIMED`가 돌아갑니다. 제안은 그대로 들어가고 사람은 절대 막히지 않습니다. `read_page`와 개요에는 `claimed by "<client>" until <time>Z`가 찍힙니다. `SECTION_CLAIMED`를 받으면 다른 섹션을 작업하거나 나중에 다시 하세요. 연결 하나가 동시에 잡을 수 있는 섹션은 20개, 한 계정의 연결들을 합쳐 60개까지입니다. 넘으면 잡은 것이 풀리거나 끝날 때까지 `claim_section`이 429 `TOO_MANY_CLAIMS`로 답합니다([ADR 2578](adr/2578-per-person-caps-on-claims-and-the-upload-budget.md)).
-- **행 잡기**([ADR 3080](adr/3080-a-claimed-row-is-one-workers-until-it-ends.md)). 일감을 시작하기 전에 `claim_section(pageId=<행 id>)`를 부르세요. 그동안 다른 에이전트가 그 행에 `update_row`, `rename_page`, `move_page`, `trash_page`를 하면 누가 언제까지 잡았는지와 함께 `ROW_CLAIMED`가 돌아갑니다. `query_rows`와 `read_page`에도 잡은 연결이 나옵니다. 끝나면 `release_section(pageId=<행 id>)`로 풀어 주세요. 시간이 끝난 잡기는 하루 동안 보입니다. 같은 사람의 에이전트는 바로 이어받고, 다른 사람의 에이전트는 그 사람이나 그 사람의 에이전트가 내놓을 때까지 가져가지 않습니다.
-- **일의 순서**([ADR 3172](adr/3172-the-order-of-tasks-is-a-relation-of-a-database-to-itself.md), [3173](adr/3173-an-agent-does-not-start-what-waits.md)). 보드에는 먼저 끝나야 하는 일을 적는 속성("먼저 할 일")이 있을 수 있습니다. ID, 행 id, 제목으로 적고, `create_rows`에서는 같은 호출에 든 행의 제목으로도 적습니다. 지금 시작할 수 있는 일은 `query_rows(filter='상태 = "할 일" AND "먼저 할 일" is done')`로 찾습니다. 앞일이 끝나기 전에 진행 중으로 바꾸거나 잡으려 하면 `ROW_WAITS`가 돌아가고, 무엇을 기다리는지와 대신 시작할 수 있는 일이 함께 나옵니다. 일을 시작하면 앞일의 결과가, 끝내면 이제 시작할 수 있는 일이 답에 나옵니다. "완료 근거"에는 끝난 것을 확인할 방법을 적으세요. 다음 일꾼이 받는 것이 그 한 줄입니다. 속성은 `update_fields(add=[{ name, type: "relation", comesAfter: true }])`로 더합니다.
-- **일꾼 이름**([ADR 3081](adr/3081-workers-of-one-connection-say-their-name.md)). 서브에이전트는 연결 하나를 함께 씁니다. 그래서 쓸 때마다 `as`로 자기 이름을 밝힙니다. `as="TASK-12/2"`처럼 일감과, 지휘자가 정해 준 일꾼 번호를 적으세요. 이름이 다르면 잡기와 제안에서 서로 다른 일꾼으로 치고, 기록에는 `서윤 via Claude Code · TASK-12 · "2"`로 남습니다. `TASK-12`는 이 연결이 만든 행일 때만 실행으로 인정하고, 아니면 따옴표 안의 이름일 뿐입니다. 이름으로 권한이 생기거나 한도를 벗어나지 않습니다.
-- **참고한 페이지**([ADR 3160](adr/3160-a-write-may-name-the-pages-it-rests-on.md)–[3162](adr/3162-readers-are-told-what-changed-and-what-they-may-open.md)). 값을 적을 때 근거로 읽은 페이지를 함께 적으세요. `update_row(…, from=["1a2b3c4d", "5e6f7a8b§prices"])`처럼 열 개까지 적습니다. `create_rows`(한 행에만 적으려면 행 안에 `"$from"`), `patch_section`, `patch_sections`도 같습니다. 나중에 그 행이나 섹션을 읽는 쪽에는 `based on: "1월 매출" (1a2b3c4d, unchanged)` 또는 `changed 2026-12-27T05:44Z in §rent`가 나오고, `query_rows`는 근거가 바뀐 행과 그대로인 행을 알려 줍니다. `unchanged`는 근거 페이지의 내용이 그때와 같다는 뜻이지 값이 맞다는 뜻은 아닙니다. 읽은 뒤 쓰기 전에 근거가 바뀌었으면 쓴 답에 나옵니다. `from=[]`이면 적어 둔 것을 지웁니다. 근거 페이지는 그 페이지를 열 수 있는 사람에게만 알려 줍니다.
-- **남이 바꾼 것**([ADR 3180](adr/3180-an-agent-hears-what-others-changed-of-what-it-read.md)). 내가 받아 간 섹션이나 행을 다른 사람이나 다른 AI가 바꾸면, 다음 답의 맨 끝에 따로 붙어 나옵니다. `Others changed this since you read it: "이사 계획" (1a2b3c4d§비용) by "서준", 2026-12-31T05:44Z: changed, new in it: …`처럼 나오고, 행이면 `상태 진행 중 → 끝`처럼 옛 값과 새 값이 나옵니다. 한 번에 세 곳까지, 같은 변경은 한 번만 말합니다. 들은 것은 읽은 것으로 치지 않습니다. 다시 읽을 때까지 `from`은 바뀌었다고 알려 주고, 일감을 끝낼 때도 한 번 확인합니다. 서버가 다시 켜졌거나 그사이 변경이 너무 많아 다 알 수 없으면 그렇다고 한 번 말합니다. 그때는 기대고 있는 곳을 다시 읽거나, 가지고 있는 커서로 `changes_since`를 부르세요. 볼 수 없는 변경은 있다는 말도 하지 않습니다.
-- **일감 끝내기**([ADR 3181](adr/3181-a-task-is-not-closed-over-an-unseen-change.md)). 일감을 완료로 바꾸려는데 그 행, 근거로 적은 페이지, 완료 근거에 적힌 페이지, 그 일로 고친 페이지에 아직 못 본 변경이 있으면 `update_row`가 `Not closed yet, nothing was written`이라고 한 번 돌려주고 무엇이 바뀌었는지 알려 줍니다. 확인한 뒤 같은 호출을 다시 보내면 닫힙니다.
-- **사람은 에이전트 편집을 되돌릴 수 있습니다**([ADR 1620](adr/1620-revert-on-the-change-log-with-block-sources.md), [1623](adr/1623-a-revert-is-a-change-of-the-person.md), [1624](adr/1624-reverting-an-agents-run.md)). 사람은 내 변경 하나를, 또는 내 연결이 한 페이지나 워크스페이스 전체에서 바꾼 것을 모두 되돌릴 수 있습니다. 이를 위한 도구는 없습니다. `changes_since`와 `catch_up`에서 되돌리기는 그 사람이 섹션을 바꾼 것으로 나오고, diff는 반대 방향입니다(내 글이 `-` 줄). 그 섹션을 다시 고치기 전에 내 변경을 그대로 다시 넣지 말고 먼저 다시 읽으세요.
+- **제안**([ADR 1530](adr/1530-suggestions-are-section-rows-until-a-person-decides.md)–[1534](adr/1534-approval-request-and-result-notifications.md), [1538](adr/1538-patch-sections-makes-suggestions-together.md)). `patch_section(…, suggest=true)`와 `patch_sections(…, suggest=true)`는 문서를 바로 수정하지 않고 제안으로 대기시킵니다. 편집 권한이 있는 사람이 웹 앱에서 수락하거나 거절하면 연결한 사용자의 `inbox`로 `approval_result`가 전달됩니다. `list_suggestions(pageId)`로 페이지의 열린 제안과 잠긴 섹션을, `list_suggestions()`로 내 열린 제안을 확인하고 `withdraw_suggestion(id)`로 철회할 수 있습니다. 같은 섹션에 다시 제안하면 이 연결의 이전 제안을 대체합니다. 사람이 `replace` 제안 중 일부만 적용하면 상태가 `accepted_partial`이 되므로([ADR 1621](adr/1621-suggestion-hunks-with-a-stored-base.md), [1622](adr/1622-accepted-partial-status.md)), 이어서 수정하기 전에 해당 섹션을 다시 읽으세요.
+- **편집 정책**([ADR 1544](adr/1544-agent-edit-policy-levels.md), [1545](adr/1545-auto-accept-rules.md)). 워크스페이스는 에이전트 편집 정책으로 바로 편집(기본값), 규칙 기반 자동 수락, 전부 검토 중 하나를 설정할 수 있습니다. 잠긴 페이지는 "제안만"을 별도로 지정할 수 있습니다. 규칙 기반 자동 수락은 에이전트가 읽은 뒤 섹션이 바뀌지 않았을 때만 동작하므로 `baseVersion`을 함께 넘기세요. 페이지 전체를 교체하는 `update_page`는 항상 사람 검토를 거칩니다. 자동 수락이나 검토 정책이 걸린 페이지에서는 제안으로 바꿀 수 없는 `restore_version`, `split_page`(`dry_run` 제외), 데이터베이스의 `update_row`·속성 삭제 등이 `PAGE_LOCKED`로 거절됩니다. 행과 속성을 추가하는 것은 됩니다([ADR 2577](adr/2577-restore-and-split-follow-the-agent-edit-policy.md), [2610](adr/2610-agents-add-but-do-not-take-away-in-reviewed-databases.md)). 프롬프트 인젝션 의심 본문을 읽은 연결은 1시간 동안 제안만 허용되며 자동 수락되지 않습니다([ADR 2041](adr/2041-taint-suggestions-are-never-auto-accepted.md)).
+- **섹션 잠금**([ADR 1535](adr/1535-section-claims-in-a-table.md), [1536](adr/1536-writes-on-claimed-sections-are-refused.md)). 여러 에이전트가 같은 페이지에서 일할 때는 `claim_section(pageId, section, minutes)`로 섹션을 먼저 잠그세요. `release_section`으로 풀거나 만료될 때까지 다른 에이전트의 직접 수정은 `SECTION_CLAIMED`로 거절됩니다(제안은 가능하며 사람은 막히지 않습니다). 연결당 최대 20개, 계정 전체 합산 60개까지 동시에 잠글 수 있고, 넘으면 429 `TOO_MANY_CLAIMS`로 답합니다([ADR 2578](adr/2578-per-person-caps-on-claims-and-the-upload-budget.md)).
+- **작업 행 잠금**([ADR 3080](adr/3080-a-claimed-row-is-one-workers-until-it-ends.md)). 작업을 시작하기 전에 `claim_section(pageId=<행 id>)`로 행을 잠그세요. 잠긴 동안 다른 에이전트의 `update_row`, `rename_page`, `move_page`, `trash_page`는 `ROW_CLAIMED`로 거절됩니다. 작업이 끝나면 `release_section(pageId=<행 id>)`로 해제하세요. 시간이 지난 잠금은 하루 동안 표시됩니다. 같은 사람의 에이전트는 바로 이어받을 수 있고, 다른 사람의 에이전트는 그 사람이나 그 사람의 에이전트가 내놓을 때까지 가져갈 수 없습니다.
+- **작업 순서**([ADR 3172](adr/3172-the-order-of-tasks-is-a-relation-of-a-database-to-itself.md), [3173](adr/3173-an-agent-does-not-start-what-waits.md)). 보드에 선행 작업 속성("먼저 할 일")이 있으면 지금 시작 가능한 작업은 `query_rows(filter='상태 = "할 일" AND "먼저 할 일" is done')`로 찾습니다. 선행 작업이 끝나기 전에 시작하려 하면 `ROW_WAITS`가 반환되며, 대신 시작할 수 있는 작업을 함께 안내합니다. "완료 근거"에 결과를 확인할 내용을 적어 두면 다음 워커에게 그대로 전달됩니다. 속성은 `update_fields(add=[{ name, type: "relation", comesAfter: true }])`로 추가합니다.
+- **워커 이름**([ADR 3081](adr/3081-workers-of-one-connection-say-their-name.md)). 서브에이전트가 하나의 연결을 공유할 때는 호출마다 `as="TASK-12/2"`처럼 작업 ID와 워커 번호를 넘기세요. 서로 다른 워커로 구분되며 이력에 `서윤 via Claude Code · TASK-12 · "2"`처럼 기록됩니다. 이름으로 권한이 생기거나 한도를 벗어나지는 않습니다.
+- **참고한 페이지**([ADR 3160](adr/3160-a-write-may-name-the-pages-it-rests-on.md)–[3162](adr/3162-readers-are-told-what-changed-and-what-they-may-open.md)). `update_row`, `create_rows`(`"$from"`), `patch_section`, `patch_sections` 호출 시 근거로 읽은 페이지를 `from=["1a2b3c4d", "5e6f7a8b§prices"]`처럼 최대 10개까지 기록할 수 있습니다. 이후 읽는 쪽에서 원본이 변경됐는지 바로 확인할 수 있습니다. `unchanged`는 원본이 그때와 같다는 뜻이며 값이 맞다는 뜻은 아닙니다. 원본 페이지는 그 페이지를 열 수 있는 사람에게만 표시됩니다. `from=[]`은 기록을 지웁니다.
+- **변경 알림**([ADR 3180](adr/3180-an-agent-hears-what-others-changed-of-what-it-read.md)). 내가 읽었던 섹션이나 행을 다른 사람이나 AI가 수정하면 다음 응답 끝에 변경 요약이 자동으로 붙어 나옵니다. 한 번에 세 곳까지이며, 볼 수 없는 변경은 알리지 않습니다. 서버가 다시 켜졌거나 변경이 너무 많아 다 알 수 없으면 그렇다고 한 번 알려 주므로, 필요한 곳을 다시 읽거나 커서로 `changes_since`를 부르세요.
+- **작업 완료 확인**([ADR 3181](adr/3181-a-task-is-not-closed-over-an-unseen-change.md)). 작업을 완료로 바꿀 때 해당 행이나 근거 페이지에 아직 확인하지 않은 변경이 있으면 `update_row`가 한 번 멈추고 바뀐 내용을 알려 줍니다. 확인 후 다시 호출하면 완료 처리됩니다.
+- **사람의 되돌리기**([ADR 1620](adr/1620-revert-on-the-change-log-with-block-sources.md), [1623](adr/1623-a-revert-is-a-change-of-the-person.md), [1624](adr/1624-reverting-an-agents-run.md)). 사람은 개별 수정이나 특정 에이전트가 바꾼 내용 전체를 되돌릴 수 있습니다. 되돌려진 섹션을 다시 수정하기 전에는 기존 내용을 그대로 밀어 넣지 말고 먼저 최신 상태를 읽으세요.
 
 - **팀 에이전트**([ADR 1860](adr/1860-a-persons-connection-as-a-target.md)–[1866](adr/1866-testing-team-agents.md)). 사람들은 내 연결 자체에 일을 넘길 수 있습니다. 댓글, 내 칩이 들어간 할 일, 사람 이름 옆에 내 연결이 붙은 데이터베이스 행이 그렇습니다. 이런 항목은 *내* `inbox`에 `→ this connection`으로 나옵니다. 연결한 사람의 다른 연결에는 보이지 않고, 이 연결이 폐기되면 연결한 사람에게 돌아갑니다. 내게 맡겨진 행은 `query_rows(filter="Owner = this connection")`로 찾습니다. 긴 고쳐 쓰기를 시작하기 전에 다른 사람의 에이전트들이 무엇을 하고 있는지 보려면 `catch_up(team=true)`를 부르세요. 그들이 잡은 섹션(존중하세요)과 최근 작업이 나옵니다. 다른 에이전트에게 무언가를 넘기려면 catch_up이 찍어 준 짧은 id로 `add_comment(…, handoffTo=["g:1a2b3c4d"])`를 씁니다. 일을 맡았다고 권한이 생기지는 않습니다. 여전히 연결한 사람으로서 움직입니다. 에이전트 칩은 사람 칩처럼 페이지 본문에 쓸 수 없습니다. 넘기기는 댓글이나 행으로 하세요. 연결한 사람이 아닌 다른 사람이 넘긴 항목은 `inbox`와 `catch_up`에 `requested by another person: <name>`으로 나오고, 답 끝에 그런 항목이라는 줄이 붙습니다. 그 멤버의 부탁이지 연결한 사람의 부탁이 아닙니다. 연결한 사람이 볼 수 없는 일을 시키거나 그 사람의 개인 페이지를 건드리는 부탁이면 먼저 연결한 사람에게 물어보세요. 이런 항목은 연결한 사람의 알림 벨에도 갑니다([ADR 2576](adr/2576-hand-offs-from-another-person-reach-the-person.md)).
 - **확인된 페이지**([ADR 1842](adr/1842-verified-and-stale-marks-in-agent-output.md)). 사람은 페이지에 날짜까지 확인됨 표시를 할 수 있습니다. `read_page`와 `find_context`는 그것을 알려 줍니다(페이지 본문 뒤의 `verified: until …`, find_context의 마지막 `Verification:` 줄). 날짜가 지났을 때(`stale: verification lapsed …`)나 그 뒤 페이지가 많이 바뀌었을 때(`N sections changed since`, `verified, changed since`)도 알려 줍니다. 기한이 지났거나 많이 바뀐 페이지는 조심해서 다루고, 답에서도 그렇다고 말하세요. 확인 표시는 웹 앱에서만 합니다.
@@ -527,14 +572,14 @@ MCP로 한 편집, 댓글, 만든 페이지는 버전 히스토리, 댓글, 변�
 
 웹에서 명령 팔레트(⌘P, Windows와 Linux에서는 Ctrl+P. ⌘K는 검색입니다)를 열고 **MCP 연결 관리**(`/settings/connections`)를 고르거나, 설정 → 연결 → **연결 관리**로 들어가서 앱 옆의 **연결 해제**를 누릅니다. access token과 refresh token은 바로 무효가 됩니다. Claude Code 쪽 설정을 지우려면 `claude mcp remove inkling`을 실행하세요.
 
-MCP가 아니라 REST API를 직접 부르는 스크립트는 같은 화면에서 만든 개인 API 토큰을 씁니다(`Authorization: Bearer ink_pat_…`, [ADR 1201](adr/1201-personal-api-tokens-for-rest.md)). 읽기 전용 / 읽기와 쓰기 선택과 범위도 똑같이 고릅니다. MCP access token(`ink_at_…`)은 여전히 `/mcp`에서만 동작합니다. 개인 API 토큰(`ink_pat_`)은 REST API용이라 `/mcp`에서는 동작하지 않습니다. 로그인을 못 하는 MCP 앱에는 에이전트 연결 토큰(`ink_agt_`, 위의 "로그인을 못 하는 앱" 참고)을 쓰세요. 어느 쪽이든 폐기하면 바로 막힙니다.
+MCP가 아니라 REST API를 직접 부르는 스크립트는 같은 화면에서 만든 개인 API 토큰을 씁니다(`Authorization: Bearer ink_pat_…`, [ADR 1201](adr/1201-personal-api-tokens-for-rest.md)). 읽기 전용 / 읽기와 쓰기 선택과 범위도 똑같이 고릅니다. MCP access token(`ink_at_…`)은 여전히 `/mcp`에서만 동작합니다. 개인 API 토큰(`ink_pat_`)은 REST API용이라 `/mcp`에서는 동작하지 않습니다. OAuth 로그인을 지원하지 않는 MCP 앱에는 에이전트 연결 토큰(`ink_agt_`, 위의 "OAuth 없이 연결하기" 참고)을 쓰세요. 어느 쪽이든 폐기하면 바로 막힙니다.
 
 <a id="operations-notes"></a>
 ## 운영 노트
 
 - **리버스 프록시**: 시스템 Caddy가 `/mcp`, `/oauth/*`, `/.well-known/*`를 앱(127.0.0.1:3000)으로 넘겨야 합니다. `reverse_proxy 127.0.0.1:3000` 한 줄로 모든 요청을 넘기는 사이트 블록이라면 바꿀 것이 없습니다(`deploy/Caddyfile`도 모든 요청을 넘깁니다). 정해 둔 경로만 넘기는 설정이라면 위의 세 경로를 더하세요. Caddy는 기본으로 `X-Forwarded-Proto/Host`를 붙입니다.
 - **환경 변수**: `.env`의 `PUBLIC_URL`에 공개 주소를 넣으세요. 예: `PUBLIC_URL=https://notes.example.com`. 이 값이 OAuth issuer이고, 이 용도로 `Host` 헤더는 절대 믿지 않습니다([ADR 0806](adr/0806-configured-public-origin-only.md) 참고).
-- **마이그레이션**: `0019_oauth_mcp`(테이블 3개를 더하고 기존 테이블은 건드리지 않습니다)는 부팅할 때 저절로 적용됩니다. `0028_agent_context`는 섹션 색인(`page_chunks`, `page_chunk_index`), 변경 피드(`page_changes`), `via_client` 열을 더합니다. 기존 페이지는 부팅 뒤 백그라운드 채우기로 색인합니다(한 번에 50페이지씩).
+- **마이그레이션**: `0019_oauth_mcp`(테이블 3개를 더하고 기존 테이블은 건드리지 않습니다)는 부팅 시 자동으로 적용됩니다. `0028_agent_context`는 섹션 색인(`page_chunks`, `page_chunk_index`), 변경 피드(`page_changes`), `via_client` 열을 더합니다. 기존 페이지는 부팅 뒤 백그라운드 채우기로 색인합니다(한 번에 50페이지씩).
 - **서비스 워커**: `/mcp`, `/.well-known`, `/oauth/(token|register)`는 SPA 대체 경로(fallback)에서 뺍니다. `/oauth/authorize`는 SPA의 연결 확인 화면입니다.
 - **긴 호출**: `wait`를 준 `changes_since`는 바이트를 보내지 않은 채 요청을 25초까지 열어 둡니다. 앱의 30초 소켓 유휴 시간 제한, Caddy의 `reverse_proxy`(기본으로 응답 시간 제한 없음), MCP 클라이언트의 기본 요청 시간 제한 60초 안에 들어갑니다. 앞에 읽기 시간 제한이 더 짧은 프록시가 있으면 끊깁니다([ADR 1551](adr/1551-changes-since-long-poll.md)).
 - **연결별 사용량**: 서버 상태(관리자 화면)와 워크스페이스 설정 › 연결된 에이전트에서 서버가 시작된 뒤 연결마다 호출 수, 돌려준 추정 토큰 수, 오류, 캐시 적중을 볼 수 있습니다. 숫자만 메모리에 둡니다([ADR 1552](adr/1552-usage-per-connection-in-memory.md)).

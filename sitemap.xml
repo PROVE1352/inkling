@@ -245,14 +245,4 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://prove1352.github.io/inkling/"/>
   </url>
-  <url>
-    <loc>https://prove1352.github.io/inkling/ko/tour/</loc>
-    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/ko/tour/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/tour/"/>
-  </url>
-  <url>
-    <loc>https://prove1352.github.io/inkling/tour/</loc>
-    <xhtml:link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/ko/tour/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/tour/"/>
-  </url>
 </urlset>

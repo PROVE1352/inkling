@@ -3,15 +3,16 @@
 Every image is multi-arch (x86-64 and ARM64), so the same setup works on ARM cloud VMs (for example
 free-tier Ampere instances) and on ordinary x86 servers. 한국어: [DEPLOY.ko.md](DEPLOY.ko.md).
 
-> **The short way:** `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash` on a server with Docker does sections 2, 3-B and 4 of this
-> guide and asks only for the domain; `inkling update` then does section 5
-> ([docs/OPERATIONS.md](../docs/OPERATIONS.md#22-the-one-line-install-and-the-inkling-command-045)). This guide is the way with Git, for source builds, your own proxy
-> or your own compose files. The settings in 3-C to 3-J are the same for both, in `.env`.
+> **Quick install:** on a server with Docker, run `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash`. It takes care
+> of sections 2, 3-B and 4 of this guide and asks only for your domain. Later, `inkling update` does section 5
+> ([docs/OPERATIONS.md](../docs/OPERATIONS.md#22-the-one-line-install-and-the-inkling-command-045)). This guide covers deploying
+> from a Git checkout. You need it to build from source, or to use your own proxy or compose files. The settings in 3-C to 3-J
+> go in `.env` either way.
 
-> **Just trying it on your own computer?** The same line works there. Or, in a checkout: `git clone <repo-url> && cd inkling && ./deploy/local.sh`
-> writes a `.env` with generated secrets, starts the stack on a free port bound to 127.0.0.1, and
-> prints a one-time link for the first administrator account (see "Local trial" at the end). The rest
-> of this guide is for a server other people reach.
+> **Just want to try it on your own computer?** The same one-line install works there. To use a Git checkout instead, run
+> `git clone <repo-url> && cd inkling && ./deploy/local.sh`. The script generates the secrets, writes `.env`, starts the stack on a
+> free port bound to 127.0.0.1 and prints a one-time link for the first administrator account (see "Local trial" at the end).
+> The rest of this guide is for a server that other people reach.
 
 ## 1. Prepare the server (Ubuntu 22.04)
 
@@ -32,9 +33,9 @@ cp .env.example .env
 # Leave INKLING_DATA_NAME=inkling as it is (the compose project, volume and database names)
 ```
 
-The clone is still needed for `compose.yaml`, the Caddy overlay and the `deploy/*.sh` scripts, but the
-app itself comes as a prebuilt image, `ghcr.io/prove1352/inkling` (linux/amd64 and linux/arm64), so
-the server never has to run the build (which needs more than 1 GB of memory).
+You still need the clone for `compose.yaml`, the Caddy overlay and the `deploy/*.sh` scripts. The app itself comes as
+a prebuilt image, `ghcr.io/prove1352/inkling` (linux/amd64 and linux/arm64), so you don't have to build on the server.
+A build needs more than 1 GB of memory.
 
 ### Image or source build
 
@@ -104,7 +105,7 @@ docker compose up -d     # → http://<server-ip>:3000
 ## 3-C. Accounts — issuing signup keys
 
 Inkling accounts are created only with a **signup key** (if delegated login is on, people can also
-come in with an external account — see 3-D). With `NODE_ENV=production` (the compose default), a
+come in with an external account; see 3-D). With `NODE_ENV=production` (the compose default), a
 signup key is required even when `SIGNUP_REQUIRE_KEY` is empty. Open signup without a key is
 enabled only when `.env` explicitly sets `SIGNUP_REQUIRE_KEY=0`.
 
@@ -184,14 +185,14 @@ workspace memberships, bookmarks, the user's own notifications and MCP connectio
 it, while pages, files, comments, snapshots, templates and workspaces remain with only the author
 column cleared (SET NULL). Signup keys that person used get one use back.
 If the person is the sole owner of any workspace, removal is refused with 409 `SOLE_OWNER` and the
-list of those workspaces — promote another member to owner first, then try again.
+list of those workspaces. Promote another member to owner first, then try again.
 The person's private pages go to the trash without an author, are visible to nobody (admins
 included) and are permanently deleted after 30 days. If they want, suggest an export before removal.
 
 ## 3-D. Delegated login (optional)
 
 When `DELEGATED_AUTH_URL` is set, logging in with an id that Inkling doesn't know is verified by
-that external auth server. Sharing goes **one way only, for login** — Inkling account passwords are
+that external auth server. Sharing goes **one way only, for login**: Inkling account passwords are
 never sent out, and Inkling's own accounts (local accounts with a matching email) are always
 verified locally.
 
@@ -201,7 +202,7 @@ verified locally.
 | `DELEGATED_AUTH_NAME` | Name shown on the login and admin screens | "External account" |
 | `DELEGATED_EMAIL_DOMAIN` | Email domain for mirrored delegated accounts (`<id>@<domain>`, no real mail is sent) | `delegated.local` |
 
-Keep the first value of `DELEGATED_EMAIL_DOMAIN` — changing it breaks the match with existing
+Keep the first value of `DELEGATED_EMAIL_DOMAIN`. Changing it breaks the match with existing
 delegated accounts, and the same person ends up with a new account. Turning delegation on also
 turns on the signup-key requirement automatically.
 
@@ -233,7 +234,7 @@ Since 0.47 an administrator can also set this up under **Server admin › Server
 - Admins: [Send by email] for reset codes, temporary passwords and signup keys (invites). The
   recipient defaults to that user's email and can be changed (empty for the fake domain of
   delegated accounts).
-- Links in mail: `/reset?email=&code=`, `/register?key=`, `/verify?token=` — the screens are prefilled.
+- Links in mail: `/reset?email=&code=`, `/register?key=`, `/verify?token=`. The screens are prefilled.
 - Email verification: a verification email is sent right after signup, can be resent from
   Settings › Account and the login screen, and admins have [Verification email] and [Mark verified]
   on the admin screen. Existing accounts are only shown as unverified; their login is not blocked.
@@ -257,7 +258,7 @@ minutes. A success resets that account's counter and takes back its own failures
 failures against other accounts count until they are 15 minutes old.
 
 - The real client IP is taken only from `X-Forwarded-For` added by a front proxy matching
-  `TRUST_PROXY`. Default `loopback,uniquelocal` — connections coming through Caddy on the same host
+  `TRUST_PROXY`. Default `loopback,uniquelocal`: connections coming through Caddy on the same host
   (127.0.0.1) and the Docker bridge (172.16/12 etc.). XFF on connections straight from the internet
   is ignored. If your front proxy lives elsewhere, change this to its address/CIDR.
 - IPs/CIDRs in `ALLOWLIST_IPS` are never banned (shown on the admin screen).
@@ -403,7 +404,7 @@ section 12.
 ## 4. Backups
 
 The `backup` service in `compose.yaml` backs up the database and the data volume every day at
-03:00 (verified, GFS retention, weekly restore test) — no crontab needed. Status, "Back up now" and
+03:00 (verified, GFS retention, weekly restore test). No crontab needed. Status, "Back up now" and
 downloads: Admin › Backups. Off-site copies (rclone), encryption, and restoring with
 `./deploy/restore.sh`: **[docs/BACKUP.md](../docs/BACKUP.md)**.
 

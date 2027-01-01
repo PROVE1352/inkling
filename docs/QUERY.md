@@ -3,10 +3,9 @@
 A **Query block** shows a live table or list of pages, written in a subset of the
 [Obsidian Dataview](https://blacksmithgu.github.io/obsidian-dataview/) query language. 한국어: [QUERY.ko.md](QUERY.ko.md).
 
-Insert one with **/ → Query**. The block is a code block whose language is `dataview`; the
-results render underneath and refresh when pages in the workspace change. Because it is a plain
-` ```dataview ` fence, the query survives markdown export, the MCP connector and vault sync
-unchanged — an Obsidian vault with the Dataview plugin runs the same query.
+Insert one with **/ → Query**. The block is a code block whose language is `dataview`. The results appear right below it
+and refresh when pages in the workspace change. Because it is a plain ` ```dataview ` code block, the query
+survives Markdown export, the MCP connector and vault sync unchanged. An Obsidian vault with the Dataview plugin runs the same query.
 
 ```dataview
 TABLE status, due, file.tags
@@ -30,7 +29,7 @@ TABLE [WITHOUT ID] <expr> [AS "Label"], …   |   LIST [<expr>]   |   TASK
   any order, each at most once.
 * `TABLE` shows a page-link column first unless `WITHOUT ID` is given.
 * `LIST <expr>` shows the value next to each page link.
-* `TASK` lists checklist items **that carry a date** (the `page_tasks` index — the same items the
+* `TASK` lists checklist items **that carry a date** (the `page_tasks` index, the same items the
   calendar and the due view show). Undated checklist items are not indexed and do not appear.
 
 ## Sources (`FROM`)
@@ -55,7 +54,7 @@ Without `FROM`, every document page you can see in the workspace is considered.
 | `file.tags` | list of `#tags` (text tags and the `tags` property) |
 | `file.folder` | path of the parent (`Work/Clients`), `""` at the root |
 | `file.path` | path of the page itself |
-| any other name | the page **property** with that name (case-insensitive), else — for collection rows — the **collection field** with that name. Select options show their label. A person field shows the member's name and a relation field links to the rows you can see (rows you cannot see are left out) (docs/adr/1320-*). `WHERE` and `SORT` use the same: a person field compares as the member's name, a relation field as the titles of the linked rows you can see (`SORT` uses them joined with ", "), so `WHERE Owner = "Priya Nair"` matches. `=`, `!=` and `contains()` also match the stored id of a member or of a visible linked row. These match without case, and a person also by their whole e-mail address: `Owner = "priya nair"` (docs/adr/1352-*, 2803-*). |
+| any other name | The page **property** with that name (case-insensitive). If there is none and the page is a database row, the **database property** with that name. Select options show their label, person properties the member's name, and relation properties links to the rows you can see (rows you have no access to are left out, docs/adr/1320-*). `WHERE` and `SORT` use the same values: a person property compares as the member's name, a relation as the titles of the linked rows you can see (`SORT` uses the titles joined with `", "`). So `WHERE Owner = "Priya Nair"` works. `=`, `!=` and `contains()` also match stored IDs (of a member, or of a linked row you can see). Names and titles match regardless of case (`Owner = "priya nair"`), and a person also matches by their full email address (docs/adr/1352-*, 2803-*). |
 | `` `Name with spaces` `` | back-ticks quote a property name |
 | `text`, `due`, `completed` / `checked` | **TASK only**: the item text, its date, its check state |
 
@@ -69,7 +68,7 @@ Without `FROM`, every document page you can see in the workspace is considered.
   * Comparing with a number compares numerically (numeric strings count).
   * Comparing with a date compares the `YYYY-MM-DD` part; `file.ctime` / `file.mtime` compare
     against local midnight of that date.
-* `contains(list, "x")` — list membership, or substring for text values.
+* `contains(list, "x")`: whether the list has that value. For a text value, whether it contains that string.
 * Boolean: `AND` / `&&`, `OR` / `||`, `NOT` / `!`, parentheses. A bare field is true when it is
   set and not `false`, `0`, `""` or `[]`.
 
@@ -80,7 +79,7 @@ Without `FROM`, every document page you can see in the workspace is considered.
 | query length | 2 000 characters, 400 tokens, nesting depth 24 |
 | columns / sort keys | 20 / 5 |
 | rows | `LIMIT` ≤ 500 (default 200); the block says when results were cut off |
-| execution | 3 s statement timeout — narrow the query with `FROM` / `WHERE` if it is hit |
+| execution | 3 s statement timeout; narrow the query with `FROM` / `WHERE` if it is hit |
 
 Results only include pages you are allowed to see (shared pages and your own private pages);
 trashed pages and templates are excluded.
@@ -98,4 +97,4 @@ arithmetic, durations (`date(today) - dur(1 week)`), regex functions, DataviewJS
 
 ## API
 
-`POST /api/workspaces/:id/query` — see [API.md](API.md#query-blocks).
+`POST /api/workspaces/:id/query`, see [API.md](API.md#query-blocks).

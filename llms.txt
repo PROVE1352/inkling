@@ -15,7 +15,6 @@ People and their agents read and edit the same pages. Inkling has no AI model of
 The docs pages on this site are rendered from the repository; every page has its Markdown source next to it (docs/NAME.html and docs/NAME.md). The links below point at the Markdown. The MCP server of a running Inkling instance is at https://<its domain>/mcp; each person connects their own client with OAuth 2.1 or an agent connection token. Source code: https://github.com/PROVE1352/inkling
 
 ## Connect an agent
-- [Tour](tour/index.md): five scenes of an agent working on one note (find_context, patch_section, a conflict and its retry, a suggestion a person decides, an edit lock) with every tool call and answer as text. The page is a walk-through that runs in the browser; it is not connected to a server
 - [MCP connector and agent guide](docs/MCP.md): connecting Claude Code, claude.ai and other MCP clients, agent connection tokens, tool profiles, every tool, and the order an agent should use them in (find_context, read_page outline and section, patch_section, suggestions, claims, inbox, catch_up, changes_since, get_instructions)
 - [Recipes with other MCP servers](docs/RECIPES.md): Inkling as the shared memory next to game engines, design tools and code hosts
 - [User guide](docs/GUIDE.md): where each feature is in the web app, including connecting an AI app, AI access of a page, reviewing suggestions, reverting agent edits and team agents
@@ -42,29 +41,28 @@ The docs pages on this site are rendered from the repository; every page has its
 
 ## Korean
 - [README (Korean)](https://github.com/PROVE1352/inkling/blob/main/README.ko.md)
-- [내 컴퓨터에 설치하는 노션 대안 비교 (Notion alternatives compared, Korean)](docs/ALTERNATIVES.ko.md)
+- [로컬 노션 대안 비교 (Notion alternatives compared, Korean)](docs/ALTERNATIVES.ko.md)
 - [REST API (REST API, Korean)](docs/API.ko.md)
-- [구조 (Architecture, Korean)](docs/ARCHITECTURE.ko.md)
+- [아키텍처 (Architecture, Korean)](docs/ARCHITECTURE.ko.md)
 - [백업과 복원 (Backup and restore, Korean)](docs/BACKUP.ko.md)
-- [비교 (Comparison, Korean)](docs/COMPARISON.ko.md)
-- [데모 인스턴스 운영 (Running a demo instance, Korean)](docs/DEMO.ko.md)
-- [배포 (Deployment, Korean)](docs/DEPLOY.ko.md)
+- [제품 비교 (Comparison, Korean)](docs/COMPARISON.ko.md)
+- [데모 서버 운영 (Running a demo instance, Korean)](docs/DEMO.ko.md)
+- [배포 안내 (Deployment, Korean)](docs/DEPLOY.ko.md)
 - [사용 설명서 (User guide, Korean)](docs/GUIDE.ko.md)
 - [알려진 문제 (Known issues, Korean)](docs/KNOWN-ISSUES.ko.md)
-- [MCP와 명령줄 토큰 비교 (MCP or a command line: tokens, Korean)](docs/MCP-VS-CLI.ko.md)
-- [MCP 연결과 에이전트 안내 (MCP connector and agent guide, Korean)](docs/MCP.ko.md)
-- [로컬 노트에 Claude 연결하기 (Connect your notes to Claude, Korean)](docs/NOTES-MCP.ko.md)
-- [운영 (Operations, Korean)](docs/OPERATIONS.ko.md)
+- [MCP vs CLI 비용 비교 (MCP or a command line: tokens, Korean)](docs/MCP-VS-CLI.ko.md)
+- [AI 연결 안내 (MCP connector and agent guide, Korean)](docs/MCP.ko.md)
+- [로컬 노트에 AI 연결하기 (Connect your notes to Claude, Korean)](docs/NOTES-MCP.ko.md)
+- [운영 안내 (Operations, Korean)](docs/OPERATIONS.ko.md)
 - [성능 기록 (Performance log, Korean)](docs/PERFORMANCE.ko.md)
-- [플러그인(실험 기능) (Plugins (experimental), Korean)](docs/PLUGINS.ko.md)
+- [플러그인 · 실험 (Plugins (experimental), Korean)](docs/PLUGINS.ko.md)
 - [쿼리 블록 (Query blocks, Korean)](docs/QUERY.ko.md)
-- [다른 MCP 서버와 같이 쓰기 (Recipes with other MCP servers, Korean)](docs/RECIPES.ko.md)
+- [다른 도구와 함께 쓰기 (Recipes with other MCP servers, Korean)](docs/RECIPES.ko.md)
 - [로드맵 (Roadmap, Korean)](docs/ROADMAP.ko.md)
-- [여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기 (Share one task board between agents, Korean)](docs/SHARED-BOARD.ko.md)
+- [여러 AI가 보드 나눠 쓰기 (Share one task board between agents, Korean)](docs/SHARED-BOARD.ko.md)
 - [템플릿 (Templates, Korean)](docs/TEMPLATES.ko.md)
-- [볼트 동기화(실험 기능) (Vault sync (experimental), Korean)](docs/VAULT-SYNC.ko.md)
+- [볼트 동기화 · 실험 (Vault sync (experimental), Korean)](docs/VAULT-SYNC.ko.md)
 - [웹훅 (Webhooks, Korean)](docs/WEBHOOKS.ko.md)
-- [둘러보기 (Tour, Korean)](ko/tour/index.md)
 
 ## Optional
 - [Site home](index.html), [Korean site home](ko/index.html), [All docs](docs/index.html)

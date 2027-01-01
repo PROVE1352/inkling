@@ -1,7 +1,7 @@
 # Receiving Inkling webhooks
 
 A workspace owner can send workspace events to any https endpoint: n8n, Zapier, Make, a serverless
-function or your own server. This guide is for the person writing the receiving side. Slack and
+function or your own server. This guide is for developers of the server or integration that receives them. Slack and
 Discord webhooks are configured in the same place but get a chat message, not the JSON described here. 한국어: [WEBHOOKS.ko.md](WEBHOOKS.ko.md).
 
 Decisions behind this design: [ADR 1190](adr/1190-generic-webhooks-and-signatures.md) (payload,
@@ -237,5 +237,5 @@ await fetch('https://notes.example.com/api/public/forms/<token>', {
 ```
 
 Anyone who knows the address can add rows and nobody can read with it; 10 a minute from one address, 300 an hour altogether.
-To tell the site what became of a card, let an automation of the database (**⋯ › Automations**) send a generic webhook when a property
+To tell the other site when an item's status changes, let an automation of the database (**⋯ › Automations**) send a generic webhook when a property
 changes: its `type` is `automation`, `page` is the row and `message` the rule's text. The site needs a server to receive it.

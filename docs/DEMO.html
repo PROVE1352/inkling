@@ -34,10 +34,9 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap wide">
-    <a class="brand" href="../index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <a class="brand" href="../"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
     <nav class="nav" aria-label="Main">
-      <a class="hide-sm" href="../tour/index.html">Tour</a>
-      <a href="index.html">Docs</a>
+      <a href="./">Docs</a>
       <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
       <span class="langs" role="group" aria-label="Language"><a href="DEMO.ko.html" hreflang="ko" lang="ko">한국어</a><a href="DEMO.html" hreflang="en" lang="en" aria-current="true">English</a></span>
     </nav>
@@ -48,14 +47,14 @@
   <main id="main" class="prose">
     <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="NOTES-MCP.html">Connect your notes to Claude</a></li><li><a href="ALTERNATIVES.html">Notion alternatives compared</a></li><li><a href="SHARED-BOARD.html">Share one task board between agents</a></li><li><a href="MCP-VS-CLI.html">MCP or a command line: tokens</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul></details>
     <header class="doc-head"><p class="doc-kicker">Running a server</p><h1 id="running-a-demo-instance">Running a demo instance</h1><p class="doc-desc">A server strangers may try: limits, trial accounts, terms and its own disk.</p><p class="doc-meta doc-meta-top">Rendered from <code>docs/DEMO.md</code> in the repository. <a href="DEMO.md" type="text/markdown">Markdown source</a></p></header><blockquote>
-<p><strong>Open a public demo for strangers only with 0.22.1 or later, and only with its data on a filesystem of its own
+<p><strong>Open a demo to the public only with 0.22.1 or later, and only with its data on a filesystem of its own
 (step 0).</strong> 0.22.0 left problems open for a demo that shares the disk and memory of one machine with other
 services (LIMITS-37 to LIMITS-42); 0.22.1 fixes them. What is still known is in <a href="KNOWN-ISSUES.html#added-in-0221">KNOWN-ISSUES.md, &quot;Added in
 0.22.1&quot;</a>. A demo already started with 0.22.0 has to be moved first (&quot;Moving a demo
 from 0.22.0&quot; below).</p>
 </blockquote>
-<p>A demo instance is a second Inkling server that strangers can sign up to and try. It runs next to your own
-server but shares nothing with it: its own compose project, database, volumes, network and port. The
+<p>A demo instance is a separate Inkling server that anyone can sign up to and try. It can run on the same host as your own
+server but shares nothing with it: it has its own compose project, database, volumes, network and port. The
 restricted mode of 0.22 turns on what such a server needs: sign-in IDs instead of email addresses, an
 account cap, per-IP and hourly sign-up limits, accounts deleted 14 days after sign-up, limits on workspaces, members,
 pages and storage, a storage fuse for the whole server, server-wide switches for features that send data outside, terms and consent at sign-up,
@@ -304,7 +303,7 @@ the operator account is made again with the setup link.</li>
 not legal advice. Read them, adapt them to your situation and your country, and have them checked if you
 are unsure. Sentences in the templates that describe what the app does were written for the settings
 above; change a setting and you may need to change the text.</p>
-<p class="doc-meta"><a href="DEMO.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/DEMO.md">View on GitHub</a><a href="index.html">All docs</a></p>
+<p class="doc-meta"><a href="DEMO.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/DEMO.md">View on GitHub</a><a href="./">All docs</a></p>
   </main>
   <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#0-a-filesystem-for-the-demos-data">0. A filesystem for the demo&#39;s data</a></li><li><a href="#1-start-it-as-a-separate-instance">1. Start it as a separate instance</a></li><li><a href="#2-fill-in-the-terms-folder">2. Fill in the terms folder</a></li><li><a href="#3-proxy">3. Proxy</a></li><li><a href="#4-create-the-operator-account-with-the-setup-link">4. Create the operator account with the setup link</a></li><li><a href="#5-check-before-you-announce-it">5. Check before you announce it</a></li><li><a href="#settings">Settings</a></li><li><a href="#what-the-operator-should-know">What the operator should know</a></li></ul></nav>
 </div>

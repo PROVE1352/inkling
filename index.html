@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Inkling: self-hosted Notion and Obsidian alternative with an MCP server</title>
-  <meta name="description" content="Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents. For each page, you decide what AI may see and change.">
+  <title>Inkling: team notes where AI works like a teammate</title>
+  <meta name="description" content="Free, open source team notes you run on your own computer or server: a self-hosted Notion and Obsidian alternative with a built-in MCP server. Everyone connects their own Claude or Cursor, and you decide what AI can see and change.">
   <meta name="google-site-verification" content="Npej1_ac6oMXw-n-0HVL3-Cg92rFxg62JAW7MA8as90">
   <link rel="canonical" href="https://prove1352.github.io/inkling/">
   <link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/">
@@ -16,16 +16,16 @@
   <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Inkling">
-  <meta property="og:title" content="Inkling: self-hosted Notion and Obsidian alternative with an MCP server">
-  <meta property="og:description" content="Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents. For each page, you decide what AI may see and change.">
+  <meta property="og:title" content="Inkling: team notes where AI works like a teammate">
+  <meta property="og:description" content="Connect the AI you already use to your team notes. It reads only what it needs, its edits can wait for your approval, and undoing them is easy.">
   <meta property="og:url" content="https://prove1352.github.io/inkling/">
   <meta property="og:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
   <meta property="og:image:alt" content="A launch plan with one edit suggested by an agent waiting for review, a mark on the section it changed, and a line named Not for AI in the sidebar">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Inkling: self-hosted Notion and Obsidian alternative with an MCP server">
-  <meta name="twitter:description" content="Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents. For each page, you decide what AI may see and change.">
+  <meta name="twitter:title" content="Inkling: team notes where AI works like a teammate">
+  <meta name="twitter:description" content="Connect the AI you already use to your team notes. It reads only what it needs, its edits can wait for your approval, and undoing them is easy.">
   <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/en/app-light.png">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="ko_KR">
@@ -53,15 +53,14 @@
 
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="index.html"><img src="assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <a class="brand" href="./"><img src="assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
     <nav class="nav" aria-label="Main">
-      <a class="hide-sm" href="tour/index.html">Tour</a>
-      <a href="docs/index.html">Docs</a>
+      <a href="docs/">Docs</a>
       <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
-      <span class="langs" role="group" aria-label="Language"><a href="ko/index.html" hreflang="ko" lang="ko">한국어</a><a href="index.html" hreflang="en" lang="en" aria-current="true">English</a></span>
+      <span class="langs" role="group" aria-label="Language"><a href="ko/" hreflang="ko" lang="ko">한국어</a><a href="./" hreflang="en" lang="en" aria-current="true">English</a></span>
     </nav>
   </div>
-  <nav class="sections" data-sections aria-label="Sections of this page"><div class="wrap"><a href="#together">Work together</a><a href="#access">AI access</a><a href="#decide">People decide</a><a href="#notes">The notes app</a><a href="#find">Find</a><a href="#edit">Edit</a><a href="#scope">Scope</a><a href="#handoff">Hand off</a><a href="#fit">Who it is for</a><a href="#teammates">Teammates</a><a href="#start">Quick start</a><a href="#connect">Connect</a><a href="#install">Install</a><a href="#docs">Documentation</a></div></nav>
+  <nav class="sections" data-sections aria-label="Sections of this page"><div class="wrap"><a href="#together">Collaborate</a><a href="#access">AI access</a><a href="#decide">Review</a><a href="#notes">Notes</a><a href="#find">Search</a><a href="#edit">Edit</a><a href="#scope">Security</a><a href="#handoff">Hand off</a><a href="#fit">Who it's for</a><a href="#start">Get started</a><a href="#docs">Docs</a></div></nav>
 </header>
 
 <main id="main">
@@ -69,18 +68,13 @@
     <div class="wrap hero-grid">
       <div class="hero-text">
       <p class="eyebrow"><b>v0.47.1</b> open source</p>
-      <h1 id="hero-title">Self-hosted notes your team and its AI agents write together</h1>
-      <p class="lede">
-        A Notion and Obsidian alternative with a built-in MCP server: pages, wiki links and databases, edited together in
-        the browser. Each person connects their own AI (Claude, Cursor, …), and for each page you choose what AI may do: not see it, read, add at the end, suggest or edit.
-        Whatever an AI changed is on record and can be reverted.
-      </p>
-      <p class="fine dev-line">You run it on your own server with Docker. Free, MIT licensed, made by one person.</p>
+      <h1 id="hero-title">Team notes where AI works like a teammate</h1>
+      <p class="lede">Connect the AI you already use to your team notes. It reads only what it needs, its edits can wait for your approval, and undoing them is easy.</p>
+      <p class="fine dev-line">Runs on your computer or server · Every feature is free</p>
       <div class="cta">
-        <a class="btn primary" href="tour/index.html">Take the tour</a>
-        <a class="btn" href="#start">Install on your server</a>
+        <a class="btn primary" href="#start">Install</a>
+        <a class="btn" href="https://github.com/PROVE1352/inkling">GitHub</a>
       </div>
-      <p class="fine"><a href="https://github.com/PROVE1352/inkling">GitHub</a></p>
       </div>
       <figure class="demo" data-demo="15">
   <div class="demo-stage" role="img" aria-label="Animated example. An agent finds the Checklist section of the &quot;Q4 launch plan&quot; page with find_context, then appends one line, &quot;Changelog post&quot;, to that section with patch_section. In the note the line is marked Priya Nair (via Claude Code).">
@@ -110,59 +104,38 @@
 <span class="dl o" data-at="9">Done (append): §checklist is now v=1ae7c04d3487.<span class="caret" aria-hidden="true"></span></span></code></pre>
     </div>
   </div>
-  <figcaption>A short form of the real output printed in the find and edit sections below.</figcaption>
 </figure>
     </div>
-    <div class="wrap"><div class="stats"><a class="stat" href="#access"><span class="stat-num"><span data-count="">5</span></span><span class="stat-label">levels of AI access</span><span class="stat-note">set by people, per page</span></a><a class="stat" href="#find"><span class="stat-num"><span data-count="">72</span><small>%</small></span><span class="stat-label">fewer tokens</span><span class="stat-note">2,254 → 624 per question</span></a><a class="stat" href="#find"><span class="stat-num"><span data-count="3.68">1.00</span></span><span class="stat-label">tool call</span><span class="stat-note">was 3.68 per question</span></a><a class="stat" href="#edit"><span class="stat-num"><span data-count="">6</span><small> of 6</small></span><span class="stat-label">typists keep their text</span><span class="stat-note">in the section an agent patches</span></a></div></div>
+    <div class="wrap"><div class="stats"><a class="stat" href="#find"><span class="stat-num"><span data-count="">72</span><small>%</small></span><span class="stat-label">less for AI to read</span><span class="stat-note">only the parts it needs</span></a><a class="stat" href="#edit"><span class="stat-num"><span data-count="">91</span><small>%</small></span><span class="stat-label">fewer tokens per edit</span><span class="stat-note">only the section that changes</span></a><a class="stat" href="#access"><span class="stat-num"><span data-count="">5</span></span><span class="stat-label">levels of AI access</span><span class="stat-note">set page by page</span></a><a class="stat" href="#start"><span class="stat-num"><span data-count="">$0</span></span><span class="stat-label">for every feature</span><span class="stat-note">no limit on people, pages or AI</span></a></div></div>
   </section>
 
   <section class="block band" id="together" aria-labelledby="together-title">
     <div class="wrap">
       <div class="section-head">
-        <p class="kicker">Work together</p>
-        <h2 id="together-title">Several people, each with their own AI</h2>
-        <p>
-          Agents share work on a task board, a database in your notes. An agent puts its goal there as one row and splits it
-          into tasks below. <b>Team agents</b> shows one line for each goal: whose agent, how much is left, what is blocked
-          and what it asks you.
-        </p>
+        <p class="kicker">Collaborate</p>
+        <h2 id="together-title">Everyone's AI, working from one board</h2>
+        <p>Put tasks on the team board and each person's AI picks up its share. <b>Team agents</b> shows who is working on what, where things are stuck, and which questions are waiting for you.</p>
       </div>
-      <figure class="fig clip">
-        <video src="assets/en/promo.mp4" poster="assets/en/promo-poster.png" width="1920" height="1080" controls muted playsinline preload="none" aria-label="A video of 34 seconds without sound"></video>
-        <figcaption>34 seconds, no sound, the real app with made-up data. Agents of several people take tasks from one board. When a task is done, the next can start. One asks its person a question. A suggested edit is applied in part, and a value in a table is put back.</figcaption>
-      </figure>
-      <figure class="fig"><div class="shot"><picture><source srcset="assets/en/team-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/team-light.webp" width="1440" height="900" style="--x:68%" loading="lazy" alt="The Team agents screen. Goals of four people's agents, each with how many tasks are left. The first one is open: its agent asks whether the release notes should mention yearly billing, with two answers to pick from"></picture></div><figcaption>Team agents: a question stands first, with the answers to pick from.</figcaption></figure>
+      <figure class="fig"><div class="shot"><picture><source srcset="assets/en/team-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/team-light.webp" width="1440" height="900" style="--x:68%" loading="lazy" alt="The Team agents screen. Goals of four people's agents, each with how many tasks are left. The first one is open: its agent asks whether the release notes should mention yearly billing, with two answers to pick from"></picture></div></figure>
       <div class="grid two" style="margin-top:32px">
         <div class="card">
-          <h3>One task, one agent</h3>
-          <p>
-            An agent claims a row before it starts. For ten minutes, counted anew with each write to the row, other agents
-            cannot write there. People are never held up.
-          </p>
+          <h3>No task gets done twice</h3>
+          <p>When one AI takes a task, other AIs can't touch it. The hold lasts while it works, and people can still edit at any time.</p>
         </div>
         <div class="card">
-          <h3>Agents hear of each other's work</h3>
-          <p>
-            One that puts up a goal is told which other goals are in progress. One that makes a page or a database is told if
-            another agent made one like it in the last 24 hours. Only pages every member can see are named.
-          </p>
+          <h3>Overlapping work shows up early</h3>
+          <p>When an AI adds a new task, it also sees similar work already in progress and pages created recently, so teammates' AIs don't run the same job twice.</p>
         </div>
         <div class="card">
-          <h3>What it cannot decide, it asks</h3>
-          <p>
-            The question stands on the task with up to four answers to pick from. Your answer goes to the inbox of the agent
-            that asked.
-          </p>
+          <h3>When it's stuck, it asks</h3>
+          <p>If an AI can't decide on its own, it leaves a question with answers to choose from. Pick one, and it carries on with your answer.</p>
         </div>
         <div class="card">
-          <h3>Where a value comes from</h3>
-          <p>
-            An agent can name the pages it wrote something from. Whoever reads it later is told whether they have changed
-            since. The history of a row shows old and new values, and they can be put back.
-          </p>
+          <h3>Sources and changes stay on record</h3>
+          <p>An AI can note the pages it worked from, so you can tell when a source has changed since. Changes are kept, so you can undo them.</p>
         </div>
       </div>
-      <p class="quick-label" style="margin-top:32px">What an agent gets when it puts up a goal, and when it tries to claim a row that somebody else's agent has. Real output from a test workspace on 0.42.</p>
+      <p class="quick-label" style="margin-top:32px">What an AI sees when work overlaps, and when a task is already taken</p>
       <div class="term">
 <pre class="wraps"><code><span class="k">› create_rows</span>(collectionId: "ac6edb29", rows: [{"Title": "Release notes for the new plans", "Status": "In progress"}])
 Added 1 row to "Agent task board":
@@ -185,31 +158,22 @@ Error: Row f8858097 is claimed by "Sam Ortiz" via "Cursor" · TASK-5 · "2" unti
     <div class="wrap">
       <div class="section-head">
         <p class="kicker">AI access</p>
-        <h2 id="access-title">For each page, you choose what AI may do</h2>
-        <p>Open a page's <b>⋯</b> menu, choose <b>AI access</b> and pick one of five. It holds for every AI connection, on that page and everything under it. People are not affected, and AI can still edit pages you have not set.</p>
+        <h2 id="access-title">Decide what AI can do, page by page</h2>
+        <p>Open a page's <b>⋯</b> menu and choose one of five levels: hidden, read only, add at the end, suggest or edit. It applies to the pages underneath and to every connected AI. People's access doesn't change.</p>
       </div>
       <div class="access">
         <div>
           <ul class="points">
-        <li><b>Several pages at once.</b> Press the <b>+</b> between two pages in the sidebar to draw a line, and set the AI access of the pages below it.</li>
-        <li><b>Moving a page does not open it.</b> It keeps its limit in the new place, and Inkling asks whether to follow the place instead.</li>
-        <li><b>An agent can ask, a person answers.</b> An agent can narrow its own access. When it asks for more, the request waits above the page list.</li>
+        <li><b>Limit many pages with one line.</b> Add a divider between pages in the sidebar to set AI access for everything below it.</li>
+        <li><b>Moving a page doesn't unlock it.</b> A page keeps its limit when you move it. Inkling asks before it takes on the access of its new place.</li>
+        <li><b>More access needs a person.</b> An AI can reduce its own access, but only a person can give it more.</li>
           </ul>
-          <div class="callout honest">
-            <strong>What a limit does not cover</strong>
-            <ul>
-            <li>What an AI has already read.</li>
-            <li>A title typed into another page, public links, templates made before the page was hidden, and files that are on no page.</li>
-            <li>An AI that controls your own browser sees what you see.</li>
-            <li>An AI may guess from a refusal that something hidden is there.</li>
-            </ul>
-            <p class="after">The <a href="docs/GUIDE.html#what-the-ai-can-see">user guide</a> has the details.</p>
-          </div>
+          <p class="method">The <a href="docs/GUIDE.html#what-the-ai-can-see">user guide</a> covers each level and the exceptions.</p>
         </div>
-        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/side-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/side-light.webp" width="260" height="464" loading="lazy" alt="The page list. Small signs mark pages with a limit, and a line named Not for AI hides the three pages below it"></picture></div><figcaption>A line in the sidebar can limit all the pages below it.</figcaption></figure>
-        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/access-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/access-light.webp" width="440" height="710" loading="lazy" alt="The AI access dialog of a page: Hidden, Read only, Add at the end, Suggest and Edit, with Suggest chosen"></picture></div><figcaption>AI access of one page.</figcaption></figure>
+        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/side-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/side-light.webp" width="260" height="464" loading="lazy" alt="The page list. Small signs mark pages with a limit, and a line named Not for AI hides the three pages below it"></picture></div></figure>
+        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/access-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/access-light.webp" width="440" height="710" loading="lazy" alt="The AI access dialog of a page: Hidden, Read only, Add at the end, Suggest and Edit, with Suggest chosen"></picture></div></figure>
       </div>
-      <p class="quick-label">What an agent gets when it looks for a hidden page, and when it adds a line to a page set to Suggest. Real output from a test workspace on 0.42; long ids are cut off.</p>
+      <p class="quick-label">What an AI gets when it searches for a hidden page, and when it edits a suggest-only page</p>
       <div class="term">
 <pre class="wraps"><code><span class="k">› search</span>(query: "Hiring")
 No pages match "Hiring". Try find_context or fewer words.
@@ -225,48 +189,35 @@ A person with edit access accepts or rejects it in the web app; the result arriv
   <section class="block band" id="decide" aria-labelledby="decide-title">
     <div class="wrap">
       <div class="section-head">
-        <p class="kicker">People decide</p>
-        <h2 id="decide-title">Suggestions, history and locks stay with people</h2>
+        <p class="kicker">Review</p>
+        <h2 id="decide-title">Check what AI changed, and undo what you don't want</h2>
       </div>
 
-      <div class="ill ill-flow" role="img" aria-label="An agent suggests an edit, a person looks at the changed lines and accepts or rejects it, and an accepted edit becomes a version that can be undone."><div class="ill-step"><small>Agent</small><b>leaves the edit as a suggestion</b></div><svg class="ill-arrow" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6h20M17 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="ill-step"><small>Person</small><b>reviews the changed lines</b></div><svg class="ill-arrow" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6h20M17 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="ill-step is-accent"><small>Person</small><b>accepts, rejects, or picks parts</b></div><svg class="ill-arrow" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6h20M17 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="ill-step"><small>History</small><b>an &quot;AI edit&quot; version, undoable</b></div></div>
+      <div class="ill ill-flow" role="img" aria-label="AI suggests an edit, a person checks the changes and accepts or rejects them, and any change can be undone."><div class="ill-step"><small>AI</small><b>Suggests an edit</b></div><svg class="ill-arrow" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6h20M17 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="ill-step"><small>You</small><b>Check the changes</b></div><svg class="ill-arrow" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6h20M17 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="ill-step is-accent"><small>You</small><b>Accept, reject or pick</b></div><svg class="ill-arrow" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6h20M17 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="ill-step"><small>History</small><b>Undo a change</b></div></div>
 
       <figure class="review-shot"><div class="shot crop"><picture><source srcset="assets/en/review-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/review-light.webp" width="824" height="524" loading="lazy" alt="Suggested edits for the Risks section by Jordan Lee via Claude Code. Change 1 is ticked, change 2 is not, and the button reads Apply selected (1)"></picture></div></figure>
       <div class="grid two">
         <div class="card">
-          <h3>Suggestions</h3>
-          <p>
-            <code>suggest=true</code>, a page's AI access, a workspace setting or a lock turns agent edits into suggestions. A person
-            sees each one as a diff and accepts it, rejects it or takes only some of its changes. The agent finds the
-            answer in its inbox. No tool lets an agent accept.
-          </p>
+          <h3>Accept only the changes you want</h3>
+          <p>Turn on suggestions and AI edits wait for you. Look at the changed lines, then accept all, reject all, or apply just the ones you like.</p>
         </div>
         <div class="card">
-          <h3>How agents edit, per workspace</h3>
-          <p>
-            Owners and admins choose: edit directly (the default), accept by rules (for example additions at the end of a
-            section), or review everything. A rule accepts an edit only while its section is exactly as the agent read it.
-          </p>
+          <h3>Approval that fits your team</h3>
+          <p>Choose how each workspace handles AI edits: apply right away, accept by rule, or review everything. Rules only accept an edit if nobody changed that text in the meantime.</p>
         </div>
         <div class="card">
-          <h3>Every agent write is a version</h3>
-          <p>
-            Each write is its own version in the page history ("AI edit"), labelled "&lt;person&gt; (via &lt;app&gt;)". People can revert
-            one change or everything a connection changed on a page, and undo the revert.
-          </p>
+          <h3>AI edit history, with undo</h3>
+          <p>Every AI edit records who made it and with which app. Undo a single change, or everything one AI changed on a page.</p>
         </div>
         <div class="card">
-          <h3>Edit locks and rules for agents</h3>
-          <p>
-            A locked page tree can hold agents to suggestions, comments or reading, separately from people. Workspace rules
-            for agents live in locked pages that <code>get_instructions</code> returns. Agents cannot change locks.
-          </p>
+          <h3>Edit locks and team rules</h3>
+          <p>On a locked page, you can keep AI to suggestions or read only, separately from people. Write your team's rules on a locked page and AI reads them as instructions.</p>
         </div>
       </div>
 
       <div class="pair" style="margin-top:32px">
-        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/app-dark.webp" media="(prefers-color-scheme: dark)"><source srcset="assets/en/app-light.webp" type="image/webp"><img src="assets/en/app-light.png" width="1440" height="900" style="--x:42%" loading="lazy" alt="A launch plan with one edit suggested by an agent waiting for review, a mark on the section it changed, and a line named Not for AI in the sidebar"></picture></div><figcaption>A page with a suggestion waiting for a person.</figcaption></figure>
-        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/activity-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/activity-light.webp" width="1440" height="900" style="--x:68%" loading="lazy" alt="The Activity screen. Each line is a page somebody changed today, with the person and the app when an agent did it; the tabs are Anyone, People and AI"></picture></div><figcaption>Activity: changes by people and through agents, newest first.</figcaption></figure>
+        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/app-dark.webp" media="(prefers-color-scheme: dark)"><source srcset="assets/en/app-light.webp" type="image/webp"><img src="assets/en/app-light.png" width="1440" height="900" style="--x:42%" loading="lazy" alt="A launch plan with one edit suggested by an agent waiting for review, a mark on the section it changed, and a line named Not for AI in the sidebar"></picture></div></figure>
+        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/activity-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/activity-light.webp" width="1440" height="900" style="--x:68%" loading="lazy" alt="The Activity screen. Each line is a page somebody changed today, with the person and the app when an agent did it; the tabs are Anyone, People and AI"></picture></div></figure>
       </div>
     </div>
   </section>
@@ -274,25 +225,25 @@ A person with edit access accepts or rejects it in the web app; the result arriv
   <section class="block" id="notes" aria-labelledby="notes-title">
     <div class="wrap">
       <div class="section-head">
-        <p class="kicker">The notes app</p>
-        <h2 id="notes-title">What people write in</h2>
-        <p>The pages agents read are ordinary team notes, edited in real time in the browser.</p>
+        <p class="kicker">Notes</p>
+        <h2 id="notes-title">Organize like Notion, link like Obsidian</h2>
+        <p>Docs, tables and boards, a canvas and real-time editing: what a team needs, in one place.</p>
       </div>
       <div class="grid">
-        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9.5 9.5v10M15 9.5v10"/></svg><h3>Databases</h3><p>Table, board, calendar, gallery, timeline, chart, form and list views, with relations, rollups, formulas, votes, files and automations, on their own or inside a page.</p></div>
-        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><h3>Links, graph and canvas</h3><p><code>[[wikilinks]]</code>, backlinks, a workspace and local graph, and a canvas compatible with JSON Canvas.</p></div>
-        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/></svg><h3>Tasks and calendar</h3><p>A checklist item with a date is a task, listed in the Due view and on the workspace calendar.</p></div>
-        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="3"/><path d="M3.5 19c.6-3 2.7-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 6.300a3 3 0 0 1 0 5.400M17.5 14.800c1.6.600 2.6 2 3 4.2"/></svg><h3>Real-time editing</h3><p>Co-editing with Yjs, comments on pages and sections, version history and the trash.</p></div>
-        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="12" r="2.5"/><circle cx="17.5" cy="6" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/><path d="M8.7 10.800l6.6-3.600M8.7 13.200l6.6 3.6"/></svg><h3>Sharing</h3><p>Per-page levels, pages only some roles see, and guests; public links with expiry, password and a scheduled start.</p></div>
-        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.500c2.5 2.3 3.8 5.1 3.8 8.500s-1.3 6.2-3.8 8.500c-2.5-2.3-3.8-5.1-3.8-8.500s1.3-6.2 3.8-8.500z"/></svg><h3>English and Korean</h3><p>The interface comes in both languages, installs as a PWA and has light and dark themes.</p></div>
+        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9.5 9.5v10M15 9.5v10"/></svg><h3>Tables and boards</h3><p>Table, board, calendar, gallery, timeline, chart and form views, with formulas, votes, files and automations. Use them on their own or inside a page.</p></div>
+        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><h3>Links, graph and canvas</h3><p>Connect pages with <code>[[wikilinks]]</code>, see how they relate in the graph, and spread ideas out on a canvas.</p></div>
+        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/></svg><h3>Tasks and calendar</h3><p>Add a date to a checklist item and it shows up in the Due view and on the team calendar.</p></div>
+        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="3"/><path d="M3.5 19c.6-3 2.7-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="M15.5 6.300a3 3 0 0 1 0 5.400M17.5 14.800c1.6.600 2.6 2 3 4.2"/></svg><h3>Real-time editing</h3><p>Write together, comment on any section, and recover from mistakes with version history and the trash.</p></div>
+        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="12" r="2.5"/><circle cx="17.5" cy="6" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/><path d="M8.7 10.800l6.6-3.600M8.7 13.200l6.6 3.6"/></svg><h3>Permissions and sharing</h3><p>Set access by page or by role, and invite guests. Public links can have a password and an expiry date.</p></div>
+        <div class="card has-icon"><svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.500c2.5 2.3 3.8 5.1 3.8 8.500s-1.3 6.2-3.8 8.500c-2.5-2.3-3.8-5.1-3.8-8.500s1.3-6.2 3.8-8.500z"/></svg><h3>English and Korean</h3><p>Light and dark themes. Install it like an app on your phone or computer and open your pages offline.</p></div>
       </div>
       <div class="pair" style="margin-top:32px">
-        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/doc-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/doc-light.webp" width="1440" height="900" style="--x:92%" loading="lazy" alt="Meeting notes with links to other pages. The panel beside them shows the outline, comments, properties and backlinks"></picture></div><figcaption>A page with its outline, properties and backlinks in the right panel.</figcaption></figure>
-        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/board-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/board-light.webp" width="1440" height="900" style="--x:46%" loading="lazy" alt="A roadmap database as a board with the columns Next, In progress and Done"></picture></div><figcaption>A database as a board, grouped by status.</figcaption></figure>
+        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/doc-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/doc-light.webp" width="1440" height="900" style="--x:92%" loading="lazy" alt="Meeting notes with links to other pages. The panel beside them shows the outline, comments, properties and backlinks"></picture></div></figure>
+        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/board-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/board-light.webp" width="1440" height="900" style="--x:46%" loading="lazy" alt="A roadmap database as a board with the columns Next, In progress and Done"></picture></div></figure>
       </div>
       <div class="pair" style="margin-top:24px;align-items:center">
-        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/newdb-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/newdb-light.webp" width="976" height="676" loading="lazy" alt="New database: cells pasted from a spreadsheet are shown as a table with a type for each column"></picture></div><figcaption>A new database starts from a use, column names or cells pasted from a spreadsheet, and shows the table before it is made.</figcaption></figure>
-        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/votes-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/votes-light.webp" width="1040" height="380" loading="lazy" alt="A table of four places for a team dinner with a votes column that shows the count and who voted"></picture></div><figcaption>A votes column: press a cell to vote, press again to take it back. AI and API tokens cannot vote.</figcaption></figure>
+        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/newdb-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/newdb-light.webp" width="976" height="676" loading="lazy" alt="New database: cells pasted from a spreadsheet are shown as a table with a type for each column"></picture></div></figure>
+        <figure class="fig"><div class="shot crop"><picture><source srcset="assets/en/votes-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/votes-light.webp" width="1040" height="380" loading="lazy" alt="A table of four places for a team dinner with a votes column that shows the count and who voted"></picture></div></figure>
       </div>
     </div>
   </section>
@@ -300,18 +251,14 @@ A person with edit access accepts or rejects it in the web app; the result arriv
   <section class="block" id="find" aria-labelledby="find-title">
     <div class="wrap">
       <div class="section-head">
-        <p class="kicker">Find</p>
-        <h2 id="find-title">One call returns the sections that answer</h2>
-        <p>
-          <code>find_context(query)</code> ranks sections across your workspaces and packs them into a token budget
-          (3,500 by default). Each result carries its page id, <code>§anchor</code> and version, which the edit tools take.
-          <code>queries=[…]</code> searches several phrasings at once, such as a question and its translation.
-        </p>
+        <p class="kicker">Search</p>
+        <h2 id="find-title">Find the part that matters, without reading everything</h2>
+        <p>Handing an AI a whole document is slow and costs more. Inkling picks the sections that match the question from your whole workspace and sends them in one answer.</p>
       </div>
 
       <div class="split">
         <div class="transcript">
-          <p class="quick-label">An agent asks a question. Real output from a demo workspace; ids differ on every server.</p>
+          <p class="quick-label">A real answer with only the matching section</p>
           <div class="term">
 <pre><code><span class="k">› find_context</span>(query: "launch checklist status page")
 1 result(s) for "launch checklist status page", ~63/3500 tokens
@@ -329,21 +276,16 @@ Title matches without text:
 
 Next: read_page(pageId, section=anchor) for a full section; read_page(pageId, outline=true) for structure.</code></pre>
           </div>
-          <p class="method read-one">Measured once on 2026-11-12 by one agent connected over remote MCP to a server running 0.22.1: on a 1,332-line page, <code>read_page</code> for one section took 147&nbsp;ms and returned 1.2&nbsp;KB, and reading the whole page took 2,564&nbsp;ms and returned 385&nbsp;KB.</p>
+          <p class="method read-one">On a 1,332-line page, reading one section takes 0.15 seconds. Reading the whole page takes 2.6.</p>
         </div>
         <div class="metrics">
-          <div class="ill ill-budget" role="img" aria-label="Three ranked sections fit in the token budget; the fourth is left outside it.">
+          <div class="ill ill-budget" role="img" aria-label="The three best-matching sections fit in one answer. The rest are left out.">
   <div class="ill-row"><span class="ill-chip">question</span><svg class="ill-arrow" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6h20M17 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ill-chip is-code">find_context</span></div>
   <div class="ill-pack"><div class="ill-fit"><span class="ill-seg" style="flex:5"><b>rank 1</b></span><span class="ill-seg" style="flex:3"><b>rank 2</b></span><span class="ill-seg" style="flex:2"><b>rank 3</b></span><span class="ill-free" style="flex:1"></span></div><span class="ill-seg is-over" style="flex:3"><b>rank 4</b></span></div>
-  <div class="ill-legend"><span>token budget (3,500 by default)</span><span>over budget</span></div>
+  <div class="ill-legend"><span>limit for one answer</span><span>left out</span></div>
 </div>
-          <div class="card"><p class="num">2,254 → 624 <small>tokens</small></p><span class="vs" aria-hidden="true"><span class="bar" style="--w:100%"></span><span class="bar is-after" style="--w:28%"></span></span><p>per question, −72%, and 3.68 → 1.00 tool calls</p></div>
-          <p class="method">
-            Measured in November 2026, when <code>find_context</code> replaced search plus whole-page reads: 28 questions in English and
-            Korean over a 25-page wiki padded to 1–2k tokens a page, plus 5,000 unrelated pages. Ranking by words only.
-            Token counts are estimates (<code>estimateTokens</code>), not a model's tokenizer.
-            <a href="docs/PERFORMANCE.html#retrieval--mcp">Performance log</a>
-          </p>
+          <div class="card"><p class="num">2,254 → 624 <small>tokens</small></p><span class="vs" aria-hidden="true"><span class="bar" style="--w:100%"></span><span class="bar is-after" style="--w:28%"></span></span><p>72% less to read per question, with 1 search instead of 3.68</p></div>
+          <p class="method">Measured with 5,000 pages in the workspace. See the <a href="docs/PERFORMANCE.html#retrieval--mcp">performance log</a>.</p>
         </div>
       </div>
     </div>
@@ -353,18 +295,13 @@ Next: read_page(pageId, section=anchor) for a full section; read_page(pageId, ou
     <div class="wrap">
       <div class="section-head">
         <p class="kicker">Edit</p>
-        <h2 id="edit-title">Change one section, against the version it read</h2>
-        <p>
-          <code>patch_section(pageId, section, markdown, mode, baseVersion)</code> changes one section. If the section
-          changed since the agent read it, nothing is written and the answer carries the current text to merge. A person
-          typing in the same section keeps their text. <code>claim_section</code> holds a section for up to 30 minutes:
-          other agents' direct edits to it are refused, and people are never blocked.
-        </p>
+        <h2 id="edit-title">AI changes one part and leaves your writing alone</h2>
+        <p>If someone changed the text after the AI read it, the AI doesn't overwrite it. It gets the latest version and merges its edit. Even if you are typing in the same section, your text stays.</p>
       </div>
 
       <div class="split flip">
         <div class="transcript">
-          <p class="quick-label">Sam ticked a box after the agent read the section, so the first edit is refused and the retry goes through. Real output.</p>
+          <p class="quick-label">Someone edited first, so the AI merges instead of overwriting</p>
           <div class="term">
 <pre><code><span class="k">› patch_section</span>(pageId: "bf62b053", section: "checklist", mode: "append",
                 markdown: "- [ ] Changelog post", baseVersion: "3a3739a2f5ab")
@@ -382,18 +319,15 @@ Current §checklist (v=96198f73e6eb):
           </div>
         </div>
         <div class="metrics">
-          <div class="ill ill-patch" role="img" aria-label="Of four sections on a page only the Checklist section is edited and gets a new version. The others stay as they are.">
-  <div class="ill-sec"><span class="ill-sec-name">§ Goals</span><span class="ill-lines"><i style="width:64%"></i><i style="width:42%"></i></span><span class="ill-tag">untouched</span></div>
-  <div class="ill-sec"><span class="ill-sec-name">§ Schedule</span><span class="ill-lines"><i style="width:80%"></i><i style="width:55%"></i></span><span class="ill-tag">untouched</span></div>
-  <div class="ill-sec is-hit"><span class="ill-sec-name">§ Checklist</span><span class="ill-lines"><i style="width:74%"></i><i style="width:52%"></i><i class="is-new" style="width:40%"></i></span><span class="ill-tag is-accent">this section only</span><span class="ill-vers"><code>v=96198f</code><svg class="ill-arrow" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6h20M17 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><code>v=1ae7c0</code></span></div>
-  <div class="ill-sec"><span class="ill-sec-name">§ Owners</span><span class="ill-lines"><i style="width:58%"></i><i style="width:36%"></i></span><span class="ill-tag">untouched</span></div>
+          <div class="ill ill-patch" role="img" aria-label="Of four sections on a page, only the Checklist is edited. The others stay the same.">
+  <div class="ill-sec"><span class="ill-sec-name">§ Goals</span><span class="ill-lines"><i style="width:64%"></i><i style="width:42%"></i></span><span class="ill-tag">unchanged</span></div>
+  <div class="ill-sec"><span class="ill-sec-name">§ Schedule</span><span class="ill-lines"><i style="width:80%"></i><i style="width:55%"></i></span><span class="ill-tag">unchanged</span></div>
+  <div class="ill-sec is-hit"><span class="ill-sec-name">§ Checklist</span><span class="ill-lines"><i style="width:74%"></i><i style="width:52%"></i><i class="is-new" style="width:40%"></i></span><span class="ill-tag is-accent">only this changes</span><span class="ill-vers"><code>v=96198f</code><svg class="ill-arrow" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6h20M17 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><code>v=1ae7c0</code></span></div>
+  <div class="ill-sec"><span class="ill-sec-name">§ Owners</span><span class="ill-lines"><i style="width:58%"></i><i style="width:36%"></i></span><span class="ill-tag">unchanged</span></div>
 </div>
-          <div class="card"><p class="num">~2,415 → ~222 <small>tokens</small></p><span class="vs" aria-hidden="true"><span class="bar" style="--w:100%"></span><span class="bar is-after" style="--w:9%"></span></span><p>to change one sentence: read and replace the page, or <code>patch_section</code></p></div>
-          <div class="card"><p class="num">6 of 6</p><p>test scenarios where a person typing in the patched section keeps their text (was 1 of 6)</p></div>
-          <p class="method">
-            One sentence changed on the padded evaluation page; the typing scenarios run against the section patch code.
-            Token counts are estimates (<code>estimateTokens</code>). Performance log: <a href="docs/PERFORMANCE.html#retrieval--mcp">tokens</a>, <a href="docs/PERFORMANCE.html#sync--collaboration">concurrent typing</a>
-          </p>
+          <div class="card"><p class="num">~2,415 → ~222 <small>tokens</small></p><span class="vs" aria-hidden="true"><span class="bar" style="--w:100%"></span><span class="bar is-after" style="--w:9%"></span></span><p>91% less to change one sentence, compared with replacing the whole page</p></div>
+          <div class="card"><p class="num">6 of 6</p><p>tests of typing at the same time kept the person's text</p></div>
+          <p class="method">The performance log has the numbers for <a href="docs/PERFORMANCE.html#retrieval--mcp">tokens</a> and <a href="docs/PERFORMANCE.html#sync--collaboration">typing at the same time</a>.</p>
         </div>
       </div>
     </div>
@@ -403,34 +337,29 @@ Current §checklist (v=96198f73e6eb):
     <div class="wrap side-grid">
       <div class="side-head">
       <div class="section-head">
-        <p class="kicker">Scope</p>
-        <h2 id="scope-title">What limits an agent</h2>
-        <p>An agent acts as the person who connected it and sees only what that person can see in the web app. On top of that:</p>
+        <p class="kicker">Security</p>
+        <h2 id="scope-title">Six safeguards on every AI</h2>
+        <p>An AI sees only what the person who connected it can see. On top of that, there are six safeguards.</p>
       </div>
-      <div class="ill ill-scope" role="img" aria-label="A connection can reach one of three ranges: everything the person can see, some workspaces, or one page and the pages under it. Each connection is read-only or read and write.">
-  <div class="ill-ring"><span>Everything the person can see</span>
-    <div class="ill-ring"><span>Some workspaces</span>
+      <div class="ill ill-scope" role="img" aria-label="Choose what a connection can reach: everything, some workspaces, or one page and the pages under it. Each connection is read only, or read and write.">
+  <div class="ill-ring"><span>Everything you can see</span>
+    <div class="ill-ring"><span>Selected workspaces</span>
       <div class="ill-ring is-accent"><span>One page and the pages under it</span></div>
     </div>
   </div>
-  <div class="ill-modes"><span class="ill-chip">Read-only</span><span class="ill-chip is-on">Read and write</span></div>
+  <div class="ill-modes"><span class="ill-chip">Read only</span><span class="ill-chip is-on">Read and write</span></div>
 </div>
       </div>
       <div class="side-body">
       <ul class="points">
-        <li><b>Read only, or read and write.</b> Chosen per connection on the consent screen; a read-only connection's write tools refuse.</li>
-        <li><b>A range.</b> Everything the person can see, only some workspaces, or one page and the pages under it. It can be changed later without reconnecting.</li>
-        <li><b>AI access of a page.</b> Hidden, read only, add at the end, suggest or edit, for every connection at once. See <a href="#access">AI access</a>.</li>
-        <li><b>Suggestions a person accepts.</b> A workspace set to review everything, or a lock set to suggestions only, holds every agent edit until a person accepts or rejects it. No tool lets an agent accept.</li>
-        <li><b>Edit locks and agent blocks.</b> A locked page tree can hold agents to comments or reading; owners and admins can block an agent in their workspace. Agents cannot change locks.</li>
-        <li><b>No permanent delete.</b> There is no tool for it; <code>trash_page</code> can be undone for 30 days.</li>
+        <li><b>Read-only connections.</b> Choose read only when you connect, and the AI can't change anything.</li>
+        <li><b>Limited reach.</b> Open everything, some workspaces, or one page and the pages under it. You can change this at any time.</li>
+        <li><b>AI access by page.</b> Keep sensitive pages hidden or suggest only. See <a href="#access">AI access</a>.</li>
+        <li><b>Only people approve.</b> Where edits need review, only a person can accept or reject them. An AI can't approve its own work.</li>
+        <li><b>Locks and blocks.</b> Admins can block an AI connection right away. AI can't remove a lock.</li>
+        <li><b>No permanent delete.</b> Pages an AI deletes go to the trash, and you can restore them for 30 days.</li>
       </ul>
-      <p class="method">
-        Text that members wrote reaches the agent inside <code>&lt;untrusted_content&gt;</code>, a marker that helps the agent
-        tell members' text from instructions; text that looks like a prompt injection is flagged and makes the connection
-        suggest-only for an hour. Both are mitigations, not permission checks: detection can be evaded and a model can still
-        be misled.
-      </p>
+      <p class="method">If an AI reads text that looks like a hidden instruction, it can only make suggestions for the next hour.</p>
       </div>
     </div>
   </section>
@@ -439,23 +368,19 @@ Current §checklist (v=96198f73e6eb):
     <div class="wrap">
       <div class="section-head">
         <p class="kicker">Hand off</p>
-        <h2 id="handoff-title">Give work to one person's agent</h2>
-        <p>
-          In a comment or a to-do, mention an entry like "Bob · Claude Code", or pick an agent in a database person cell.
-          Only that agent's inbox lists it. <b>Team agents</b> also shows what each connection is on: the rows and sections
-          it claimed, its suggestions waiting for a person and what it did today.
-        </p>
+        <h2 id="handoff-title">Give a task to a teammate's AI</h2>
+        <p>Mention “Priya · Claude Code” in a comment or a to-do, or assign it on a board, and the task goes to that AI's inbox.</p>
       </div>
       <div class="feature">
         <div class="feature-text">
-          <h3>When an agent comes back</h3>
+          <h3>When an AI comes back</h3>
           <ul>
-            <li><code>catch_up()</code> ranks what happened since its last visit: things for its person, due tasks, comments, changes by others.</li>
-            <li><code>inbox(cursor)</code> lists mentions, replies, assignments and the answers to its suggestions; <code>ack</code> marks them handled.</li>
-            <li><code>changes_since(cursor)</code> returns what changed, with per-section diffs, so a local copy stays in sync.</li>
+            <li><b>Catches up in one go.</b> What happened since its last visit, upcoming deadlines and comments, most important first.</li>
+            <li><b>Sees what was asked of it.</b> Mentions, replies, new assignments and decisions on its suggestions.</li>
+            <li><b>Reads only what changed.</b> Just the sections that are different since last time.</li>
           </ul>
         </div>
-        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/tasks-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/tasks-light.webp" width="1440" height="900" style="--x:46%" loading="lazy" alt="An agent task board with the columns To do, In progress, Blocked, Review and Done. Cards say which goal they belong to, which agent is on them and for how long, and one has a question"></picture></div><figcaption>The task board: which agent is on a card, and for how long.</figcaption></figure>
+        <figure class="fig"><div class="shot"><picture><source srcset="assets/en/tasks-dark.webp" media="(prefers-color-scheme: dark)"><img src="assets/en/tasks-light.webp" width="1440" height="900" style="--x:46%" loading="lazy" alt="An agent task board with the columns To do, In progress, Blocked, Review and Done. Cards say which goal they belong to, which agent is on them and for how long, and one has a question"></picture></div></figure>
       </div>
     </div>
   </section>
@@ -463,30 +388,9 @@ Current §checklist (v=96198f73e6eb):
   <section class="block fit band" id="fit" aria-labelledby="fit-title">
     <div class="wrap">
       <div class="section-head">
-        <p class="kicker">Who it is for</p>
-        <h2 id="fit-title">Several people and several agents on the same notes</h2>
-        <p>
-          If you keep notes alone in one folder, Obsidian and an agent that reads the files directly are enough.
-          Inkling is for the case where several people and several agents work on the same notes, such as a small team of
-          three to five people who each work with their own agent. Inkling has no AI model of its own; writing and
-          summarizing are done by the agents you connect.
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <section class="block" id="teammates" aria-labelledby="teammates-title">
-    <div class="wrap">
-      <div class="section-head">
-        <p class="kicker">Teammates</p>
-        <h2 id="teammates-title">Teammates install nothing</h2>
-        <p>
-          One person installs Inkling. Everyone else signs up in the browser with a signup key from the admin, joins the
-          workspace through an invite link, and connects their own AI in Settings › Connections. That screen shows the
-          command or settings for each app; for Claude Code it is one command, then Allow in the browser. The steps are in
-          the user guide under <a href="docs/GUIDE.html#members">Members</a> and
-          <a href="docs/GUIDE.html#connecting-your-ai-mcp">Connecting your AI</a>.
-        </p>
+        <p class="kicker">Who it's for</p>
+        <h2 id="fit-title">Made for teams, more than for one person</h2>
+        <p>If you keep personal notes on your own, a local app like Obsidian is enough. Inkling works best for teams of three to five who each connect their own AI to the same pages and boards. There is no extra AI fee: you use the AI you already have.</p>
       </div>
     </div>
   </section>
@@ -495,155 +399,43 @@ Current §checklist (v=96198f73e6eb):
     <div class="wrap side-grid">
       <div class="side-head">
       <div class="section-head">
-        <p class="kicker">Quick start</p>
-        <h2 id="start-title">Try it on your computer with an agent</h2>
-        <p>Needs Docker (Compose 2.24 or newer) and nothing else. The commands below are for your own computer; a server with a domain and HTTPS is under <a href="#install">Install</a>.</p>
+        <p class="kicker">Get started</p>
+        <h2 id="start-title">Up and running in minutes</h2>
+        <p>All you need is Docker, on your computer or a small server. One person installs it, and teammates join with a link.</p>
       </div>
-      </div>
-      <div class="side-body">
-      <ol class="steps">
-        <li class="step"><div>
-          <h3>Start Inkling</h3>
-          <p>One line on macOS and Linux. It asks where Inkling should run; just press Enter for this computer. Passwords and keys are made for you.</p>
-          <div class="term" data-copy><pre><code><span class="k">curl</span> -fsSL https://prove1352.github.io/inkling/install.sh | bash</code></pre></div>
-          <p class="after">On Windows, in PowerShell:</p>
-          <div class="term" data-copy><pre><code><span class="k">irm</span> https://prove1352.github.io/inkling/install.ps1 | iex</code></pre></div>
-          <p class="after">When the server is up, it prints a one-time setup link (<code>/setup?code=…</code>) and how to connect an AI. Updating, backups and stopping are in one command, <code>~/inkling/inkling</code>. To read the script first, open <a href="install.sh">install.sh</a>.</p>
-        </div></li>
-        <li class="step"><div>
-          <h3>Check that it answers</h3>
-          <p>Asks the server for its version (use the port the installer printed).</p>
-          <div class="term" data-copy><pre><code><span class="k">curl</span> http://localhost:3000/api/version</code></pre></div>
-          <p class="after">The answer is JSON with <code>build</code>, <code>version</code> and <code>updateMode</code>.</p>
-        </div></li>
-        <li class="step"><div>
-          <h3>Create the first account</h3>
-          <p>A person does this step: open the setup link in a browser and create an account. It becomes the administrator.</p>
-        </div></li>
-        <li class="step"><div>
-          <h3>Make an agent connection token</h3>
-          <p>A person does this step. Sign-in does not work at a plain <code>http://</code> address, so the trial uses a token: open <code>http://localhost:3000/settings/connections</code>, make an <b>agent connection token</b> named after the client, read and write, 7 days. Copy it when it is shown; it is shown once.</p>
-        </div></li>
-        <li class="step"><div>
-          <h3>Add the server to Claude Code</h3>
-          <p>Adds Inkling under the name <code>inkling</code> and sends the token as a header (put in your port and token).</p>
-          <div class="term" data-copy><pre><code><span class="k">claude</span> mcp add --transport http inkling http://localhost:3000/mcp --header "Authorization: Bearer &lt;token&gt;"</code></pre></div>
-        </div></li>
-        <li class="step"><div>
-          <h3>Check the connection</h3>
-          <p>Ask the agent to create a page, or to <code>find_context</code> something. In Inkling, its edits show "you (via Claude Code)".</p>
-        </div></li>
-      </ol>
-      </div>
-    </div>
-  </section>
-
-  <section class="block side" id="connect" aria-labelledby="connect-title">
-    <div class="wrap side-grid">
-      <div class="side-head">
-      <div class="section-head">
-        <p class="kicker">Connect</p>
-        <h2 id="connect-title">One address, signed in as each person</h2>
-        <p>
-          The MCP server is part of the app, at <code>https://&lt;your domain&gt;/mcp</code>. Each person connects their
-          own client with OAuth 2.1, and the agent sees only what that person can see in the web app. There are 50 tools.
-        </p>
-      </div>
-      <div class="ill ill-connect" role="img" aria-label="Each person connects their own agent to the same /mcp address with OAuth, and the agent sees only what that person can see on the web.">
-  <div class="ill-people"><div class="ill-person"><span class="ill-avatar">P</span><span class="ill-name">Priya<small>Claude Code</small></span></div><div class="ill-person"><span class="ill-avatar">S</span><span class="ill-name">Sam<small>Cursor</small></span></div><div class="ill-person"><span class="ill-avatar">T</span><span class="ill-name">Teammate<small>claude.ai</small></span></div></div>
+      <div class="ill ill-connect" role="img" aria-label="Each teammate signs in and connects their own AI to the same /mcp address. The AI sees only what that person can see.">
+  <div class="ill-people"><div class="ill-person"><span class="ill-avatar">P</span><span class="ill-name">Priya<small>Claude Code</small></span></div><div class="ill-person"><span class="ill-avatar">S</span><span class="ill-name">Sam<small>Codex</small></span></div><div class="ill-person"><span class="ill-avatar">J</span><span class="ill-name">Jordan<small>Cursor</small></span></div></div>
   <div class="ill-wires" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="ill-hub"><small>one address</small><code>/mcp</code><small>OAuth 2.1</small></div>
   <svg class="ill-arrow" viewBox="0 0 24 12" aria-hidden="true"><path d="M1 6h20M17 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-  <div class="ill-app"><b>Inkling</b><small>only what each person can see on the web</small></div>
+  <div class="ill-app"><b>Inkling</b><small>only what you can see</small></div>
 </div>
       </div>
       <div class="side-body">
-
       <ol class="steps">
         <li class="step"><div>
-          <h3>Add the server to your client</h3>
-          <p>Adds Inkling to Claude Code under the name <code>inkling</code>.</p>
-          <div class="term" data-copy><pre><code><span class="k">claude</span> mcp add --transport http inkling https://notes.example.com/mcp</code></pre></div>
-          <p class="after">In claude.ai, add a custom connector with the same address. claude.ai connects from Anthropic's servers, so the server must be reachable from the internet.</p>
-        </div></li>
-        <li class="step"><div>
-          <h3>Sign in as yourself</h3>
-          <p>
-            A person does this step. In Claude Code run <code>/mcp</code>, choose <code>inkling</code> and Authenticate.
-            Inkling's consent screen opens in the browser: sign in, choose <b>Read and write</b> or <b>Read only</b> and what
-            the connection may see, then click <b>Allow</b>. Tokens refresh by themselves.
-          </p>
-        </div></li>
-        <li class="step"><div>
-          <h3>Optional: list fewer tools</h3>
-          <p>Connects with the core profile: 32 tools instead of 50, which makes the tool list about 40% shorter in tokens. The other tools stay one <code>more_tools</code> call away.</p>
-          <div class="term" data-copy><pre><code><span class="k">claude</span> mcp add --transport http inkling "https://notes.example.com/mcp?profile=core"</code></pre></div>
-        </div></li>
-      </ol>
-
-      <div class="callout" style="margin-top:28px">
-        <strong>Apps that cannot sign in.</strong>
-        Some apps cannot sign in to an MCP server, and sign-in does not work at a plain <code>http://</code> address. For
-        those, a person makes an <b>agent connection token</b> in Settings › Connections (read only or read and write, an
-        expiry of 7 to 365 days, shown once) and the app sends it as a header. The same screen, under
-        <b>Connect an AI app</b>, writes the settings for Claude Code, claude.ai and Claude Desktop, Cursor, VS Code and a
-        generic <code>mcpServers</code> JSON. Details: <a href="docs/MCP.html">MCP connector</a>.
-      </div>
-      <p class="protocol"><b>Transport and sign-in.</b> MCP Streamable HTTP (stateless, JSON responses) at <code>/mcp</code>. Sign-in is OAuth 2.1 (dynamic client registration, and Client ID Metadata Documents when the server sets <code>OAUTH_CIMD=1</code>), or an agent connection token sent as <code>Authorization: Bearer</code>.</p>
-      </div>
-    </div>
-    <div class="wrap">
-      <h3 class="table-title">Tools agents use most</h3>
-      <div class="table-scroll"><table class="tools"><thead><tr><th>Tool</th><th>Kind</th><th>What it does</th></tr></thead><tbody><tr><td><code>find_context</code></td><td>read</td><td>Ranked sections across your workspaces, packed into a token budget, each with page id, §anchor and version. Start here.</td></tr><tr><td><code>read_page</code></td><td>read</td><td>A page as Markdown; a long one answers with its outline first, and <code>section=…</code> reads the parts you name.</td></tr><tr><td><code>patch_section</code></td><td>write</td><td>Change one section with <code>baseVersion</code>; a stale version returns a conflict with the current text.</td></tr><tr><td><code>claim_section</code></td><td>write</td><td>"Working on this section" for this connection, up to 30 minutes.</td></tr><tr><td><code>list_suggestions</code></td><td>read</td><td>Suggested edits and their outcome.</td></tr><tr><td><code>inbox</code></td><td>read</td><td>Mentions, replies, assignments and answers to suggestions, not yet acknowledged.</td></tr><tr><td><code>catch_up</code></td><td>read</td><td>What happened while the agent was away, most important first.</td></tr><tr><td><code>changes_since</code></td><td>read</td><td>What changed since a cursor, with per-section diffs.</td></tr><tr><td><code>get_instructions</code></td><td>read</td><td>The workspace's rules for agents from locked instruction pages.</td></tr><tr><td><code>trash_page</code></td><td>write</td><td>Move to trash, restorable for 30 days. There is no permanent-delete tool.</td></tr></tbody></table></div>
-      <p class="method">50 tools in all; 32 with <code>?profile=core</code>. The full list with arguments: <a href="docs/MCP.html#what-it-can-do-tools">MCP connector</a> (<a href="docs/MCP.md">Markdown</a>).</p>
-    </div>
-  </section>
-
-  <section class="block side" id="install" aria-labelledby="install-title">
-    <div class="wrap side-grid">
-      <div class="side-head">
-      <div class="section-head">
-        <p class="kicker">Install</p>
-        <h2 id="install-title">Run it on a server</h2>
-        <p>You need Docker with the Compose plugin. The app is the prebuilt image <code>ghcr.io/prove1352/inkling</code> (amd64 and arm64), so a 1 GB server builds nothing.</p>
-      </div>
-      <div class="ill ill-stack" role="img" aria-label="Only ports 80 and 443 of Caddy face the internet; behind it are the Inkling app, PostgreSQL and the backup sidecar.">
-  <div class="ill-box is-plain"><b>Internet</b><small>:80 · :443</small></div><span class="ill-down" aria-hidden="true"></span><div class="ill-box"><b>Caddy</b><small>gets and renews the HTTPS certificate</small></div><span class="ill-down" aria-hidden="true"></span><div class="ill-box is-accent"><b>Inkling app</b><small>ghcr.io/prove1352/inkling</small></div><span class="ill-down" aria-hidden="true"></span>
-  <div class="ill-pair"><div class="ill-box"><b>PostgreSQL</b><small>not reachable from outside</small></div><div class="ill-box"><b>Backup sidecar</b><small>scheduled, verified every run</small></div></div>
-</div>
-      </div>
-      <div class="side-body">
-
-      <ol class="steps">
-        <li class="step"><div>
-          <h3>One line</h3>
-          <p>Let a domain lead to the server and open ports 80 and 443. The installer asks for the domain, checks it, gets the certificate and starts Inkling with nightly encrypted backups.</p>
+          <h3>Install with one line</h3>
+          <p>On macOS and Linux, run the line below. If your server has a domain, it also sets up HTTPS and automatic backups.</p>
           <div class="term" data-copy><pre><code><span class="k">curl</span> -fsSL https://prove1352.github.io/inkling/install.sh | bash</code></pre></div>
-          <p class="after">Later <code>inkling update</code> backs up, updates and checks; <code>inkling doctor</code> finds common problems. No server or domain? The third choice gives your own computer a fixed https address through Tailscale. All of it: <a href="docs/OPERATIONS.html#22-the-one-line-install-and-the-inkling-command-045">Operations, section 22</a>.</p>
+          <p class="after">Windows PowerShell:</p>
+          <div class="term" data-copy><pre><code><span class="k">irm</span> https://prove1352.github.io/inkling/install.ps1 | iex</code></pre></div>
+          <p class="after">Open the link it prints and create the first account. To update later, run <code>inkling update</code>, which makes a backup first. <a href="install.sh">Read install.sh</a></p>
         </div></li>
         <li class="step"><div>
-          <h3>Or with Git, by hand</h3>
-          <p>For source builds or your own compose files. In a checkout, point a domain at the server (ports 80 and 443 open) and start it with the Caddy overlay, which obtains the certificate and keeps the app and database ports private. Fill in <code>.env</code> first:</p>
-          <div class="term" data-copy><pre><code><span class="k">cp</span> .env.example .env
-<span class="c"># in .env: PUBLIC_URL=https://notes.example.com   DOMAIN=notes.example.com</span>
-<span class="c">#          POSTGRES_PASSWORD=&lt;long random string&gt;  BACKUP_PASSPHRASE=&lt;keep a copy off the server&gt;</span>
-<span class="c">#          APP_SECRET_KEY=&lt;openssl rand -base64 32&gt;   (keep INKLING_DATA_NAME=inkling)</span>
-<span class="k">docker</span> compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
-<span class="k">./deploy/signup-key.sh</span> new "first admin"   <span class="c"># prints https://notes.example.com/register</span></code></pre></div>
-          <p class="after">The last command prints the signup link (<code>https://notes.example.com/register</code>); open it to create the first account. Backups run in a sidecar: scheduled, verified, optionally encrypted, with weekly restore tests. To upgrade, take a backup, pull the new image and restart; migrations run on boot. See <a href="docs/DEPLOY.html">Deployment</a>, <a href="docs/OPERATIONS.html">Operations</a> and <a href="docs/BACKUP.html">Backup</a>.</p>
+          <h3>Invite your team</h3>
+          <p>Teammates install nothing. They create an account with the signup link you send, then join the workspace with an invite link.</p>
+        </div></li>
+        <li class="step"><div>
+          <h3>Connect your AI</h3>
+          <p>Everyone connects an AI with their own account, and it sees only what they can see.</p>
+          <div class="term" data-copy><pre><code><span class="c"># Claude Code</span>
+<span class="k">claude</span> mcp add --transport http inkling https://notes.example.com/mcp
+
+<span class="c"># OpenAI Codex CLI</span>
+<span class="k">codex</span> mcp add inkling --url https://notes.example.com/mcp &amp;&amp; <span class="k">codex</span> mcp login inkling</code></pre></div>
+          <p class="after">For Cursor, ChatGPT, Gemini CLI, Antigravity and other apps, or to connect with a token, see <a href="docs/MCP.html">Connect your AI</a> and <a href="docs/DEPLOY.html">Deployment</a>.</p>
         </div></li>
       </ol>
-
-      <div class="callout honest">
-        <strong>Before you rely on it</strong>
-        <ul>
-          <li>It needs PostgreSQL (there is no SQLite mode) and runs as a single instance.</li>
-          <li>There are no native desktop or mobile apps; the web app installs as a PWA.</li>
-          <li>Without semantic search, which is off by default, <code>find_context</code> matches words: an English question does not find a note written only in Korean unless the agent passes <code>queries=[question, translation]</code>.</li>
-          <li>It was tested mostly in Chrome.</li>
-          <li>It is a young project by one person, with a small user base, written with heavy use of AI coding agents and then reviewed for concurrency, resource use and security. Open problems: <a href="docs/KNOWN-ISSUES.html">Known issues</a>.</li>
-        </ul>
-      </div>
       </div>
     </div>
   </section>
@@ -651,33 +443,32 @@ Current §checklist (v=96198f73e6eb):
   <section class="block band" id="docs" aria-labelledby="docs-title">
     <div class="wrap">
       <div class="section-head">
-        <p class="kicker">Documentation</p>
-        <h2 id="docs-title">Docs</h2>
-        <p>Every docs page links its Markdown source. The <a href="llms.txt">summary for agents (llms.txt)</a> lists them all.</p>
+        <p class="kicker">Docs</p>
+        <h2 id="docs-title">Learn more</h2>
+        <p>Guides for installing Inkling, connecting AI and running it with your team.</p>
       </div>
       <div class="grid">
-        <a class="card" href="docs/MCP.html"><h3>MCP connector and agent guide</h3><p>Connecting clients, every tool, and the order an agent should use them in.</p></a>
-        <a class="card" href="docs/GUIDE.html"><h3>User guide</h3><p>Where things are, for people using a server someone else runs.</p></a>
-        <a class="card" href="docs/DEPLOY.html"><h3>Deployment</h3><p>A Linux server step by step: HTTPS, signup keys, mail, sign-in options, semantic search.</p></a>
-        <a class="card" href="docs/OPERATIONS.html"><h3>Operations</h3><p>Deployment checklist, upgrades, the status summary and database tuning.</p></a>
-        <a class="card" href="docs/PERFORMANCE.html"><h3>Performance log</h3><p>Every performance change with numbers before and after, and how they were measured.</p></a>
-        <a class="card" href="docs/index.html"><h3>All docs</h3><p>Backup, REST API, webhooks, templates, query blocks, recipes, architecture, roadmap.</p></a>
+        <a class="card" href="docs/MCP.html"><h3>Connect your AI</h3><p>Setup for each app, and how AI should work in Inkling.</p></a>
+        <a class="card" href="docs/GUIDE.html"><h3>User guide</h3><p>Screens and features, for teammates who were invited.</p></a>
+        <a class="card" href="docs/RECIPES.html"><h3>Use it with other tools</h3><p>Examples with design tools, dev environments and code hosts.</p></a>
+        <a class="card" href="docs/DEPLOY.html"><h3>Deployment</h3><p>Server install, HTTPS certificates, mail and sign-in.</p></a>
+        <a class="card" href="docs/OPERATIONS.html"><h3>Operations</h3><p>Upgrades, health checks and backups.</p></a>
+        <a class="card" href="docs/"><h3>All docs</h3><p>Backups, templates, automations, performance log, roadmap.</p></a>
       </div>
-      <p class="agent-links">Comparisons and walk-throughs: <a href="docs/NOTES-MCP.html">Connect your notes to Claude</a> · <a href="docs/ALTERNATIVES.html">Notion alternatives with MCP</a> · <a href="docs/SHARED-BOARD.html">One task board for several people's Claude Code</a> · <a href="docs/MCP-VS-CLI.html">MCP or a command line: tokens</a></p>
-      <p class="agent-links">For agents: <a href="llms.txt">summary for agents (llms.txt)</a> · <a href="docs/MCP.md">MCP guide as Markdown</a> · <a href="docs/DEPLOY.md">deployment guide as Markdown</a></p>
+      <p class="agent-links">Guides: <a href="docs/NOTES-MCP.html">Connect AI to your notes</a> · <a href="docs/ALTERNATIVES.html">Self-hosted Notion alternatives</a> · <a href="docs/SHARED-BOARD.html">One board for several people's AI</a> · <a href="docs/MCP-VS-CLI.html">MCP vs CLI: token costs</a></p>
     </div>
   </section>
 </main>
 
 <footer class="foot">
   <div class="wrap">
-    <span>Inkling v0.47.1 · self-hosted team notes with a built-in MCP server</span>
+    <span>Inkling v0.47.1 · Team notes where AI works like a teammate</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
+      <a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">Security</a>
-      <a href="llms.txt">Summary for agents (llms.txt)</a>
-      <a href="docs/MCP.md">MCP guide (Markdown)</a>
+      <a href="llms.txt">llms.txt</a>
     </nav>
   </div>
 </footer>

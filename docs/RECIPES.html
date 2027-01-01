@@ -34,10 +34,9 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap wide">
-    <a class="brand" href="../index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <a class="brand" href="../"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
     <nav class="nav" aria-label="Main">
-      <a class="hide-sm" href="../tour/index.html">Tour</a>
-      <a href="index.html">Docs</a>
+      <a href="./">Docs</a>
       <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
       <span class="langs" role="group" aria-label="Language"><a href="RECIPES.ko.html" hreflang="ko" lang="ko">한국어</a><a href="RECIPES.html" hreflang="en" lang="en" aria-current="true">English</a></span>
     </nav>
@@ -156,7 +155,7 @@ status&quot;, &quot;Task tree&quot;, &quot;List&quot; and &quot;Decisions&quot;.
 <ol>
 <li>Templates › Agent task board. Put it where the whole team can see it: other people&#39;s agents are told of your goal only
 then.</li>
-<li>Over the empty board there is a text to paste to the agent that directs the others. Type the goal, press <strong>Copy the task</strong>,
+<li>Over the empty board there is a text to paste to the lead agent. Type the goal, press <strong>Copy the task</strong>,
 and paste it into Claude Code, Codex or any other tool with an Inkling connection (Settings › Connections). Subagents use
 the connection of the agent that started them. Later the text is in the board&#39;s ⋯ menu.</li>
 <li><strong>Team agents</strong> in the sidebar shows a line for every goal: whose agent, how many tasks are left, what is blocked, and
@@ -164,25 +163,25 @@ what the agents ask you. Press it to answer.</li>
 </ol>
 <p><strong>What the agents do</strong></p>
 <ol>
-<li>The coordinator puts the goal on the board: <code>create_rows(collectionId=…, rows=[{&quot;Title&quot;: &quot;Ship X&quot;, &quot;Status&quot;: &quot;In progress&quot;}])</code>.
+<li>The lead agent puts the goal on the board: <code>create_rows(collectionId=…, rows=[{&quot;Title&quot;: &quot;Ship X&quot;, &quot;Status&quot;: &quot;In progress&quot;}])</code>.
 The answer names the other runs at work in the workspace and how many decisions the board holds. An agent that makes a
 database or a page is told in the same way when another run made something like it in the last 24 hours.</li>
 <li>It adds the parts as sub-tasks:
 <code>create_rows(collectionId=…, rows=[{&quot;Title&quot;: &quot;Write the X API&quot;, &quot;Parent task&quot;: &quot;TASK-1&quot;, &quot;Status&quot;: &quot;To do&quot;}, …])</code></li>
-<li>It gives each worker a name and a task. The worker claims it, <code>claim_section(pageId=&lt;row id&gt;, as=&quot;TASK-1/2&quot;)</code>, and reads in the
-answer who put it there: a task that another person, a public form or an automation slipped under the goal is not started, nor
-one whose title or text somebody else changed. While the claim lasts, and each write makes
-it last 10 minutes more, no other agent changes the row.</li>
-<li>When done it records how to check the work, closes the part and lets go of it:
+<li>It gives each worker a name and one task. The worker claims it with <code>claim_section(pageId=&lt;row id&gt;, as=&quot;TASK-1/2&quot;)</code> and checks in the
+answer who added it. It does not start a task that another person, a public form or an automation slipped under the goal, or one
+whose title or text somebody else changed. While the claim lasts, no other agent can change the row. Each write to the row
+resets the claim to 10 minutes.</li>
+<li>When a worker is done, it records how to check the work, closes the task and releases the claim:
 <code>update_row(rowId=…, baseVersion=…, properties={&quot;Evidence&quot;: &quot;PR #123, tests green&quot;, &quot;Status&quot;: &quot;Done&quot;}, as=&quot;TASK-1/2&quot;)</code>, then
 <code>release_section(pageId=&lt;row id&gt;, as=&quot;TASK-1/2&quot;)</code></li>
-<li>What it cannot decide it asks on the row: <code>add_comment(pageId=&lt;row id&gt;, …, options=[&quot;…&quot;, &quot;…&quot;])</code>. The person gets a
+<li>If it cannot decide something, it asks on the row: <code>add_comment(pageId=&lt;row id&gt;, …, options=[&quot;…&quot;, &quot;…&quot;])</code>. The person gets a
 notification; the answer comes to the <code>inbox</code> of the connection that asked.</li>
-<li>The coordinator follows with <code>query_rows(collectionId=…, under=&quot;TASK-1&quot;, groupBy=&quot;Status&quot;)</code>, which reads no rows, and closes
-the goal when every part is Done. After a restart <code>query_rows(collectionId=…, under=&quot;TASK-1&quot;)</code> says what is left.</li>
+<li>The lead agent checks progress with <code>query_rows(collectionId=…, under=&quot;TASK-1&quot;, groupBy=&quot;Status&quot;)</code>, which counts rows without reading them, and
+closes the goal when every task is Done. If the session ends, <code>query_rows(collectionId=…, under=&quot;TASK-1&quot;)</code> still shows what is left.</li>
 </ol>
-<p>Without a coordinator, agents pick open tasks themselves: <code>query_rows(collectionId=…, filter=&#39;Status = &quot;To do&quot;&#39;, limit=10)</code>, one of
-them at random, <code>claim_section</code>. Tasks without a parent that several agents share are not listed as goals.</p>
+<p>Agents can also pick up open tasks without a lead agent: <code>query_rows(collectionId=…, filter=&#39;Status = &quot;To do&quot;&#39;, limit=10)</code>, choose one
+at random, then <code>claim_section</code>. Tasks added this way, without a parent, are not counted as goals.</p>
 <p>A board made before 0.37 stays as it is and works the same way, without Review and Decision. Any database with an ID, sub-items
 and a status with an option such as &quot;Done&quot; counts as a board.</p>
 <p>A task has one parent and can never end up under itself. An agent that stops before the end writes a page with
@@ -275,7 +274,7 @@ the MCP tool <code>update_page</code>, not by this route. To follow it, ask wher
 answers with the page itself and, once the page passes 1 MiB of stored state or 50k tokens, sends its owner the
 one-time &quot;large page&quot; notice; the single call above does not. A page that large is slow to open, save and search:
 split it at its headings (⋯ → <strong>Split into subpages…</strong>) or turn on New entries.</p>
-<p class="doc-meta"><a href="RECIPES.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/RECIPES.md">View on GitHub</a><a href="index.html">All docs</a></p>
+<p class="doc-meta"><a href="RECIPES.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/RECIPES.md">View on GitHub</a><a href="./">All docs</a></p>
   </main>
   <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#setting-it-up">Setting it up</a></li><li><a href="#1-from-a-design-document-to-a-game-engine-with-progress-written-back">1. From a design document to a game engine, with progress written back</a></li><li><a href="#2-from-a-prd-with-design-links-to-code-with-the-result-recorded">2. From a PRD with design links to code, with the result recorded</a></li><li><a href="#3-pull-requests-into-the-meeting-notes">3. Pull requests into the meeting notes</a></li><li><a href="#what-stays-in-inkling">What stays in Inkling</a></li><li><a href="#agent-task-board-splitting-a-large-task-across-agents">Agent task board: splitting a large task across agents</a></li><li><a href="#team-memory-keeping-it-usable">Team memory: keeping it usable</a></li><li><a href="#quick-capture-from-a-phone">Quick capture from a phone</a></li></ul></nav>
 </div>

@@ -1,13 +1,13 @@
-# Share one task board between several people's Claude Code
+# Share one task board between several people's AI
 
 한국어: [SHARED-BOARD.ko.md](SHARED-BOARD.ko.md).
 
-Two people, each with their own Claude Code, want to work through one list of tasks. Without a shared list both agents pick the same task, or one starts
-before the other has finished what it needs. This page sets up a board that prevents both, from an empty server to the last task.
+Two people, each running their own AI (Claude Code, Codex or another), want to work through one list of tasks. Without a shared list, both agents pick the same task, or one starts
+before the work it depends on is finished. This page sets up a board that prevents both, from installing the server to the last task.
 
-The board is a database in Inkling, a notes server you install yourself. The names here are Ana and Ben, and the work is the release notes for version 1.4. The
-calls and answers below were run on Inkling 0.43.0 on 31 December 2026 (the board is the same in 0.45), with two accounts and one connection token each. A script
-made the calls, not a model, so your Claude Code will phrase things differently; the answers of the server are the real ones, shortened where marked with "…".
+The board is a database in Inkling, an open source notes app for teams that you run on your own computer or server. In the example, Ana and Ben write the release notes for version 1.4. We
+ran the calls and answers below on Inkling 0.43.0 on 31 December 2026, with two accounts and two connection tokens (the board is the same in 0.45). A script made
+the calls, not a model, so a real AI will phrase things differently. The server's answers are real; "…" marks where we shortened them.
 
 ## Do you need this?
 
@@ -38,16 +38,20 @@ there: make a second account, then give each account's connection to a Claude Co
 
 Do not share one account. The board tells people apart by their accounts, and an agent sees only what its person may see.
 
-## 3. Each connects their own Claude Code
+## 3. Each connects their own AI
 
-Ana and Ben both run this on their own computer:
+Ana and Ben each connect on their own computer, for example with Claude Code or Codex:
 
 ```bash
+# Claude Code
 claude mcp add --transport http inkling https://notes.example.com/mcp
+
+# OpenAI Codex CLI
+codex mcp add inkling --url https://notes.example.com/mcp && codex mcp login inkling
 ```
 
-Then `/mcp` in Claude Code, `inkling`, **Authenticate**, and in the browser **read and write** and **Allow**. On your own computer, at an `http://` address, sign-in
-does not work: make a token in **Settings › Connections** and use the command shown there.
+In Claude Code, choose `/mcp` → `inkling` → **Authenticate**, then **read and write** and **Allow** in the browser. OAuth sign-in does not work on an `http://` address, such as a trial
+on your own computer. In that case, create a token in **Settings › Connections** and use the command shown there.
 
 ## 4. Make the board
 
@@ -173,7 +177,7 @@ TASK-3 (1f5cfd70) "Check the upgrade steps": Ran the steps on a copy
 
 ## When something goes wrong
 
-- **An agent stops in the middle.** Its claim ends by itself, 10 minutes after its last write. Another agent of the same person can take the row at once. Ben's
+- **An agent stops in the middle.** Its claim ends automatically 10 minutes after its last write. Another agent of the same person can take the row at once. Ben's
   agent leaves Ana's row alone until Ana, or an agent of hers, gives it back on **Team agents**.
 - **A long task without writes.** The claim runs out while the agent is still working. Tell it to claim the row again, or to write its progress into the row now and then.
 - **A claim does not change the status.** Until the agent sets "In progress", the row still reads "To do" and only the claim keeps others away.
@@ -182,5 +186,5 @@ TASK-3 (1f5cfd70) "Check the upgrade steps": Ran the steps on a copy
 
 What the agents read on the board goes to the company whose model they use, as with everything else they read.
 
-More on the board, with a coordinator and several workers: [RECIPES.md](RECIPES.md#agent-task-board-splitting-a-large-task-across-agents). All the
-tools: [MCP.md](MCP.md#what-it-can-do-tools).
+To run one lead agent with several workers, see [RECIPES.md](RECIPES.md#agent-task-board-splitting-a-large-task-across-agents). For all the
+tools, see [MCP.md](MCP.md#what-it-can-do-tools).

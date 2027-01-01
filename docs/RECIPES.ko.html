@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>다른 MCP 서버와 같이 쓰기 · Inkling, 내 컴퓨터나 서버에 설치하는 팀 노트</title>
-  <meta name="description" content="게임 엔진, 디자인 도구, 코드 저장소와 같이 쓰는 예시와, 여러 에이전트가 일을 나누는 작업 보드입니다.">
+  <title>다른 MCP 서버와 같이 쓰기 · Inkling, AI도 팀원처럼 일하는 우리 팀 노트</title>
+  <meta name="description" content="디자인 도구, 개발 환경, 코드 저장소와 연동하는 실전 예시.">
   <link rel="canonical" href="https://prove1352.github.io/inkling/docs/RECIPES.ko.html">
   <link rel="alternate" hreflang="ko" href="https://prove1352.github.io/inkling/docs/RECIPES.ko.html">
   <link rel="alternate" hreflang="en" href="https://prove1352.github.io/inkling/docs/RECIPES.html">
@@ -13,16 +13,16 @@
   <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Inkling">
-  <meta property="og:title" content="다른 MCP 서버와 같이 쓰기 · Inkling, 내 컴퓨터나 서버에 설치하는 팀 노트">
-  <meta property="og:description" content="게임 엔진, 디자인 도구, 코드 저장소와 같이 쓰는 예시와, 여러 에이전트가 일을 나누는 작업 보드입니다.">
+  <meta property="og:title" content="다른 MCP 서버와 같이 쓰기 · Inkling, AI도 팀원처럼 일하는 우리 팀 노트">
+  <meta property="og:description" content="디자인 도구, 개발 환경, 코드 저장소와 연동하는 실전 예시.">
   <meta property="og:url" content="https://prove1352.github.io/inkling/docs/RECIPES.ko.html">
   <meta property="og:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
-  <meta property="og:image:alt" content="에이전트가 제안한 편집 1개가 검토를 기다리는 출시 계획 문서. 고친 섹션에 표시가 있고 사이드바에는 AI에게 비공개라는 구분선이 있습니다">
+  <meta property="og:image:alt" content="검토를 기다리는 AI 제안이 표시된 문서">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="다른 MCP 서버와 같이 쓰기 · Inkling, 내 컴퓨터나 서버에 설치하는 팀 노트">
-  <meta name="twitter:description" content="게임 엔진, 디자인 도구, 코드 저장소와 같이 쓰는 예시와, 여러 에이전트가 일을 나누는 작업 보드입니다.">
+  <meta name="twitter:title" content="다른 MCP 서버와 같이 쓰기 · Inkling, AI도 팀원처럼 일하는 우리 팀 노트">
+  <meta name="twitter:description" content="디자인 도구, 개발 환경, 코드 저장소와 연동하는 실전 예시.">
   <meta name="twitter:image" content="https://prove1352.github.io/inkling/assets/ko/app-light.png">
   <meta property="og:locale" content="ko_KR">
   <link rel="alternate" type="text/markdown" href="RECIPES.ko.md" title="이 문서의 Markdown 원문">
@@ -34,9 +34,8 @@
 <a class="skip" href="#main">본문으로 건너뛰기</a>
 <header class="top">
   <div class="wrap wide">
-    <a class="brand" href="../ko/index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <a class="brand" href="../ko/"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
     <nav class="nav" aria-label="주 메뉴">
-      <a class="hide-sm" href="../ko/tour/index.html">둘러보기</a>
       <a href="index.ko.html">문서</a>
       <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
       <span class="langs" role="group" aria-label="언어"><a href="RECIPES.ko.html" hreflang="ko" lang="ko" aria-current="true">한국어</a><a href="RECIPES.html" hreflang="en" lang="en">English</a></span>
@@ -44,10 +43,10 @@
   </div>
 </header>
 <div class="docs-layout has-toc">
-  <nav class="docs-side" aria-label="문서 목록"><h2>Inkling 쓰기</h2><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html" aria-current="page">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li></ul><h2>비교와 따라 하기</h2><ul><li><a href="NOTES-MCP.ko.html">로컬 노트에 Claude 연결하기</a></li><li><a href="ALTERNATIVES.ko.html">내 컴퓨터에 설치하는 노션 대안 비교</a></li><li><a href="SHARED-BOARD.ko.html">여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기</a></li><li><a href="MCP-VS-CLI.ko.html">MCP와 명령줄 토큰 비교</a></li></ul><h2>서버 운영</h2><ul><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="DEMO.ko.html">데모 인스턴스 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li></ul><h2>연동</h2><ul><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li></ul><h2>프로젝트</h2><ul><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="UI.html">화면 부품 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul><h2>GitHub에서</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">설계 결정(ADR) <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">기여 안내 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">보안 정책 <span class="en-mark">(영어)</span></a></li></ul></nav>
+  <nav class="docs-side" aria-label="문서 목록"><h2>사용 가이드</h2><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">AI 연결 안내</a></li><li><a href="RECIPES.ko.html" aria-current="page">다른 도구와 함께 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li></ul><h2>비교 · 가이드</h2><ul><li><a href="NOTES-MCP.ko.html">로컬 노트에 AI 연결하기</a></li><li><a href="ALTERNATIVES.ko.html">로컬 노션 대안 비교</a></li><li><a href="SHARED-BOARD.ko.html">여러 AI가 보드 나눠 쓰기</a></li><li><a href="MCP-VS-CLI.ko.html">MCP vs CLI 비용 비교</a></li></ul><h2>서버 운영</h2><ul><li><a href="DEPLOY.ko.html">배포 안내</a></li><li><a href="OPERATIONS.ko.html">운영 안내</a></li><li><a href="DEMO.ko.html">데모 서버 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li></ul><h2>연동</h2><ul><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인 · 실험</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화 · 실험</a></li></ul><h2>프로젝트</h2><ul><li><a href="ARCHITECTURE.ko.html">아키텍처</a></li><li><a href="UI.html">UI 컴포넌트 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">제품 비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul><h2>GitHub에서</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">설계 결정(ADR) <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.ko.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">기여 안내 <span class="en-mark">(영어)</span></a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">보안 정책 <span class="en-mark">(영어)</span></a></li></ul></nav>
   <main id="main" class="prose">
-    <details class="docs-pick"><summary>문서 목록</summary><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">MCP 연결과 에이전트 안내</a></li><li><a href="RECIPES.ko.html">다른 MCP 서버와 같이 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li><li><a href="NOTES-MCP.ko.html">로컬 노트에 Claude 연결하기</a></li><li><a href="ALTERNATIVES.ko.html">내 컴퓨터에 설치하는 노션 대안 비교</a></li><li><a href="SHARED-BOARD.ko.html">여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기</a></li><li><a href="MCP-VS-CLI.ko.html">MCP와 명령줄 토큰 비교</a></li><li><a href="DEPLOY.ko.html">배포</a></li><li><a href="OPERATIONS.ko.html">운영</a></li><li><a href="DEMO.ko.html">데모 인스턴스 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인(실험 기능)</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화(실험 기능)</a></li><li><a href="ARCHITECTURE.ko.html">구조</a></li><li><a href="UI.html">화면 부품 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul></details>
-    <header class="doc-head"><p class="doc-kicker">Inkling 쓰기</p><h1 id="다른-mcp-서버와-같이-쓰기">다른 MCP 서버와 같이 쓰기</h1><p class="doc-desc">게임 엔진, 디자인 도구, 코드 저장소와 같이 쓰는 예시와, 여러 에이전트가 일을 나누는 작업 보드입니다.</p><p class="doc-meta doc-meta-top">이 문서는 저장소의 <code>docs/RECIPES.ko.md</code>을 그대로 옮겼습니다. <a href="RECIPES.ko.md" type="text/markdown">Markdown 원문</a></p></header><p>English: <a href="RECIPES.html">RECIPES.md</a>.</p>
+    <details class="docs-pick"><summary>문서 목록</summary><ul><li><a href="GUIDE.ko.html">사용 설명서</a></li><li><a href="MCP.ko.html">AI 연결 안내</a></li><li><a href="RECIPES.ko.html">다른 도구와 함께 쓰기</a></li><li><a href="TEMPLATES.ko.html">템플릿</a></li><li><a href="QUERY.ko.html">쿼리 블록</a></li><li><a href="NOTES-MCP.ko.html">로컬 노트에 AI 연결하기</a></li><li><a href="ALTERNATIVES.ko.html">로컬 노션 대안 비교</a></li><li><a href="SHARED-BOARD.ko.html">여러 AI가 보드 나눠 쓰기</a></li><li><a href="MCP-VS-CLI.ko.html">MCP vs CLI 비용 비교</a></li><li><a href="DEPLOY.ko.html">배포 안내</a></li><li><a href="OPERATIONS.ko.html">운영 안내</a></li><li><a href="DEMO.ko.html">데모 서버 운영</a></li><li><a href="BACKUP.ko.html">백업과 복원</a></li><li><a href="KNOWN-ISSUES.ko.html">알려진 문제</a></li><li><a href="API.ko.html">REST API</a></li><li><a href="WEBHOOKS.ko.html">웹훅</a></li><li><a href="PLUGINS.ko.html">플러그인 · 실험</a></li><li><a href="VAULT-SYNC.ko.html">볼트 동기화 · 실험</a></li><li><a href="ARCHITECTURE.ko.html">아키텍처</a></li><li><a href="UI.html">UI 컴포넌트 <span class="en-mark">(영어)</span></a></li><li><a href="COMPARISON.ko.html">제품 비교</a></li><li><a href="ROADMAP.ko.html">로드맵</a></li><li><a href="PERFORMANCE.ko.html">성능 기록</a></li></ul></details>
+    <header class="doc-head"><p class="doc-kicker">사용 가이드</p><h1 id="다른-mcp-서버와-같이-쓰기">다른 MCP 서버와 같이 쓰기</h1><p class="doc-desc">디자인 도구, 개발 환경, 코드 저장소와 연동하는 실전 예시.</p><p class="doc-meta doc-meta-top">원본 파일: <code>docs/RECIPES.ko.md</code> <a href="RECIPES.ko.md" type="text/markdown">Markdown 원문</a></p></header><p>English: <a href="RECIPES.html">RECIPES.md</a>.</p>
 <p>Inkling이 다른 도구에 직접 붙는 것은 아닙니다. 붙는 쪽은 에이전트 클라이언트(Claude Code, claude.ai, 그 밖의 MCP 클라이언트)입니다. 클라이언트에 Inkling MCP 서버를 연결하고, 같이 쓰는 다른 도구의 MCP 서버도 옆에 연결해 두면, 에이전트가 Inkling에서 계획을 읽고 다른 도구로 일을 한 다음 결과를 다시 Inkling에 적습니다. 이 흐름에서 Inkling은 팀의 공용 기억 역할을 합니다. 기획서, 결정 사항, 진행 상황, 회의록을 팀의 사람과 에이전트가 모두 같은 페이지에서 읽고, 누가 무엇을 썼는지는 히스토리와 경유 표시(via)로 남습니다.</p>
 <h2 id="준비">준비</h2>
 <ol>
@@ -112,22 +111,22 @@
 <p><strong>5분 안에 시작하기</strong></p>
 <ol>
 <li>템플릿 › 에이전트 작업 보드를 누릅니다. 팀이 다 볼 수 있는 자리에 두세요. 그래야 다른 사람의 에이전트가 내 목표를 알 수 있습니다.</li>
-<li>빈 보드 위에 지휘자 AI에게 붙여 넣을 글이 있습니다. 목표를 적고 &#39;맡길 글 복사&#39;를 눌러 Claude Code, Codex 등 Inkling을 연결한(설정 › 연결) 도구에 붙여 넣습니다. 서브에이전트는 자기를 띄운 에이전트의 연결을 그대로 씁니다. 나중에는 보드의 ⋯ 메뉴에서 같은 글을 복사할 수 있습니다.</li>
+<li>빈 보드 위에 리더 AI에게 붙여 넣을 글이 있습니다. 목표를 적고 &#39;맡길 글 복사&#39;를 눌러 Claude Code, Codex 등 Inkling을 연결한(설정 › 연결) 도구에 붙여 넣습니다. 서브에이전트는 자기를 띄운 에이전트의 연결을 그대로 씁니다. 나중에는 보드의 ⋯ 메뉴에서 같은 글을 복사할 수 있습니다.</li>
 <li>사이드바의 팀 에이전트에 목표마다 한 줄이 나옵니다. 누구의 에이전트가 하는지, 몇 개 남았는지, 무엇이 막혔는지, 나에게 무엇을 묻는지 보입니다. 누르면 그 자리에서 답할 수 있습니다.</li>
 </ol>
 <p><strong>에이전트가 하는 일</strong></p>
 <ol>
-<li>지휘자가 목표를 보드에 올립니다. <code>create_rows(collectionId=…, rows=[{&quot;Title&quot;: &quot;X 출시&quot;, &quot;상태&quot;: &quot;진행 중&quot;}])</code>
+<li>리더가 목표를 보드에 올립니다. <code>create_rows(collectionId=…, rows=[{&quot;Title&quot;: &quot;X 출시&quot;, &quot;상태&quot;: &quot;진행 중&quot;}])</code>
 답에 지금 워크스페이스에서 돌고 있는 다른 실행과, 이 보드에 정해 둔 것이 몇 개인지 나옵니다. 데이터베이스나 글을 만들 때도 지난 24시간 안에 다른 실행이 비슷한 것을 만들었으면 같은 식으로 알려 줍니다.</li>
 <li>나눌 일을 하위 작업으로 올립니다.
 <code>create_rows(collectionId=…, rows=[{&quot;Title&quot;: &quot;X API 작성&quot;, &quot;상위 작업&quot;: &quot;TASK-1&quot;, &quot;상태&quot;: &quot;할 일&quot;}, …])</code></li>
-<li>일꾼마다 이름과 일감을 하나씩 줍니다. 일꾼은 <code>claim_section(pageId=&lt;행 id&gt;, as=&quot;TASK-1/2&quot;)</code>로 잡고, 답에서 누가 올린 일감인지 확인합니다. 다른 사람이나 공개 양식, 자동화가 내 목표 아래에 끼워 넣은 일감이면 시작하지 않습니다. 제목이나 본문을 남이 바꾼 일감도 마찬가지입니다. 잡고 있는 동안에는 다른 에이전트가 그 행을 바꾸지 못하고, 행에 쓸 때마다 10분씩 늘어납니다.</li>
-<li>끝낸 일꾼은 어떻게 확인할 수 있는지 적고, 상태를 닫고, 잡은 것을 놓습니다.
+<li>워커마다 이름과 일감을 하나씩 줍니다. 워커는 <code>claim_section(pageId=&lt;행 id&gt;, as=&quot;TASK-1/2&quot;)</code>로 잠그고, 답에서 누가 올린 일감인지 확인합니다. 다른 사람이나 공개 양식, 자동화가 내 목표 아래에 끼워 넣은 일감이면 시작하지 않습니다. 제목이나 본문을 남이 바꾼 일감도 마찬가지입니다. 잠겨 있는 동안에는 다른 에이전트가 그 행을 바꾸지 못하고, 행에 쓸 때마다 다시 10분으로 늘어납니다.</li>
+<li>끝낸 워커는 어떻게 확인할 수 있는지 적고, 상태를 닫고, 잠금을 해제합니다.
 <code>update_row(rowId=…, baseVersion=…, properties={&quot;완료 근거&quot;: &quot;PR #123, 테스트 통과&quot;, &quot;상태&quot;: &quot;완료&quot;}, as=&quot;TASK-1/2&quot;)</code> 다음에 <code>release_section(pageId=&lt;행 id&gt;, as=&quot;TASK-1/2&quot;)</code></li>
 <li>정할 수 없는 것은 그 행에서 묻습니다. <code>add_comment(pageId=&lt;행 id&gt;, …, options=[&quot;…&quot;, &quot;…&quot;])</code>를 부르면 사람에게 알림이 가고, 답은 물은 연결의 <code>inbox</code>로 옵니다.</li>
-<li>지휘자는 <code>query_rows(collectionId=…, under=&quot;TASK-1&quot;, groupBy=&quot;상태&quot;)</code>로 봅니다. 행을 읽지 않고 개수만 셉니다. 다 끝나면 목표도 닫습니다. 대화가 끊겨도 <code>query_rows(collectionId=…, under=&quot;TASK-1&quot;)</code>를 부르면 남은 일이 그대로 있습니다.</li>
+<li>리더는 <code>query_rows(collectionId=…, under=&quot;TASK-1&quot;, groupBy=&quot;상태&quot;)</code>로 봅니다. 행을 읽지 않고 개수만 셉니다. 다 끝나면 목표도 닫습니다. 대화가 끊겨도 <code>query_rows(collectionId=…, under=&quot;TASK-1&quot;)</code>를 부르면 남은 일이 그대로 있습니다.</li>
 </ol>
-<p>지휘자 없이 에이전트들이 알아서 가져가게 할 수도 있습니다. <code>query_rows(collectionId=…, filter=&#39;상태 = &quot;할 일&quot;&#39;, limit=10)</code>로 보고 그중 아무거나 골라 <code>claim_section</code>으로 잡으면 됩니다. 상위 작업 없이 올려 둔 이런 일감은 목표로 치지 않습니다.</p>
+<p>리더 없이 에이전트들이 알아서 가져가게 할 수도 있습니다. <code>query_rows(collectionId=…, filter=&#39;상태 = &quot;할 일&quot;&#39;, limit=10)</code>로 보고 그중 아무거나 골라 <code>claim_section</code>으로 잠그면 됩니다. 상위 작업 없이 올려 둔 이런 일감은 목표로 치지 않습니다.</p>
 <p>0.37 전에 만든 보드는 그대로 두며 쓰는 법도 같습니다. &#39;검토&#39;와 &#39;결정&#39;만 없습니다. ID, 하위 항목, 그리고 &#39;완료&#39; 같은 옵션이 있는 상태 속성이 있으면 직접 만든 데이터베이스도 작업 보드로 봅니다.</p>
 <p>작업마다 상위 작업은 하나뿐이고, 자기 자신 아래로 들어가게 만들 수는 없습니다. 일을 끝내지 못하고 멈추는 에이전트에게는 <code class="long">create_from_template(template=&quot;handoff&quot;, workspaceId=…)</code>로 넘겨주기 글을 남기게 하세요. 다음 에이전트가 안 됐던 일을 되풀이하지 않습니다. 먼저 끝나야 하는 일은 &#39;먼저 할 일&#39;에 적습니다(0.43). 기다리는 일이 끝나기 전에는 에이전트가 그 작업을 시작하지 못합니다.</p>
 <blockquote>

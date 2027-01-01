@@ -34,10 +34,9 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap wide">
-    <a class="brand" href="../index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <a class="brand" href="../"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
     <nav class="nav" aria-label="Main">
-      <a class="hide-sm" href="../tour/index.html">Tour</a>
-      <a href="index.html">Docs</a>
+      <a href="./">Docs</a>
       <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
       <span class="langs" role="group" aria-label="Language"><a href="PLUGINS.ko.html" hreflang="ko" lang="ko">한국어</a><a href="PLUGINS.html" hreflang="en" lang="en" aria-current="true">English</a></span>
     </nav>
@@ -47,10 +46,10 @@
   <nav class="docs-side" aria-label="Documentation"><h2>Using Inkling</h2><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li></ul><h2>Comparisons and walk-throughs</h2><ul><li><a href="NOTES-MCP.html">Connect your notes to Claude</a></li><li><a href="ALTERNATIVES.html">Notion alternatives compared</a></li><li><a href="SHARED-BOARD.html">Share one task board between agents</a></li><li><a href="MCP-VS-CLI.html">MCP or a command line: tokens</a></li></ul><h2>Running a server</h2><ul><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li></ul><h2>Integrating</h2><ul><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html" aria-current="page">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li></ul><h2>Project</h2><ul><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul><h2>On GitHub</h2><ul><li><a href="https://github.com/PROVE1352/inkling/tree/main/docs/adr">Design decisions (ADRs)</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/README.md">README</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="https://github.com/PROVE1352/inkling/blob/main/SECURITY.md">Security policy</a></li></ul></nav>
   <main id="main" class="prose">
     <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="NOTES-MCP.html">Connect your notes to Claude</a></li><li><a href="ALTERNATIVES.html">Notion alternatives compared</a></li><li><a href="SHARED-BOARD.html">Share one task board between agents</a></li><li><a href="MCP-VS-CLI.html">MCP or a command line: tokens</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul></details>
-    <header class="doc-head"><p class="doc-kicker">Integrating</p><h1 id="plugins-api-v0-experimental">Plugins (API v0, experimental)</h1><p class="doc-desc">Sandboxed iframe plugins: manifest, runtime API, security model.</p><p class="doc-meta doc-meta-top">Rendered from <code>docs/PLUGINS.md</code> in the repository. <a href="PLUGINS.md" type="text/markdown">Markdown source</a></p></header><p>Inkling can run small third-party plugins that add <strong>command palette entries</strong> and <strong>custom
-blocks</strong>, read or (with confirmation) write pages, and keep a little per-user data. Security comes
-first: every plugin runs in a sandboxed iframe with an opaque origin, no network access and no
-access to the app&#39;s cookies, DOM or storage. Only the server operator can install plugins. 한국어: <a href="PLUGINS.ko.html">PLUGINS.ko.md</a>.</p>
+    <header class="doc-head"><p class="doc-kicker">Integrating</p><h1 id="plugins-api-v0-experimental">Plugins (API v0, experimental)</h1><p class="doc-desc">Sandboxed iframe plugins: manifest, runtime API, security model.</p><p class="doc-meta doc-meta-top">Rendered from <code>docs/PLUGINS.md</code> in the repository. <a href="PLUGINS.md" type="text/markdown">Markdown source</a></p></header><p>Inkling can run small third-party plugins. A plugin can add <strong>command palette entries</strong> and <strong>custom
+blocks</strong>, read pages, write them after the user confirms, and store a small amount of data per user. Security comes
+first: every plugin runs in a sandboxed iframe with an opaque origin. It has no network access and cannot touch the
+app&#39;s cookies, DOM or storage. Only the server operator can install plugins. 한국어: <a href="PLUGINS.ko.html">PLUGINS.ko.md</a>.</p>
 <blockquote>
 <p>Status: <strong>experimental</strong>. Enable with <code>EXPERIMENTAL_FEATURES=plugins</code>. With the flag off, no
 plugin route is registered and no plugin UI is shown; plugin blocks already in documents render
@@ -69,20 +68,20 @@ as inert placeholders and keep their data.</p>
 <li><a href="#verifying-the-sandbox-yourself">Verifying the sandbox yourself</a></li>
 </ul>
 <h2 id="non-goals-obsidian-compatibility">Non-goals: Obsidian compatibility</h2>
-<p>Inkling&#39;s plugin API does <strong>not</strong> try to run Obsidian plugins, and is not designed to grow into
-that. The reasons are structural, not a matter of effort:</p>
+<p>Inkling&#39;s plugin API does <strong>not</strong> aim to run Obsidian plugins, and there is no plan to extend it in that
+direction. The reason is structural, not the amount of work:</p>
 <ol>
 <li><strong>Different editor and storage model.</strong> Obsidian plugins manipulate a CodeMirror editor and a
 folder of Markdown files (<code>app.vault</code>, <code>app.workspace</code>, <code>MarkdownView</code>…). Inkling documents are
-Yjs CRDTs rendered by BlockNote/ProseMirror and shared live between users; &quot;the file&quot; does not
-exist and most Obsidian APIs have no meaningful equivalent.</li>
+Yjs CRDTs rendered by BlockNote/ProseMirror and shared live between users; there are no files,
+and most Obsidian APIs have no equivalent.</li>
 <li><strong>Electron/Node dependence.</strong> Obsidian plugins run with full Node.js and Electron privileges
 (filesystem, child processes, arbitrary network). A web app that serves many users cannot hand
 that to third-party code, and a browser cannot provide it anyway.</li>
 <li><strong>Multi-user security.</strong> Obsidian&#39;s model is &quot;one user, one machine, trust what you install&quot;.
 An Inkling server is shared: a plugin runs in <em>every</em> user&#39;s browser, against data with
-per-user visibility (private sections, workspace membership). That demands sandboxing,
-explicit permissions and administrator approval — the opposite of Obsidian&#39;s open model.</li>
+per-user visibility (private sections, workspace membership). That requires sandboxing,
+explicit permissions and administrator approval, which is the opposite of Obsidian&#39;s open model.</li>
 </ol>
 <h2 id="installing-a-plugin-operators">Installing a plugin (operators)</h2>
 <p>Plugins are installed <strong>only by the server operator</strong>; there is no upload or in-app install in v0.</p>
@@ -106,13 +105,13 @@ the declared commands/blocks. Untick any permission you do not want to grant, th
 </ol>
 <p>Approval is pinned to a SHA-256 of <code>manifest.json</code> + the entry bundle. If either file changes on
 disk (an update, or tampering), the plugin immediately stops being served or listed and shows
-<strong>Changed — needs re-approval</strong> until an administrator approves the new content. <strong>Disable</strong> turns
+<strong>Changed, needs re-approval</strong> until an administrator approves the new content. <strong>Disable</strong> turns
 a plugin off; <strong>Forget &amp; delete data</strong> removes the approval and every user&#39;s stored data for it.</p>
 <p>Example plugins live in <a href="https://github.com/PROVE1352/inkling/tree/main/examples/plugins"><code>examples/plugins/</code></a>: <code>word-stats</code> (command + notice</p>
 <ul>
 <li>storage) and <code>progress-bar</code> (two custom blocks). The deliberately malicious test plugin
 <code>security-probe</code> lives with the server tests in
-<a href="https://github.com/PROVE1352/inkling/tree/main/apps/server/src/plugins/fixtures"><code class="long">apps/server/src/plugins/fixtures/</code></a> — never enable it on a
+<a href="https://github.com/PROVE1352/inkling/tree/main/apps/server/src/plugins/fixtures"><code class="long">apps/server/src/plugins/fixtures/</code></a>; never enable it on a
 real server.</li>
 </ul>
 <h2 id="writing-a-plugin">Writing a plugin</h2>
@@ -205,7 +204,7 @@ The sandbox decides <em>what that code can touch</em>: nothing but one MessagePo
 decides <em>which data</em> the user may see (the same visibility/membership checks as the rest of the
 app), and independently re-checks that the plugin is active and holds the permission.</p>
 <ol>
-<li><strong>Isolation.</strong> <code>&lt;iframe sandbox=&quot;allow-scripts&quot;&gt;</code> — never <code>allow-same-origin</code>, so the frame has
+<li><strong>Isolation.</strong> <code>&lt;iframe sandbox=&quot;allow-scripts&quot;&gt;</code>, never <code>allow-same-origin</code>, so the frame has
 an opaque origin: no cookies, no Web Storage, no access to <code>window.parent</code>&#39;s DOM. The frame
 document is served with its own CSP that repeats <code>sandbox allow-scripts</code> (so it is opaque even
 when opened as a top-level page), <code>default-src &#39;none&#39;</code>, <code>script-src &#39;nonce-…&#39;</code> (fresh nonce
@@ -276,7 +275,7 @@ the real <code>broker.ts</code> with esbuild), restart the server so the files a
 must report <code>oversize</code>/<code>flood</code>/<code>navigated</code>/<code>unresponsive</code>.</li>
 </ol>
 <p>Unit tests: <code class="long">cd apps/server &amp;&amp; npx tsx --test src/plugins/plugins.test.ts ../web/src/plugins/broker.test.ts</code>.</p>
-<p class="doc-meta"><a href="PLUGINS.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/PLUGINS.md">View on GitHub</a><a href="index.html">All docs</a></p>
+<p class="doc-meta"><a href="PLUGINS.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/PLUGINS.md">View on GitHub</a><a href="./">All docs</a></p>
   </main>
   <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#non-goals-obsidian-compatibility">Non-goals: Obsidian compatibility</a></li><li><a href="#installing-a-plugin-operators">Installing a plugin (operators)</a></li><li><a href="#writing-a-plugin">Writing a plugin</a></li><li><a href="#manifestjson-reference">manifest.json reference</a></li><li><a href="#runtime-api-reference">Runtime API reference</a></li><li><a href="#limits">Limits</a></li><li><a href="#security-model">Security model</a></li><li><a href="#threat-checklist-and-verification-status">Threat checklist and verification status</a></li><li><a href="#known-limitations-and-residual-risks">Known limitations and residual risks</a></li><li><a href="#verifying-the-sandbox-yourself">Verifying the sandbox yourself</a></li></ul></nav>
 </div>

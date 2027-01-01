@@ -34,10 +34,9 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap wide">
-    <a class="brand" href="../index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <a class="brand" href="../"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
     <nav class="nav" aria-label="Main">
-      <a class="hide-sm" href="../tour/index.html">Tour</a>
-      <a href="index.html">Docs</a>
+      <a href="./">Docs</a>
       <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
       <span class="langs" role="group" aria-label="Language"><a href="VAULT-SYNC.ko.html" hreflang="ko" lang="ko">한국어</a><a href="VAULT-SYNC.html" hreflang="en" lang="en" aria-current="true">English</a></span>
     </nav>
@@ -78,7 +77,7 @@ typing is rejected by the server and merged instead.</p>
 <li>Frontmatter ⇄ page properties: <code>tags</code>, <code>aliases</code>, and any <code>key: value</code> (text, number, true/false,
 <code>YYYY-MM-DD</code> dates, lists). Frontmatter Inkling cannot store (nested maps, <code>key: |</code>, <code>updated</code>, keys past 50)
 stays in the note and is listed after the run.</li>
-<li><code>[[Wiki links]]</code> ⇄ page links, kept by page identity — renaming a page updates the link text in
+<li><code>[[Wiki links]]</code> ⇄ page links, kept by page identity: renaming a page updates the link text in
 other notes (<code>[[New title|old text]]</code>). <code>[[Page#Heading]]</code> is a link to that heading of the page (written with the
 page&#39;s current title), and links to a page whose title contains <code>#</code> (&quot;C# notes&quot;) work.</li>
 <li>Page embeds, inline database views, link embeds, plugin blocks and charts are written as one-line
@@ -131,7 +130,7 @@ stale-revision <code>PUT</code> that changes nothing answers 200; creates take a
 skipped and the run exits 0; <code>X/</code> next to <code>X.md</code> is X&#39;s sub-page folder.</li>
 </ol>
 <p>Design: docs/adr/0200–0202, 1920, 2166–2169, 2850–2853.</p>
-<p class="doc-meta"><a href="VAULT-SYNC.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/VAULT-SYNC.md">View on GitHub</a><a href="index.html">All docs</a></p>
+<p class="doc-meta"><a href="VAULT-SYNC.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/VAULT-SYNC.md">View on GitHub</a><a href="./">All docs</a></p>
   </main>
   <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#what-happens-on-each-run">What happens on each run</a></li><li><a href="#mapping">Mapping</a></li><li><a href="#known-losses">Known losses</a></li><li><a href="#status-and-what-is-left">Status and what is left</a></li></ul></nav>
 </div>

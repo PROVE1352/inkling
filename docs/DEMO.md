@@ -1,13 +1,13 @@
 # Running a demo instance
 
-> **Open a public demo for strangers only with 0.22.1 or later, and only with its data on a filesystem of its own
+> **Open a demo to the public only with 0.22.1 or later, and only with its data on a filesystem of its own
 > (step 0).** 0.22.0 left problems open for a demo that shares the disk and memory of one machine with other
 > services (LIMITS-37 to LIMITS-42); 0.22.1 fixes them. What is still known is in [KNOWN-ISSUES.md, "Added in
 > 0.22.1"](KNOWN-ISSUES.md#added-in-0221). A demo already started with 0.22.0 has to be moved first ("Moving a demo
 > from 0.22.0" below).
 
-A demo instance is a second Inkling server that strangers can sign up to and try. It runs next to your own
-server but shares nothing with it: its own compose project, database, volumes, network and port. The
+A demo instance is a separate Inkling server that anyone can sign up to and try. It can run on the same host as your own
+server but shares nothing with it: it has its own compose project, database, volumes, network and port. The
 restricted mode of 0.22 turns on what such a server needs: sign-in IDs instead of email addresses, an
 account cap, per-IP and hourly sign-up limits, accounts deleted 14 days after sign-up, limits on workspaces, members,
 pages and storage, a storage fuse for the whole server, server-wide switches for features that send data outside, terms and consent at sign-up,

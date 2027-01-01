@@ -34,10 +34,9 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap wide">
-    <a class="brand" href="../index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <a class="brand" href="../"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
     <nav class="nav" aria-label="Main">
-      <a class="hide-sm" href="../tour/index.html">Tour</a>
-      <a href="index.html">Docs</a>
+      <a href="./">Docs</a>
       <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
       <span class="langs" role="group" aria-label="Language"><a href="WEBHOOKS.ko.html" hreflang="ko" lang="ko">한국어</a><a href="WEBHOOKS.html" hreflang="en" lang="en" aria-current="true">English</a></span>
     </nav>
@@ -48,7 +47,7 @@
   <main id="main" class="prose">
     <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="NOTES-MCP.html">Connect your notes to Claude</a></li><li><a href="ALTERNATIVES.html">Notion alternatives compared</a></li><li><a href="SHARED-BOARD.html">Share one task board between agents</a></li><li><a href="MCP-VS-CLI.html">MCP or a command line: tokens</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul></details>
     <header class="doc-head"><p class="doc-kicker">Integrating</p><h1 id="receiving-inkling-webhooks">Receiving Inkling webhooks</h1><p class="doc-desc">Receiving workspace events on your own endpoint.</p><p class="doc-meta doc-meta-top">Rendered from <code>docs/WEBHOOKS.md</code> in the repository. <a href="WEBHOOKS.md" type="text/markdown">Markdown source</a></p></header><p>A workspace owner can send workspace events to any https endpoint: n8n, Zapier, Make, a serverless
-function or your own server. This guide is for the person writing the receiving side. Slack and
+function or your own server. This guide is for developers of the server or integration that receives them. Slack and
 Discord webhooks are configured in the same place but get a chat message, not the JSON described here. 한국어: <a href="WEBHOOKS.ko.html">WEBHOOKS.ko.md</a>.</p>
 <p>Decisions behind this design: <a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/1190-generic-webhooks-and-signatures.md">ADR 1190</a> (payload,
 signature, secrets, SSRF), <a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/1191-webhook-delivery-records-and-resend.md">ADR 1191</a> (delivery list,
@@ -219,9 +218,9 @@ the text (or the code) that makes the site use it (<a href="https://github.com/P
 })
 </code></pre>
 <p>Anyone who knows the address can add rows and nobody can read with it; 10 a minute from one address, 300 an hour altogether.
-To tell the site what became of a card, let an automation of the database (<strong>⋯ › Automations</strong>) send a generic webhook when a property
+To tell the other site when an item&#39;s status changes, let an automation of the database (<strong>⋯ › Automations</strong>) send a generic webhook when a property
 changes: its <code>type</code> is <code>automation</code>, <code>page</code> is the row and <code>message</code> the rule&#39;s text. The site needs a server to receive it.</p>
-<p class="doc-meta"><a href="WEBHOOKS.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/WEBHOOKS.md">View on GitHub</a><a href="index.html">All docs</a></p>
+<p class="doc-meta"><a href="WEBHOOKS.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/WEBHOOKS.md">View on GitHub</a><a href="./">All docs</a></p>
   </main>
   <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#setting-one-up">Setting one up</a></li><li><a href="#scope-the-workspace-a-page-or-a-section">Scope: the workspace, a page or a section</a></li><li><a href="#the-request">The request</a></li><li><a href="#the-body-version-1">The body (version 1)</a></li><li><a href="#verifying-the-signature">Verifying the signature</a></li><li><a href="#responding-retries-and-duplicates">Responding, retries and duplicates</a></li><li><a href="#delivery-list">Delivery list</a></li><li><a href="#rotating-the-secret">Rotating the secret</a></li><li><a href="#automatic-disabling">Automatic disabling</a></li><li><a href="#the-other-way-rows-from-another-site">The other way: rows from another site</a></li></ul></nav>
 </div>

@@ -34,10 +34,9 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap wide">
-    <a class="brand" href="../index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <a class="brand" href="../"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
     <nav class="nav" aria-label="Main">
-      <a class="hide-sm" href="../tour/index.html">Tour</a>
-      <a href="index.html">Docs</a>
+      <a href="./">Docs</a>
       <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
       <span class="langs" role="group" aria-label="Language"><a href="ROADMAP.ko.html" hreflang="ko" lang="ko">한국어</a><a href="ROADMAP.html" hreflang="en" lang="en" aria-current="true">English</a></span>
     </nav>
@@ -48,38 +47,38 @@
   <main id="main" class="prose">
     <details class="docs-pick"><summary>All docs</summary><ul><li><a href="GUIDE.html">User guide</a></li><li><a href="MCP.html">MCP connector and agent guide</a></li><li><a href="RECIPES.html">Recipes with other MCP servers</a></li><li><a href="TEMPLATES.html">Templates</a></li><li><a href="QUERY.html">Query blocks</a></li><li><a href="NOTES-MCP.html">Connect your notes to Claude</a></li><li><a href="ALTERNATIVES.html">Notion alternatives compared</a></li><li><a href="SHARED-BOARD.html">Share one task board between agents</a></li><li><a href="MCP-VS-CLI.html">MCP or a command line: tokens</a></li><li><a href="DEPLOY.html">Deployment</a></li><li><a href="OPERATIONS.html">Operations</a></li><li><a href="DEMO.html">Running a demo instance</a></li><li><a href="BACKUP.html">Backup and restore</a></li><li><a href="KNOWN-ISSUES.html">Known issues</a></li><li><a href="API.html">REST API</a></li><li><a href="WEBHOOKS.html">Webhooks</a></li><li><a href="PLUGINS.html">Plugins (experimental)</a></li><li><a href="VAULT-SYNC.html">Vault sync (experimental)</a></li><li><a href="ARCHITECTURE.html">Architecture</a></li><li><a href="UI.html">UI parts</a></li><li><a href="COMPARISON.html">Comparison</a></li><li><a href="ROADMAP.html">Roadmap</a></li><li><a href="PERFORMANCE.html">Performance log</a></li></ul></details>
     <header class="doc-head"><p class="doc-kicker">Project</p><h1 id="roadmap">Roadmap</h1><p class="doc-desc">Planned work and non-goals.</p><p class="doc-meta doc-meta-top">Rendered from <code>docs/ROADMAP.md</code> in the repository. <a href="ROADMAP.md" type="text/markdown">Markdown source</a></p></header><blockquote>
-<p>What is there, what is being worked on and what Inkling leaves to others. As of 0.47.1 (1 January 2027). There are no dates:
-it is made by one person. 한국어: <a href="ROADMAP.ko.html">ROADMAP.ko.md</a>.</p>
+<p>What Inkling has, what is in development and what it does not do. As of 0.47.1 (1 January 2027). This is a one-developer
+project, so there are no dates. 한국어: <a href="ROADMAP.ko.html">ROADMAP.ko.md</a>.</p>
 </blockquote>
-<p>Inkling is notes and databases on your own server, where people and their AI agents work on the same pages. New work goes first
-to how agents of several people work together, and to screens that are easy to read.</p>
+<p>Inkling is an open source notes app for teams that you run on your own computer or your team&#39;s server. People and AI agents work
+together on the same pages. The current focus is on how the agents of several people work together, and on screens that are easy to read.</p>
 <h2 id="being-worked-on">Being worked on</h2>
 <ul>
-<li><strong>A timeline of what each agent did</strong>, and a look back at a goal once it is done. It shows only what the server has recorded.</li>
-<li><strong>Mail, company sign-in and Notion with real providers.</strong> The admin screen for them was tried against local stand-ins only.</li>
-<li><strong>Installing on macOS and Windows.</strong> The one-line install is tested on Ubuntu for every release, on the other two not yet.</li>
+<li><strong>An activity timeline for each agent</strong>, and a review screen for a goal once it is done. Both show only what the server has recorded.</li>
+<li><strong>Testing mail, SSO and Notion against the real services.</strong> So far these admin settings have been tested only against local stand-in servers.</li>
+<li><strong>Testing the install on macOS and Windows.</strong> The one-line installer is tested on Ubuntu for every release. The other two do not have automated tests yet.</li>
 </ul>
 <h2 id="later">Later</h2>
 <ul>
-<li>Writing with a pen on PDF pages, without delay on slower computers.</li>
-<li>Safari, Firefox and touch devices: recent screens have been tried mostly in Chrome.</li>
-<li>Reading a changed database costs less for the server when many people have it open (<a href="KNOWN-ISSUES.html">known issues</a>).</li>
-<li>Perhaps: parts of the collaboration server in Rust, on <code>yrs</code>. Storing a page is the heaviest work per edit, and this part could
-move without touching the browser. Each step would be decided on measurements
+<li>Handwriting with a pen on PDFs, without lag on slower computers.</li>
+<li>Better support for Safari, Firefox and touch devices. Recent screens have been tested mostly in Chrome.</li>
+<li>Less server load when a database that many people have open changes (<a href="KNOWN-ISSUES.html">known issues</a>).</li>
+<li>Under consideration: moving part of the collaboration server to Rust with <code>yrs</code>. Saving a page is the heaviest step of an edit, and
+this part can move without touching the browser code. Each step will be decided by measuring it
 (<a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/0759-hardware-cache-hot-loops-measured-and-rust-notes.md">ADR 0759</a>).</li>
 </ul>
 <h2 id="what-it-leaves-to-others">What it leaves to others</h2>
 <ul>
-<li><strong>It does not start or schedule agents, and has no model inside.</strong> Everybody runs their own agent and connects it.</li>
-<li><strong>No native apps.</strong> It installs from the browser as a PWA.</li>
-<li><strong>One server process with PostgreSQL.</strong> No SQLite, no cluster.</li>
-<li><strong>No paid edition.</strong> Everything is in this repository, under the MIT licence.</li>
+<li><strong>Inkling does not start or schedule agents, and has no built-in AI model.</strong> Everyone runs and connects their own agent.</li>
+<li><strong>There are no native apps.</strong> You install it from the browser as a PWA.</li>
+<li><strong>It supports only PostgreSQL and a single server process.</strong> There is no SQLite or multi-node cluster support.</li>
+<li><strong>There is no paid edition.</strong> Every feature is in this repository under the MIT license.</li>
 </ul>
 <h2 id="where-it-came-from">Where it came from</h2>
-<div class="table-wrap"><table class="t-auto" data-cols="3"><thead><tr><th scope="col">When</th><th scope="col">Versions</th><th scope="col">What came</th></tr></thead><tbody><tr class="rec"><td class="c-title c-name" data-label="When">July to September 2026</td><td class="c-field" data-label="Versions">before the first release</td><td class="c-field c-wide" data-label="What came">Pages, live editing, Markdown and Obsidian export, databases, canvas, search, comments, public links</td></tr><tr class="rec"><td class="c-title c-name" data-label="When">November 2026</td><td class="c-field" data-label="Versions">up to 0.27</td><td class="c-field c-wide" data-label="What came">First public release, MCP server, suggestions, backups that are tested, offline pages, templates</td></tr><tr class="rec"><td class="c-title c-name" data-label="When">December 2026</td><td class="c-field" data-label="Versions">0.28 to 0.36</td><td class="c-field c-wide" data-label="What came">AI access for each page, votes, one look everywhere, editing a database inside a page, claims on rows, row history, roles</td></tr><tr class="rec"><td class="c-title c-name" data-label="When">December 2026</td><td class="c-field" data-label="Versions">0.37 to 0.43</td><td class="c-field c-wide" data-label="What came">Team agents, connecting another site, where a value comes from, the order of tasks and the Flow view</td></tr><tr class="rec"><td class="c-title c-name" data-label="When">December 2026</td><td class="c-field" data-label="Versions">0.45 to 0.47</td><td class="c-field c-wide" data-label="What came">Install with one line, agents hear what changed, server settings on the admin screen</td></tr></tbody></table></div>
-<p>Every change is in the <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">changelog</a>, every decision in <a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/README.md">docs/adr</a>. To ask for something, open an
-<a href="https://github.com/PROVE1352/inkling/issues">issue</a>.</p>
-<p class="doc-meta"><a href="ROADMAP.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/ROADMAP.md">View on GitHub</a><a href="index.html">All docs</a></p>
+<div class="table-wrap"><table class="t-auto" data-cols="3"><thead><tr><th scope="col">When</th><th scope="col">Versions</th><th scope="col">Main changes</th></tr></thead><tbody><tr class="rec"><td class="c-title c-name" data-label="When">July to September 2026</td><td class="c-field" data-label="Versions">Before the first release</td><td class="c-field c-wide" data-label="Main changes">Pages, live editing, Markdown and Obsidian export, databases, canvas, search, comments, public links</td></tr><tr class="rec"><td class="c-title c-name" data-label="When">November 2026</td><td class="c-field" data-label="Versions">Up to 0.27</td><td class="c-field c-wide" data-label="Main changes">First public release, MCP server, suggested edits, backups tested by restoring them, offline pages, templates</td></tr><tr class="rec"><td class="c-title c-name" data-label="When">December 2026</td><td class="c-field" data-label="Versions">0.28 to 0.36</td><td class="c-field c-wide" data-label="Main changes">AI access per page, votes, new design, databases edited inside a page, row claims, row history, roles</td></tr><tr class="rec"><td class="c-title c-name" data-label="When">December 2026</td><td class="c-field" data-label="Versions">0.37 to 0.43</td><td class="c-field c-wide" data-label="Main changes">Team agents, forms on other websites, sources for values, task dependencies and the Flow view</td></tr><tr class="rec"><td class="c-title c-name" data-label="When">December 2026</td><td class="c-field" data-label="Versions">0.45 to 0.47</td><td class="c-field c-wide" data-label="Main changes">One-line install, agents told about changes, server settings on the admin screen</td></tr></tbody></table></div>
+<p>The <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">changelog</a> lists every change, and the main design decisions are in <a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/README.md">docs/adr</a>. If there is a feature you
+want, open an <a href="https://github.com/PROVE1352/inkling/issues">issue</a>.</p>
+<p class="doc-meta"><a href="ROADMAP.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/ROADMAP.md">View on GitHub</a><a href="./">All docs</a></p>
   </main>
   <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#being-worked-on">Being worked on</a></li><li><a href="#later">Later</a></li><li><a href="#what-it-leaves-to-others">What it leaves to others</a></li><li><a href="#where-it-came-from">Where it came from</a></li></ul></nav>
 </div>

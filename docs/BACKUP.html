@@ -34,10 +34,9 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap wide">
-    <a class="brand" href="../index.html"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
+    <a class="brand" href="../"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
     <nav class="nav" aria-label="Main">
-      <a class="hide-sm" href="../tour/index.html">Tour</a>
-      <a href="index.html">Docs</a>
+      <a href="./">Docs</a>
       <a class="hide-sm" href="https://github.com/PROVE1352/inkling">GitHub</a>
       <span class="langs" role="group" aria-label="Language"><a href="BACKUP.ko.html" hreflang="ko" lang="ko">한국어</a><a href="BACKUP.html" hreflang="en" lang="en" aria-current="true">English</a></span>
     </nav>
@@ -55,13 +54,13 @@ or download a set there. Restoring is deliberately <strong>command-line only</st
 한국어: <a href="BACKUP.ko.html">BACKUP.ko.md</a>.</p>
 <p>Design notes: <a href="https://github.com/PROVE1352/inkling/blob/main/docs/adr/README.md#06xx-backups">ADR 0600–0607</a>.</p>
 <h2 id="quick-start">Quick start</h2>
-<p>Nothing to do: <code>docker compose up -d</code> starts the sidecar with daily backups at 03:00 (container
-time zone <code>TZ</code>). Check it:</p>
+<p>There is nothing to set up. <code>docker compose up -d</code> also starts the sidecar, which backs up every day at 03:00 (container
+time zone <code>TZ</code>). Check that it runs:</p>
 <pre><code class="language-bash">docker compose logs backup            # &quot;[backup] started: schedule=daily@03:00 next=...&quot;
 ./deploy/backup.sh                    # take one now
 ./deploy/backup.sh list
 </code></pre>
-<p>Then do the two things nobody else can do for you:</p>
+<p>Then take care of two things nobody else can do for you:</p>
 <ol>
 <li><strong>Get a copy off this machine</strong> (3-2-1 rule, below): set <code>BACKUP_RCLONE_REMOTE</code>, or copy
 <code>./deploy/backup.sh copy-out &lt;set&gt; /mnt/usb</code> somewhere else regularly.</li>
@@ -187,7 +186,7 @@ docker compose start app
 </ul>
 </li>
 <li>Refuses to continue while the <code>app</code> container is running (or stops it with <code>--stop-app</code>).</li>
-<li>Takes a safety backup of the current state (<code>kind: pre-restore</code>) — skip with <code>--skip-pre-backup</code>.</li>
+<li>Takes a safety backup of the current state (<code>kind: pre-restore</code>). Skip it with <code>--skip-pre-backup</code>.</li>
 <li><code>DROP DATABASE … WITH (FORCE)</code>, <code>CREATE DATABASE</code>, <code>pg_restore</code>, then compares every table&#39;s row
 count with the manifest.</li>
 <li>Extracts the archive next to the current data, swaps it in, and compares the entry count.</li>
@@ -214,7 +213,7 @@ dump loads and is complete, but not that <em>you</em> can bring the service back
 <p>Note how long it took; that is your real recovery time.</p>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <div class="table-wrap"><table class="t-auto" data-cols="2"><thead><tr><th scope="col">Symptom</th><th scope="col">Fix</th></tr></thead><tbody><tr class="rec"><td class="c-title" data-label="Symptom">&quot;not enough free disk space&quot;</td><td class="c-field c-wide" data-label="Fix">Expired sets were already pruned before this check, so the retained sets plus this run do not fit. Free space on the backup volume, lower <code>BACKUP_KEEP_*</code> (applied on the next run), lower <code>BACKUP_MIN_FREE_MB</code>, or move the volume.</td></tr><tr class="rec"><td class="c-title" data-label="Symptom">&quot;set is encrypted but BACKUP_PASSPHRASE is not set&quot;</td><td class="c-field c-wide" data-label="Fix">Put the passphrase that was used for that set into <code>.env</code>.</td></tr><tr class="rec"><td class="c-title" data-label="Symptom">&quot;backup service has not reported&quot;</td><td class="c-field c-wide" data-label="Fix"><code>docker compose ps backup</code>, <code>docker compose logs backup</code>.</td></tr><tr class="rec"><td class="c-title c-name" data-label="Symptom">&quot;rclone binary missing&quot;</td><td class="c-field c-wide" data-label="Fix">Start with <code class="long">-f deploy/compose.backup-rclone.yaml</code>.</td></tr><tr class="rec"><td class="c-title" data-label="Symptom">rclone: &quot;config file … is a directory&quot;</td><td class="c-field c-wide" data-label="Fix"><code>BACKUP_RCLONE_CONFIG</code> must point to an existing file before <code>up</code>; otherwise Docker creates an empty directory at that path. Remove it, create the file, <code>up -d</code> again.</td></tr><tr class="rec"><td class="c-title" data-label="Symptom">pg_dump version mismatch after upgrading Postgres</td><td class="c-field c-wide" data-label="Fix">The sidecar image major version must match the <code>db</code> service (both 16).</td></tr></tbody></table></div>
-<p class="doc-meta"><a href="BACKUP.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/BACKUP.md">View on GitHub</a><a href="index.html">All docs</a></p>
+<p class="doc-meta"><a href="BACKUP.md" type="text/markdown">Markdown source</a><a href="https://github.com/PROVE1352/inkling/blob/main/docs/BACKUP.md">View on GitHub</a><a href="./">All docs</a></p>
   </main>
   <nav class="docs-toc" aria-label="On this page" data-toc><h2>On this page</h2><ul><li><a href="#quick-start">Quick start</a></li><li><a href="#settings">Settings</a></li><li><a href="#what-a-backup-set-contains">What a backup set contains</a></li><li><a href="#the-3-2-1-rule">The 3-2-1 rule</a></li><li><a href="#off-site-copies-with-rclone">Off-site copies with rclone</a></li><li><a href="#encryption">Encryption</a></li><li><a href="#admin--backups">Admin › Backups</a></li><li><a href="#restoring">Restoring</a></li><li><a href="#troubleshooting">Troubleshooting</a></li></ul></nav>
 </div>

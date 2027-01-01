@@ -2769,7 +2769,7 @@ table.tools td:nth-child(2) {
     radial-gradient(circle at 46px 50%, color-mix(in srgb, var(--sub) 40%, transparent) 4px, transparent 4.6px), var(--side);
 }
 .clip {
-  margin-bottom: 32px;
+  margin: 56px 0 32px;
 }
 .clip video {
   display: block;

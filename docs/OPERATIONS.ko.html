@@ -170,7 +170,8 @@ docker compose logs --tail 50 app  #    check the migration result and &quot;Ser
 0.29에서 0.28로 되돌려도 AI 연결은 유지됩니다. 0.28은 자기 규칙으로 갱신하므로, 답을 놓친 뒤 다시 시도하면 전처럼 연결이 끊기고 바로 앞의 refresh token만 도난으로 봅니다(docs/adr/2790-<em>).
 <strong>0.28은 페이지별 AI 권한을 모릅니다. 0.29에서 AI에게 숨긴 페이지가 모두 다시 보이고</strong>, 읽기만 하게 둔 페이지도 고칠 수 있게 됩니다(docs/adr/2768-</em>). 되돌리기 전에, 그 페이지를 보면 안 되는 연결과 API 토큰을 설정 › 연결에서 끊거나, 페이지를 에이전트에게 막아 둔 별도 워크스페이스로 옮기세요.
 0.28은 &#39;투표&#39; 속성을 모르기 때문에, 투표 속성이 있는 데이터베이스에서 속성을 저장하면 400으로 답합니다. 되돌리기 전에 그 속성을 &#39;숫자&#39;로 바꾸거나(표 수는 남습니다) 삭제하세요.
-0.28은 공개 폼의 마감 날짜도 모릅니다. 날짜가 지나 닫힌 폼이 다시 응답을 받으므로, 되돌리기 전에 그 폼의 공개 링크를 끄세요.</p>
+0.28은 공개 폼의 마감 날짜도 모릅니다. 날짜가 지나 닫힌 폼이 다시 응답을 받으므로, 되돌리기 전에 그 폼의 공개 링크를 끄세요.
+<strong>0.47은 제한된 목표에서 나온 규칙을 구분하지 못합니다(0.48).</strong> 그런 목표에서 나온 제안이 에이전트 지침 페이지에서 모두에게 다시 보이고, 본문으로 수락할 수도 있습니다. 0.48에서 되돌리기 전에 팀 에이전트 › 회고의 후보를 모두 처리하고, 지침 페이지에 열려 있는 제안을 거절하세요. 승인한 규칙은 데이터베이스에 남지만 0.47은 AI에게 전달하지 않습니다.</p>
 </li>
 <li><p>모든 릴리스는 이미지를 내기 전에, 그 전의 모든 릴리스에서 데이터가 든 채로 업그레이드하는 테스트를 거칩니다(<code>.github/workflows/upgrade.yml</code>, docs/adr/1052-*).</p>
 </li>
@@ -1258,7 +1259,7 @@ Compose 2.24 이상이 든 Docker와 bash, curl(Windows는 Docker Desktop만), �
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.47.2</span>
+    <span>Inkling v0.48.0</span>
     <nav aria-label="바닥글">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록</a>

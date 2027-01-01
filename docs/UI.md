@@ -22,8 +22,8 @@ end of `apps/web/src/index.css` ("Screens"). The measure is the workspace menu (
 
 | Part | Use |
 |---|---|
-| `Screen`, `ScreenHeader`, `ScreenBody` | The frame of a screen: a bar and one column. On a wide window the name stands over the column with the quiet actions at its right end; on a phone both are in the bar. |
-| `Group` | A small grey name (count, quiet action) over a surface. `tone="late"` for overdue. |
+| `Screen`, `ScreenHeader`, `ScreenBody` | The frame of a screen: a bar and one column. On a wide window the name stands over the column with the quiet actions at its right end; on a phone both are in the bar (`over`: over the column there too). |
+| `Group` | A small grey name (count, quiet action) over a surface. `tone="late"` for overdue; `strong` where a screen is made of different things (the workspace home). |
 | `ListRow`, `RowText` | A row that opens something (`to` or `onClick`). With a checkbox or buttons: `<li className="nd-row nd-row-press">`, the control, then `<button className="nd-row-main">` around `RowText`. |
 | `Button`, `IconButton`, `buttonClass()` | `primary` (one per screen or dialog), default, `quiet`, `danger` (opens a step that destroys), `dangerFill` (its last press). Sizes `md`, `sm`. `buttonClass()` gives a link the same look. |
 | `Field`, `Input`, `SelectInput`, `DateInput` | A label over a control. `DateInput` shows the date in words and opens the platform's picker. |

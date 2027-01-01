@@ -217,7 +217,11 @@ must not see them (Settings › Connections), or move those pages to a workspace
 0.28 does not know the property type Votes: saving the properties of a database that has one answers 400. Change it to
 Number first (it keeps the counts) or delete it, before going back.
 Nor does 0.28 know the closing date of a public form: a form that closed on its date takes answers again. Turn off its
-public link before going back.</p>
+public link before going back.
+<strong>0.47 does not know rules that come from a limited goal (0.48).</strong> What agents proposed from such a goal on a page of agent
+instructions can be read there by everybody again, and accepted into the text. Before going back from 0.48, decide on all
+candidates under Team agents › Lessons, and reject the open suggestions on pages of agent instructions. Approved rules stay in the database, but 0.47 gives
+them to no agent.</p>
 </li>
 <li><p>Every release is tested for an upgrade from each earlier release, with data, before its image is
 published (<code>.github/workflows/upgrade.yml</code>, docs/adr/1052-*).</p>
@@ -1591,7 +1595,7 @@ which of the important ones are set, never their values.</p>
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.47.2</span>
+    <span>Inkling v0.48.0</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>

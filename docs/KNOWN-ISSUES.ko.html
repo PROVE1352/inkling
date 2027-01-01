@@ -1105,6 +1105,11 @@
 <li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(FLOW-4, docs/adr/3173-*)</span> 에이전트가 선행 작업이 남은 항목을 &quot;할 일&quot;에서 바로 &quot;완료&quot;로 바꾸는 것은 막지 않습니다.</li>
 <li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(FLOW-5, docs/adr/3172-*)</span> 칸을 쓸 때 데이터베이스의 속성 목록은 트랜잭션 전에 읽습니다. 그래서 관계 속성을 &#39;먼저 할 일&#39;로 바꾸는 바로 그 순간에 쓴 연결은 순환 검사를 받지 않습니다.</li>
 <li class="issue" data-sev="info"><strong class="sev">Info</strong> <span class="issue-id">(FLOW-6, docs/adr/3172-*)</span> 지금은 다른 데이터베이스에 있는 행을 거쳐 순환이 되는 연결도 거절합니다. 그 행이 돌아올 수 있기 때문입니다. 그 행을 선행 작업으로 지정해 둔 행에서 선행 작업을 다시 고르면 옛 연결이 없어집니다.</li>
+<li class="issue" data-sev="info"><strong class="sev">Info</strong> <span class="issue-id">(ENDS-1, docs/adr/3220-*)</span> 일이 어떻게 끝났는지는 그 행을 만든 쪽에 알립니다. 나중에 담당자로 지정한 사람에게는 가지 않습니다.</li>
+<li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(ENDS-2, docs/adr/3222-*)</span> 페이지의 섹션을 언제 잡고 놓았는지는 기록하지 않습니다. AI의 타임라인에는 진행 중일 때만 나옵니다. 행은 0.48부터 기록하고, 그 전의 것은 알 수 없습니다.</li>
+<li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(ENDS-3, docs/adr/3221-*)</span> 한 사람이 같은 이름의 앱을 둘 연결하면 타임라인에서는 AI 하나로 나옵니다. 변경 기록에 어느 연결이 썼는지가 없습니다.</li>
+<li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(RULES-1, docs/adr/3225-*)</span> 규칙이 제안되었다는 알림은 그때 목표를 볼 수 있던 사람의 벨에 내용 없이 나옵니다. 나중에 목표가 제한되어도 알림 항목은 남지만, 눌러도 규칙은 보이지 않습니다.</li>
+<li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(RULES-2, docs/adr/3225-*)</span> 감사 기록에는 규칙을 적용한 페이지의 id가 제목과 규칙 내용 없이 남습니다. 그 페이지를 열 수 없는 관리자에게도 id는 보입니다.</li>
 </ul>
 <p><a id="added-in-0472"></a></p>
 <h2 id="0472에서-추가">0.47.2에서 추가</h2>
@@ -1118,7 +1123,7 @@
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.47.2</span>
+    <span>Inkling v0.48.0</span>
     <nav aria-label="바닥글">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">변경 기록</a>

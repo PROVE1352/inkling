@@ -867,6 +867,11 @@ The order of tasks
 - **Low** (FLOW-4, docs/adr/3173-*) An agent can set a task from "to do" straight to "done" while something before it is open.
 - **Low** (FLOW-5, docs/adr/3172-*) The properties of a database are read before the transaction of a write to its cells: a link written in the very moment in which a relation is made "Comes after" is not checked for a loop.
 - **Info** (FLOW-6, docs/adr/3172-*) A link that would close a loop over a row now in another database is refused, because that row can come back. Choosing the earlier tasks of the row before it anew takes the old link away.
+- **Info** (ENDS-1, docs/adr/3220-*) How a task ended is told to who made the row, not to a person who assigned it to somebody later.
+- **Low** (ENDS-2, docs/adr/3222-*) When a claim on a section of a page began and ended is not recorded: the timeline of an agent has it while it lasts. For rows it is recorded since 0.48, and nothing is said of the time before.
+- **Low** (ENDS-3, docs/adr/3221-*) Two connections of one person with the same app name are one AI in the timeline: the change log does not say which of them wrote.
+- **Low** (RULES-1, docs/adr/3225-*) The bell says that a rule was proposed, without its words, to who could see the goal then. The entry stays when the goal is limited later; what it leads to does not show the rule.
+- **Low** (RULES-2, docs/adr/3225-*) The audit log has the id of the page a rule was given for, without its title and without the words of the rule, also when an admin who reads the log may not open that page.
 
 ## Added in 0.47.2
 

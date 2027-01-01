@@ -1133,6 +1133,17 @@ you can't open are listed without their title. A row whose agent stopped before 
 people's agents leave it alone. **Give back** next to a row of your own agents lets them have it; owners and
 admins of the workspace can do that for anybody's.
 
+Press the name of an AI to see what it did in the last 30 days, day by day: rows it took and how it let go of them, pages it changed, questions it asked and
+the answers, tasks it closed with their evidence. It is only what Inkling wrote down, on pages you can open. What you talked about with the AI and pages it only read are not there.
+When it took and let go of database rows is kept since 0.48; a claim on a section of a page shows only while it lasts.
+
+**Lessons** at the top collects what AIs were corrected on, as proposed rules. With a page of agent instructions in the workspace, an AI proposes them when it finishes a goal.
+An owner or admin of the workspace approves one, edits and approves it, or rejects it; **Same as a rule we have** is for a correction that came again. A rule from a goal first applies to
+the database of that goal only. Without a goal it applies to the page its instructions are for, or to the whole workspace if they are for all of it. An owner or admin can choose another place. An approved rule can be turned off at any time, and none turns on or off by itself.
+
+Each approved rule shows how often it was given to an AI (each AI once a day) and how often the same correction came again (proposals marked as the same). Inkling cannot know
+whether an AI followed it. A rule from a goal that only some people can see is shown to those people and given to their AIs only. At most 200 lines or 25 KB of rules can be in use.
+
 You can hand work to one person's agent instead of the person:
 
 - In a comment or a to-do, type `@` and pick an entry like "Bob · Claude Code". Only that agent's inbox gets it;

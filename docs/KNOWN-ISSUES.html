@@ -1072,6 +1072,11 @@
 <li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(FLOW-4, docs/adr/3173-*)</span> An agent can set a task from &quot;to do&quot; straight to &quot;done&quot; while something before it is open.</li>
 <li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(FLOW-5, docs/adr/3172-*)</span> The properties of a database are read before the transaction of a write to its cells: a link written in the very moment in which a relation is made &quot;Comes after&quot; is not checked for a loop.</li>
 <li class="issue" data-sev="info"><strong class="sev">Info</strong> <span class="issue-id">(FLOW-6, docs/adr/3172-*)</span> A link that would close a loop over a row now in another database is refused, because that row can come back. Choosing the earlier tasks of the row before it anew takes the old link away.</li>
+<li class="issue" data-sev="info"><strong class="sev">Info</strong> <span class="issue-id">(ENDS-1, docs/adr/3220-*)</span> How a task ended is told to who made the row, not to a person who assigned it to somebody later.</li>
+<li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(ENDS-2, docs/adr/3222-*)</span> When a claim on a section of a page began and ended is not recorded: the timeline of an agent has it while it lasts. For rows it is recorded since 0.48, and nothing is said of the time before.</li>
+<li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(ENDS-3, docs/adr/3221-*)</span> Two connections of one person with the same app name are one AI in the timeline: the change log does not say which of them wrote.</li>
+<li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(RULES-1, docs/adr/3225-*)</span> The bell says that a rule was proposed, without its words, to who could see the goal then. The entry stays when the goal is limited later; what it leads to does not show the rule.</li>
+<li class="issue" data-sev="low"><strong class="sev">Low</strong> <span class="issue-id">(RULES-2, docs/adr/3225-*)</span> The audit log has the id of the page a rule was given for, without its title and without the words of the rule, also when an admin who reads the log may not open that page.</li>
 </ul>
 <h2 id="added-in-0472">Added in 0.47.2</h2>
 <ul>
@@ -1084,7 +1089,7 @@
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.47.2</span>
+    <span>Inkling v0.48.0</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>

@@ -394,7 +394,7 @@ All settings are passed as `-c` arguments by the `db` service in `compose.yaml` 
 Notes
 - `shared_buffers` and `shared_preload_libraries` need `docker compose up -d db` (container restart). The others can also be changed live with `ALTER SYSTEM` + `SELECT pg_reload_conf()`, but the compose arguments win at the next restart.
 - The container's page cache counts against `mem_limit`. Keep `effective_cache_size` at most `PG_MEM_LIMIT` minus `shared_buffers` (both columns above sit exactly there: `512m` − `128MB` = `384MB`, `2g` − `512MB` = `1536MB`), otherwise the planner assumes cache that the cgroup will evict.
-- If you use a `compose.override.yaml` that defines its own `command:` for `db`, it replaces this one entirely — merge the flags there.
+- If you use a `compose.override.yaml` that defines its own `command:` for `db`, it replaces this one entirely. Merge the flags there.
 
 ### Query statistics (opt-in)
 
@@ -480,7 +480,7 @@ Push diffs the live database against `schema.ts` and drops anything not declared
 | `slack/config.ts` | Slack settings per workspace for the notification consumer (ADR 1802) | 10,000 workspaces | 60 s; dropped when the settings are saved or removed |
 | `routes/forms.ts` | public form answers per form in the last hour (ADR 1822) | 5,000 forms, oldest forgotten first | sliding hour; lost on restart |
 
-No cache holds sessions, memberships or page visibility; those are read from the database on every request. The find_context cache holds answers, not rights: its key carries the workspace access version and the person's permission inputs, so a membership, lock, block or visibility change makes the next call search again. The only long-lived authorisation — an open collaboration socket — is revoked on member removal, a page becoming private, force delete and password change/session revocation (`liveConnections.ts`, ADR 0754).
+No cache holds sessions, memberships or page visibility; those are read from the database on every request. The find_context cache holds answers, not rights: its key carries the workspace access version and the person's permission inputs, so a membership, lock, block or visibility change makes the next call search again. The only long-lived authorisation, an open collaboration socket, is revoked on member removal, a page becoming private, force delete and password change/session revocation (`liveConnections.ts`, ADR 0754).
 
 ## 4. HTTP caching
 
@@ -503,8 +503,8 @@ dimensions can also be set on the screen, without a restart (section 23).
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `EMBEDDING_URL` | — | Base URL of an OpenAI-compatible API (`https://api.openai.com/v1`, Ollama `http://host:11434/v1`, text-embeddings-inference `http://tei:8080/v1`) or the full `…/embeddings` URL |
-| `EMBEDDING_MODEL` | — | Model name; stored with every vector, so changing it re-embeds everything |
+| `EMBEDDING_URL` | - | Base URL of an OpenAI-compatible API (`https://api.openai.com/v1`, Ollama `http://host:11434/v1`, text-embeddings-inference `http://tei:8080/v1`) or the full `…/embeddings` URL |
+| `EMBEDDING_MODEL` | - | Model name; stored with every vector, so changing it re-embeds everything |
 | `EMBEDDING_API_KEY` | none | Sent as `Authorization: Bearer …`; never logged or shown |
 | `EMBEDDING_DIMENSIONS` | model default | Sent as `dimensions` (models that can shorten vectors, e.g. text-embedding-3-*) |
 | `EMBEDDING_BATCH_SIZE` | 32 | Chunks per request (1–256) |
@@ -1102,28 +1102,28 @@ the number of people, and a demo server that strangers can sign up to. Setting u
 | `LOGIN_ID_MODE` | `email` or `username` | `email` | `username`: sign-up takes an ID and a nickname instead of an email address. An ID is 3–30 characters of `a-z 0-9 . _ -`, starting with a letter or digit, stored lower-cased in the email column; reserved names (admin, root, support, inkling and others) are refused | 400 `LOGIN_ID_INVALID`, 409 `LOGIN_ID_TAKEN` |
 | `SIGNUP_MAX_USERS` | whole number ≥ 1 | none | Accounts on the server in total (all `users` rows, admins included), counted again inside the sign-up transaction. The first admin made with the setup code is not refused | 403 `SIGNUP_FULL` |
 | `SIGNUP_PER_IP_PER_DAY` | whole number ≥ 1 | none | Sign-ups from one address (an IPv4 address or an IPv6 /56) in 24 hours. While it is set, one address also gets at most 10 "this email or ID is taken" answers in 24 hours (below) | 429 `SIGNUP_IP_LIMIT` |
-| `ACCOUNT_LIFETIME_DAYS` | whole number ≥ 1 | none | Accounts that sign up while it is set are deleted this many days after sign-up. Admins and accounts made before it was set never expire | — |
-| `ACCOUNT_LIFETIME_DRY_RUN` | `1` or `0` | `0` | `1`: the hourly job logs the accounts it would delete and deletes nothing | — |
+| `ACCOUNT_LIFETIME_DAYS` | whole number ≥ 1 | none | Accounts that sign up while it is set are deleted this many days after sign-up. Admins and accounts made before it was set never expire | - |
+| `ACCOUNT_LIFETIME_DRY_RUN` | `1` or `0` | `0` | `1`: the hourly job logs the accounts it would delete and deletes nothing | - |
 | `LIMIT_WORKSPACES_PER_USER` | whole number ≥ 1 | none | Workspaces a person owns: the one made at sign-up and deleted ones that can still be restored count | 403 `LIMIT_WORKSPACES` |
 | `LIMIT_MEMBERS_PER_WORKSPACE` | whole number ≥ 1 | none | Members of a workspace, owners included; page guests are not members and do not count | 403 `LIMIT_MEMBERS` |
 | `LIMIT_PAGES_PER_WORKSPACE` | whole number ≥ 1 | none | Pages of a workspace: documents, database rows, folders and canvases, the trash included | 403 `LIMIT_PAGES` |
 | `LIMIT_FILE_MB` | number > 0, at most 25 (decimals allowed) | none (25 MB) | Size of one uploaded file. Connections and tokens get `min(AGENT_UPLOAD_MAX_MB, LIMIT_FILE_MB)` | 413 `LIMIT_FILE` |
 | `LIMIT_WORKSPACE_STORAGE_MB` | number > 0 (decimals allowed) | none | Storage of a workspace (below). One page body may hold at most a quarter of it | 413 `LIMIT_STORAGE` |
-| `LIMIT_VERSIONS_PER_PAGE` | whole number 1–50 | none (50) | Versions kept per page. It can only lower the budget of 50; the shares that AI steps may take shrink with it (40 % per connection, 60 % for all connections) | — |
+| `LIMIT_VERSIONS_PER_PAGE` | whole number 1–50 | none (50) | Versions kept per page. It can only lower the budget of 50; the shares that AI steps may take shrink with it (40 % per connection, 60 % for all connections) | - |
 | `DISABLED_FEATURES` | comma-separated names | empty | Features turned off on the whole server (below) | 404 `FEATURE_DISABLED` |
-| `WORKSPACE_RESTORE_DAYS` | whole number ≥ 1 | `30` | Days an owner can restore a deleted workspace; housekeeping deletes it for good after that | — |
+| `WORKSPACE_RESTORE_DAYS` | whole number ≥ 1 | `30` | Days an owner can restore a deleted workspace; housekeeping deletes it for good after that | - |
 | `LEGAL_DIR` | path of a folder | none | Terms, privacy policy and sign-up consent (below) | 400 `CONSENT_REQUIRED` at sign-up, 403 `CONSENT_REQUIRED` on other requests |
-| `INSTANCE_LABEL` | up to 20 characters, no control characters | none | A label every screen shows, for example `Demo` | — |
+| `INSTANCE_LABEL` | up to 20 characters, no control characters | none | A label every screen shows, for example `Demo` | - |
 | `LIMIT_TRASH_DAYS` | whole number ≥ 7 | none | Upper bound of page trash retention: pages stay in the trash min(the workspace's "Keep trash for", this value) days, and MCP `list_trash` gives the same date. The stored workspace value is not rewritten; Workspace settings show the bound and do not take a larger value | 400 `LIMIT_TRASH_DAYS` when a workspace asks for more |
-| `INSTANCE_NOTICE` | up to 500 characters of plain text (not HTML); line breaks allowed | none | An operator notice under the title of the sign-in, sign-up, consent and setup-waiting screens and as a strip above every app screen, which nobody can close. Shown as text, without links. For servers that send no mail: changes, interruptions, incidents | — |
-| `INSTANCE_CONTACT` | an email address (`you@example.org` or `mailto:you@example.org`) or an `https://` URL; at most 300 characters, no spaces | none | A "Contact" link to the operator after the terms links under the sign-in, sign-up and consent screens, at the foot of the sidebar and in Settings › About. An address opens the mail app (`mailto:`), a URL opens in a new tab. Shown even without `LEGAL_DIR` | — |
+| `INSTANCE_NOTICE` | up to 500 characters of plain text (not HTML); line breaks allowed | none | An operator notice under the title of the sign-in, sign-up, consent and setup-waiting screens and as a strip above every app screen, which nobody can close. Shown as text, without links. For servers that send no mail: changes, interruptions, incidents | - |
+| `INSTANCE_CONTACT` | an email address (`you@example.org` or `mailto:you@example.org`) or an `https://` URL; at most 300 characters, no spaces | none | A "Contact" link to the operator after the terms links under the sign-in, sign-up and consent screens, at the foot of the sidebar and in Settings › About. An address opens the mail app (`mailto:`), a URL opens in a new tab. Shown even without `LEGAL_DIR` | - |
 | `SIGNUP_PER_HOUR` | whole number ≥ 1 | none | Accounts the whole server makes in one hour, counted again under one lock inside the sign-up transaction. The setup-code sign-up does not count and is not refused | 429 `SIGNUP_RATE_LIMIT` |
-| `OAUTH_UNUSED_CLIENT_HOURS` | whole number ≥ 1 | none | Self-registered OAuth clients that were never used are deleted by the hourly housekeeping this many hours after registering (below) | — |
+| `OAUTH_UNUSED_CLIENT_HOURS` | whole number ≥ 1 | none | Self-registered OAuth clients that were never used are deleted by the hourly housekeeping this many hours after registering (below) | - |
 | `OAUTH_UNUSED_CLIENT_MAX` | whole number ≥ 1 | none | Most never-used self-registered OAuth clients kept: a new registration first deletes the oldest, never one younger than 15 minutes (below) | 503 `temporarily_unavailable` on `/oauth/register` when only younger ones are left |
 | `LIMIT_WORKSPACES_TOTAL` | whole number ≥ 1 | none | Workspaces on the whole server, deleted ones that can still be restored included, counted under one server-wide lock. Sign-up makes a personal workspace, so it is refused at the limit too (the setup code is not) | 403 `LIMIT_WORKSPACES_TOTAL`; 403 `SIGNUP_FULL` at sign-up |
 | `LIMIT_INSTANCE_STORAGE_MB` | number > 0 (decimals allowed) | none | Storage fuse of the whole server: the database size plus the files under the data folder, measured at most once a minute. At it the server only reads, signs in, exports and deletes (below) | 503 `INSTANCE_FULL`; 503 `temporarily_unavailable` on `/oauth/register` |
 | `TRIAL_ACCOUNTS` | `1` or `0` | off | "Try without an account" on the sign-in and sign-up screens: one click makes a trial account, its workspace and the sample page (0.23, below) | 404 `TRIAL_OFF` |
-| `TRIAL_LIFETIME_HOURS` | whole number 1–168 | 24 | Hours a trial account lives; then it is deleted whatever `ACCOUNT_LIFETIME_DAYS` says | — |
+| `TRIAL_LIFETIME_HOURS` | whole number 1–168 | 24 | Hours a trial account lives; then it is deleted whatever `ACCOUNT_LIFETIME_DAYS` says | - |
 | `TRIAL_MAX_ACCOUNTS` | whole number ≥ 1 | 30 | Trial accounts at once, expired ones not yet deleted included, counted again under a lock. They do not count toward `SIGNUP_MAX_USERS` | 403 `TRIAL_FULL` |
 | `TRIAL_PER_IP_PER_DAY` | whole number ≥ 1 | 3 | Trial accounts one address (IPv4, or the IPv6 /56) makes in 24 hours, apart from `SIGNUP_PER_IP_PER_DAY`. `SIGNUP_PER_HOUR` applies to trial accounts on a count of their own | 429 `SIGNUP_IP_LIMIT` |
 
@@ -1169,8 +1169,8 @@ hides the menus of a feature that is off.
 | `public-forms` | Turning on and reading a form link, the public form and its answers | Removing a form link |
 | `webhooks` | Listing, adding, changing, testing webhooks, their secret and deliveries; nothing is sent (queued deliveries wait) | Deleting a webhook |
 | `slack` | Slack settings, test, the link flow, `/inkling` commands and events; nothing is posted | Removing the Slack settings and links |
-| `link-preview` | Link preview cards (`GET /api/link-preview`) | — |
-| `web-clipper` | Saving from the web (`POST /api/clip`) and its lookup | — |
+| `link-preview` | Link preview cards (`GET /api/link-preview`) | - |
+| `web-clipper` | Saving from the web (`POST /api/clip`) and its lookup | - |
 | `ical` | The iCal feed URL in Settings, and `/ical/:file` answers 404 | Revoking the feed |
 | `notion-import` | An import that asks for Notion is refused; a zip that looks like a Notion export is imported as plain Markdown | Markdown, zip and folder imports |
 | `web-push` | Subscribing, push settings, test, and sending (queued pushes wait) | Unsubscribing a device |

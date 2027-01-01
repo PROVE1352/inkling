@@ -1,9 +1,9 @@
 # Plugins (API v0, experimental)
 
-Inkling can run small third-party plugins that add **command palette entries** and **custom
-blocks**, read or (with confirmation) write pages, and keep a little per-user data. Security comes
-first: every plugin runs in a sandboxed iframe with an opaque origin, no network access and no
-access to the app's cookies, DOM or storage. Only the server operator can install plugins. 한국어: [PLUGINS.ko.md](PLUGINS.ko.md).
+Inkling can run small third-party plugins. A plugin can add **command palette entries** and **custom
+blocks**, read pages, write them after the user confirms, and store a small amount of data per user. Security comes
+first: every plugin runs in a sandboxed iframe with an opaque origin. It has no network access and cannot touch the
+app's cookies, DOM or storage. Only the server operator can install plugins. 한국어: [PLUGINS.ko.md](PLUGINS.ko.md).
 
 > Status: **experimental**. Enable with `EXPERIMENTAL_FEATURES=plugins`. With the flag off, no
 > plugin route is registered and no plugin UI is shown; plugin blocks already in documents render
@@ -22,20 +22,20 @@ access to the app's cookies, DOM or storage. Only the server operator can instal
 
 ## Non-goals: Obsidian compatibility
 
-Inkling's plugin API does **not** try to run Obsidian plugins, and is not designed to grow into
-that. The reasons are structural, not a matter of effort:
+Inkling's plugin API does **not** aim to run Obsidian plugins, and there is no plan to extend it in that
+direction. The reason is structural, not the amount of work:
 
 1. **Different editor and storage model.** Obsidian plugins manipulate a CodeMirror editor and a
    folder of Markdown files (`app.vault`, `app.workspace`, `MarkdownView`…). Inkling documents are
-   Yjs CRDTs rendered by BlockNote/ProseMirror and shared live between users; "the file" does not
-   exist and most Obsidian APIs have no meaningful equivalent.
+   Yjs CRDTs rendered by BlockNote/ProseMirror and shared live between users; there are no files,
+   and most Obsidian APIs have no equivalent.
 2. **Electron/Node dependence.** Obsidian plugins run with full Node.js and Electron privileges
    (filesystem, child processes, arbitrary network). A web app that serves many users cannot hand
    that to third-party code, and a browser cannot provide it anyway.
 3. **Multi-user security.** Obsidian's model is "one user, one machine, trust what you install".
    An Inkling server is shared: a plugin runs in *every* user's browser, against data with
-   per-user visibility (private sections, workspace membership). That demands sandboxing,
-   explicit permissions and administrator approval — the opposite of Obsidian's open model.
+   per-user visibility (private sections, workspace membership). That requires sandboxing,
+   explicit permissions and administrator approval, which is the opposite of Obsidian's open model.
 
 ## Installing a plugin (operators)
 
@@ -60,13 +60,13 @@ Plugins are installed **only by the server operator**; there is no upload or in-
 
 Approval is pinned to a SHA-256 of `manifest.json` + the entry bundle. If either file changes on
 disk (an update, or tampering), the plugin immediately stops being served or listed and shows
-**Changed — needs re-approval** until an administrator approves the new content. **Disable** turns
+**Changed, needs re-approval** until an administrator approves the new content. **Disable** turns
 a plugin off; **Forget & delete data** removes the approval and every user's stored data for it.
 
 Example plugins live in [`examples/plugins/`](../examples/plugins): `word-stats` (command + notice
 + storage) and `progress-bar` (two custom blocks). The deliberately malicious test plugin
 `security-probe` lives with the server tests in
-[`apps/server/src/plugins/fixtures/`](../apps/server/src/plugins/fixtures) — never enable it on a
+[`apps/server/src/plugins/fixtures/`](../apps/server/src/plugins/fixtures); never enable it on a
 real server.
 
 ## Writing a plugin
@@ -213,7 +213,7 @@ The sandbox decides *what that code can touch*: nothing but one MessagePort. The
 decides *which data* the user may see (the same visibility/membership checks as the rest of the
 app), and independently re-checks that the plugin is active and holds the permission.
 
-1. **Isolation.** `<iframe sandbox="allow-scripts">` — never `allow-same-origin`, so the frame has
+1. **Isolation.** `<iframe sandbox="allow-scripts">`, never `allow-same-origin`, so the frame has
    an opaque origin: no cookies, no Web Storage, no access to `window.parent`'s DOM. The frame
    document is served with its own CSP that repeats `sandbox allow-scripts` (so it is opaque even
    when opened as a top-level page), `default-src 'none'`, `script-src 'nonce-…'` (fresh nonce

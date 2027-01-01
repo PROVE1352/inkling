@@ -1,15 +1,15 @@
 # Inkling 배포 안내 (리눅스 서버)
 
-모든 이미지는 멀티 아키텍처(x86-64와 ARM64)로 나옵니다. 그래서 ARM 클라우드 VM(예를 들면 무료 등급 Ampere 인스턴스)에서도, 보통의 x86 서버에서도 같은 설정으로 돌아갑니다. English: [DEPLOY.md](DEPLOY.md).
+모든 이미지는 멀티 아키텍처(x86-64, ARM64)로 제공됩니다. 따라서 ARM 클라우드 VM(예: 무료 등급 Ampere 인스턴스)이나 일반 x86 서버 모두 같은 설정으로 실행할 수 있습니다. English: [DEPLOY.md](DEPLOY.md).
 
-> **짧은 길:** Docker가 있는 서버에서 `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash`를 실행하면 이 문서의 2, 3-B, 4절을 대신 해 주고 도메인만 묻습니다. 그 뒤 5절은 `inkling update`가 합니다([docs/OPERATIONS.ko.md](../docs/OPERATIONS.ko.md#22-the-one-line-install-and-the-inkling-command-045)). 이 문서는 Git으로 받아 쓰는 방법이고, 소스로 빌드하거나 이미 있는 프록시나 내 compose 파일을 쓰실 때 필요합니다. 3-C부터 3-J까지의 설정은 어느 쪽이든 `.env`에서 똑같이 합니다.
+> **빠른 설치:** Docker가 설치된 서버에서 `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash`를 실행하면 이 문서의 2, 3-B, 4절을 자동으로 처리하고 도메인만 입력받습니다. 이후 5절의 업데이트는 `inkling update`로 처리합니다([docs/OPERATIONS.ko.md](../docs/OPERATIONS.ko.md#22-the-one-line-install-and-the-inkling-command-045)). 이 문서는 Git 저장소를 직접 내려받아 배포하는 방법을 다루며, 소스에서 빌드하거나 기존 프록시·직접 작성한 compose 파일을 사용할 때 필요합니다. 3-C부터 3-J까지의 설정은 어느 방식으로 설치하든 `.env`에서 동일하게 진행합니다.
 
-> **내 컴퓨터에서 써 보기만 하실 건가요?** 같은 한 줄을 내 컴퓨터에서 실행해도 됩니다. 저장소를 받아 쓰신다면 `git clone <repo-url> && cd inkling && ./deploy/local.sh`를 실행하면 스크립트가 비밀값을 만들어 `.env`를 쓰고, 127.0.0.1에 묶인 빈 포트로 스택을 띄운 뒤 첫 관리자 계정을 만드는 한 번용 링크를 보여 줍니다(맨 끝의 "로컬 체험" 참고). 이 문서의 나머지는 다른 사람들이 접속하는 서버를 위한 내용입니다.
+> **내 컴퓨터에서 체험만 해 보실 건가요?** 위 한 줄 설치 명령을 로컬 컴퓨터에서 실행해도 됩니다. 저장소를 직접 내려받는다면 `git clone <repo-url> && cd inkling && ./deploy/local.sh`를 실행하세요. 스크립트가 비밀 값을 생성해 `.env`를 작성하고, 127.0.0.1에 바인딩된 빈 포트로 스택을 띄운 뒤 첫 관리자 계정을 만드는 일회용 링크를 출력합니다(맨 끝의 "로컬 체험" 참고). 이 문서의 나머지 내용은 외부 사용자가 접속하는 서버 기준입니다.
 
 <a id="1-prepare-the-server-ubuntu-2204"></a>
 ## 1. 서버 준비 (Ubuntu 22.04)
 
-Docker를 설치하고 지금 사용자를 `docker` 그룹에 넣습니다. 그룹은 다시 로그인해야 적용됩니다. 그다음 방화벽이나 보안 목록에서 80, 443 포트로 들어오는 연결을 열어 주세요. OCI라면 콘솔의 Security List에서도 열어야 합니다.
+Docker를 설치하고 현재 사용자를 `docker` 그룹에 추가합니다. 그룹 변경은 다시 로그인해야 적용됩니다. 그다음 방화벽이나 보안 규칙에서 80, 443 인바운드 포트를 열어 주세요. OCI를 사용한다면 콘솔의 Security List에서도 열어야 합니다.
 
 ```bash
 # Install Docker
@@ -22,7 +22,7 @@ sudo usermod -aG docker $USER   # log in again afterwards
 <a id="2-code--environment"></a>
 ## 2. 코드와 환경 설정
 
-저장소를 `/opt/inkling`에 받고 `.env.example`을 `.env`로 복사합니다. `.env`에서는 `POSTGRES_PASSWORD`를 강한 값으로 바꿔 주세요. 이 비밀번호는 Docker 네트워크 안에서 쓰입니다. `INKLING_DATA_NAME=inkling`은 그대로 둡니다. 이 값이 compose 프로젝트와 볼륨, 데이터베이스의 이름이 됩니다.
+저장소를 `/opt/inkling`에 클론하고 `.env.example`을 `.env`로 복사합니다. `.env`에서 `POSTGRES_PASSWORD`를 안전한 값으로 바꿔 주세요. 이 비밀번호는 Docker 네트워크 내부에서 사용됩니다. `INKLING_DATA_NAME=inkling`은 그대로 둡니다. 이 값이 compose 프로젝트, 볼륨, 데이터베이스 이름으로 쓰입니다.
 
 ```bash
 git clone <repo-url> /opt/inkling && cd /opt/inkling
@@ -31,7 +31,7 @@ cp .env.example .env
 # Leave INKLING_DATA_NAME=inkling as it is (the compose project, volume and database names)
 ```
 
-저장소는 `compose.yaml`, Caddy 오버레이, `deploy/*.sh` 스크립트 때문에 여전히 받아 두어야 합니다. 앱 자체는 미리 빌드된 이미지 `ghcr.io/prove1352/inkling`(linux/amd64, linux/arm64)으로 받아 오기 때문에 서버에서 빌드를 돌릴 일은 없습니다. 빌드에는 메모리가 1 GB 넘게 듭니다.
+저장소는 `compose.yaml`, Caddy 오버레이, `deploy/*.sh` 스크립트 때문에 여전히 필요합니다. 앱 자체는 미리 빌드된 이미지 `ghcr.io/prove1352/inkling`(linux/amd64, linux/arm64)을 내려받으므로 서버에서 직접 빌드할 필요가 없습니다. 빌드에는 메모리가 1 GB 이상 듭니다.
 
 <a id="image-or-source-build"></a>
 ### 이미지로 받기와 소스에서 빌드하기
@@ -42,7 +42,7 @@ cp .env.example .env
 | 버전 | `.env`의 `INKLING_VERSION`. 릴리스를 `X.Y.Z`(그 버전 그대로)나 `X.Y`(그 안의 최신 패치)로 적거나, 비워 둡니다(= `latest`) | 지금 체크아웃한 코드 |
 | 이미지 이름 | `ghcr.io/prove1352/inkling:<version>` | `inkling:local`(받아 오지 않음) |
 
-`compose.yaml`은 배포된 이미지 이름을 적어 두면서 `build: .`**도** 그대로 갖고 있습니다. 그래서 `docker compose up -d --build`를 하면 예전과 똑같이 소스에서 빌드합니다. 다만 빌드 결과에 배포된 이미지 이름이 붙기 때문에, 나중에 `docker compose pull`을 하면 릴리스 이미지로 바뀌어 버립니다. 로컬에 이미지가 없거나 pull이 실패하면(예를 들어 오프라인일 때) `up`은 빌드로 넘어갑니다. 포크, 로컬 패치, 아직 릴리스하지 않은 `main`처럼 일부러 소스로 배포하신다면 둘이 섞이지 않도록 `compose.build.yaml`을 쓰세요. HTTPS를 쓸 때는 이 파일을 맨 뒤에 둡니다(`-f compose.yaml -f deploy/compose.caddy.yaml -f compose.build.yaml`). 이미 `compose.override.yaml`(`-f`를 주지 않으면 저절로 읽힙니다)을 쓰고 계시면 대신 그 파일의 `app:` 아래에 다음 두 줄을 넣으세요.
+`compose.yaml`에는 배포된 이미지 이름과 함께 `build: .`**도** 남아 있습니다. 따라서 `docker compose up -d --build`를 실행하면 예전과 마찬가지로 소스에서 빌드합니다. 다만 빌드 결과에 배포된 이미지 이름이 붙으므로, 나중에 `docker compose pull`을 실행하면 릴리스 이미지로 덮어씌워집니다. 로컬에 이미지가 없거나 pull이 실패하면(예: 오프라인 환경) `up`은 자동으로 빌드로 전환됩니다. 포크, 로컬 패치, 미릴리스 `main`처럼 의도적으로 소스 배포를 한다면 이미지가 섞이지 않도록 `compose.build.yaml`을 사용하세요. HTTPS를 함께 쓸 때는 이 파일을 맨 뒤에 둡니다(`-f compose.yaml -f deploy/compose.caddy.yaml -f compose.build.yaml`). 이미 `compose.override.yaml`(`-f` 옵션을 주지 않으면 자동으로 읽힙니다)을 사용 중이라면 대신 그 파일의 `app:` 아래에 다음 두 줄을 추가하세요.
 
 ```yaml
 services:
@@ -54,8 +54,8 @@ services:
 <a id="language-and-time-zone"></a>
 ### 언어와 시간대
 
-- `DEFAULT_LOCALE`(`en` | `ko`, 기본값 `en`): 언어를 고르지 않은 사용자에게 가는 메일과 기본 템플릿의 언어이고, 브라우저 언어를 적용하기 전 웹 화면의 기본값입니다. 사용자는 각자 설정 › 모양 › 언어(`Settings › Appearance › Language`)에서 자기 언어를 고릅니다.
-- `TZ`(컨테이너 시간대, 기본값 `UTC`): 마감일, 데일리 노트, 알림에서 "오늘"이 언제인지를 정하고, 메일에 찍히는 시각도 이 시간대를 따릅니다.
+- `DEFAULT_LOCALE`(`en` | `ko`, 기본값 `en`): 언어를 지정하지 않은 사용자에게 발송되는 메일과 기본 템플릿의 언어이며, 브라우저 언어를 적용하기 전 웹 화면의 기본값입니다. 사용자는 각자 설정 › 모양 › 언어(`Settings › Appearance › Language`)에서 원하는 언어를 선택할 수 있습니다.
+- `TZ`(컨테이너 시간대, 기본값 `UTC`): 마감일, 데일리 노트, 알림에서 "오늘"의 기준이 되며, 메일에 표시되는 시각도 이 시간대를 따릅니다.
 
 한국에서 운영하신다면 `.env`에 이렇게 넣으세요.
 
@@ -71,7 +71,7 @@ TZ=Asia/Seoul
 docker compose up -d     # → http://<server-ip>:3000
 ```
 
-> **로컬이 아닌 호스트(인터넷에 열린 서버)에서는 3-B의 Caddy 오버레이가 꼭 필요합니다.** 기본 `compose.yaml`만 띄우면 앱이 3000 포트에서 암호화되지 않은 HTTP로 열립니다(DB 포트는 루프백에만 묶입니다). 그러니 로컬이나 내부 테스트에만 쓰세요. 공개 서버는 반드시 Caddy(HTTPS) 뒤에 두어야 합니다. 그래야 Secure 쿠키가 켜지고 앱과 DB 포트가 밖에서 보이지 않습니다.
+> **로컬이 아닌 호스트(인터넷에 공개된 서버)에서는 3-B의 Caddy 오버레이가 반드시 필요합니다.** 기본 `compose.yaml`만 실행하면 앱이 3000 포트에서 암호화되지 않은 HTTP로 열립니다(DB 포트는 루프백에만 바인딩됩니다). 따라서 로컬이나 내부 테스트 전용으로만 사용하세요. 공개 서버는 반드시 Caddy(HTTPS) 뒤에 두어야 Secure 쿠키가 활성화되고 앱과 DB 포트가 외부에 노출되지 않습니다.
 
 <a id="3-b-domain--https-recommended--pwa-install-and-the-clipboard-api-need-it-too"></a>
 ## 3-B. 도메인 + HTTPS (권장, PWA 설치와 클립보드 API에도 필요)
@@ -86,28 +86,28 @@ docker compose up -d     # → http://<server-ip>:3000
    ```bash
    docker compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
    ```
-3. Caddy가 인증서를 자동으로 받아 오고, `https://<domain>`으로 열립니다. 쿠키도 자동으로 Secure 모드(COOKIE_SECURE=1)로 바뀝니다.
+3. Caddy가 인증서를 자동으로 발급받아 `https://<domain>`으로 연결되며, 쿠키도 자동으로 Secure 모드(`COOKIE_SECURE=1`)로 전환됩니다.
 
 <a id="3-c-accounts--issuing-signup-keys"></a>
 ## 3-C. 계정과 가입 키 발급
 
-Inkling 계정은 **가입 키**가 있어야만 만들 수 있습니다(위임 로그인을 켜 두었다면 외부 계정으로도 들어올 수 있습니다. 3-D 참고). `NODE_ENV=production`(compose 기본값)에서는 `SIGNUP_REQUIRE_KEY`가 비어 있어도 가입 키가 필요합니다. 키 없이 누구나 가입하게 하려면 `.env`에 `SIGNUP_REQUIRE_KEY=0`을 직접 적어야 합니다.
+Inkling 계정은 **가입 키**가 있어야만 만들 수 있습니다(위임 로그인을 켜 두었다면 외부 계정으로도 로그인할 수 있습니다. 3-D 참고). `NODE_ENV=production`(compose 기본값)에서는 `SIGNUP_REQUIRE_KEY`가 비어 있어도 가입 키가 필요합니다. 키 없이 누구나 가입하게 하려면 `.env`에 `SIGNUP_REQUIRE_KEY=0`을 명시해야 합니다.
 
-**첫 관리자.** 데이터베이스에 계정이 하나도 없는 동안에는 서버가 시작할 때마다 한 번만 쓰는 설정 링크를 로그에 찍습니다(0.17, docs/adr/2160-*).
+**첫 관리자.** 데이터베이스에 계정이 하나도 없는 동안에는 서버가 시작할 때마다 일회용 설정 링크를 로그에 출력합니다(0.17, docs/adr/2160-*).
 
 ```bash
 docker compose logs app | grep setup     # → https://notes.example.com/setup?code=XXXX-XXXX-…
 ```
 
-이 링크를 연 사람이 첫 계정을 만들고, 그 계정이 관리자가 됩니다. 코드는 서버 메모리에만 있고 한 번만 쓸 수 있습니다. 어떤 방법으로든 계정이 하나라도 생기면 바로 쓸 수 없게 되고, 계정이 없는 채로 다시 시작하면 새 링크가 찍힙니다. "localhost에서 온 요청이면 허용"하는 방식이 아닙니다. 프록시 뒤에서는 모든 요청이 로컬에서 온 것처럼 보이기 때문입니다. 서버 로그를 읽을 수 있는 사람이라면 이미 서버를 운영할 수 있는 사람이므로, 이 링크가 증명하는 것은 `signup-key.sh`로 만든 키(psql INSERT)와 같습니다. 컨테이너 로그를 다른 사람도 읽는 곳으로 보내고 있다면 처음 띄운 직후에 첫 계정을 만들거나, 링크 대신 키를 쓰세요. 이 키로 가장 먼저 가입한 사람이 관리자가 됩니다.
+이 링크를 연 사람이 첫 계정을 만들며 자동으로 관리자가 됩니다. 코드는 서버 메모리에만 보관되고 한 번만 사용할 수 있습니다. 어떤 경로로든 계정이 하나라도 생기면 즉시 무효화되며, 계정이 없는 상태로 서버를 재시작하면 새 링크가 출력됩니다. "localhost에서 온 요청이면 허용"하는 방식은 쓰지 않습니다. 프록시 뒤에서는 모든 요청이 로컬에서 온 것처럼 보이기 때문입니다. 서버 로그를 읽을 수 있는 사람이라면 이미 서버 운영 권한이 있으므로, 이 링크가 증명하는 권한 수준은 `signup-key.sh`로 발급한 키(`psql INSERT`)와 같습니다. 컨테이너 로그를 다른 사람도 볼 수 있는 곳으로 수집하고 있다면 처음 띄운 직후 바로 첫 계정을 만들거나, 링크 대신 가입 키를 사용하세요. 이 키로 가장 먼저 가입한 사람이 관리자가 됩니다.
 
 ```bash
 ./deploy/signup-key.sh new "me"     # the first person to sign up with this key becomes admin
 ```
 
-관리자가 한 명도 없는 동안에는 처음 가입하거나 로그인한 사람이 자동으로 관리자가 됩니다(새로 설치한 서버를 위한 처리입니다). 그다음부터는 관리자들이 관리자 화면에서 서로 관리자 역할을 주고 뺍니다. 마지막 남은 관리자는 강등하거나 탈퇴시킬 수 없습니다.
+관리자가 한 명도 없는 상태에서는 처음 가입하거나 로그인한 사람이 자동으로 관리자가 됩니다(신규 설치 서버용 처리). 이후에는 관리자들이 관리자 화면에서 서로 관리자 권한을 부여하거나 회수합니다. 마지막 남은 관리자는 강등하거나 탈퇴시킬 수 없습니다.
 
-**웹 관리자 페이지(권장).** 관리자 계정으로 로그인하면 사이드바에 관리자(`Admin`)가 나타납니다(`/w/<workspace>/admin`, 처리하지 않은 비밀번호 재설정 요청이 있으면 숫자 배지가 붙습니다). 여기서 키를 발급하고 회수하고(초대 메일 포함), 사용자를 관리하고(비밀번호 재설정, 이메일 인증, 관리자 역할, 강제 탈퇴), 비밀번호 재설정 요청을 처리하고, 차단된 IP를 관리합니다. 목록은 최신 5개씩 보여 주고 검색할 수 있습니다.
+**웹 관리자 페이지(권장).** 관리자 계정으로 로그인하면 사이드바에 **관리자**(`Admin`) 메뉴가 나타납니다(`/w/<workspace>/admin`, 미처리 비밀번호 재설정 요청이 있으면 숫자 배지가 표시됩니다). 여기서 가입 키 발급·회수(초대 메일 포함), 사용자 관리(비밀번호 재설정, 이메일 인증, 관리자 권한, 강제 탈퇴), 비밀번호 재설정 요청 처리, 차단된 IP 관리를 할 수 있습니다. 목록은 최신 5개씩 표시되며 검색을 지원합니다.
 
 SQL로 바로 관리자를 지정해야 할 때는 이렇게 합니다.
 
@@ -116,7 +116,7 @@ docker compose exec -T db psql \
   -c "UPDATE users SET is_admin=true WHERE email='someone@example.com'"
 ```
 
-**CLI(비상용).** 웹 화면이 죽었거나 관리자 계정이 잠겼을 때 씁니다. `new "friend A"`는 한 번만 쓸 수 있고 만료되지 않는 키를, `new "study" 5 30`은 5번 쓸 수 있고 30일 뒤 만료되는 키를 만듭니다. `list`는 발급한 키를 보여 주고, `revoke <KEY>`는 키를 지웁니다(이미 만든 계정은 남습니다). `reset-password.sh`는 임시 비밀번호를 발급하고 그 계정의 로그인을 모두 끊습니다.
+**CLI(비상용).** 웹 화면에 접속할 수 없거나 관리자 계정이 잠겼을 때 사용합니다. `new "friend A"`는 만료 없는 1회용 키를, `new "study" 5 30`은 5회 사용 가능하고 30일 뒤 만료되는 키를 생성합니다. `list`는 발급된 키 목록을 보여 주며, `revoke <KEY>`는 키를 삭제합니다(이미 생성된 계정은 유지됩니다). `reset-password.sh`는 임시 비밀번호를 발급하고 해당 계정의 모든 세션을 끊습니다.
 
 ```bash
 ./deploy/signup-key.sh new "friend A"     # single use, never expires
@@ -131,9 +131,9 @@ docker compose exec -T db psql \
 **비밀번호를 잊었을 때.**
 
 - 로그인 화면에서 '비밀번호를 잊었나요?'(`Forgot your password?`)를 누르면 `/reset`으로 갑니다.
-  - *코드가 있어요*(`I have a code`): 이메일, 코드, 새 비밀번호를 넣습니다. 코드는 관리자가 발급한 한 번용 재설정 코드(24시간 유효)이거나, 그 사람이 가입할 때 쓴 **한 사람용(1회) 가입 키**입니다. 여러 사람이 같이 쓴 가입 키로는 재설정할 수 없습니다. 가입 키는 가입 후 30일까지 되고, 메일이 켜진 서버에서 이메일을 인증하면 그때부터 안 됩니다. 하나뿐인 관리자의 키는 메일이 켜져 있어도 기한 없이 됩니다. 다른 사람이 봤을 수 있는 키라면 관리자 화면에서 회수하세요(docs/adr/2840-*).
-  - 재설정, 임시 비밀번호, `reset-password.sh`는 연결된 로그인 서비스(3-G)도 끊습니다. 본인이 설정 › 계정에서 다시 연결하면 됩니다(docs/adr/2845-*).
-  - *코드가 없어요*(`I don't have a code`): 관리자에게 재설정 요청을 보냅니다(메모를 붙일 수 있습니다). 계정 이메일이 인증되어 있고 메일이 켜져 있으면 관리자를 거치지 않고 재설정 메일이 자동으로 나갑니다. 계정이 있든 없든 응답은 똑같습니다.
+  - *코드가 있어요*(`I have a code`): 이메일, 코드, 새 비밀번호를 입력합니다. 코드는 관리자가 발급한 일회용 재설정 코드(24시간 유효)이거나, 가입 시 사용한 **1회용 가입 키**입니다. 여러 사람이 함께 쓴 가입 키로는 재설정할 수 없습니다. 가입 키는 가입 후 30일까지 사용할 수 있으며, 메일이 설정된 서버에서 이메일을 인증하면 그때부터 사용할 수 없습니다. 유일한 관리자의 키는 메일이 설정되어 있어도 기한 없이 사용할 수 있습니다. 다른 사람이 봤을 수 있는 키라면 관리자 화면에서 회수하세요(docs/adr/2840-*).
+  - 재설정, 임시 비밀번호, `reset-password.sh`는 연결된 로그인 서비스(3-G)도 해제합니다. 본인이 설정 › 계정에서 다시 연결하면 됩니다(docs/adr/2845-*).
+  - *코드가 없어요*(`I don't have a code`): 관리자에게 재설정 요청을 보냅니다(메모 첨부 가능). 이메일 인증이 완료된 계정이고 메일이 설정되어 있으면 관리자를 거치지 않고 재설정 메일이 자동으로 발송됩니다. 계정 존재 여부와 관계없이 응답은 동일합니다.
 - 관리자: 요청 행이나 사용자 행에서 '재설정 코드'(`Reset code`)나 '임시 비밀번호'(`Temporary password`)를 발급하면 화면에 한 번만 보여 줍니다(복사하거나 메일로 보냅니다). 어느 쪽이든 그 사람의 기존 로그인은 모두 끊깁니다. DB에는 재설정 코드의 해시만 저장됩니다.
 - 사용자 본인: 설정 › 계정(`Settings › Account`)에서 지금 비밀번호를 넣고 바꿉니다(다른 기기는 로그아웃되고 지금 쓰는 기기는 그대로입니다).
 - 위임 로그인 계정은 비밀번호가 외부 인증 서버에 있으므로 위 내용이 모두 해당되지 않습니다.
@@ -153,7 +153,7 @@ docker compose exec -T db psql \
 
 `DELEGATED_EMAIL_DOMAIN`은 처음 정한 값을 그대로 두세요. 바꾸면 기존 위임 계정과 짝이 맞지 않아서 같은 사람에게 계정이 새로 생깁니다. 위임 로그인을 켜면 가입 키 요구도 자동으로 켜집니다.
 
-**외부 인증 서버가 지켜야 할 약속:**
+**외부 인증 서버 인터페이스:**
 
 ```
 POST <DELEGATED_AUTH_URL>/api/auth/login
@@ -174,7 +174,7 @@ Content-Type: application/json
 
 `SMTP_HOST`와 `MAIL_FROM`을 설정하면 켜집니다(그 밖에 `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, 링크에 넣을 주소 `APP_URL`이 있습니다). 꺼져 있으면 관련 버튼이 숨겨지고, 복사해서 붙여 넣는 방법만 남습니다.
 
-0.47부터는 **관리자 › 서버 설정**에서도 됩니다. 시험 메일을 받아 그 안의 버튼을 누르면 켤 수 있고, 서버를 다시 시작하지 않아도 됩니다([OPERATIONS.ko.md 23절](../docs/OPERATIONS.ko.md#23-server-settings-on-the-screen-047)). `.env`에 값이 있으면 그 값을 씁니다.
+0.47부터는 **관리자 › 서버 설정**에서도 설정할 수 있습니다. 시험 메일을 받아 그 안의 버튼을 누르면 활성화되며, 서버를 재시작할 필요가 없습니다([OPERATIONS.ko.md 23절](../docs/OPERATIONS.ko.md#23-server-settings-on-the-screen-047)). `.env`에 값이 있으면 `.env` 값이 우선합니다.
 
 - 관리자: 재설정 코드, 임시 비밀번호, 가입 키(초대)에 '이메일로 보내기'(`Send by email`)가 생깁니다. 받는 사람은 기본으로 그 사용자의 이메일이고 바꿀 수 있습니다(위임 계정처럼 가짜 도메인이면 비어 있습니다).
 - 메일 속 링크는 `/reset?email=&code=`, `/register?key=`, `/verify?token=`입니다. 링크를 열면 화면에 값이 미리 채워져 있습니다.
@@ -183,9 +183,9 @@ Content-Type: application/json
 - 서버 로그에는 받는 사람의 도메인과 SMTP 오류 코드만 남습니다(코드, 비밀번호, SMTP_PASS는 남기지 않습니다).
 
 <a id="3-f-brute-force-protection"></a>
-## 3-F. 무차별 대입 공격 막기
+## 3-F. 무차별 대입 공격 방어
 
-로그인, 비밀번호 재설정, 가입 키, 이메일 인증 토큰, 재설정 요청, 위임 로그인, MCP OAuth 인가와 토큰 교환, 공개 공유 링크(없는 토큰)의 **실패**를 IP마다 셉니다. 기본값으로는 15분 안에 10번 실패하면 그 IP를 15분 동안 막고, 다시 막힐 때마다 1시간, 6시간, 24시간(상한)으로 늘어납니다(마지막 차단 뒤 7일이 지나면 단계가 처음으로 돌아갑니다). 막혀 있는 동안 429와 `Retry-After`를 돌려주는 것은 인증과 토큰 경로뿐이고, 로그인한 사용자가 쓰는 일반 API는 막지 않습니다. IPv6는 /64 단위로 셉니다. 계정은 잠그지 않습니다. 한 계정이 5번 넘게 실패하면 다음 시도까지 기다리는 시간만 1초, 2초, 4초… 식으로 늘어나 최대 5분까지 갑니다. 로그인에 성공하면 그 계정의 횟수가 초기화되고, 그 계정이 그 IP에서 틀린 횟수도 빠집니다. 다른 계정에서 틀린 횟수는 15분이 지나야 빠집니다.
+로그인, 비밀번호 재설정, 가입 키, 이메일 인증 토큰, 재설정 요청, 위임 로그인, MCP OAuth 인가와 토큰 교환, 공개 공유 링크(없는 토큰)의 **실패**를 IP별로 집계합니다. 기본값으로는 15분 안에 10번 실패하면 해당 IP를 15분간 차단하고, 반복될 때마다 1시간, 6시간, 24시간(상한)으로 늘어납니다(마지막 차단 후 7일이 지나면 단계가 초기화됩니다). 차단 중 429와 `Retry-After`를 반환하는 것은 인증·토큰 경로뿐이며, 로그인한 사용자의 일반 API는 막지 않습니다. IPv6는 /64 단위로 집계합니다. 계정 자체는 잠그지 않으며, 한 계정이 5회를 초과해 실패하면 다음 시도까지의 대기 시간만 1초, 2초, 4초… 식으로 늘어나 최대 5분까지 적용됩니다. 로그인에 성공하면 해당 계정의 실패 횟수가 초기화되고, 그 계정이 해당 IP에서 틀린 횟수도 차감됩니다. 다른 계정에서 틀린 횟수는 15분이 지나야 만료됩니다.
 
 - 실제 클라이언트 IP는 `TRUST_PROXY`에 맞는 앞단 프록시가 붙인 `X-Forwarded-For`에서만 가져옵니다. 기본값은 `loopback,uniquelocal`이고, 같은 호스트의 Caddy(127.0.0.1)와 Docker 브리지(172.16/12 등)를 거쳐 오는 연결이 여기에 해당합니다. 인터넷에서 바로 들어온 연결의 XFF는 무시합니다. 앞단 프록시가 다른 곳에 있다면 이 값을 그 주소나 CIDR로 바꾸세요.
 - `ALLOWLIST_IPS`에 적은 IP와 CIDR은 절대 막지 않습니다(관리자 화면에 보입니다).
@@ -240,7 +240,7 @@ docker compose restart app   # to clear the in-memory ban list as well
 <a id="3-h-semantic-search-optional"></a>
 ## 3-H. 의미 검색 (선택)
 
-`EMBEDDING_URL`과 `EMBEDDING_MODEL`을 둘 다 설정해야 켜집니다(docs/adr/1740-*). 켜면 find_context가 뜻으로도 섹션의 순위를 매기고, 서버는 섹션 조각마다 그 내용(페이지 제목, 헤딩 경로, 조각 본문)을 바뀔 때마다 한 번씩 그 엔드포인트로 보냅니다. 호스팅 제공자를 쓰면 제3자에게 보내는 것이고, 로컬 모델 서버(Ollama, text-embeddings-inference)를 쓰면 노트가 내 네트워크 안에 머뭅니다. 0.47부터 아래 표의 앞 네 가지는 **관리자 › 서버 설정**에서 정할 수 있고, 서버를 다시 시작하지 않아도 됩니다([OPERATIONS.ko.md 23절](../docs/OPERATIONS.ko.md#23-server-settings-on-the-screen-047)). 아니면 변수를 `.env`에 넣고(예시는 `.env.example`에 있습니다) 다시 시작하세요. `.env`에 값이 있으면 그 값을 씁니다.
+`EMBEDDING_URL`과 `EMBEDDING_MODEL`을 모두 설정해야 활성화됩니다(docs/adr/1740-*). 활성화하면 `find_context`가 의미 기준으로도 섹션 순위를 매기며, 서버는 섹션 조각이 바뀔 때마다 해당 내용(페이지 제목, 헤딩 경로, 조각 본문)을 임베딩 엔드포인트로 전송합니다. 호스팅 제공자를 쓰면 제3자에게 전송하는 것이고, 로컬 모델 서버(Ollama, text-embeddings-inference)를 쓰면 노트가 내부 네트워크에 머뭅니다. 0.47부터 아래 표의 앞 네 가지는 **관리자 › 서버 설정**에서 설정할 수 있으며, 서버를 재시작할 필요가 없습니다([OPERATIONS.ko.md 23절](../docs/OPERATIONS.ko.md#23-server-settings-on-the-screen-047)). 아니면 변수를 `.env`에 넣고(예시는 `.env.example` 참고) 재시작하세요. `.env`에 값이 있으면 `.env` 값이 우선합니다.
 
 | 변수 | 뜻 | 기본값 |
 |---|---|---|
@@ -285,7 +285,7 @@ docker compose restart app   # to clear the in-memory ban list as well
 <a id="3-j-push-notifications-and-the-web-clipper-018"></a>
 ## 3-J. 푸시 알림과 웹 클리퍼 (0.18)
 
-둘 다 위의 설정만으로 동작하고 프록시 경로를 따로 더할 필요가 없습니다. `/sw.js`, `/push-sw.js`, `/api/push/*`, `/api/clip`, `/clip`은 모든 요청을 넘기는 `reverse_proxy` 뒤에 있는 평범한 앱 경로입니다. 푸시는 사이트가 HTTPS여야 합니다(3-B). 브라우저는 `localhost`가 아니면 일반 http에서 푸시를 거절합니다. 또 프록시는 `/sw.js`와 `/push-sw.js`에 앱이 붙인 `Cache-Control: no-cache`를 바꾸지 않고 넘겨야 합니다. 서버에 필요한 것은 **밖으로 나가는** HTTPS입니다. 푸시를 쓰려면 브라우저 푸시 서비스의 443 포트(`fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`)로 나갈 수 있어야 합니다. 클리퍼의 '본문 가져오기'(`Article text`)를 쓰려면(그리고 `OAUTH_CIMD=1`일 때 CIMD 문서를 받으려면) 공개 웹 서버의 80/443 포트로 나갈 수 있어야 합니다. 보안 목록이나 방화벽이 나가는 연결을 막으면 푸시가 오지 않고, 본문 클립은 모두 링크로만 저장됩니다. VAPID 키는 처음 쓸 때 만들어져 데이터베이스에 보관됩니다. `.env`에 `APP_SECRET_KEY`를 넣어 두면 이 키를 암호화해서 저장하고, iPhone을 위해서는 `VAPID_SUBJECT=mailto:you@your-domain`도 넣어 주세요. 변수와 자세한 내용은 [docs/OPERATIONS.ko.md](../docs/OPERATIONS.ko.md) 12절에 있습니다.
+모두 위 설정만으로 동작하며 별도의 프록시 경로를 추가할 필요가 없습니다. `/sw.js`, `/push-sw.js`, `/api/push/*`, `/api/clip`, `/clip`은 모든 요청을 넘기는 `reverse_proxy` 뒤에 있는 일반 앱 경로입니다. 푸시는 사이트가 HTTPS여야 합니다(3-B). 브라우저는 `localhost`가 아니면 일반 HTTP에서 푸시를 거절합니다. 또한 프록시는 `/sw.js`와 `/push-sw.js`에 앱이 붙인 `Cache-Control: no-cache`를 변경하지 않고 그대로 넘겨야 합니다. 서버에 필요한 것은 **아웃바운드** HTTPS 연결입니다. 푸시를 쓰려면 브라우저 푸시 서비스의 443 포트(`fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`)로 나갈 수 있어야 합니다. 클리퍼의 '본문 가져오기'(`Article text`)를 쓰려면(그리고 `OAUTH_CIMD=1`일 때 CIMD 문서를 받으려면) 공개 웹 서버의 80/443 포트로 나갈 수 있어야 합니다. 보안 목록이나 방화벽이 아웃바운드 연결을 막으면 푸시가 도착하지 않고, 본문 클립은 모두 링크로만 저장됩니다. VAPID 키는 처음 사용할 때 생성되어 데이터베이스에 보관됩니다. `.env`에 `APP_SECRET_KEY`를 넣어 두면 이 키를 암호화해서 저장하며, iPhone을 위해서는 `VAPID_SUBJECT=mailto:you@your-domain`도 넣어 주세요. 변수와 자세한 내용은 [docs/OPERATIONS.ko.md](../docs/OPERATIONS.ko.md) 12절에 있습니다.
 
 <a id="4-backups"></a>
 ## 4. 백업
@@ -305,7 +305,7 @@ docker compose restart app   # to clear the in-memory ban list as well
 <a id="5-updating"></a>
 ## 5. 업데이트
 
-한 줄로 설치하셨다면 `inkling update`면 됩니다. 저장소를 받아 쓰시는 경우는 아래와 같습니다.
+한 줄로 설치하셨다면 `inkling update`로 충분합니다. 저장소를 직접 받아 쓰는 경우는 다음과 같습니다.
 
 마이그레이션은 새 앱이 부팅할 때 트랜잭션 하나로 자동으로 돌고, 그때까지는 옛 버전이 데이터베이스를 그대로 씁니다. 먼저 백업을 받은 다음 아래 순서대로 하세요. compose 명령마다 쓰시는 `-f` 파일들을 붙여야 합니다.
 
@@ -323,7 +323,7 @@ docker compose logs --tail 50 app  # migration result and "Server listening"
 
 소스로 빌드하신다면 대신 `git pull && docker compose -f compose.yaml -f compose.build.yaml up -d --build app`을 실행합니다(두 줄을 `compose.override.yaml`에 넣어 두었다면 `docker compose up -d --build app`).
 
-소스로 빌드해 쓰던 서버를 배포 이미지로 옮길 때는, 옮기는 것만으로 마이그레이션되는 것은 없고 데이터베이스와 볼륨도 그대로입니다. 받아 올 릴리스가 지금까지 돌리던 코드보다 오래된 것은 아닌지 확인하세요(체크아웃에서 `git describe --tags`). 최신 릴리스 이후의 `main`으로 빌드한 서버라면 다음 릴리스를 기다리거나 계속 소스로 빌드해야 합니다. 오래된 이미지는 더 새 스키마를 모르기 때문입니다. 확인이 끝나면 위 순서를 따르면 됩니다. 모든 릴리스는 그전의 각 릴리스에서 올라오는 업그레이드를 테스트합니다(`.github/workflows/upgrade.yml`). 이전 버전으로 내리는 것은 지원하지 않습니다. 되돌리려면 업그레이드 전에 받은 백업을 복원하고(docs/BACKUP.ko.md) `INKLING_VERSION`을 옛 릴리스로 정하세요. 데이터베이스를 그대로 둔 채 0.29에서 0.28로 내린다면 '투표' 속성을 먼저 '숫자'로 바꾸세요(docs/OPERATIONS.ko.md의 업그레이드 절). 0.28 이전으로 내리면 AI에게 숨겨 둔 페이지도 모든 AI 연결에 다시 보입니다.
+소스로 빌드해 쓰던 서버를 배포 이미지로 전환할 때는, 전환 자체로 실행되는 마이그레이션이 없고 데이터베이스와 볼륨도 그대로 유지됩니다. 받아 올 릴리스가 현재 실행 중인 코드보다 오래된 것은 아닌지 확인하세요(체크아웃에서 `git describe --tags`). 최신 릴리스 이후의 `main`으로 빌드한 서버라면 다음 릴리스를 기다리거나 계속 소스로 빌드해야 합니다. 오래된 이미지는 더 새 스키마를 모르기 때문입니다. 확인이 끝나면 위 순서를 따르면 됩니다. 모든 릴리스는 이전 각 릴리스에서의 업그레이드를 테스트합니다(`.github/workflows/upgrade.yml`). 이전 버전으로의 다운그레이드는 지원하지 않습니다. 되돌리려면 업그레이드 전에 받은 백업을 복원하고(docs/BACKUP.ko.md) `INKLING_VERSION`을 이전 릴리스로 고정하세요. 데이터베이스를 그대로 둔 채 0.29에서 0.28로 내린다면 '투표' 속성을 먼저 '숫자'로 바꾸세요(docs/OPERATIONS.ko.md의 업그레이드 절). 0.28 이전으로 내리면 AI에게 숨겨 둔 페이지도 모든 AI 연결에 다시 보입니다.
 
 <a id="upgrading-to-019-the-nodian--inkling-names"></a>
 ### 0.19로 올리기: nodian에서 inkling으로 바뀐 이름

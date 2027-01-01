@@ -1,8 +1,8 @@
 # Templates
 
-A template creates a page — or a whole structure of pages — with its text already laid out.
-Open the gallery from **New page ▾ → Start from template** (or the command palette), pick a
-template, answer its questions and press **Create**. 한국어: [TEMPLATES.ko.md](TEMPLATES.ko.md).
+A template creates a page, or a whole structure of pages, with its text already filled in. Open the gallery from
+**New page ▾ → Start from template** or the command palette, choose a template, answer its questions and press
+**Create**. 한국어: [TEMPLATES.ko.md](TEMPLATES.ko.md).
 
 Design records: [ADR 0920](adr/0920-template-model.md) (model and clean-up),
 [0921](adr/0921-structure-templates-atomic-instantiation.md) (structures),
@@ -23,8 +23,8 @@ of that database.
 
 ### Built-in templates
 
-Built-ins are part of the app (they improve with updates and cannot be deleted). They exist in
-English and Korean; you get the one matching your language.
+Built-in templates are part of the app. They improve when the app is updated and cannot be deleted. They come in
+English and Korean, and you see the version that matches your language setting.
 
 | Template | Category | Kind | Contents |
 |---|---|---|---|
@@ -81,7 +81,7 @@ rows.
 - **Unknown variables stay as written** (`{{mood}}` is left alone), so the syntax can't eat text.
 - **Formatting is kept.** Substitution happens inside one run of text with the same formatting,
   so `**{{author}}**` stays bold and link targets are untouched. A variable split across two
-  formats (half bold) is not recognised. Inline code and code blocks are never substituted — use
+  formats (half bold) is not recognised. Inline code and code blocks are never substituted: use
   them to write about template syntax.
 
 ### Date format tokens
@@ -112,8 +112,8 @@ are **rewritten** to the variables above, never executed:
 | `<% tp.file.title %>` | `{{title}}` |
 | `<% tp.file.cursor() %>` | `{{cursor}}` |
 
-Everything else — `<%* … %>` blocks, `tp.system.prompt`, `tp.user.*`, `tp.web.*`, other `tp.file`
-functions — stays as plain text. Inkling does not run code from templates (they are shared
+Everything else (`<%* … %>` blocks, `tp.system.prompt`, `tp.user.*`, `tp.web.*`, other `tp.file`
+functions) stays as plain text. Inkling does not run code from templates (they are shared
 between members and imported from files); use `{{input:…}}` instead of `tp.system.prompt`.
 
 ## Files: export and import
@@ -144,7 +144,7 @@ variables:
 
 - Keys are flat (no nested maps). `category` is one of `docs`, `projects`, `meetings`,
   `personal`, `custom` (anything else imports as `custom`). `variables` lists the input questions
-  as `Question|default`; it is informational — the questions are read from the body.
+  as `Question|default`; it is informational: the questions are read from the body.
 - Any Markdown file without this frontmatter imports as a document template named after the file,
   so an Obsidian template folder can be imported file by file.
 

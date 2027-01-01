@@ -11,8 +11,8 @@ Design notes: [ADR 0600–0607](adr/README.md#06xx-backups).
 
 ## Quick start
 
-Nothing to do: `docker compose up -d` starts the sidecar with daily backups at 03:00 (container
-time zone `TZ`). Check it:
+There is nothing to set up. `docker compose up -d` also starts the sidecar, which backs up every day at 03:00 (container
+time zone `TZ`). Check that it runs:
 
 ```bash
 docker compose logs backup            # "[backup] started: schedule=daily@03:00 next=..."
@@ -20,7 +20,7 @@ docker compose logs backup            # "[backup] started: schedule=daily@03:00 
 ./deploy/backup.sh list
 ```
 
-Then do the two things nobody else can do for you:
+Then take care of two things nobody else can do for you:
 
 1. **Get a copy off this machine** (3-2-1 rule, below): set `BACKUP_RCLONE_REMOTE`, or copy
    `./deploy/backup.sh copy-out <set> /mnt/usb` somewhere else regularly.
@@ -191,7 +191,7 @@ What it does:
    - backup **newer** than the code: warns and asks (check out the matching version first);
    - backup **older**: fine, the app applies the newer migrations on its next start.
 3. Refuses to continue while the `app` container is running (or stops it with `--stop-app`).
-4. Takes a safety backup of the current state (`kind: pre-restore`) — skip with `--skip-pre-backup`.
+4. Takes a safety backup of the current state (`kind: pre-restore`). Skip it with `--skip-pre-backup`.
 5. `DROP DATABASE … WITH (FORCE)`, `CREATE DATABASE`, `pg_restore`, then compares every table's row
    count with the manifest.
 6. Extracts the archive next to the current data, swaps it in, and compares the entry count.

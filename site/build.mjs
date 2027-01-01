@@ -7,7 +7,7 @@
 //     chrome by the file name: NAME.ko.md is Korean) and copies each source next to it as docs/NAME.md.
 //     Tables keep every cell in the HTML; a class picked from the header row lets CSS show wide ones
 //     as cards (see "tables" below), so no page needs sideways scrolling
-//   - writes the tour (tour/index.html, ko/tour/index.html and an index.md beside each) from assets/tour.js
+//   - sends the old tour addresses (tour/, ko/tour/) to the landing page
 //   - writes llms.txt from site/llms.txt
 //   - copies the one-line installer, deploy/install.sh and install.ps1 (docs/adr/3201-*), to the root
 //   - checks that every local href/src in the output points at a file (and heading) that exists, and that
@@ -45,7 +45,7 @@ const SITE_VERIFICATION = {
   'naver-site-verification': '',
 }
 /** What the app is, after its name: other apps and AI models are called Inkling too. */
-const WHAT = { en: ['Inkling', 'self-hosted team notes'], ko: ['Inkling', '내 컴퓨터나 서버에 설치하는 팀 노트'] }
+const WHAT = { en: ['Inkling', 'self-hosted team notes'], ko: ['Inkling', 'AI도 팀원처럼 일하는 우리 팀 노트'] }
 const pageTitle = (title, lang) => `${title} · ${(title.includes('Inkling') ? WHAT[lang].slice(1) : WHAT[lang]).join(', ')}`
 const VERSION = JSON.parse(readFileSync(join(REPO, 'apps/server/package.json'), 'utf8')).version
 /**
@@ -111,55 +111,55 @@ const pairOf = (n) => (isKo(n) ? (hasDoc(baseOf(n)) ? baseOf(n) : null) : hasDoc
 const GROUPS = [
   {
     en: 'Using Inkling',
-    ko: 'Inkling 쓰기',
+    ko: '사용 가이드',
     docs: [
-      ['GUIDE', 'User guide', 'Where things are, for people using a server someone else runs.', '사용 설명서', '초대받아 쓰시는 분을 위한 설명서입니다. 메뉴가 어디 있는지 찾기 쉽게 정리했습니다.'],
-      ['MCP', 'MCP connector and agent guide', 'Connecting Claude and other MCP clients, every tool, and a guide for agents.', 'MCP 연결과 에이전트 안내', 'Claude와 다른 MCP 클라이언트 연결, 도구 목록, 에이전트가 따를 순서를 적은 문서입니다.'],
-      ['RECIPES', 'Recipes with other MCP servers', 'Inkling next to game engines, design tools and code hosts, and a task board several agents share.', '다른 MCP 서버와 같이 쓰기', '게임 엔진, 디자인 도구, 코드 저장소와 같이 쓰는 예시와, 여러 에이전트가 일을 나누는 작업 보드입니다.'],
-      ['TEMPLATES', 'Templates', 'Page and structure templates, variables, prompts and row templates.', '템플릿', '페이지와 구조 템플릿, 변수, 입력 질문, 행 템플릿.'],
+      ['GUIDE', 'User guide', 'Where things are, for people using a server someone else runs.', '사용 설명서', '초대받은 팀원을 위한 화면과 기능 안내.'],
+      ['MCP', 'MCP connector and agent guide', 'Connecting Claude and other MCP clients, every tool, and a guide for agents.', 'AI 연결 안내', 'Claude, ChatGPT, Cursor, Codex, Gemini 등 AI 앱 연결 방법과 도구 목록.'],
+      ['RECIPES', 'Recipes with other MCP servers', 'Inkling next to game engines, design tools and code hosts, and a task board several agents share.', '다른 도구와 함께 쓰기', '디자인 도구, 개발 환경, 코드 저장소와 연동하는 실전 예시.'],
+      ['TEMPLATES', 'Templates', 'Page and structure templates, variables, prompts and row templates.', '템플릿', '페이지·폴더 템플릿, 변수, 입력 질문, 행 템플릿.'],
       ['QUERY', 'Query blocks', 'The Dataview subset: TABLE, LIST, TASK, FROM, WHERE, SORT, LIMIT.', '쿼리 블록', 'Dataview 문법 일부: TABLE, LIST, TASK, FROM, WHERE, SORT, LIMIT.'],
     ],
   },
   {
     en: 'Comparisons and walk-throughs',
-    ko: '비교와 따라 하기',
+    ko: '비교 · 가이드',
     docs: [
-      ['NOTES-MCP', 'Connect your notes to Claude', 'An Obsidian vault with a local MCP server, Notion\'s own MCP, or a server you run: what each needs, who it suits, and the commands.', '로컬 노트에 Claude 연결하기', '옵시디언 같은 로컬 노트, 노션, 내 서버의 노트에 MCP로 Claude를 연결하는 세 가지 방법과 명령. 혼자 쓸 때와 여럿이 쓸 때 무엇이 맞는지 비교했습니다.'],
-      ['ALTERNATIVES', 'Notion alternatives compared', 'Eight self-hosted Notion alternatives compared on MCP for AI agents: AFFiNE, AppFlowy, Docmost, Inkling, Outline, Qotion, salt.md and tela, with sources.', '내 컴퓨터에 설치하는 노션 대안 비교', '내 컴퓨터나 내 서버에 설치해 쓰는 노션 대안 여덟 가지. 무료판에서 AI를 MCP로 연결할 수 있는지, 무엇을 띄워야 하는지 근거 링크와 함께 비교했습니다.'],
-      ['SHARED-BOARD', 'Share one task board between agents', 'Two people, each with their own Claude Code, working from one task board without doing the same task twice: setup, prompts and the answers they get.', '여러 사람의 Claude Code가 작업 보드 하나 나눠 쓰기', '두 사람의 Claude Code가 작업 보드 하나를 나눠 쓰면서 같은 일을 두 번 하지 않게 하는 방법. 준비, 붙여 넣을 글, 실제로 돌아온 답까지 순서대로 적었습니다.'],
-      ['MCP-VS-CLI', 'MCP or a command line: tokens', 'The same seven jobs through MCP and on the command line, in tokens: reading costs the same, files do not. With the method and its limits.', 'MCP와 명령줄 토큰 비교', '같은 일을 MCP와 명령줄로 시켜 토큰을 세어 봤습니다. 읽기는 비슷하고 파일에서 크게 차이 납니다. 잰 방법과 한계도 적었습니다.'],
+      ['NOTES-MCP', 'Connect your notes to Claude', 'An Obsidian vault with a local MCP server, Notion\'s own MCP, or a server you run: what each needs, who it suits, and the commands.', '로컬 노트에 AI 연결하기', '옵시디언, 노션, 로컬 서버에 AI를 연결하는 세 가지 방식 비교.'],
+      ['ALTERNATIVES', 'Notion alternatives compared', 'Eight self-hosted Notion alternatives compared on MCP for AI agents: AFFiNE, AppFlowy, Docmost, Inkling, Outline, Qotion, salt.md and tela, with sources.', '로컬 노션 대안 비교', '오픈소스 노션 대안 8종의 무료 AI 연결 지원 여부와 설치 구성 비교.'],
+      ['SHARED-BOARD', 'Share one task board between agents', 'Two people, each with their own Claude Code, working from one task board without doing the same task twice: setup, prompts and the answers they get.', '여러 AI가 보드 나눠 쓰기', '팀원 각자의 AI가 보드 하나에서 중복 없이 협업하는 설정과 예시.'],
+      ['MCP-VS-CLI', 'MCP or a command line: tokens', 'The same seven jobs through MCP and on the command line, in tokens: reading costs the same, files do not. With the method and its limits.', 'MCP vs CLI 비용 비교', '같은 작업을 MCP와 CLI로 실행했을 때의 토큰 사용량 비교.'],
     ],
   },
   {
     en: 'Running a server',
     ko: '서버 운영',
     docs: [
-      ['DEPLOY', 'Deployment', 'A Linux server step by step: HTTPS, signup keys, mail, sign-in options, semantic search, updates.', '배포', '리눅스 서버에 설치하는 순서: HTTPS, 가입 키, 메일, 로그인 방식, 의미 검색, 업데이트.'],
-      ['OPERATIONS', 'Operations', 'Deployment checklist, upgrades, the status summary, database tuning.', '운영', '배포 점검표, 업그레이드, 상태 요약, 데이터베이스 튜닝.'],
-      ['DEMO', 'Running a demo instance', 'A server strangers may try: limits, trial accounts, terms and its own disk.', '데모 인스턴스 운영', '모르는 사람에게 여는 서버: 한도, 체험 계정, 약관, 전용 디스크.'],
-      ['BACKUP', 'Backup and restore', 'Schedules, encryption, GFS retention, restore tests, rclone copies.', '백업과 복원', '일정, 암호화, GFS 보관, 복원 테스트, rclone 외부 사본.'],
-      ['KNOWN-ISSUES', 'Known issues', 'Open problems by area and severity.', '알려진 문제', '아직 남은 문제를 영역과 심각도별로 정리했습니다.'],
+      ['DEPLOY', 'Deployment', 'A Linux server step by step: HTTPS, signup keys, mail, sign-in options, semantic search, updates.', '배포 안내', '리눅스 서버 설치, HTTPS, 가입 키, 메일, 로그인 연동, 의미 검색.'],
+      ['OPERATIONS', 'Operations', 'Deployment checklist, upgrades, the status summary, database tuning.', '운영 안내', '배포 점검표, 업그레이드, 서버 상태 점검, 데이터베이스 튜닝.'],
+      ['DEMO', 'Running a demo instance', 'A server strangers may try: limits, trial accounts, terms and its own disk.', '데모 서버 운영', '공개 체험 서버 설정: 사용량 제한, 임시 계정, 약관, 전용 디스크.'],
+      ['BACKUP', 'Backup and restore', 'Schedules, encryption, GFS retention, restore tests, rclone copies.', '백업과 복원', '자동 백업, 암호화, 보관 주기, 복원 테스트, 외부 저장소 복사.'],
+      ['KNOWN-ISSUES', 'Known issues', 'Open problems by area and severity.', '알려진 문제', '현재 남아 있는 이슈를 영역과 심각도별로 정리했습니다.'],
     ],
   },
   {
     en: 'Integrating',
     ko: '연동',
     docs: [
-      ['API', 'REST API', 'The REST contract shared by the web app, scripts and the MCP tools.', 'REST API', '웹 앱, 스크립트, MCP 도구가 함께 쓰는 REST 계약.'],
-      ['WEBHOOKS', 'Webhooks', 'Receiving workspace events on your own endpoint.', '웹훅', '워크스페이스 이벤트를 내 주소로 받는 방법.'],
-      ['PLUGINS', 'Plugins (experimental)', 'Sandboxed iframe plugins: manifest, runtime API, security model.', '플러그인(실험 기능)', '샌드박스 iframe 플러그인의 매니페스트, 런타임 API, 보안 모델.'],
-      ['VAULT-SYNC', 'Vault sync (experimental)', 'Two-way sync with an Obsidian vault through inklingctl.', '볼트 동기화(실험 기능)', 'inklingctl로 옵시디언 볼트와 양방향 동기화.'],
+      ['API', 'REST API', 'The REST contract shared by the web app, scripts and the MCP tools.', 'REST API', '웹 앱, 스크립트, MCP가 함께 쓰는 REST API 명세.'],
+      ['WEBHOOKS', 'Webhooks', 'Receiving workspace events on your own endpoint.', '웹훅', '워크스페이스 이벤트를 외부 주소로 받는 방법.'],
+      ['PLUGINS', 'Plugins (experimental)', 'Sandboxed iframe plugins: manifest, runtime API, security model.', '플러그인 · 실험', '샌드박스 iframe 플러그인 매니페스트, 런타임 API, 보안 모델.'],
+      ['VAULT-SYNC', 'Vault sync (experimental)', 'Two-way sync with an Obsidian vault through inklingctl.', '볼트 동기화 · 실험', 'inklingctl로 옵시디언 볼트와 양방향 동기화.'],
     ],
   },
   {
     en: 'Project',
     ko: '프로젝트',
     docs: [
-      ['ARCHITECTURE', 'Architecture', 'How the server, collaboration and web app fit together.', '구조', '서버, 동시 편집, 웹 앱이 어떻게 맞물리는지.'],
-      ['UI', 'UI parts', 'The parts screens of the web app are built from, and when to use them.', '화면 부품', '웹 앱의 화면을 만드는 부품과 쓰는 때.'],
-      ['COMPARISON', 'Comparison', 'Five self-hosted Notion alternatives side by side: Inkling, Docmost, AFFiNE, Outline and salt.md, with sources.', '비교', '내 컴퓨터나 내 서버에 설치하는 노션 대안 다섯 가지(Inkling, Docmost, AFFiNE, Outline, salt.md)를 근거 링크와 함께 나란히 놓은 표.'],
-      ['ROADMAP', 'Roadmap', 'Planned work and non-goals.', '로드맵', '앞으로 할 일과 하지 않을 일.'],
-      ['PERFORMANCE', 'Performance log', 'Every performance change with numbers before and after, and how they were measured.', '성능 기록', '성능을 손본 변경마다 전후 수치와 잰 방법을 적은 기록.'],
+      ['ARCHITECTURE', 'Architecture', 'How the server, collaboration and web app fit together.', '아키텍처', '서버, 실시간 동시 편집, 웹 앱 구조 설명.'],
+      ['UI', 'UI parts', 'The parts screens of the web app are built from, and when to use them.', 'UI 컴포넌트', '웹 앱 화면을 구성하는 컴포넌트 가이드.'],
+      ['COMPARISON', 'Comparison', 'Five self-hosted Notion alternatives side by side: Inkling, Docmost, AFFiNE, Outline and salt.md, with sources.', '제품 비교', 'Inkling과 주요 오픈소스 노션 대안 5종 비교.'],
+      ['ROADMAP', 'Roadmap', 'Planned work and non-goals.', '로드맵', '앞으로 만들 기능과 만들지 않을 범위.'],
+      ['PERFORMANCE', 'Performance log', 'Every performance change with numbers before and after, and how they were measured.', '성능 기록', '성능 개선 전후 측정 수치와 기준.'],
     ],
   },
 ]
@@ -558,7 +558,6 @@ function page({ lang, name, title, description, body, toc, mdHref }) {
   <div class="wrap wide">
     <a class="brand" href="${ko ? '../ko/index.html' : '../index.html'}"><img src="../assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
     <nav class="nav" aria-label="${ko ? '주 메뉴' : 'Main'}">
-      <a class="hide-sm" href="${ko ? '../ko/tour/index.html' : '../tour/index.html'}">${ko ? '둘러보기' : 'Tour'}</a>
       <a href="${docsIndex}"${isIndex ? ' aria-current="page"' : ''}>${ko ? '문서' : 'Docs'}</a>
       <a class="hide-sm" href="${GH}">GitHub</a>
       ${langSwitch(lang, koHref, enHref)}
@@ -632,7 +631,7 @@ const demoBlocks = (s, url, root) => {
 const verifyTags = () => Object.entries(SITE_VERIFICATION).filter(([, v]) => v).map(([n, v]) => `<meta name="${n}" content="${esc(v)}">`)
 function sectionStrip(src, lang) {
   const links = [...src.matchAll(/<section class="block[^"]*" id="([a-z-]+)"[\s\S]*?<p class="kicker">([^<]+)<\/p>/g)].map(([, id, label]) => `<a href="#${id}">${label}</a>`)
-  return `<nav class="sections" data-sections aria-label="${lang === 'ko' ? '이 쪽의 절' : 'Sections of this page'}"><div class="wrap">${links.join('')}</div></nav>`
+  return `<nav class="sections" data-sections aria-label="${lang === 'ko' ? '이 페이지 섹션' : 'Sections of this page'}"><div class="wrap">${links.join('')}</div></nav>`
 }
 function fillLanding(src, lang, prefix, where) {
   const out = demoBlocks(src, esc(DEMO_URL), esc(DEMO_ROOT))
@@ -691,7 +690,7 @@ for (const name of SOURCES.keys()) {
   const meta = `<p class="doc-meta"><a href="${name}.md" type="text/markdown">${ko ? 'Markdown 원문' : 'Markdown source'}</a><a href="${GH}/blob/${BRANCH}/${from}">${ko ? 'GitHub에서 보기' : 'View on GitHub'}</a><a href="${ko ? 'index.ko.html' : 'index.html'}">${ko ? '전체 문서' : 'All docs'}</a></p>`
   const group = GROUPS.find((g) => g.docs.some((d) => d[0] === baseOf(name)))
   // Page head: the group as a small label, the title, the one-line description, then where the text comes from.
-  const top = `<header class="doc-head">${group ? `<p class="doc-kicker">${esc(ko ? group.ko : group.en)}</p>` : ''}${h1}${description ? `<p class="doc-desc">${esc(description)}</p>` : ''}<p class="doc-meta doc-meta-top">${ko ? '이 문서는 저장소의' : 'Rendered from'} <code>${esc(from)}</code>${ko ? '을 그대로 옮겼습니다.' : ' in the repository.'} <a href="${name}.md" type="text/markdown">${ko ? 'Markdown 원문' : 'Markdown source'}</a></p></header>`
+  const top = `<header class="doc-head">${group ? `<p class="doc-kicker">${esc(ko ? group.ko : group.en)}</p>` : ''}${h1}${description ? `<p class="doc-desc">${esc(description)}</p>` : ''}<p class="doc-meta doc-meta-top">${ko ? '원본 파일:' : 'Rendered from'} <code>${esc(from)}</code>${ko ? '' : ' in the repository.'} <a href="${name}.md" type="text/markdown">${ko ? 'Markdown 원문' : 'Markdown source'}</a></p></header>`
   writeFileSync(join(OUT, 'docs', `${name}.html`), cardMeta(page({ lang, name, title, description, body: top + html + meta, toc, mdHref: `${name}.md` }), `docs/${name}.html`))
 }
 
@@ -699,7 +698,7 @@ for (const name of SOURCES.keys()) {
 for (const lang of ['en', 'ko']) {
   const ko = lang === 'ko'
   let body = ko
-    ? `<h1>문서</h1><p>저장소의 <code>docs/</code> 폴더와 <code>deploy/DEPLOY.md</code>를 Inkling ${esc(`v${VERSION}`)} 기준으로 옮겼습니다. 한국어판이 없는 문서는 영어로 열립니다. 문서마다 Markdown 원문 링크가 있습니다.</p>`
+    ? `<h1>문서</h1><p>Inkling ${esc(`v${VERSION}`)} 공식 문서입니다. 한국어판이 없는 문서는 영어 원문으로 열립니다.</p>`
     : `<h1>Documentation</h1><p>Rendered from the repository's <code>docs/</code> folder and <code>deploy/DEPLOY.md</code> for Inkling ${esc(`v${VERSION}`)}. Every page links its Markdown source.</p>`
   for (const g of GROUPS) {
     body += `<h2>${esc(ko ? g.ko : g.en)}</h2><div class="grid two">`
@@ -719,137 +718,20 @@ for (const lang of ['en', 'ko']) {
   const name = ko ? 'index.ko' : 'index'
   writeFileSync(
     join(OUT, 'docs', `${name}.html`),
-    cardMeta(page({ lang, name, title: ko ? '문서' : 'Documentation', description: ko ? '내 컴퓨터나 내 서버에 설치해서 쓰는 팀 노트 Inkling의 문서 목록: 사용 설명서, MCP 연결, 서버 운영, REST API.' : 'Documentation of Inkling, self-hosted team notes with an MCP server: user guide, connecting agents, running a server, REST API.', body, toc: null }), `docs/${name}.html`),
+    cardMeta(page({ lang, name, title: ko ? '문서' : 'Documentation', description: ko ? '팀과 AI가 함께 쓰는 로컬 노트 Inkling의 공식 문서 목록: 사용 설명서, AI 연결, 서버 운영, REST API.' : 'Documentation of Inkling, self-hosted team notes with an MCP server: user guide, connecting agents, running a server, REST API.', body, toc: null }), `docs/${name}.html`),
   )
 }
 
 // ---------------------------------------------------------------------------
-// tour: tour/index.html and ko/tour/index.html, with index.md next to each
-// The words, the made-up note and the scenes live in assets/tour.js, which also runs the page. Here the
-// same code prints every scene as text, so the page says everything without scripts and the scripts put
-// the stage on top of it.
+// The tour was taken out after 0.47.1. Its addresses are linked from elsewhere, so they lead to the landing page.
 // ---------------------------------------------------------------------------
-const tour = (() => {
-  const scope = {}
-  new Function('globalThis', readFileSync(join(SITE, 'assets', 'tour.js'), 'utf8'))(scope)
-  return scope.InklingTour
-})()
-
-function tourPage(lang) {
-  const ko = lang === 'ko'
-  const t = tour.T[lang]
-  const up = ko ? '../../' : '../'
-  const home = ko ? '../index.html' : '../index.html'
-  const inl = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>')
-  const link = ([label, doc, enHash, koHash]) => {
-    const d = docLink(doc, lang, `${up}docs/`)
-    // the Korean docs keep English ids where the source has them, and Korean slugs elsewhere
-    return { label, href: `${d.href}#${ko && !d.en ? koHash : enHash}`, en: d.en, md: `${d.href.replace(/\.html$/, '.md')}` }
-  }
-  const state = tour.create(lang)
-  const scenes = tour.ORDER.map((id, i) => ({ id, n: i + 1, title: t.sc[id][0], does: t.sc[id][1], real: t.sc[id][2], links: (t.links[id] || []).map(link), text: tour.transcript(lang, id) }))
-  const next = t.next.map(([title, text, doc]) => ({ title, text, ...docLink(doc, lang, `${up}docs/`) }))
-  const canonical = publicUrl(`${ko ? 'ko/' : ''}tour/index.html`)
-
-  const html = `<!doctype html>
-<html lang="${lang}" class="no-js tour-page">
-<head>
-  ${head({
-    lang,
-    title: pageTitle(t.title, lang),
-    description: t.lede,
-    canonical,
-    alternates: { ko: publicUrl('ko/tour/index.html'), en: publicUrl('tour/index.html') },
-    ogImage: `${BASE_URL}assets/${ko ? 'ko' : 'en'}/app-light.png`,
-    ogType: 'website',
-    extra: `<link rel="alternate" type="text/markdown" href="index.md" title="${ko ? '이 쪽의 Markdown 원문' : 'This page as Markdown'}">`,
-  })}
-  <link rel="icon" href="${up}assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="${up}assets/site.css">
-  <script src="${up}assets/site.js" defer></script>
-  <script src="${up}assets/tour.js" defer></script>
-</head>
-<body>
-<a class="skip" href="#main">${ko ? '본문으로 건너뛰기' : 'Skip to content'}</a>
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="${home}"><img src="${up}assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
-    <nav class="nav" aria-label="${ko ? '주 메뉴' : 'Main'}">
-      <a class="hide-sm" href="index.html" aria-current="page">${esc(t.title)}</a>
-      <a href="${up}docs/${ko ? 'index.ko.html' : 'index.html'}">${ko ? '문서' : 'Docs'}</a>
-      <a class="hide-sm" href="${GH}">GitHub</a>
-      ${langSwitch(lang, ko ? 'index.html' : '../ko/tour/index.html', ko ? '../../tour/index.html' : 'index.html')}
-    </nav>
-  </div>
-</header>
-<main id="main" class="tour">
-  <div class="wrap">
-    <p class="tour-notice" role="note">${esc(t.notice)}</p>
-    <header class="tour-head">
-      <p class="doc-kicker">${esc(t.title)}</p>
-      <h1>${esc(t.h1)}</h1>
-      <p class="lede">${esc(t.lede)}</p>
-      <p class="tour-made">${esc(t.made)} <a href="index.md" type="text/markdown">${esc(t.mdNote)}</a></p>
-    </header>
-    <div data-tour>
-      <section class="tour-start">
-        <h2>${esc(t.startTitle)}</h2>
-        <p>${esc(t.startText)}</p>
-        <pre><code>${esc(tour.pageMd(state))}</code></pre>
-      </section>
-${scenes
-  .map(
-    (s) => `      <section class="tour-sc" id="scene-${s.id}" data-sc="${s.id}">
-        <h2><span class="tour-n">${s.n}</span>${esc(s.title)}</h2>
-        <p class="tour-does">${inl(s.does)}</p>
-        <p class="tour-label">${esc(t.scriptLabel)}</p>
-        <pre class="tour-script"><code>${esc(s.text)}</code></pre>
-        <p class="tour-real">${inl(s.real)} ${s.links.map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a>${l.en ? EN_MARK : ''}`).join(' · ')}</p>
-      </section>`,
+for (const [dir, home, lang] of [['tour', '', 'en'], ['ko/tour', 'ko/', 'ko']]) {
+  const to = BASE_URL + home
+  mkdirSync(join(OUT, dir), { recursive: true })
+  writeFileSync(
+    join(OUT, dir, 'index.html'),
+    `<!doctype html>\n<html lang="${lang}">\n<head>\n  <meta charset="utf-8">\n  <title>Inkling</title>\n  <meta name="robots" content="noindex">\n  <link rel="canonical" href="${to}">\n  <meta http-equiv="refresh" content="0; url=${to}">\n</head>\n<body><p><a href="${to}">Inkling</a></p></body>\n</html>\n`,
   )
-  .join('\n')}
-    </div>
-    <section class="tour-next" aria-labelledby="tour-next">
-      <h2 id="tour-next">${esc(t.nextTitle)}</h2>
-      <div class="grid two">${next.map((n) => `<a class="card" href="${n.href}"><h3>${esc(n.title)}${n.en ? EN_MARK : ''}</h3><p>${esc(n.text)}</p></a>`).join('')}</div>
-    </section>
-  </div>
-</main>
-<footer class="foot">
-  <div class="wrap">
-    <span>Inkling ${esc(`v${VERSION}`)}</span>
-    <nav aria-label="${ko ? '바닥글' : 'Footer'}">
-      <a href="${GH}">GitHub</a>
-      <a href="${up}docs/${ko ? 'index.ko.html' : 'index.html'}">${ko ? '문서' : 'Docs'}</a>
-      <a href="${up}llms.txt">llms.txt</a>
-    </nav>
-  </div>
-</footer>
-</body>
-</html>
-`
-  const md = [
-    `# ${t.h1}`,
-    `> ${t.notice}`,
-    t.lede,
-    t.made,
-    `## ${t.startTitle}`,
-    t.startText,
-    '```markdown\n' + tour.pageMd(state) + '\n```',
-    ...scenes.flatMap((s) => [`## ${s.n}. ${s.title}`, s.does, '```text\n' + s.text + '\n```', s.real, s.links.map((l) => `- [${l.label}](${l.md})`).join('\n')]),
-    `## ${t.nextTitle}`,
-    next.map((n) => `- [${n.title}](${n.href.replace(/\.html$/, '.md')}): ${n.text}`).join('\n'),
-  ]
-    .filter(Boolean)
-    .join('\n\n')
-  return { html, md: md + '\n' }
-}
-for (const lang of ['en', 'ko']) {
-  const dir = join(OUT, lang === 'ko' ? 'ko' : '', 'tour')
-  mkdirSync(dir, { recursive: true })
-  const { html, md } = tourPage(lang)
-  writeFileSync(join(dir, 'index.html'), cardMeta(html, `${lang === 'ko' ? 'ko/' : ''}tour/index.html`))
-  writeFileSync(join(dir, 'index.md'), md)
 }
 
 // ---------------------------------------------------------------------------
@@ -878,7 +760,6 @@ for (const lang of ['en', 'ko']) {
   <div class="wrap">
     <a class="brand" href="${B}index.html"><img src="${B}assets/icon.svg" alt="" width="28" height="28"><span>Inkling</span></a>
     <nav class="nav" aria-label="Main">
-      <a class="hide-sm" href="${B}tour/index.html">Tour</a>
       <a href="${B}docs/index.html">Docs</a>
       <a class="hide-sm" href="${GH}">GitHub</a>
     </nav>
@@ -890,12 +771,12 @@ for (const lang of ['en', 'ko']) {
       <p class="doc-kicker">404</p>
       <h1 id="nf-en">Page not found</h1>
       <p>There is no page at this address.</p>
-      <nav class="cta" aria-label="Where to go"><a class="btn primary" href="${B}index.html">Home</a><a class="btn" href="${B}docs/index.html">Docs</a><a class="btn" href="${B}tour/index.html">Tour</a></nav>
+      <nav class="cta" aria-label="Where to go"><a class="btn primary" href="${B}index.html">Home</a><a class="btn" href="${B}docs/index.html">Docs</a></nav>
     </section>
     <section class="nf" lang="ko" aria-labelledby="nf-ko">
-      <h2 id="nf-ko">없는 페이지입니다</h2>
-      <p>이 주소에는 페이지가 없습니다.</p>
-      <nav class="cta" aria-label="갈 곳"><a class="btn primary" href="${B}ko/index.html">첫 화면</a><a class="btn" href="${B}docs/index.ko.html">문서</a><a class="btn" href="${B}ko/tour/index.html">둘러보기</a></nav>
+      <h2 id="nf-ko">페이지를 찾을 수 없습니다</h2>
+      <p>요청하신 주소의 페이지가 존재하지 않습니다.</p>
+      <nav class="cta" aria-label="이동"><a class="btn primary" href="${B}ko/index.html">첫 화면</a><a class="btn" href="${B}docs/index.ko.html">문서</a></nav>
     </section>
   </div>
 </main>
@@ -915,7 +796,7 @@ for (const lang of ['en', 'ko']) {
 }
 
 // ---------------------------------------------------------------------------
-// sitemap.xml: every HTML page but 404.html, at its canonical address, with the hreflang pairs the page
+// sitemap.xml: every HTML page but 404.html and the two old tour addresses, at its canonical address, with the hreflang pairs the page
 // itself declares. No robots.txt: crawlers read it at the host root only, and this site lives under /inkling/. The one
 // at the root (https://prove1352.github.io/robots.txt, kept in a repository of its own) names this sitemap.
 // ---------------------------------------------------------------------------
@@ -923,7 +804,7 @@ for (const lang of ['en', 'ko']) {
   const walkHtml = (dir) => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walkHtml(join(dir, f)) : f.endsWith('.html') ? [join(dir, f)] : []))
   const urls = walkHtml(OUT)
     .map((f) => relative(OUT, f).split(/[\\/]/).join('/'))
-    .filter((r) => r !== '404.html')
+    .filter((r) => r !== '404.html' && !/(^|\/)tour\//.test(r))
     .sort()
     .map((r) => {
       const s = readFileSync(join(OUT, r), 'utf8')
@@ -1004,6 +885,14 @@ for (const m of readFileSync(join(OUT, 'llms.txt'), 'utf8').matchAll(/\]\(([^)]+
   if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) continue
   const target = join(OUT, raw.split('#')[0])
   if (!existsSync(target) || statSync(target).isDirectory()) warn(`llms.txt: missing ${raw}`)
+}
+
+// Links between pages name the file while they are checked above. What is published names the folder, the one address
+// search engines are given (canonical): "index.html" and "./" counted as two pages.
+for (const file of htmlFiles) {
+  const s = readFileSync(file, 'utf8')
+  const out = s.replace(/(<a\b[^>]*?\shref=")((?:(?:https:\/\/prove1352\.github\.io\/inkling\/|(?![a-z][a-z0-9+.-]*:))[^"#]*\/|https:\/\/prove1352\.github\.io\/inkling\/)?)index\.html(?=["#])/gi, (_, a, dir) => `${a}${dir || './'}`)
+  if (out !== s) writeFileSync(file, out)
 }
 
 const pictures = files.filter((f) => /\.(png|webp)$/.test(f))

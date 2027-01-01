@@ -278,7 +278,7 @@
     if (!searchable && !cardTables.length) return
 
     const t = ko
-      ? { ph: '이 쪽에서 걸러 보기', all: '전체', count: (n, m) => (n === m ? `${m}개` : `${m}개 중 ${n}개`), none: '맞는 항목이 없습니다.', clear: '지우기', table: '표로 보기', open: '측정 방법 펼치기', label: '쪽 안 필터' }
+      ? { ph: '문서 내 검색', all: '전체', count: (n, m) => (n === m ? `${m}개` : `${m}개 중 ${n}개`), none: '일치하는 항목이 없습니다.', clear: '초기화', table: '표로 보기', open: '측정 기준 보기', label: '문서 내 필터' }
       : { ph: 'Filter this page', all: 'All', count: (n, m) => (n === m ? `${m} items` : `${n} of ${m}`), none: 'Nothing matches.', clear: 'Clear', table: 'Show as tables', open: 'Open every method', label: 'Filter this page' }
 
     const bar = el('div', { class: 'filterbar', role: 'search', 'aria-label': t.label })

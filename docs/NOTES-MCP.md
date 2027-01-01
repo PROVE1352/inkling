@@ -1,52 +1,52 @@
-# Connect your notes to Claude over MCP: local vault, Notion or your own server
+# Connect AI to your notes: Obsidian, Notion or your own server
 
 한국어: [NOTES-MCP.ko.md](NOTES-MCP.ko.md).
 
-Claude and other AI agents can read and write notes through MCP, a common way for an AI app to use a program. There are three ways
-to set that up, and which one fits depends on where your notes are and how many people use them.
+To let an AI agent such as Claude Code, Codex or Cursor read and edit your notes, you usually use MCP, a standard way for AI apps to
+work with outside tools and data. There are three main ways to do it, depending on where your notes are stored and how many people use them.
 
 ## Short answer
 
-- **You alone, on one computer:** keep the notes as files on it, for example an Obsidian vault, and connect the agent locally.
-  There is no server to look after and it works offline. A server, Inkling included, would only be more work.
-- **Your notes are in Notion already:** use Notion's own MCP server. There is nothing to install.
-- **Several people, each with their own AI, and the notes should stay on your own machine:** run a server with MCP built in.
+- **You work alone on one computer:** keep your notes as local files, as Obsidian does, and connect the AI directly. There is no server to
+  look after, and your notes work offline. A server such as Inkling would only get in the way.
+- **You already use Notion:** connect Notion's official MCP server. There is nothing to install.
+- **Several people each connect their own AI, and the data should stay on your computer or your team's server:** run a notes app that has an MCP server built in.
 
-In all three, what the AI reads goes to the company whose model you use. "Local" says where the notes are kept, not that
-the AI sees nothing. Obsidian says the same [about its own connectors](https://obsidian.md/help/connectors).
+Whichever you choose, what the AI reads is sent to the company that provides it. "Local" describes where the notes are stored. It does not
+mean that what you give the AI stays on your computer. Obsidian makes the same point in its [connector documentation](https://obsidian.md/help/connectors).
 
 ## The three side by side
 
-Checked on 31 December 2026. Every cell links to its source or says "Not confirmed".
+Checked on 31 December 2026. Every cell links to its source. Where we found none, it says "Not confirmed".
 
 | | Obsidian vault, local MCP | Notion's MCP | Your own server (Inkling) |
 |---|---|---|---|
-| Where the notes are | [Markdown files in a folder on your computer](https://obsidian.md/help/data-storage) | [In your Notion workspace](https://developers.notion.com/guides/mcp/overview), at Notion | [In a database on the computer or server you installed it on](../deploy/DEPLOY.md) |
-| What you install | [The app and a community plugin](https://github.com/coddingtonbear/obsidian-local-rest-api#quick-start) | [Nothing](https://developers.notion.com/guides/mcp/get-started-with-mcp) | [Docker, and the server in it](https://github.com/PROVE1352/inkling#try-it-on-your-computer) |
-| How the agent signs in | [An API key from the plugin](https://github.com/coddingtonbear/obsidian-local-rest-api#mcp-clients) | [OAuth in the browser](https://developers.notion.com/guides/mcp/get-started-with-mcp) | [OAuth](MCP.md#claude-code), or [a token](MCP.md#apps-that-cannot-sign-in-agent-connection-tokens) on a plain `http://` address |
-| Works from claude.ai and the phone | [No: those connect from Anthropic's servers and cannot reach your computer](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) | [Yes](https://developers.notion.com/guides/mcp/get-started-with-mcp) | [Only if the server is on the internet with HTTPS](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) |
-| Several people | [Shared vault through Obsidian Sync, up to 20 people, all with the same rights](https://obsidian.md/help/sync/collaborate) | [Yes, with Notion's permissions](https://www.notion.com/help/notion-mcp) | [Yes, with roles and rights per page](GUIDE.md#people-with-access-and-guests) |
-| Two people typing in one note | [Not live; merged when it syncs](https://obsidian.md/help/sync/collaborate) | [Live](https://www.notion.com/help/collaborate-within-a-workspace) | [Live, with cursors](GUIDE.md#editing-at-the-same-time) |
-| If the note changed since the agent read it | [Refused, when the agent sends the version it read](https://github.com/coddingtonbear/obsidian-local-rest-api#conditional-writes) | Not confirmed | [Refused, and the agent gets the current text](MCP.md#guide-for-agents) |
-| Agent edits that wait for a person | Not confirmed | [Suggested edits, on Business and Enterprise plans](https://developers.notion.com/guides/mcp/tools-comments) | [Suggestions, accepted change by change](GUIDE.md#reviewing-what-agents-suggest) |
-| Works without internet | [Yes, the notes are files](https://obsidian.md/help/data-storage) | [Pages you marked for offline use](https://www.notion.com/help/guides/working-offline-in-notion-everything-you-need-to-know) | [Pages you opened before, on a device with offline copies on](GUIDE.md#working-offline) |
-| Price | [Free; Sync from $4 a person a month](https://obsidian.md/pricing) | Not confirmed; see [Notion's help page](https://www.notion.com/help/notion-mcp) | [Free, MIT](https://github.com/PROVE1352/inkling/blob/main/LICENSE); you pay for the server if you rent one |
+| Where notes are stored | [Markdown files in a folder on your computer](https://obsidian.md/help/data-storage) | [Your Notion workspace](https://developers.notion.com/guides/mcp/overview) | [A database on the computer or server where you installed it](../deploy/DEPLOY.md) |
+| What to install | [The app and a community plugin](https://github.com/coddingtonbear/obsidian-local-rest-api#quick-start) | [Nothing](https://developers.notion.com/guides/mcp/get-started-with-mcp) | [Docker, and the server that runs in it](https://github.com/PROVE1352/inkling#try-it-on-your-computer) |
+| How the AI signs in | [An API key from the plugin](https://github.com/coddingtonbear/obsidian-local-rest-api#mcp-clients) | [OAuth in the browser](https://developers.notion.com/guides/mcp/get-started-with-mcp) | [OAuth](MCP.md#claude-code), or [a token](MCP.md#apps-that-cannot-sign-in-agent-connection-tokens) on a plain `http://` address |
+| Use from claude.ai or your phone | [No: those connect from Anthropic's servers and cannot reach your computer](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) | [Yes](https://developers.notion.com/guides/mcp/get-started-with-mcp) | [Only if the server is reachable from the internet over HTTPS](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) |
+| Several people | [Shared vault through Obsidian Sync, up to 20 people, all with the same permissions](https://obsidian.md/help/sync/collaborate) | [Yes, with Notion's permissions](https://www.notion.com/help/notion-mcp) | [Yes, with roles and per-page permissions](GUIDE.md#people-with-access-and-guests) |
+| Editing at the same time | [Not live; merged when it syncs](https://obsidian.md/help/sync/collaborate) | [Live](https://www.notion.com/help/collaborate-within-a-workspace) | [Live, with cursors](GUIDE.md#editing-at-the-same-time) |
+| If a note changed after the AI read it | [The write is refused if the AI sent the version it read](https://github.com/coddingtonbear/obsidian-local-rest-api#conditional-writes) | Not confirmed | [The write is refused and the AI gets the current text](MCP.md#guide-for-agents) |
+| Reviewing AI edits before they apply | Not confirmed | [Suggested edits, on the Business and Enterprise plans](https://developers.notion.com/guides/mcp/tools-comments) | [Suggested edits. You choose which changes to apply](GUIDE.md#reviewing-what-agents-suggest) |
+| Offline use | [Yes, the notes are files](https://obsidian.md/help/data-storage) | [Pages you marked for offline use](https://www.notion.com/help/guides/working-offline-in-notion-everything-you-need-to-know) | [Pages you opened before, on a device with offline copies on](GUIDE.md#working-offline) |
+| Price | [Free. Sync from $4 per person per month](https://obsidian.md/pricing) | Not confirmed; see [Notion's help page](https://www.notion.com/help/notion-mcp) | [Free, MIT](https://github.com/PROVE1352/inkling/blob/main/LICENSE); server hosting costs extra |
 
 ## A. An Obsidian vault on your computer
 
-Two ways, and you may not need MCP at all.
+There are two ways, and you may not need MCP at all.
 
-**Without MCP.** A vault is a folder of Markdown files. An agent that works on your computer, such as Claude Code, can read and change
-them as files: start it in the vault's folder. Obsidian publishes [skills](https://obsidian.md/help/connectors) that teach
-an agent its links, properties and canvas files:
+**Without MCP.** A vault is an ordinary folder of Markdown files. An AI agent that runs on your computer, such as Claude Code or Codex, can read and
+edit the files directly. Just start it in the vault folder. Obsidian also provides official [skills](https://obsidian.md/help/connectors) that teach agents how to
+write its links, properties and canvas files.
 
 ```bash
 claude plugin marketplace add obsidianmd/obsidian-skills
 claude plugin install obsidian@obsidian-skills
 ```
 
-**With MCP.** Use this for an app that cannot open files itself, or for search through Obsidian. The community plugin
-[Local REST API with MCP](https://github.com/coddingtonbear/obsidian-local-rest-api) contains an MCP server:
+**With MCP.** Choose this if your app cannot open local files, or if you want to use Obsidian's search. The community plugin
+[Local REST API with MCP](https://github.com/coddingtonbear/obsidian-local-rest-api) includes an MCP server.
 
 1. In Obsidian, install and enable the plugin. Copy the API key from **Settings → Local REST API**.
 2. Add it to Claude Code:
@@ -55,12 +55,12 @@ claude plugin install obsidian@obsidian-skills
    claude mcp add --transport http obsidian https://127.0.0.1:27124/mcp/ --header "Authorization: Bearer <your-api-key>"
    ```
 
-3. The plugin makes its own certificate. If the client refuses it, trust the certificate as the
+3. The plugin uses a self-signed certificate. If your app cannot connect because of it, trust the certificate as the
    [plugin's README](https://github.com/coddingtonbear/obsidian-local-rest-api#rest-api) describes.
 
-The server is part of the plugin, so Obsidian has to be open. Keep a copy of the vault before an agent writes in it; Git or any backup will do.
+The server runs inside the plugin, so Obsidian has to stay open. Before you let an AI write to your vault, make a copy with Git or another backup.
 
-**Where it stops being enough:** when a second person needs the notes at the same time, or you want to reach them from claude.ai on the phone.
+**When this is not enough:** you need to edit the same notes with someone else in real time, or you want to reach them remotely, for example from claude.ai on your phone.
 
 ## B. Notion's own MCP server
 
@@ -68,51 +68,51 @@ The server is part of the plugin, so Obsidian has to be open. Keep a copy of the
 claude mcp add --transport http notion https://mcp.notion.com/mcp
 ```
 
-Then run `/mcp` in Claude Code and sign in. In other apps, look for Notion in the list of connectors. The agent sees what
-you see in Notion.
+Then run `/mcp` in Claude Code and sign in. In other AI apps, look for Notion in the list of connectors. The AI can access only what you can
+see in Notion.
 
-Notion's older open-source server, `notion-mcp-server`, runs on your computer, but the notes stay at Notion all the same. Its
-[README](https://github.com/makenotion/notion-mcp-server#readme) says that it is no longer actively maintained and points to the address above.
+Notion's older `notion-mcp-server` runs on your computer, but your notes are still on Notion's servers. Its
+[README](https://github.com/makenotion/notion-mcp-server#readme) says it is no longer actively maintained and points to the address above.
 
-**Where it stops being enough:** when the notes must not be on somebody else's server. We found no edition of Notion that
-you install yourself, so that means changing apps: [ALTERNATIVES.md](ALTERNATIVES.md) compares eight that you can install.
+**When this is not enough:** you cannot keep your notes on someone else's server. We found no version of Notion that you can host
+yourself, so you would need a different tool. [ALTERNATIVES.md](ALTERNATIVES.md) compares eight that you can.
 
 ## C. Your own server
 
-The example is Inkling, which we make. For others see [ALTERNATIVES.md](ALTERNATIVES.md); the steps are much the same. Inkling is a server that runs in
-Docker and is used in the browser. It does not store notes as files, and it is not an offline app.
+The example here is Inkling, which we develop. [ALTERNATIVES.md](ALTERNATIVES.md) lists other tools, and installing them works much the same way. Inkling
+is a web-based server that runs in Docker. It does not store notes as local files, and it is not a fully offline app.
 
-1. Install it on your computer. You need [Docker](https://docs.docker.com/get-docker/), running. On macOS and Linux:
+1. Install it on your computer. [Docker](https://docs.docker.com/get-docker/) has to be running. On macOS and Linux, run:
 
    ```bash
    curl -fsSL https://prove1352.github.io/inkling/install.sh | bash
    ```
 
-   On Windows, in PowerShell:
+   On Windows, paste this into PowerShell:
 
    ```powershell
    irm https://prove1352.github.io/inkling/install.ps1 | iex
    ```
 
-   Press Enter at the question; that means this computer only. To read the script first, or to use Git instead, see the
+   When it asks a question, press Enter. This means you will use it only on this computer. To read the script first or install with Git, see the
    [README](https://github.com/PROVE1352/inkling#try-it-on-your-computer).
-2. Write down the backup passphrase it shows, then open the link it prints and create your account.
-3. In **Settings › Connections**, make an agent connection token (read and write, 7 days).
-4. Add it to Claude Code, with the address the installer printed:
+2. Write down the backup passphrase it prints, then open the link and create your account.
+3. In **Settings › Connections**, create an agent connection token (read and write, 7 days).
+4. Add Inkling to Claude Code. Replace the address with the one the installer printed.
 
    ```bash
    claude mcp add --transport http inkling http://localhost:3000/mcp --header "Authorization: Bearer <token>"
    ```
 
-5. Ask the agent to make a page. In the browser it appears with "(via Claude Code)" next to your name.
+5. Ask the AI to create a page. It appears in your browser with "(via Claude Code)" next to your name.
 
-Installed like this, it opens on your computer only. It makes a backup every night, on the same computer. For other people it needs an
-https address: a server with a domain ([Deployment](../deploy/DEPLOY.md)), or a
-[tunnel from your computer](OPERATIONS.md#21-a-tunnel-from-your-own-computer-045). With one, everybody signs in with their own account and no token is needed.
+Installed this way, Inkling can be reached only from this computer, and backups are saved on the same computer every night. To share it with other people, you need an
+HTTPS address. You can install it on a server with a domain ([Deployment](../deploy/DEPLOY.md)) or
+[open your own computer through a tunnel](OPERATIONS.md#21-a-tunnel-from-your-own-computer-045). Everyone then signs in with their own account, so you do not need tokens.
 
-**Where it is too much:** for one person on one computer. You would be running a database for something a folder does.
+**When this is too much:** you work alone on one computer. You would be running a database server for something a folder can do.
 
 ## What was tried and what was read
 
-The commands in C are the ones from Inkling's own guide, for version 0.45. A and B were put together from the documentation linked here on
-31 December 2026 and were not run for this page.
+We checked the commands in C against the Inkling 0.45 documentation. A and B are based on the official documents linked above, read on
+31 December 2026. We did not run them for this page.

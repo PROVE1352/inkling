@@ -5,14 +5,13 @@
 <h1 align="center">Inkling</h1>
 
 <p align="center">
-  Inkling is open source, self-hosted team notes: a Notion and Obsidian alternative with a built-in MCP server for AI agents.
+  Inkling is an open source, self-hosted notes app for teams. It is an alternative to Notion and Obsidian with a built-in MCP server, so AI agents can work in the same notes as you.
 </p>
 
 <p align="center">
   <a href="#try-it-on-your-computer">Try it</a> ·
-  <a href="https://prove1352.github.io/inkling/tour/">Tour in the browser</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
-  <a href="docs/MCP.md">Connect an agent</a> ·
+  <a href="docs/MCP.md">Connect your AI</a> ·
   <a href="README.ko.md">한국어</a>
 </p>
 
@@ -27,129 +26,125 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
 </p>
 
-- **It runs on your own server**, with Docker and PostgreSQL. To try it on your computer takes [one command](#try-it-on-your-computer).
-- **Several people's AI agents work in the same notes.** Each person connects their own, such as Claude Code or Cursor.
-- **For every page, you decide what AI may see and change.**
-- **What an agent changed is on record** under the person's name and the app's, and can be taken back.
+- Runs on your computer or your team's server with Docker and PostgreSQL. Trying it locally takes [one command](#try-it-on-your-computer).
+- Everyone's AI agents work in the same notes. Connect whichever you use: Claude Code, Codex, Cursor and others.
+- You decide, page by page, what AI can see and edit.
+- Every change an agent makes is recorded with the person's name and the app's, and you can undo it.
 
-Inkling has nested pages, databases with table, board and calendar views, and `[[links]]` with backlinks. It is made
-for three to five people who each use their own AI agent, and for one person who wants their notes at home.
+Organize pages in a tree, build databases with table, board and calendar views, and connect documents with `[[links]]`. Inkling
+is designed for teams of three to five people who each bring their own AI agent. It also works well for one person who wants to
+keep their notes on their own server.
 
-Agents connect over MCP and sign in as the person who connected them: they see no more than that person does. There is
-no AI model inside; without an agent, Inkling is a plain notes app.
+Agents connect over MCP and have the same permissions as the person who connected them. Inkling has no AI model of its own, so
+without an agent it is a regular notes app.
 
-It is MIT licensed. There is no paid edition and no hosted service. One person builds it.
+Inkling is MIT licensed and maintained by one developer. There is no paid edition and no hosted service.
 
 ## Try it on your computer
 
-You need [Docker](https://docs.docker.com/get-docker/) (Compose 2.24 or newer), and nothing else. On macOS and Linux:
+All you need is [Docker](https://docs.docker.com/get-docker/) (Compose 2.24 or newer). On macOS and Linux, run:
 
 ```bash
 curl -fsSL https://prove1352.github.io/inkling/install.sh | bash
 ```
 
-On Windows with Docker Desktop, in PowerShell:
+On Windows, start Docker Desktop and paste this into PowerShell:
 
 ```powershell
 irm https://prove1352.github.io/inkling/install.ps1 | iex
 ```
 
-It asks one thing: only on this computer (just press Enter), on a server with a domain, or on this computer with an address others can
-open. Passwords and keys are made for you. At the end it prints a one-time link; open it and create your account, which becomes the
-administrator. Keys for other people are issued on the **Admin** page.
+The installer asks one question: use Inkling only on this computer (press Enter), put it on a server with a domain, or run it on this
+computer and make it reachable from outside. Passwords and keys are generated for you. When it finishes, it prints a one-time link.
+The account you create there is the administrator, and can issue signup keys for other people on the **Admin** page.
 
-- **On a server:** let a domain lead to it and open ports 80 and 443 first; the installer checks both and gets the certificate through Caddy. Without questions:
-  `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash -s -- --domain notes.example.com --yes`
-- **Without a server or a domain:** the third choice gives your computer a fixed https address through Tailscale Funnel, while it is on ([docs/OPERATIONS.md](docs/OPERATIONS.md#21-a-tunnel-from-your-own-computer-045)).
-- **Read it first:** `curl -fsSLo install.sh https://prove1352.github.io/inkling/install.sh`, look at it, then `bash install.sh`. The options are in its first lines. It downloads the
-  compose files and scripts of the newest release into `~/inkling`, checks them against the release's checksums and runs `docker compose`; no sudo, nothing else installed. The checksums catch a broken download. They come from the same repository as the files, so they do not help if the repository itself is taken over.
+- **On a server:** first point your domain at the server and open ports 80 and 443. The installer checks both, and Caddy gets the TLS certificate. To install without questions, run
+  `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash -s -- --domain notes.example.com --yes`.
+- **Without a server or a domain:** choose the third option. Tailscale Funnel gives your computer a fixed HTTPS address that works while the computer is on ([docs/OPERATIONS.md](docs/OPERATIONS.md#21-a-tunnel-from-your-own-computer-045)).
+- **To read the script first:** download it with `curl -fsSLo install.sh https://prove1352.github.io/inkling/install.sh`, look through it, then run `bash install.sh`. The options are listed at the top. The script downloads the
+  compose files and management scripts of the latest release into `~/inkling`, verifies their checksums and runs `docker compose`. It does not use `sudo` or install other packages. The checksums catch files damaged in transit. They come from the same repository as the files, so they do not protect you if the repository itself is compromised.
 
-Afterwards everything is one command, `~/inkling/inkling` (`inkling link` makes it work from every folder). Alone it shows the state and a menu:
+After that, you manage everything with one command, `~/inkling/inkling`. Run `inkling link` once to use it from any folder. Without arguments it shows the current status and a menu.
 
 | Command | What it does |
 |---|---|
-| `inkling update` | backs up, gets the new release, starts it and checks that it is up; `inkling rollback` undoes a failed one |
-| `inkling backup` | backs up now (it also runs every night); `inkling backup copy FOLDER` copies the newest backup out |
-| `inkling doctor` | looks for common problems and says how to fix them |
-| `inkling logs`, `start`, `stop`, `tunnel on` / `off` | |
-| `inkling uninstall` | removes the containers; your notes stay unless you add `--data` and type the name |
+| `inkling update` | Backs up, downloads and starts the new version, and checks that it is running. If that fails, `inkling rollback` takes you back |
+| `inkling backup` | Backs up now. Backups also run every night, and `inkling backup copy FOLDER` copies the latest one elsewhere |
+| `inkling doctor` | Finds common setup problems and tells you how to fix them |
+| `inkling logs`, `start`, `stop`, `tunnel on` / `off` | Shows the logs, starts or stops Inkling, turns the tunnel on or off |
+| `inkling uninstall` | Removes only the containers. Your notes are deleted only if you add `--data` and type the name it asks for |
 
-`inkling` looks after the server; `inklingctl` ([apps/cli](apps/cli/README.md)) reads and writes the notes. More: [docs/OPERATIONS.md](docs/OPERATIONS.md#22-the-one-line-install-and-the-inkling-command-045).
-Connecting an AI agent: [docs/MCP.md](docs/MCP.md#a-local-trial-with-an-agent-in-five-minutes).
+`inkling` manages the server. `inklingctl` ([apps/cli](apps/cli/README.md)) is the command line tool that reads and writes notes. For details, see [docs/OPERATIONS.md](docs/OPERATIONS.md#22-the-one-line-install-and-the-inkling-command-045).
+To connect an AI agent, follow [docs/MCP.md](docs/MCP.md#a-local-trial-with-an-agent-in-five-minutes).
 
 ### With Git
 
-A checkout is for building from source and for your own compose files. To try it on your own computer:
+Clone the repository if you want to build from source or edit the compose files. To run it locally:
 
 ```bash
 git clone https://github.com/PROVE1352/inkling.git && cd inkling
 ./deploy/local.sh
 ```
 
-The script pulls the image, starts Inkling on a free port (usually http://localhost:3000) and prints a one-time link.
-Open the link and create your account, which becomes the administrator. The trial is reachable from this computer
-only and makes no backups. `./deploy/local.sh stop` stops it, and `./deploy/local.sh destroy` deletes its containers and data.
+This pulls the image, starts Inkling on a free port (<http://localhost:3000> by default) and prints a one-time signup link. The
+first account you create there is the administrator. A server started this way can be reached only from this computer and has no automatic
+backups. Stop it with `./deploy/local.sh stop`, or delete its containers and data with `./deploy/local.sh destroy`.
 
-To connect Claude Code to the trial, make an agent connection token in **Settings › Connections** and run:
+To connect Claude Code, create an agent connection token in **Settings › Connections** and run:
 
 ```bash
 claude mcp add --transport http inkling http://localhost:3000/mcp --header "Authorization: Bearer <token>"
 ```
 
-Then ask it to find something in your notes, or to add a line to a page.
-
-If you only want to see how an agent edits a note, the [tour](https://prove1352.github.io/inkling/tour/) runs in the
-browser. It is a simulation with made-up notes, not a server you can write in.
+Once connected, ask it to search your notes or edit a page.
 
 ## Several people, each with their own AI
 
-Agents share work on a task board, which is a database in your notes. An agent puts its goal on the board as one row and
-splits it into tasks below. **Team agents** in the sidebar shows one line for each goal: whose agent it is, how much is
-left, what is blocked, and what it asks you.
+Agents divide work on a task board, which is a database in your notes. An agent adds its goal as one row and lists the tasks
+below it. **Team agents** in the sidebar then shows one line per goal: whose agent is on it, how many tasks are left, what is blocked and
+what needs your answer.
 
-A task can say what has to be done first. The **Flow** view of the board draws that from left to right, and an agent cannot start a
-task before the ones it waits for are done:
+Tasks can depend on each other. The board's **Flow** view draws the order from left to right, and an agent cannot start
+a task until the ones before it are done.
 
 <img src="docs/images/en/flow.webp" width="830" alt="The Flow view of a task board. Two agents take tasks; when the release notes are done, the translation can start and another person's agent takes it">
-
-[A video of 34 seconds](https://prove1352.github.io/inkling/#together) shows the rest: a question, a suggestion and an undo.
 
 <picture>
   <source srcset="docs/images/en/team-dark.webp" media="(prefers-color-scheme: dark)">
   <img src="docs/images/en/team-light.webp" alt="The Team agents screen. Goals of four people's agents, each with how many tasks are left. The first one is open: its agent asks whether the release notes should mention yearly billing, with two answers to pick from">
 </picture>
 
-- **One task, one agent.** An agent claims a row before it starts. The claim lasts ten minutes, and each write to the row
-  makes it ten minutes again. As long as it lasts, other agents cannot write there. People are never held up.
-- **Agents hear of each other's work.** One that puts up a goal is told which other goals are in progress. One that makes
-  a page or a database is told if another agent made one like it in the last 24 hours. Only pages that every member can
-  see are named.
-- **An agent hears when something it read has changed.** The end of its next answer says what, once. If it sets a task to done
-  without having seen such a change, it is refused once and shown it first.
-- **What an agent cannot decide, it asks you.** The question stands on the task with up to four answers to pick from, and
-  your answer goes to the agent that asked.
-- **A value can say where it comes from.** When an agent names the pages it wrote something from, whoever reads it later
-  is told whether those pages have changed since.
-- **Rows have a history.** It shows each old and new value and who changed it. You can put back one value, a row or
-  everything one call of an agent changed. It is kept for 90 days.
+- **Each task belongs to one agent.** An agent claims a row for ten minutes before it starts, and each write to the row resets the ten minutes.
+  Until the claim ends, other agents cannot change that row. People always can.
+- **Agents know what the others are doing.** An agent that adds a goal gets a list of the other goals in progress. When it creates a page or a
+  database, it is told if another agent made something similar in the last 24 hours. Only pages that every member can see are mentioned.
+- **Agents hear about changes to what they read.** If someone edits a paragraph or a row an agent has read, its next response ends with a
+  one-time note of what changed. If the agent tries to mark a task done without having seen the change, Inkling stops it once and shows the
+  current content first.
+- **Agents ask you when they can't decide.** The question stays on the task, with up to four answers to choose from. Your answer goes back
+  to the agent that asked.
+- **Sources stay attached.** When an agent records the pages it used, people and agents who read the result later can see whether those
+  pages have changed since.
+- **Every row has a history.** It shows the old value, the new value and who made the change. You can undo one value, a whole row, or
+  everything an agent changed in one call. History is kept for 90 days.
 
-To start, make a page from the template **Agent task board**, write your goal above the empty board and paste the copied
-text into your agent. Inkling does not start agents; everybody runs their own. The steps are in
-[docs/RECIPES.md](docs/RECIPES.md#agent-task-board-splitting-a-large-task-across-agents); two people sharing one board, step by step:
-[docs/SHARED-BOARD.md](docs/SHARED-BOARD.md).
+To start, create an **Agent task board** from the templates, type your goal above the empty board, and paste the copied text into your
+agent. Inkling does not run agents for you; everyone runs and connects their own. The steps are in
+[docs/RECIPES.md](docs/RECIPES.md#agent-task-board-splitting-a-large-task-across-agents), and
+[docs/SHARED-BOARD.md](docs/SHARED-BOARD.md) walks through two people sharing one board.
 
-## You decide what AI may do
+## Set what AI can do on each page
 
-Open a page's **⋯** menu, choose **AI access** and pick one of five. It holds for every AI connection, on that page and
-everything under it. People are not affected, and a page you have not set can be edited by AI as before.
+Open a page's **⋯** menu, choose **AI access** and pick one of five levels. It applies to every connected AI, on that page and all
+pages under it. It does not affect people. By default, AI can edit a page you have not set.
 
-| AI access | What AI may do |
+| AI access | What AI can do |
 |---|---|
-| **Hidden** | Its title and text do not reach AI: not in search, not in lists, not in exports |
-| **Read only** | AI reads it and changes nothing |
-| **Add at the end** | New pages, and text at the end. What is there stays |
-| **Suggest** | Every edit waits until a person accepts it |
-| **Edit** | Whatever the person who connected the agent may do |
+| **Hidden** | Nothing. AI never receives the title or the content, and the page is left out of search, lists and exports |
+| **Read only** | Read the page, without changing anything |
+| **Add at the end** | Create new pages and add text at the end. Existing content stays as it is |
+| **Suggest** | Propose edits that wait until a person accepts them |
+| **Edit** | Make any edit that the person who connected the agent could make |
 
 <p>
   <picture>
@@ -162,93 +157,97 @@ everything under it. People are not affected, and a page you have not set can be
   </picture>
 </p>
 
-To set several pages at once, press the **+** between two pages in the sidebar. That draws a line, and the line can
-have an AI access of its own for the pages below it. When you move a page to a place where AI may do more, it keeps its
-limit and Inkling asks you. An agent can ask for more access, and a person answers.
+To set several pages at once, click the **+** between two pages in the sidebar. This adds a divider, and you can set AI access for
+all the pages below it. If you move a page to a place where AI can do more, Inkling asks whether to keep the page's limit. An agent can
+request more access, but a person decides.
 
-Some things a limit cannot do. It cannot take back what an AI has already read, and it does not cover a title typed into
-another page, a public link, a template made before you hid the page, or a file that is on no page. An AI may also guess
-from a refusal that something hidden is there. The [user guide](docs/GUIDE.md) has the details.
+There are limits to this. Inkling cannot take back what an AI has already read. Titles written on other pages, public links, templates made before you hid a page and files
+that belong to no page are not hidden. When AI is refused, it may also be able to guess that a hidden page exists. See
+the [user guide](docs/GUIDE.md) for details.
 
 ## What happens when an agent edits
 
-| The problem | What Inkling does |
-|---|---|
-| It reads whole pages to answer one question | `find_context` returns only the sections that match, within a token budget. A long page answers with its outline first |
-| It overwrites what someone wrote in the meantime | It changes one section, against the version it read. If the section changed since, nothing is written and it gets the current text |
-| You can't tell what it changed | Direct edits are labelled "Priya Nair (via Claude Code)" and kept as versions. You can revert one change, or everything an agent did on a page |
-| It follows instructions hidden in a note | Note text is marked as untrusted. After reading text that looks like prompt injection, a connection can only suggest for an hour |
+Inkling is designed around the problems teams run into when they give agents shared notes.
 
-Suggested edits are split into changes, and you can take some and leave the rest:
+| Common problem | What Inkling does |
+|---|---|
+| It reads whole pages to answer one question | `find_context` returns only the sections that match the question, within a token budget. Long pages return an outline first |
+| It overwrites what someone just wrote | An agent edits one section, based on the version it read. If the section has changed, the write is refused and the agent gets the current text |
+| You can't tell what it changed | Direct edits are labelled "Priya Nair (via Claude Code)" and saved as versions. You can undo one edit, or everything an agent changed on a page |
+| It follows instructions hidden in a note | Note content is passed on as untrusted. A connection that reads text suspected of prompt injection can only make suggestions for the next hour |
+
+Suggestions are split into separate changes, so you can apply only the ones you want.
 
 <picture>
   <source srcset="docs/images/en/review-dark.webp" media="(prefers-color-scheme: dark)">
   <img src="docs/images/en/review-light.webp" width="720" alt="Suggested edits for the Risks section, by Jordan Lee via Claude Code. Change 1 is ticked, change 2 is not, and the button reads Apply selected (1)">
 </picture>
 
-You can also hand work to one person's agent. Type `@` in a comment and pick it, or choose it in a database's person column, and
-the task lands in its inbox. In a page it can hold a section for up to 30 minutes. Other agents are refused there; people never are.
+You can also hand work to a specific person's agent. Mention it with `@` in a comment, or choose it in a database's person property, and the task
+goes to that agent's inbox. While editing, an agent can claim a section for up to 30 minutes. This blocks other agents, never people.
 
-In our benchmark of November 2026, answering a question from about 5,000 pages took 624 tokens on average with `find_context`,
-against 2,254 for searching and reading whole pages. The notes were made up and there were 28 questions, so your numbers will
-differ. The method, and the changes that did not help, are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+In November 2026 we measured question answering on sample notes of about 5,000 pages. `find_context` used 624 tokens on average, compared with
+2,254 for searching and then reading whole pages. This was a test set with 28 questions, so your results may differ.
+[docs/PERFORMANCE.md](docs/PERFORMANCE.md) describes the method and the attempts we dropped because they did not help.
 
-### Connecting an agent
+### Connect an agent
 
-The MCP server is part of the app, at `https://<your domain>/mcp`.
+The MCP server is built into the app. Its endpoint is `https://<your domain>/mcp`.
 
 ```bash
 claude mcp add --transport http inkling https://notes.example.com/mcp
 # then in Claude Code: /mcp → inkling → Authenticate
 ```
 
-A connection can be read-only, and can be limited to some workspaces or one page tree. No tool deletes anything for
-good. There are 50 tools; add `?profile=core` to the address to list 32.
+You can make a connection read-only, or limit it to certain workspaces or a page tree. There is deliberately no tool for permanent
+deletion.
 
-claude.ai, other clients and every tool: [docs/MCP.md](docs/MCP.md).
+There are 50 tools in total. Add `?profile=core` to the address to list only the 32 core ones.
 
-### From the command line
+[docs/MCP.md](docs/MCP.md) explains every tool and how to connect Claude, Codex, Cursor and other clients.
 
-An agent with a shell can use `inklingctl` instead of MCP. No tool list takes up its context, and files and rows go from the
-disk to the server without passing through the model: adding 200 rows from a CSV file cost about 110 tokens in our test with
-0.29, against about 9,300 over MCP ([seven jobs compared](docs/MCP-VS-CLI.md)). The same limits hold as over MCP.
+### Use the command line
+
+An agent that can use a shell can work with the `inklingctl` CLI instead of MCP. There is no tool list taking up context, and files and tables go
+straight to the server without passing through the model. In version 0.29, adding 200 rows from a CSV file took about 110 tokens, compared with about
+9,300 over MCP ([seven jobs compared](docs/MCP-VS-CLI.md)). Permissions and limits are the same as over MCP.
 
 ```bash
 inklingctl login --server https://notes.example.com    # allow it in the browser
-inklingctl install-skill --claude                      # tells Claude Code how to use it; --agents for AGENTS.md
+inklingctl install-skill --claude                      # install the skill for Claude Code; --agents for AGENTS.md
 inklingctl find "how do we roll back"
 inklingctl add-rows Tasks tasks.csv
-inklingctl undo Tasks                                  # take back your last change to the rows
+inklingctl undo Tasks                                  # undo your last change to the rows
 ```
 
-It is one file and needs only Node 22: [how to get it](apps/cli/README.md). People can use it too, for example to copy a
-workspace into an Obsidian vault.
+It is a single file that needs only Node 22. See [apps/cli/README.md](apps/cli/README.md) to install it. It is handy for people too, for
+example to copy a workspace into an Obsidian vault.
 
-## What is in it
+## Features
 
-**Pages.** A block editor with tables, code, math, Mermaid diagrams, columns and PDF previews. Live cursors, comments,
-version history, daily notes, quick notes, templates, and a trash. `[[links]]`, backlinks, tags, a graph and a canvas in the
-[JSON Canvas](https://jsoncanvas.org) format.
+The block editor supports tables, code, math, Mermaid diagrams, columns and PDF previews. When several people open the same page, you
+see each other's cursors live. There are also comments, version history, a trash, daily notes, quick notes and templates. Explore pages connected
+with `[[links]]` through backlinks and a graph. Canvases are saved in the [JSON Canvas](https://jsoncanvas.org) format that Obsidian uses.
 
-**Databases.** Table, board, calendar, gallery, timeline, chart, form and list views, with relations, rollups, formulas
-and automations. They can be edited inside a page, and hold files and photos. A new one starts from what you want to organize: pick a use, type column names, or paste cells from a
-spreadsheet, and see the table before it is made. A votes column lets people vote in the table; AI cannot. A form on
-another site can add rows without a server of its own.
-
-**Sharing.** Per-page permissions, guests, and pages that only some roles see. Public links with a password and an expiry date.
-
-**Moving in and out.** Import a Notion export or a folder of Markdown. Export to Markdown or PDF.
+Databases have table, board, calendar, gallery, timeline, chart, form and list views, with relations, rollups, formulas and automations.
+You can edit a database right inside a page and attach files and images to its cells. To make a new one, pick a use, type column names or paste cells from a
+spreadsheet, and you see a preview of the table first. Add a votes property to run a poll in the table; AI cannot vote. You can also
+collect rows from a form on another website.
 
 | | |
 |---|---|
 | <picture><source srcset="docs/images/en/newdb-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/en/newdb-light.webp" alt="New database. Cells pasted from a spreadsheet are shown as a table with a type for each column, before anything is made"></picture> | <picture><source srcset="docs/images/en/board-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/en/board-light.webp" alt="A roadmap database as a board with the columns Next, In progress and Done"></picture> |
 | <picture><source srcset="docs/images/en/votes-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/en/votes-light.webp" alt="A table of four places for a team dinner with a votes column that shows the count and who voted"></picture> | <picture><source srcset="docs/images/en/doc-dark.webp" media="(prefers-color-scheme: dark)"><img src="docs/images/en/doc-light.webp" alt="Meeting notes with links to other pages. The panel beside them shows the outline, comments, properties and backlinks"></picture> |
 
-The interface is in English and Korean. Where everything is: [docs/GUIDE.md](docs/GUIDE.md).
+You can set permissions per page, show a page only to certain roles, and invite guests from outside. Public links can have a password and an expiry date.
+Import a Notion export zip or a folder of Markdown files, and export to Markdown or PDF.
+
+The interface is available in English and Korean. The [user guide](docs/GUIDE.md) shows where everything is and how to use it. If
+you were invited to someone else's server, start there.
 
 ## Run it on a server
 
-Point a domain at the server and open ports 80 and 443. Caddy gets the certificate.
+Point your domain at the server and open ports 80 and 443. Caddy gets the TLS certificate automatically.
 
 ```bash
 git clone https://github.com/PROVE1352/inkling.git && cd inkling
@@ -257,13 +256,13 @@ docker compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
 ./deploy/signup-key.sh new "first admin"     # prints the link and the key for the first account
 ```
 
-It runs the app, PostgreSQL, Caddy and a backup container, from images for amd64 and arm64. With 13 accounts and 485
-pages, the app used about 127 MiB of memory at rest and PostgreSQL about 182 MiB (November 2026, 4-core arm64 server).
+This starts the app, PostgreSQL, Caddy and a backup container. Images are available for amd64 and arm64. On a server with 13 accounts and 485 pages
+(arm64, 4 cores), the idle app used about 127 MiB of memory and PostgreSQL about 182 MiB (November 2026).
 
-Backups run every day, and the newest one is test-restored once a week. They stay on the same machine until you
+Backups run daily, and once a week the latest one is restored as a test. They are stored on the same server, so make sure to
 [set up a copy elsewhere](docs/BACKUP.md).
 
-To upgrade, read the release notes, take a backup, and restart with the new image. The database is updated at start.
+To upgrade, read the release notes, make a backup and restart with the new image. Database migrations run when the app starts.
 
 ```bash
 ./deploy/backup.sh
@@ -272,52 +271,56 @@ docker compose -f compose.yaml -f deploy/compose.caddy.yaml pull app
 docker compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
 ```
 
-The way back to an older version is to restore the backup. Coming from 0.18 or older needs one
-more setting: [docs/OPERATIONS.md](docs/OPERATIONS.md#upgrades).
+You can change sign-up rules, limits, mail, SSO and semantic search on the admin screen. Changes apply as soon as you save them, without a
+restart. Values set in `.env` take priority. If something is wrong with the server, the same screen shows the cause and how to fix it.
 
-Sign-up, limits, mail, single sign-on and semantic search can also be set on the admin screen, without a restart. What is in `.env` wins.
-The screen also says what is wrong with the server and how to fix it.
+The only way back to an older version is to restore a backup. Upgrading from 0.18 or older needs one more setting, so read
+[docs/OPERATIONS.md](docs/OPERATIONS.md#upgrades) first.
 
-Every setting and your own proxy: [deploy/DEPLOY.md](deploy/DEPLOY.md).
-Portainer and Coolify: [docs/OPERATIONS.md](docs/OPERATIONS.md#installing-from-a-panel-portainer-coolify).
+[deploy/DEPLOY.md](deploy/DEPLOY.md) covers mail, single sign-on, semantic search and running behind your own reverse proxy. For Portainer and
+Coolify, see [docs/OPERATIONS.md](docs/OPERATIONS.md#installing-from-a-panel-portainer-coolify).
 
-## Before you choose it
+## Before you choose Inkling
 
-- It is a young project by one person, still at 0.x, with few users so far. Only the latest release gets security fixes, and a minor release may change the API.
-- There are no native apps. It installs from the browser as a PWA. Offline you can edit pages you opened before on that device and make new ones, but you cannot open databases or search.
-- It needs PostgreSQL and runs as one server process.
-- It is tested mostly in Chrome. Recent screens have not been tried in Safari, Firefox or on touch devices.
-- Unless you turn on semantic search, `find_context` matches words, so an English question does not find a note written only in Korean.
+Inkling is a 0.x project by one developer and does not have many users yet. Only the latest release gets security fixes, and a minor release
+may change the API.
 
-[Inkling next to salt.md, Docmost, AFFiNE and Outline](docs/COMPARISON.md) shows what the others do that Inkling does not.
-[docs/ALTERNATIVES.md](docs/ALTERNATIVES.md) compares eight on MCP, and [docs/NOTES-MCP.md](docs/NOTES-MCP.md) says when a folder of notes on your computer is enough.
-In short: if you want desktop and phone apps that work fully offline, look at [Joplin](https://github.com/laurent22/joplin) or
-[Trilium](https://github.com/TriliumNext/Trilium). If a whiteboard is the centre of your work, look at
-[AFFiNE](https://github.com/toeverything/AFFiNE). If you want a single binary with SQLite and MCP, look at
+There are no native desktop or mobile apps; you install it from the browser as a PWA. Offline, you can edit pages you have opened on that device
+and create new ones, but you cannot open databases or search. PostgreSQL is required, and Inkling runs on a single server only.
+
+Unless you turn on semantic search, `find_context` matches keywords only. A question in English will not find a note written only in Korean.
+
+Most testing is done in Chrome. Recently added screens have not been tested enough in Safari, in Firefox or on touch devices.
+
+[docs/COMPARISON.md](docs/COMPARISON.md) compares Inkling with salt.md, Docmost, AFFiNE and Outline, including what they have and Inkling does
+not. [docs/ALTERNATIVES.md](docs/ALTERNATIVES.md) compares eight tools on MCP, and [docs/NOTES-MCP.md](docs/NOTES-MCP.md) helps you decide
+whether a local folder of notes is enough if you work alone. If you need desktop and mobile apps that work fully offline,
+[Joplin](https://github.com/laurent22/joplin) or [Trilium](https://github.com/TriliumNext/Trilium) is a good fit. If whiteboards are at the
+centre of your work, look at [AFFiNE](https://github.com/toeverything/AFFiNE). If you want MCP in a light setup with a single binary and SQLite, look at
 [salt.md](https://github.com/saltmd/salt.md).
 
-Open problems are listed by severity in [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md).
+Open issues are listed by severity in [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md).
 
 ## Security
 
-Inkling assumes that the members of a workspace trust each other: by default they can all read and edit its shared
-pages. Private pages are visible only to their author, and guests see only what was shared with them. Marking note
-text as untrusted lowers the risk of prompt injection but does not remove it. The real limits are what you let a
-connection see and edit.
+Inkling assumes that members of a workspace trust each other. Unless you change the settings, every member can read and edit shared pages.
+Only the author can see a private page, and guests see only the pages shared with them.
 
-Before you open a server to the internet, go through [the checklist](docs/OPERATIONS.md#before-first-deploy). Please
-report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+Marking note content as untrusted does not fully prevent prompt injection. What protects you in practice is the read and write access you
+give each connection.
+
+Before you open a server to the internet, go through the [deployment checklist](docs/OPERATIONS.md#before-first-deploy). Please do not report
+vulnerabilities in public issues; follow [SECURITY.md](SECURITY.md) instead.
 
 ## Contributing
 
-Bug reports and pull requests are welcome. For a larger change, open an issue first.
-[CONTRIBUTING.md](CONTRIBUTING.md) has the development setup and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how
-the parts fit together.
+Bug reports and pull requests are welcome. For larger changes, please open an issue first. [CONTRIBUTING.md](CONTRIBUTING.md) covers the
+development setup and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) the overall structure.
 
-Inkling was designed and written with heavy use of AI coding agents, then reviewed several times for concurrency,
-resource use and security. The reasons behind decisions are in [docs/adr/](docs/adr/README.md). Please check it as you
-would any new project before you trust it with important data.
+AI coding agents were used heavily in the design and implementation. Concurrency, resource management and security were reviewed
+separately, several times, and the main design decisions are recorded in [docs/adr/](docs/adr/README.md). Please look at the code yourself
+before you trust it with important data.
 
 ## License
 
-[MIT](LICENSE). Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Inkling is [MIT](LICENSE) licensed. Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

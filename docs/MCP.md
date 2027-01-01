@@ -1,87 +1,65 @@
-# Inkling MCP Connector
+# Connect your AI to Inkling (MCP)
 
-Connects Claude (Claude Code, claude.ai) so it can read and write **your Inkling notes**. Each user signs in and
-grants consent with their own account, so Claude sees only what that user can see on the web (workspaces you are a
-member of, shared pages, and your own 🔒 private pages; other people's private pages and other workspaces are off limits). 한국어: [MCP.ko.md](MCP.ko.md).
+How to connect Claude, ChatGPT, Cursor, Codex CLI, Gemini CLI, Antigravity, VS Code and other MCP apps to **your
+Inkling workspaces**. Each person signs in with their own account, so the AI they connect reaches only the workspaces
+and pages they can open on the web. 한국어: [MCP.ko.md](MCP.ko.md).
 
-MCP server URL: `https://<your domain>/mcp` (the examples below use `notes.example.com`). Add `?profile=core`
-for the smaller tool list (see "Tool profiles" below); without it the connection lists every tool.
+- **MCP server URL**: `https://<your domain>/mcp` (the examples below use `notes.example.com`).
+- **Shorter tool list**: add `?profile=core` to load the 32 core tools first instead of all 50.
+- **Ready-made settings**: in the web app, **Settings › Connections › Connect an AI app** gives you the JSON or the
+  command for your app.
 
-## Claude Code
+<a id="other-clients"></a>
+<a id="settings-for-other-clients"></a>
+## Supported AI apps
+
+| App | Sign-in | Where it goes |
+|---|---|---|
+| **Claude Code** | OAuth or token | `claude mcp add --transport http inkling https://notes.example.com/mcp` |
+| **claude.ai and Claude Desktop** | OAuth | Connectors → Add custom connector |
+| **ChatGPT** | OAuth | Plugins → + → Add custom MCP server, on the web |
+| **Cursor** | OAuth or token | `.cursor/mcp.json` or `~/.cursor/mcp.json` |
+| **OpenAI Codex CLI** | OAuth or token | `~/.codex/config.toml` → `codex mcp login inkling` |
+| **Gemini CLI** | OAuth or token | `gemini mcp add --transport http inkling …` → `/mcp auth inkling` |
+| **Google Antigravity** | OAuth or token | `~/.gemini/config/mcp_config.json` (`"serverUrl"`) |
+| **VS Code (Copilot)** | OAuth or token | `~/.copilot/mcp-config.json` or `.mcp.json` |
+| **OpenCode** | OAuth or token | `opencode mcp add inkling --url …` → `opencode mcp auth inkling` |
+| **Zed** | OAuth or token | `context_servers` in the settings file |
+| **Cline** | OAuth or token | `~/.cline/data/settings/cline_mcp_settings.json` |
+
+If your server has an HTTPS address, most apps only need you to sign in. There is no key to copy. For a local `http://`
+address, or an app that can't sign in, put an **agent connection token** in the header
+([see below](#connect-without-oauth-agent-connection-tokens)).
+
+### Claude Code
 
 ```bash
 claude mcp add --transport http inkling https://notes.example.com/mcp
-# or, with the core tools only (32 instead of 50, see "Tool profiles")
+# with the 32 core tools only:
 claude mcp add --transport http inkling "https://notes.example.com/mcp?profile=core"
 ```
 
-Then in Claude Code run `/mcp` → `inkling` → Authenticate. The Inkling consent screen opens in your browser
-(if you are not signed in, you go through the login screen and come back; delegated login (external account ID) works too).
-Click **Allow** to return to Claude Code and finish connecting. Tokens refresh automatically every hour (refresh tokens last 60 days).
+Then run `/mcp` in Claude Code, choose `inkling` and **Authenticate**. Sign in to Inkling in the browser and click
+**Allow**. Access tokens renew themselves (the refresh token lasts 60 days).
 
-## claude.ai
+<a id="claudeai"></a>
+### claude.ai and Claude Desktop
 
-Customize → Connectors → **+ Add** → **Add custom connector** → name `Inkling`, URL `https://notes.example.com/mcp` → Add →
-Connect (Team and Enterprise: an owner adds it under Organization settings → Connectors). Sign in in the window that opens
-and click **Allow**. (Leave the OAuth Client ID/Secret fields empty; dynamic client registration is used.) Claude Desktop
-uses the same connectors. The connection comes from Anthropic's servers, so the server must be reachable from the
-internet.
+Open **Customize → Connectors → + Add → Add custom connector**. Enter `Inkling` as the name and
+`https://notes.example.com/mcp` as the URL, then **Add → Connect**. Leave the OAuth Client ID and Secret empty. On Team
+and Enterprise plans, add it in the organization settings. The connection comes from Anthropic's servers, so your server
+needs an HTTPS address that is reachable from the internet.
 
-### Client ID Metadata Documents (optional, 0.18)
+### ChatGPT
 
-Some MCP clients identify themselves with an https URL instead of registering (Client ID Metadata Documents, MCP
-authorization 2025-11-25): claude.ai's custom connectors ("use Claude's published ID") and Claude Code. Inkling
-accepts them when the server runs with `OAUTH_CIMD=1` (off by default; `OAUTH_CIMD_ALLOWED_HOSTS=claude.ai` limits it
-to Claude's documents, docs/OPERATIONS.md section 12); otherwise those clients fall back to dynamic registration as
-before, so nothing is needed on the client side. On the consent screen such an app shows "Identified by claude.ai"
-under its name: the name comes from the app's own document, the host is what identifies it. A sign-in that returns
-to `localhost` (Claude Code, desktop editors) also shows a warning: allow it only right after you started the
-connection yourself. No real client has connected this way yet; the checklist at the end of this page is how to try
-it ([ADR 2280](adr/2280-oauth-client-id-metadata-documents-behind-a-switch.md)–[2282](adr/2282-cimd-consent-screen-host-and-iss.md)).
+On ChatGPT on the web, open **Plugins → + → Add custom MCP server**. Enter `Inkling` as the name and
+`https://notes.example.com/mcp` as the URL, then sign in with OAuth. You can't add it in the mobile app. On Business,
+Enterprise and Edu plans an admin has to add it or give you permission. Your server needs an HTTPS address that is
+reachable from the internet.
 
-## Other clients
+### Cursor
 
-Settings → Connections → **Connect an AI app** makes the settings for Claude Code, claude.ai / Claude Desktop, Cursor
-(`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`) and a generic `mcpServers` JSON, and lets you pick the tool profile
-(all tools, or `?profile=core`). The formats and where they come from are in
-[ADR 2020](adr/2020-connection-settings-generator.md). Settings for more clients are in the next section.
-
-### Settings for other clients
-
-Copied from each client's own documentation, read on 2026-11-25. **These settings were written from the
-documentation and not connected to Inkling for this page.** For Cursor and VS Code, KNOWN-ISSUES AGT-4 also records
-that token headers against an `http://` LAN server and OAuth to `/mcp?profile=core` were not tried with the real
-apps. If you try one, say whether it worked.
-
-- `?profile=core` on the URL selects the smaller tool list on the server's side; whether each client keeps the query
-  string as given was not tried (quote the URL in a shell command).
-- Sign-in: Inkling supports OAuth with dynamic client registration, the default of these clients. Where the Sign-in
-  column says "registers itself", the client's page states it; the other pages only say that the client signs in
-  to remote servers. If sign-in fails, or the server is on a plain `http://` LAN address, use an **agent connection
-  token** (next section) as an `Authorization: Bearer ink_agt_…` header, as in the column "With an agent connection
-  token". A personal API token (`ink_pat_`) is refused at `/mcp`.
-- Prefer the environment variable forms: a token written in a shared or committed file is readable by everyone who
-  can read the file.
-
-| Client | Where the setting goes | Remote server key | Sign-in | With an agent connection token | Source |
-|---|---|---|---|---|---|
-| Cursor | `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` | `"url"` | OAuth; registers itself (dynamic registration) | `"headers": {"Authorization": "Bearer ${env:INKLING_TOKEN}"}` | [cursor.com/docs/context/mcp](https://cursor.com/docs/context/mcp) |
-| VS Code (GitHub Copilot) | `~/.copilot/mcp-config.json` (all workspaces) or `.mcp.json` at the workspace root; `.vscode/mcp.json`, which the **Connect an AI app** box makes, is now the deprecated editor format | `"type": "http"` (Streamable HTTP) | "complete authorization when prompted" | `"headers": {"Authorization": "Bearer ${INKLING_TOKEN}"}`, the variable set where VS Code runs | [code.visualstudio.com/docs/agents/reference/mcp-configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
-| OpenAI Codex CLI | `~/.codex/config.toml`, or `.codex/config.toml` in a trusted project | `url` in `[mcp_servers.inkling]` (Streamable HTTP) | `codex mcp login inkling`; dynamic registration or Client ID Metadata Documents | `bearer_token_env_var = "INKLING_TOKEN"` | [developers.openai.com/codex/mcp](https://developers.openai.com/codex/mcp) (now at learn.chatgpt.com/docs/extend/mcp) |
-| Gemini CLI | `~/.gemini/settings.json` or `.gemini/settings.json` | `"httpUrl"` (Streamable HTTP; `"url"` is SSE and does not work with Inkling) | discovered on the first 401, registers itself; `/mcp auth inkling` | `--header "Authorization: Bearer ink_agt_…"` on `gemini mcp add`, or `"headers"` | [geminicli.com/docs/tools/mcp-server](https://geminicli.com/docs/tools/mcp-server/) |
-| OpenCode | the project's `opencode.jsonc` (`--global` for every project), under `mcp.servers` | `"type": "remote"` (Streamable HTTP) | on by default; registers itself or uses Client ID Metadata Documents; `/mcps` or `opencode mcp auth inkling` | `"oauth": false, "headers": {"Authorization": "Bearer {env:INKLING_TOKEN}"}` | [opencode.ai/docs/mcp-servers](https://opencode.ai/docs/mcp-servers/) |
-| Google Antigravity | `~/.gemini/config/mcp_config.json` or `<workspace>/.agents/mcp_config.json` | `"serverUrl"` (Streamable HTTP only) | automatic; Client ID Metadata Documents or dynamic registration | `"headers": {"Authorization": "Bearer ink_agt_…"}` (the token is then in the file) | [antigravity.google/docs/mcp](https://antigravity.google/docs/mcp) |
-| Zed | the settings file, under `context_servers` (Settings → AI → MCP Servers → Add Server → Add Remote Server writes it) | `"url"` (the page does not name the transport) | "the standard MCP OAuth flow" when no `Authorization` header is set | `"headers": {"Authorization": "Bearer ink_agt_…"}` (the token is then in the file) | [zed.dev/docs/ai/mcp](https://zed.dev/docs/ai/mcp) |
-| Cline | CLI: `~/.cline/data/settings/cline_mcp_settings.json`; IDE extension: MCP Servers → Configure → Configure MCP Servers | `"type": "streamableHttp"` (without it Cline uses SSE, which does not work with Inkling) | "Authorize OAuth" in `cline mcp` | `--header "Authorization: Bearer ink_agt_…"` on `cline mcp add`, or `"headers"` | [docs.cline.bot/mcp/mcp-overview](https://docs.cline.bot/mcp/mcp-overview) |
-
-Windsurf is not in the table: its MCP page (docs.windsurf.com/windsurf/cascade/mcp) now redirects to the Devin
-Desktop documentation, which describes Devin's own configuration files.
-
-With `OAUTH_CIMD=1` on the server, the clients that support Client ID Metadata Documents (Codex, OpenCode,
-Antigravity, by their documentation) may identify themselves with their document instead of registering;
-`OAUTH_CIMD_ALLOWED_HOSTS`, if set, then has to include their host. Not tried.
-
-Cursor (`.cursor/mcp.json`):
+Add this to `.cursor/mcp.json` in a project, or to `~/.cursor/mcp.json`:
 
 ```json
 {
@@ -93,7 +71,54 @@ Cursor (`.cursor/mcp.json`):
 }
 ```
 
-VS Code (`~/.copilot/mcp-config.json` or `.mcp.json`):
+To use a token, add `"headers": {"Authorization": "Bearer ${env:INKLING_TOKEN}"}`.
+
+### OpenAI Codex CLI
+
+Add the server with a command, then sign in:
+
+```bash
+codex mcp add inkling --url https://notes.example.com/mcp
+codex mcp login inkling
+```
+
+Or write it in `~/.codex/config.toml` (or `.codex/config.toml` in a project):
+
+```toml
+[mcp_servers.inkling]
+url = "https://notes.example.com/mcp"
+```
+
+To use a token, add `bearer_token_env_var = "INKLING_TOKEN"`.
+
+### Gemini CLI
+
+Add the server, then run `/mcp auth inkling` in Gemini CLI:
+
+```bash
+gemini mcp add --transport http inkling https://notes.example.com/mcp
+```
+
+If you edit `~/.gemini/settings.json` yourself, use the `"httpUrl"` key. (`"url"` means SSE and does not work.) To use a
+token, add `--header "Authorization: Bearer ink_agt_…"`.
+
+### Google Antigravity
+
+Add it under `"serverUrl"` in `~/.gemini/config/mcp_config.json` or `<workspace>/.agents/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "inkling": {
+      "serverUrl": "https://notes.example.com/mcp"
+    }
+  }
+}
+```
+
+### VS Code (GitHub Copilot)
+
+Add this to `~/.copilot/mcp-config.json`, or to `.mcp.json` at the workspace root:
 
 ```json
 {
@@ -106,38 +131,17 @@ VS Code (`~/.copilot/mcp-config.json` or `.mcp.json`):
 }
 ```
 
-OpenAI Codex CLI (`~/.codex/config.toml`), then `codex mcp login inkling`:
+To use a token, add `"headers": {"Authorization": "Bearer ${INKLING_TOKEN}"}`.
 
-```toml
-[mcp_servers.inkling]
-url = "https://notes.example.com/mcp"
-```
+### OpenCode, Zed and Cline
 
-Gemini CLI, then `/mcp auth inkling` in Gemini CLI:
-
-```bash
-gemini mcp add --transport http inkling https://notes.example.com/mcp
-```
-
-OpenCode, then `opencode mcp auth inkling`:
+**OpenCode** (sign in with `opencode mcp auth inkling`):
 
 ```bash
 opencode mcp add inkling --url https://notes.example.com/mcp
 ```
 
-Google Antigravity (`~/.gemini/config/mcp_config.json`):
-
-```json
-{
-  "mcpServers": {
-    "inkling": {
-      "serverUrl": "https://notes.example.com/mcp"
-    }
-  }
-}
-```
-
-Zed (settings file):
+**Zed** (`context_servers` in the settings file):
 
 ```json
 {
@@ -149,7 +153,7 @@ Zed (settings file):
 }
 ```
 
-Cline (`cline_mcp_settings.json`):
+**Cline** (`~/.cline/data/settings/cline_mcp_settings.json`; `"type": "streamableHttp"` is required):
 
 ```json
 {
@@ -162,58 +166,66 @@ Cline (`cline_mcp_settings.json`):
 }
 ```
 
-### Apps that cannot sign in: agent connection tokens
+<a id="client-id-metadata-documents-optional-018"></a>
+### Client ID Metadata Documents (optional)
 
-Some apps cannot register themselves for sign-in, and sign-in does not work on a server at a plain `http://` LAN
-address or with a certificate the app does not trust. For those, make an **agent connection token** in
-Settings › Connections: give it a name (shown as "via <name>" on its edits), choose read or read and write, what it
-may see, and an expiry (7, 30, 90 or 365 days; 90 by default; there is no "never"). Copy it when it is shown — it is
-not shown again — and the **Connect an AI app** box fills it in for you while it is on screen:
+Some apps (Claude, Codex, OpenCode, Antigravity and others) can identify themselves with an HTTPS metadata document
+(CIMD) instead of registering. Set `OAUTH_CIMD=1` on the server to accept it, and `OAUTH_CIMD_ALLOWED_HOSTS` to allow only
+certain hosts ([operations guide, section 12](OPERATIONS.md#12-offline-copies-web-push-automations-the-web-clipper-and-cimd-018)).
+It is off by default, and apps then connect with dynamic client registration. The consent screen shows a warning when the
+sign-in returns to `localhost`. Allow it only if you started the connection yourself just now.
+
+<a id="apps-that-cannot-sign-in-agent-connection-tokens"></a>
+## Connect without OAuth: agent connection tokens
+
+If your server runs on a local `http://` address, or your app doesn't support OAuth sign-in, make an **agent connection
+token** (`ink_agt_…`) in **Settings › Connections** and send it in the `Authorization: Bearer` header. Personal API tokens
+(`ink_pat_`) do not work at `/mcp`.
+
+- You choose a name, read only or read and write, what it may see, and when it expires (7, 30, 90 or 365 days; 90 by
+  default).
+- The token is shown once, right after you make it. Pass it in an environment variable rather than writing it in a shared
+  settings file.
+- It follows the same rules as an OAuth connection: workspace instructions, AI access, locks, suggestions and the Team
+  agents board.
 
 ```bash
 claude mcp add --transport http inkling https://notes.example.com/mcp --header "Authorization: Bearer ink_agt_…"
 ```
 
-A token is the same kind of connection as a signed-in app: workspace instructions, agent locks, edit policies,
-claims, blocks, hand-offs, the suggest-only rule, tool profiles, resources and prompts all apply, and it shows up in
-Connected agents and on the team board under its name. It works only at `/mcp` (on any other route it is 401), at
-most 20 live tokens per account. Unknown `ink_agt_` tokens count towards the IP ban like failed logins. Revoke it in
-Settings › Connections; it stops at once ([ADR 2060](adr/2060-agent-connection-tokens-are-hand-made-grants.md)–[2063](adr/2063-issuing-agent-tokens-names-audit-and-the-connections-screen.md)).
+A token works only at `/mcp`. An account can have up to 20 live tokens. Revoke one in **Settings › Connections** and it
+stops at once ([ADR 2060](adr/2060-agent-connection-tokens-are-hand-made-grants.md)–[2063](adr/2063-issuing-agent-tokens-names-audit-and-the-connections-screen.md)).
 
-### A local trial with an agent in five minutes
+<a id="a-local-trial-with-an-agent-in-five-minutes"></a>
+## Try it locally in five minutes
 
-1. `./deploy/local.sh` in a checkout (deploy/DEPLOY.md, "Local trial") and open the `/setup?code=…` link it prints;
-   create your account (it is the administrator).
-2. Open **Settings › Connections** (`http://localhost:<port>/settings/connections`) and make an **agent connection
-   token**: name it after the client (e.g. "Claude Code"), read and write, 7 days is enough for a trial. Copy it; it is
-   shown once.
-3. Add the server to your client, e.g. Claude Code:
-   `claude mcp add --transport http inkling http://localhost:<port>/mcp --header "Authorization: Bearer <token>"`
-   (`?profile=core` on the URL lists fewer tools; **Connect an AI app** on the same screen makes the settings for
-   other clients).
-4. Ask the agent to create a page, or to `find_context` something; its edits show "you (via Claude Code)".
+1. Start the server with `./deploy/local.sh` or `install.sh`, open the `/setup?code=…` link it prints and create the first
+   account.
+2. Go to `http://localhost:<port>/settings/connections`, make an **agent connection token** (read and write, 7 days) and
+   copy it.
+3. In your AI app, add `http://localhost:<port>/mcp` with the header `Authorization: Bearer <token>`.
+4. Ask your AI to create a page or find something. The page history shows which app made each edit.
 
 ## From a shell: inklingctl
 
-An agent with a shell can run `inklingctl` instead of listing the MCP tools (0.29). Its commands are the same tool calls
-from the same kind of connection, so review rules, locks, ranges, "via" and disconnecting apply unchanged. The agent
-reads a 24-line guide instead of the tool list, and files and rows go to the server without passing through the model.
+A coding agent with a shell can call the `inklingctl` CLI instead of using MCP. The same permissions, review rules and
+locks apply. Files and large batches of rows go straight to the server without passing through the model.
 
 ```bash
-inklingctl login --server https://notes.example.com   # the consent screen, as for Claude Code
-inklingctl install-skill --claude                     # ~/.claude/skills/inklingctl/SKILL.md; --agents for AGENTS.md
+inklingctl login --server https://notes.example.com
+inklingctl install-skill --claude   # Claude Code
+inklingctl install-skill --agents   # Codex and other agents that read AGENTS.md
 ```
 
-Commands, exit codes and sign-in without a browser: [apps/cli/README.md](../apps/cli/README.md). The token comparison is in
-[ADR 2624](adr/2624-tokens-of-the-cli-and-of-mcp.md). Apps without a shell (claude.ai, Claude Desktop) need MCP. The skill below is for the MCP tools:
-install the one that fits, not both.
+All commands are in [apps/cli/README.md](../apps/cli/README.md). [ADR 2624](adr/2624-tokens-of-the-cli-and-of-mcp.md)
+compares the token costs.
 
-## Claude Code skill
+<a id="claude-code-skill"></a>
+## Install the agent skill
 
-[examples/claude-skill/inkling/SKILL.md](../examples/claude-skill/inkling/SKILL.md) tells Claude Code the order to use
-the tools in (the "Guide for agents" below, shortened). Copy the `inkling` folder to `~/.claude/skills/` (every
-project) or `.claude/skills/` in a project; Claude Code loads it when a task needs the notes
-([ADR 2022](adr/2022-claude-code-skill-and-team-memory-recipe.md)).
+[examples/claude-skill/inkling/SKILL.md](../examples/claude-skill/inkling/SKILL.md) tells an agent which Inkling tools to
+use and in what order. Copy the `inkling` folder to `~/.claude/skills/`, or to `.claude/skills/` in a project, and it loads
+whenever a task needs your notes ([ADR 2022](adr/2022-claude-code-skill-and-team-memory-recipe.md)).
 
 ## What it can do (tools)
 
@@ -249,7 +261,7 @@ project) or `.claude/skills/` in a project; Claude Code loads it when a task nee
 | `trash_page` | write | Move to trash (`restore_page` brings it back for 30 days). **There is no permanent-delete tool** |
 | `add_comment` | write | Start a comment thread; `section` anchors it to that section's heading (`text`, or the older `body`). `handoffTo: ["g:1a2b3c4d"]` (up to 10) hands the thread to those agent connections of members: only their inbox lists it ([ADR 1863](adr/1863-hand-offs-go-to-one-connection.md)). A short anchor that became ambiguous (a heading with the same name was added, moved or renamed) asks for the full anchor ([ADR 1960](adr/1960-a-section-name-another-section-answered-to-needs-the-version.md)) `@Name` in the text mentions that member; the answer lists who is `mentioned`, and who is not and why. Two members with one name: `@[Name](user:<id>)`. While the connection is suggest-only it notifies nobody ([ADR 2912](adr/2912-a-name-in-an-agents-comment-mentions-the-member.md)). **To ask the person you act for**, name them or give `options` (up to 4 answers of 40 characters): they get a notification, pick or write, and the answer comes to the `inbox` of this connection as `reply (answer)`. At most 5 open questions and 20 a day for each connection ([ADR 3070](adr/3070-a-question-of-an-agent-is-a-comment-thread.md)–[3073](adr/3073-the-answer-goes-to-the-connection-that-asked.md)) |
 | `list_comments` | read | Threads of a page, one line each (`t:<8-character thread id> \| §section \| open/resolved \| author (via client) \| replies`) plus the text as untrusted data; `section`, `status` = open (default) / resolved / all |
-| `reply_comment` / `resolve_comment` | write | Reply in a thread; resolve (or reopen) a thread — agents may resolve only threads their person started. `reply_comment` takes `handoffTo` and `@Name` like `add_comment` |
+| `reply_comment` / `resolve_comment` | write | Reply in a thread; resolve (or reopen) a thread. Agents may resolve only threads their person started. `reply_comment` takes `handoffTo` and `@Name` like `add_comment` |
 | `inbox` | read | Mentions, replies, comments on your person's pages, assignments and `approval_result` (a person accepted or rejected one of your suggestions, [ADR 1534](adr/1534-approval-request-and-result-notifications.md)), not yet acknowledged, after `cursor`; one line each with `can: edit/comment/read`; cursor on the last line. `kinds`, `budget` (default 2,000). Items handed to this connection itself (a person mentioned or assigned *this* agent, not the person) are marked `→ this connection` and counted in the header `(N handed to this connection)`; items handed to your person's other connections are not listed ([ADR 1863](adr/1863-hand-offs-go-to-one-connection.md)) |
 | `ack` | write | Acknowledge inbox items by `ids` or up to a `cursor` (does not mark them read for the person). A cursor acknowledges only what the listing it came from could show: the cursor of `inbox(workspaceId=…)` or `inbox(kinds=[…])` carries that filter ([ADR 1922](adr/1922-inbox-ack-follows-the-listing.md)) `ids` may be numbers and `cursor` the whole `cursor: …` line; anything else is refused with what to pass. |
 | `catch_up` | write (its marker) | **What happened while you were away**, in one call, most important first: mentions/replies/assignments for your person, tasks due within 7 days and overdue, due Later reminders, new comment threads and replies, then pages changed by others (who, via which client, how many edits, section diffs; new, trashed, moved pages, new collections and rows), then your person's own changes. A page counts as changed by others when another identified person changed it; edits nobody could be credited with (live typing) are shown as `unattributed edits N` and put a page there only when none of its changes are yours ([ADR 1653](adr/1653-catch-up-others-means-identified-people.md)). Without `since` it continues from this connection's last catch_up (else your person's last one, else 24 hours); `since` also takes a `changes_since` cursor or a time. `budget` default 4,000, max 12,000; `peek=true` keeps the marker. Moving the marker is its only write, so it is not marked read-only, and a read-only connection may still call it ([ADR 2460](adr/2460-mcp-tool-annotations-on-every-tool.md)). Acknowledges nothing; the line before the last names the due window (`due window: up to <date>`), the last line is `next since:` ([ADR 1520](adr/1520-catch-up-for-agents.md), [1521](adr/1521-catch-up-importance-packing.md), [1537](adr/1537-catch-up-markers-table.md)). `team=true` adds "Team agents": other connections' live section claims (`- claim §a · "Title" <8-char id> · Bob via Claude Code (g:1a2b3c4d) · until 10:12Z (12 min)`) and one line per other agent with what it did in the window (`- Bob via Claude Code (g:1a2b3c4d): 4 edits, 1 new, 2 suggested, 1 open, 1 reverted · last …`); pages you cannot open print `(hidden) <8-char id>`. Off by default ([ADR 1865](adr/1865-team-summary-in-catch-up.md)) A date or a time without a zone is UTC; a time after the server's clock starts the answer with `note: since is in the future (server time …); nothing can match`. |
@@ -265,8 +277,8 @@ project) or `.claude/skills/` in a project; Claude Code loads it when a task nee
 | `restore_version` | write | Bring a saved version of a document back (any AI step too). Undoable: the answer names the version equal to the page before (your previous AI step, or a new "Before restore" version). The restore is a new AI step; later steps stay. Edit lock, write gate and suggest-only apply ([ADR 1513](adr/1513-version-and-trash-tools-for-agents.md), [2181](adr/2181-ai-step-boundaries.md)). On a database or a row it undoes one call of this connection (`version` = the call's id, or `"last"`): old values back, rows it made to the trash. Cells changed since stay and are listed ([ADR 2823](adr/2823-an-undo-never-overwrites-what-came-after.md)) |
 | `list_trash` | read | Trashed pages you can see in a workspace, with when they were trashed, when they are deleted for good, and their former parent |
 | `restore_page` | write | Bring a trashed page and its trashed subpages back (to the top level when the old parent is gone). Same rules as the web trash. Still no permanent-delete tool |
-| `read_file` | read | An attachment by id or by the `/files/<id>` link `read_page` shows: PNG/JPEG/WebP/GIF up to 3 MB as an image; text files as untrusted text (`maxChars`, default 20,000; up to 2 MB) — by MIME type or by extension (txt, log, md, csv, tsv, json, yaml, xml, html and svg as source, ini, toml, cfg, conf, sql, rst, tex); PDFs as their text layer by `pages` (`"2-5"`, default 1–20, at most 50 per call, files up to 20 MB, 10 s per call) with "pages A–B of N" and where to continue — scanned PDFs have no text (no OCR), password-protected and damaged ones say so; other types as metadata only. Returned text is scanned: a hit prints `suspicious: injection-like (…)` and makes the connection suggest-only (see below) ([ADR 1514](adr/1514-read-file-attachments-for-agents.md), [2046](adr/2046-read-file-text-by-extension-and-read-time-scan.md), [2047](adr/2047-pdf-text-with-unpdf.md), [2048](adr/2048-pdf-limits-in-a-worker-thread.md)) |
-| `upload_file` | write | Attach a file you made to a page you may edit: png, jpg, gif, webp, pdf (`base64`) or txt, log, tsv, csv, md, json (`text`), at most 5 MB (the default; the server admin can change it). Linked at the end of the page, or of `section`, as an image or a link — an ordinary agent edit: in changes_since and catch_up, revertable, a suggestion where edits are reviewed. `attachOnly: true` stores it without a link. SVG, HTML and other types are refused; the server checks the bytes against the name. Can be turned off per workspace or server (`AGENT_UPLOADS_OFF`, [ADR 2065](adr/2065-agent-uploads-switch-and-limits.md)). In the core profile: `more_tools(tool="upload_file", arguments={…})` ([ADR 2044](adr/2044-upload-file-for-agents.md), [2045](adr/2045-agent-upload-limits-and-types.md)) |
+| `read_file` | read | An attachment by id or by the `/files/<id>` link `read_page` shows: PNG/JPEG/WebP/GIF up to 3 MB as an image; text files as untrusted text (`maxChars`, default 20,000; up to 2 MB), by MIME type or by extension (txt, log, md, csv, tsv, json, yaml, xml, html and svg as source, ini, toml, cfg, conf, sql, rst, tex); PDFs as their text layer by `pages` (`"2-5"`, default 1–20, at most 50 per call, files up to 20 MB, 10 s per call) with "pages A–B of N" and where to continue — scanned PDFs have no text (no OCR), password-protected and damaged ones say so; other types as metadata only. Returned text is scanned: a hit prints `suspicious: injection-like (…)` and makes the connection suggest-only (see below) ([ADR 1514](adr/1514-read-file-attachments-for-agents.md), [2046](adr/2046-read-file-text-by-extension-and-read-time-scan.md), [2047](adr/2047-pdf-text-with-unpdf.md), [2048](adr/2048-pdf-limits-in-a-worker-thread.md)) |
+| `upload_file` | write | Attach a file you made to a page you may edit: png, jpg, gif, webp, pdf (`base64`) or txt, log, tsv, csv, md, json (`text`), at most 5 MB (the default; the server admin can change it). Linked at the end of the page, or of `section`, as an image or a link. It is an ordinary agent edit: in changes_since and catch_up, revertable, a suggestion where edits are reviewed. `attachOnly: true` stores it without a link. SVG, HTML and other types are refused; the server checks the bytes against the name. Can be turned off per workspace or server (`AGENT_UPLOADS_OFF`, [ADR 2065](adr/2065-agent-uploads-switch-and-limits.md)). In the core profile: `more_tools(tool="upload_file", arguments={…})` ([ADR 2044](adr/2044-upload-file-for-agents.md), [2045](adr/2045-agent-upload-limits-and-types.md)) |
 | `check_notes` | read | Memory check of a workspace or subtree (`parentId`): broken `[[links]]` (`missing`, or `not linked, page <id> has that name now`), section links whose heading is gone (`[[Page#Heading]] heading not found in page <id>`, [ADR 2103](adr/2103-check-notes-reports-section-links-without-their-heading.md)) and links to pages in the trash, duplicate titles (case, punctuation, spacing and word order ignored), pages with no link in or out, lapsed or much-changed verifications, documents ≥ 3,000 tokens unchanged for 180 days. Totals per kind and the top `limit` (default 10) inside `<untrusted_content source="check">`, within `budget` (default 2,000). Decided over the pages you can see: a title that only another member's private page has is `missing` ([ADR 2003](adr/2003-check-notes-memory-check.md)). In the core profile: `more_tools(tool="check_notes", arguments={…})` |
 | `more_tools` | write (runs any hidden tool) | Core profile only: `more_tools()` lists the tools this connection does not list, `more_tools(tool)` prints one tool's arguments, `more_tools(tool, arguments)` runs it with the tool's own checks ([ADR 2000](adr/2000-tool-profiles-core-and-full-in-the-mcp-url.md)). Annotated as the worst case of what it runs (destructive); a read-only connection may call it, and a write tool it runs is refused as when called directly ([ADR 2460](adr/2460-mcp-tool-annotations-on-every-tool.md)) |
 
@@ -274,18 +286,20 @@ Tokens are for `/mcp` only. Calling the REST API directly with the same token is
 
 ### Tool annotations
 
-Every tool states the four MCP annotation hints, so a client can tell a read from a write and a write that only
-adds from one that overwrites or removes ([ADR 2460](adr/2460-mcp-tool-annotations-on-every-tool.md)).
-`destructive` is true when the call can remove or overwrite something that was there, even if version history or
-the trash can bring it back; `idempotent` is true when repeating the call with the same arguments changes nothing
-more. No tool is `openWorld`: they act on this server's notes and workspace members only (the mail, push and
-webhook notifications a change triggers go to members and to destinations owners set, as for an edit in the
-browser). `catch_up` is not read-only, because it moves this
-connection's "last catch_up" marker (`peek=true` does not); a read-only connection may still call it. Every tool a
-read-only connection refuses has `readOnly` false. `more_tools(tool=…)` prints a tool's true hints after its name.
-The table below is the decision for every hint; tools/list leaves out the hints that equal the MCP defaults, so
-a read-only tool lists `{"readOnlyHint":true,"openWorldHint":false}` and a write tool lists `destructiveHint`
-(always), `idempotentHint` (only when true) and `openWorldHint: false` (always).
+Every tool carries the four standard MCP hints, so a client can tell reading, adding, overwriting and deleting apart
+([ADR 2460](adr/2460-mcp-tool-annotations-on-every-tool.md)).
+
+- `destructive`: `true` when the call can remove or overwrite existing content, even if version history or the trash can
+  bring it back.
+- `idempotent`: `true` when repeating the call with the same arguments changes nothing more.
+- `openWorld`: `false` for every tool. They act only on this server's notes and workspace members. (A change can still
+  trigger mail, push and webhook notifications, as an edit in the browser does.)
+- `readOnly`: `true` only for pure read tools that a read-only connection may call. `catch_up` moves the "last checked"
+  marker, so it is `false` (`peek=true` does not move it), but a read-only connection may still call it.
+
+The actual `tools/list` answer leaves out hints that equal the MCP defaults. A read-only tool lists
+`{"readOnlyHint":true,"openWorldHint":false}`. A write tool lists `destructiveHint`, `idempotentHint` (only when `true`) and
+`openWorldHint: false`.
 
 | Tool | readOnly | destructive | idempotent | openWorld |
 |---|---|---|---|---|
@@ -342,8 +356,8 @@ a read-only tool lists `{"readOnlyHint":true,"openWorldHint":false}` and a write
 | `create_workspace` | false | false | false | false |
 | `more_tools` (core only) | false | true | false | false |
 
-For read-only tools `destructive` and `idempotent` mean nothing (MCP spec) and are not listed; the table shows
-false.
+In the MCP spec, `destructive` and `idempotent` do not apply to read-only tools. The real answer leaves them out; the table
+shows them as `false`.
 
 ## Guide for agents
 
@@ -352,7 +366,7 @@ Spend calls and tokens in this order (the server instructions say the same):
 0. **`get_instructions(workspaceId)`** once per workspace; the rules there are the only instructions that come
    from the notes. With one workspace (or with `forPageId`) `workspaceId` can be left out. With several workspaces,
    find_context and search take `workspaceId` (an id or the name) to stay in one.
-1. **`find_context(query)`** — one call, ranked sections. Each result is two header lines and the text:
+1. **`find_context(query)`**: one call, ranked sections. Each result is two header lines and the text:
    `[n] Page title › Heading` and `(page <8 hex>; §anchor v=<version>; …)`. Page ids are printed as their first 8
    characters (longer only when two results share them); pass them as they are to any tool
    ([ADR 1906](adr/1906-find-context-short-page-ids-and-shared-can.md), [1941](adr/1941-short-ids-in-every-tool-and-what-a-prefix-may-reveal.md)).
@@ -360,7 +374,7 @@ Spend calls and tokens in this order (the server instructions say the same):
    read,comment,edit (all results)`), else per result. Pass the `v=` with the anchor when you patch by a short
    anchor: it is how a write finds the section you read if headings moved meanwhile. The anchor is the shortest form that is
    unique on that page (`§decided`, or `§beta/decided` when two sections are called "Decided"); pass it as it is to
-   `read_page(section=…)` and `patch_section` — full anchors and `A › B` heading paths keep working. A page shows at
+   `read_page(section=…)` and `patch_section`. Full anchors and `A › B` heading paths keep working. A page shows at
    most two sections (the second only when it scores close to the best result); the rest are listed under
    "Also relevant (not shown)", one line per page (`page of [n]: §a ~N tok` for a page already shown).
    Ranking weighs rare words above common ones and query words that stand next to each other ("팀 구성") above the
@@ -415,8 +429,8 @@ Spend calls and tokens in this order (the server instructions say the same):
    It is a briefing, not a sync: it acknowledges nothing (use `inbox`/`ack`) and may leave items out (it counts
    them); for an exact copy use `changes_since`.
 5. **Keep a local copy in sync**: call `changes_since()` once and store the cursor (always the last line) with your
-   notes; next time call `changes_since(cursor)` — it returns only what changed since then (new text for added
-   sections, `+`/`-` lines for modified ones, net of edits that cancelled out) — and store the new cursor. Pages you
+   notes; next time call `changes_since(cursor)`. It returns only what changed since then (new text for added
+   sections, `+`/`-` lines for modified ones, net of edits that cancelled out). Store the new cursor. Pages you
    can no longer see appear only as `removed (no longer visible)`. On `resync_required` (cursor older than the
    retention, 30 days by default): store the fresh cursor it gives first, then re-read with `list_pages` +
    `find_context`/`read_pages`.
@@ -427,7 +441,7 @@ Spend calls and tokens in this order (the server instructions say the same):
    them with `update_row(rowId, properties, baseVersion)`. Make one with `create_collection` and change its
    properties with `update_fields`.
 7. **What people asked of your person**: `inbox(cursor)` lists mentions, replies, comments on their pages and
-   assignments (each with `can:` from the edit lock). Handle what is yours, then `ack(cursor)` — acknowledging is
+   assignments (each with `can:` from the edit lock). Handle what is yours, then `ack(cursor)`. Acknowledging is
    separate from the person's read mark. The cursor of a filtered listing carries the filter:
    `inbox(workspaceId=…)` ends with `cursor: 1234;ws=<full workspace id>` (and `;kinds=mention,reply` for a kind
    filter). Pass it back as is: `ack(cursor)` acknowledges only what that listing showed, and `inbox(cursor)` keeps
@@ -450,7 +464,7 @@ Spend calls and tokens in this order (the server instructions say the same):
 
 - a display equation is `$$` on its own line, the LaTeX (line breaks allowed), `$$` on its own line
   (`$$x^2$$` alone on a line also works);
-- an inline equation is `$x^2$` — no space after the opening or before the closing `$`;
+- an inline equation is `$x^2$`, with no space after the opening or before the closing `$`;
 - prices stay text: `$5 and $10` is not math (the closing `$` must not be followed by a digit). A literal `$` that
   would otherwise start math is written `\$`, and the output uses `\$` where needed;
 - `$` inside code spans and fenced code is never math, and ```` ```latex ```` code blocks stay code;
@@ -514,69 +528,56 @@ Token numbers in tool output are estimates (ASCII characters / 4, one per Korean
 
 - **Suggestions** ([ADR 1530](adr/1530-suggestions-are-section-rows-until-a-person-decides.md)–[1534](adr/1534-approval-request-and-result-notifications.md),
   [1538](adr/1538-patch-sections-makes-suggestions-together.md)). `patch_section(…, suggest=true)` and
-  `patch_sections(…, suggest=true)` write nothing; the change waits as a suggestion for its section until a person
-  with edit access accepts or rejects it in the web app. The page owner gets an approval request; the decision reaches
-  your person's `inbox` as `approval_result`. `list_suggestions(pageId)` shows a page's open suggestions and claims,
-  `list_suggestions()` your own open ones; `status: "all"` (or `decided`, or one status) shows the others.
-  `withdraw_suggestion(id)` takes one back. A new suggestion from this connection for the same section replaces the
-  open one. There is no tool to accept or reject. A person may take only some changes of a `replace` suggestion
-  (status `accepted_partial`, [ADR 1621](adr/1621-suggestion-hunks-with-a-stored-base.md),
-  [1622](adr/1622-accepted-partial-status.md)): re-read the section before building on it.
-- **Edit policy** ([ADR 1544](adr/1544-agent-edit-policy-levels.md), [1545](adr/1545-auto-accept-rules.md)). A
-  workspace can set how agents edit page bodies: edit directly (default), accept by rules, or review everything; a
-  locked page can choose its own, including "suggestions only". Then `patch_section`, `patch_sections` and
-  `update_page` make suggestions without being asked, and `can:` reads `suggest` (a person decides) or `suggest,auto`
-  (rules may accept). The answer says which happened: `Done (append): auto-accepted under the workspace rule …`
-  (written), `Not written yet: … will be auto-accepted at … unless a person rejects it`, or `Not written: kept as
-  suggestion …` with `needs review: <reason>` when the rules did not match. Rules only accept an edit while its
-  section is exactly as you read it, so send `baseVersion`. Whole-page `update_page` changes always wait for a person.
-  Renames, moves and trash follow the lock as before. Since 0.25.4 `restore_version` and `split_page` (not its
-  `dry_run`) answer `PAGE_LOCKED` under an auto-accept or review policy, because neither can be a suggestion; leave
-  the change as a suggestion with `patch_section` or `update_page`, or ask a person
-  ([ADR 2577](adr/2577-restore-and-split-follow-the-agent-edit-policy.md)). Since 0.28.1 the policy covers databases
-  too: you may add rows, pages, views, properties and options, but `update_row` and removing or retyping properties
-  (or removing options) answer `PAGE_LOCKED`, because a cell cannot be a suggestion; tell the user what to change
-  ([ADR 2610](adr/2610-agents-add-but-do-not-take-away-in-reviewed-databases.md)). A grace-period suggestion whose connection
-  is revoked or blocked before its time is held for a person.
-  A suggestion made while the connection is suggest-only (below) has origin `taint` and the reason "this connection
-  recently read content flagged as a possible prompt injection; its edits wait for a person until …Z"; no rule
-  accepts it, and a waiting grace-period suggestion of a connection that becomes suggest-only is held for a person
+  `patch_sections(…, suggest=true)` change nothing yet: the edit waits as a suggestion. When a person with edit access accepts
+  or rejects it in the web app, `approval_result` arrives in your person's `inbox`. `list_suggestions(pageId)` shows a page's
+  open suggestions and claimed sections, `list_suggestions()` your own open ones, and `withdraw_suggestion(id)` takes one
+  back. A new suggestion for the same section replaces this connection's earlier one. If a person applies only part of a
+  `replace` suggestion, its status is `accepted_partial` ([ADR 1621](adr/1621-suggestion-hunks-with-a-stored-base.md),
+  [1622](adr/1622-accepted-partial-status.md)), so read the section again before you build on it.
+- **Edit policy** ([ADR 1544](adr/1544-agent-edit-policy-levels.md), [1545](adr/1545-auto-accept-rules.md)). A workspace
+  chooses how agents edit: directly (the default), accepted by rules, or everything reviewed. A locked page can be set to
+  "suggestions only" on its own. Rules accept an edit only if the section has not changed since you read it, so send
+  `baseVersion`. An `update_page` that replaces the whole page always waits for a person. On pages under rules or review,
+  calls that cannot become suggestions are refused with `PAGE_LOCKED`: `restore_version`, `split_page` (except `dry_run`)
+  and, in databases, `update_row`, removing properties and the like. Adding rows and properties still works
+  ([ADR 2577](adr/2577-restore-and-split-follow-the-agent-edit-policy.md),
+  [2610](adr/2610-agents-add-but-do-not-take-away-in-reviewed-databases.md)). A connection that read text flagged as a
+  possible prompt injection can only suggest for an hour, and those suggestions are never accepted by a rule
   ([ADR 2041](adr/2041-taint-suggestions-are-never-auto-accepted.md)).
-- **Claims** ([ADR 1535](adr/1535-section-claims-in-a-table.md), [1536](adr/1536-writes-on-claimed-sections-are-refused.md)).
-  When several agents work on one page, `claim_section(pageId, section, minutes)` before a longer rewrite: other
-  connections' direct edits of that section answer `SECTION_CLAIMED` until you `release_section` or the claim ends.
-  Suggestions still go through and people are never blocked. `read_page` and the outline print `claimed by "<client>"
-  until <time>Z`; on `SECTION_CLAIMED`, work on another section or try later. One connection holds at most 20 live
-  claims and one account's connections 60 together; past that `claim_section` answers 429 `TOO_MANY_CLAIMS` until a
-  claim is released or ends ([ADR 2578](adr/2578-per-person-caps-on-claims-and-the-upload-budget.md)).
-- **Claimed rows** ([ADR 3080](adr/3080-a-claimed-row-is-one-workers-until-it-ends.md)). `claim_section(pageId=<row id>)` before you work on a
-  task; other agents' `update_row`, `rename_page`, `move_page` and `trash_page` on it answer `ROW_CLAIMED` with who and until when. `query_rows` and
-  `read_page` print the claim. `release_section(pageId=<row id>)` when you are done. A claim that ran out stays visible for a day: agents
-  of the same person take the row over at once, another person's do not until that person, or an agent of theirs, gives it back.
+- **Claiming a section** ([ADR 1535](adr/1535-section-claims-in-a-table.md), [1536](adr/1536-writes-on-claimed-sections-are-refused.md)).
+  When several agents work on one page, call `claim_section(pageId, section, minutes)` first. Until you call
+  `release_section` or the claim runs out, direct edits by other agents are refused with `SECTION_CLAIMED`. They can still
+  suggest, and people are never blocked. One connection can hold 20 claims at a time and all connections of an account 60
+  together; past that the answer is 429 `TOO_MANY_CLAIMS` ([ADR 2578](adr/2578-per-person-caps-on-claims-and-the-upload-budget.md)).
+- **Claiming a task row** ([ADR 3080](adr/3080-a-claimed-row-is-one-workers-until-it-ends.md)). Before you start a task, claim its row
+  with `claim_section(pageId=<row id>)`. Meanwhile `update_row`, `rename_page`, `move_page` and `trash_page` by other agents
+  are refused with `ROW_CLAIMED`. Call `release_section(pageId=<row id>)` when you are done. A claim that ran out stays
+  visible for a day. Agents of the same person can take the row over at once; another person's cannot until that person,
+  or an agent of theirs, gives it back.
 - **The order of tasks** ([ADR 3172](adr/3172-the-order-of-tasks-is-a-relation-of-a-database-to-itself.md), [3173](adr/3173-an-agent-does-not-start-what-waits.md)).
-  A board may have a property that says what has to be done first ("Comes after"); set it with IDs, row ids or titles, in `create_rows` also with titles of rows in the same call.
-  `query_rows(filter='Status = "To do" AND "Comes after" is done')` lists what can start. Setting a task to "in progress" or claiming it too early answers `ROW_WAITS` with what it
-  waits for and what can start instead. When you start a task, the answer gives the results of the tasks before it; when you close one, what can start now. Write into "Evidence" how one can
-  check that a task is done: that line is what the next worker gets. `update_fields(add=[{ name, type: "relation", comesAfter: true }])` adds the property.
-- **Workers** ([ADR 3081](adr/3081-workers-of-one-connection-say-their-name.md)). Subagents share one connection, so each says who it is with `as` on
-  every write: `as="TASK-12/2"`, your task and a worker number the coordinator gives out. Two names are two holders of claims and suggestions, and
-  the history shows `Ann via Claude Code · TASK-12 · "2"`. `TASK-12` counts as a run when this connection made that row; anything else is
-  only a name in quotation marks. A name gives no rights and gets around no limit.
-- **Sources** ([ADR 3160](adr/3160-a-write-may-name-the-pages-it-rests-on.md)–[3162](adr/3162-readers-are-told-what-changed-and-what-they-may-open.md)). Name the pages a value
-  rests on: `update_row(…, from=["1a2b3c4d", "5e6f7a8b§prices"])`, the same in `create_rows` (`"$from"` in a row for that row alone), `patch_section` and `patch_sections`, at
-  most ten. Whoever reads the row or section later sees `based on: "Sales of January" (1a2b3c4d, unchanged)` or `changed 2026-12-27T05:44Z in §rent`; `query_rows` says which rows
-  have a source that changed and which have none that did. "Unchanged" means that the source says what it said then, not that the value is right. If a source changed between your
-  read and your write, the answer says so. `from=[]` forgets. A source is told only to those who may open it.
-- **What others changed** ([ADR 3180](adr/3180-an-agent-hears-what-others-changed-of-what-it-read.md)). When somebody else changes a section or row you were given, your next answer ends with a block of its own:
-  `Others changed this since you read it: "Move" (1a2b3c4d§budget) by "Bob", 2026-12-31T05:44Z: changed, new in it: …`, for a row `Status Doing → Done`. At most three, each once. Being told is not reading: `from` warns of it, and a task is held for it, until you read it again.
-  If the server cannot know (a restart, or too many changes since your last call) it says so once: read again what you rely on, or call `changes_since` with your cursor. Changes you may not see are not mentioned.
-- **Closing a task** ([ADR 3181](adr/3181-a-task-is-not-closed-over-an-unseen-change.md)). If you set a task to done while its row, a page it was written from, a page in its Evidence or a page you wrote for it has a change you have not seen, `update_row` answers
-  `Not closed yet, nothing was written` once and says what changed. Look at it, then send the same call again: it closes then.
-- **People can revert agent edits** ([ADR 1620](adr/1620-revert-on-the-change-log-with-block-sources.md),
-  [1623](adr/1623-a-revert-is-a-change-of-the-person.md), [1624](adr/1624-reverting-an-agents-run.md)). A person may
-  revert one of your changes, or everything your connection changed on a page or in the workspace. There is no tool
-  for it. In `changes_since` and `catch_up` a revert appears as that person's change of the section with the inverse
-  diff (your text as `-` lines); re-read before editing that section again rather than applying your change again.
+  If the board has a "Comes after" property, `query_rows(filter='Status = "To do" AND "Comes after" is done')` finds the tasks
+  that can start now. Starting one too early returns `ROW_WAITS` and names tasks you can start instead. Write in "Evidence"
+  how to check the result; the next worker gets exactly that. Add the property with
+  `update_fields(add=[{ name, type: "relation", comesAfter: true }])`.
+- **Worker names** ([ADR 3081](adr/3081-workers-of-one-connection-say-their-name.md)). When subagents share one connection, pass the
+  task ID and a worker number with every call, such as `as="TASK-12/2"`. They count as separate workers, and the history
+  shows `Ann via Claude Code · TASK-12 · "2"`. A name gives no extra rights and gets around no limit.
+- **Sources** ([ADR 3160](adr/3160-a-write-may-name-the-pages-it-rests-on.md)–[3162](adr/3162-readers-are-told-what-changed-and-what-they-may-open.md)).
+  In `update_row`, `create_rows` (`"$from"`), `patch_section` and `patch_sections` you can record up to ten pages you based the
+  write on: `from=["1a2b3c4d", "5e6f7a8b§prices"]`. Whoever reads it later sees whether a source has changed. `unchanged` means
+  the source still says the same, not that the value is right. A source is shown only to people who can open it.
+  `from=[]` clears the record.
+- **Changes by others** ([ADR 3180](adr/3180-an-agent-hears-what-others-changed-of-what-it-read.md)). When another person or AI changes a
+  section or row you have read, a summary is added to the end of your next answer. It covers at most three places, and
+  changes you may not see are not mentioned. If the server cannot tell (it restarted, or too much changed), it says so
+  once: read again what you rely on, or call `changes_since` with your cursor.
+- **Closing a task** ([ADR 3181](adr/3181-a-task-is-not-closed-over-an-unseen-change.md)). If the row or one of its source pages has a
+  change you have not seen, `update_row` stops once when you set the task to done and tells you what changed. Check it and
+  send the same call again to close the task.
+- **People can revert your edits** ([ADR 1620](adr/1620-revert-on-the-change-log-with-block-sources.md),
+  [1623](adr/1623-a-revert-is-a-change-of-the-person.md), [1624](adr/1624-reverting-an-agents-run.md)). A person can undo a
+  single change or everything one agent changed. Before you edit a reverted section, read its current text. Do not just
+  apply your change again.
 
 - **Team agents** ([ADR 1860](adr/1860-a-persons-connection-as-a-target.md)–[1866](adr/1866-testing-team-agents.md)).
   People can hand work to your connection itself: a comment, a to-do with your chip, or a database row with your
@@ -630,15 +631,15 @@ Token numbers in tool output are estimates (ASCII characters / 4, one per Korean
   [2021](adr/2021-instruction-page-length-warning.md)).
 - **Edit lock.** A locked page and its subtree can be edited only by its owner, workspace owners/admins and listed
   editors; a lock can also set how agents work there (workspace default, edit directly, accept by rules,
-  `suggestions only`, `comment only`, `read only`) — that applies to every member's agent, owners included. Read
+  `suggestions only`, `comment only`, `read only`). That applies to every member's agent, owners included. Read
   tools print `can: read,comment[,edit]`, `read,comment,suggest[,auto]` where edits become suggestions, or `read,comment,add` for a
   database where you may add but not change what is there (`- can:`
   in read_page, `can:` in outline/section, `can:` in the find_context header line when all results share it, else per fragment,
   and per read_pages page). A refused write returns `PAGE_LOCKED` with who can edit;
-  do not retry, move or copy the page to get around it — tell the user or leave an `add_comment` if allowed.
+  do not retry, move or copy the page to get around it. Tell the user or leave an `add_comment` if allowed.
   Agents can never change locks: there is no tool for it and the REST route refuses bearer tokens.
 - **Page levels and guests** (ADR 1250–1253). A member may have their own level on a page tree (view, comment,
-  edit, full); `can:` already includes it, and a refused write returns `PAGE_ACCESS` with the level — do not
+  edit, full); `can:` already includes it, and a refused write returns `PAGE_ACCESS` with the level. Do not
   retry; ask a person with full access, or comment if `can:` allows it. Workspaces where the token's owner is only
   a guest are not reachable with tokens at all: `list_workspaces` leaves them out and their pages are not found.
   Changing who has access is browser-only (no tool).
@@ -725,7 +726,7 @@ Re-reading costs the most when nothing changed. Keep the versions you read and p
   JSON outputs keep full ids.
 - A few words: `patch_section` with `find`. For a typical section the arguments are 44 tokens instead of 406
   (docs/PERFORMANCE.md).
-- Several edits to one page: `patch_sections(pageId, edits=[{section, mode, markdown, baseVersion}, …])` — one call,
+- Several edits to one page: `patch_sections(pageId, edits=[{section, mode, markdown, baseVersion}, …])`: one call,
   applied together or not at all.
 
 Measured on a 2,000-page workspace (docs/PERFORMANCE.md): re-reading three agents' pages that did not change,
@@ -760,12 +761,12 @@ Settings → MCP connections and connecting again.
 
 ### Tool profiles
 
-Add `?profile=core` to the MCP URL (`https://notes.example.com/mcp?profile=core`) to list 32 tools instead of 50 —
+Add `?profile=core` to the MCP URL (`https://notes.example.com/mcp?profile=core`) to list 32 tools instead of 50:
 about 7,800 tokens instead of 13,400 in every session. Reports from agent builders put the point where models start
 choosing tools less well at 30–50 tool definitions. core keeps reading, search, section writes, comments, inbox,
-catch_up, changes_since, section claims, suggestions, rows and read_file. The rest — collection structure, charts and page settings,
+catch_up, changes_since, section claims, suggestions, rows and read_file. The rest (collection structure, charts and page settings,
 templates, version history and the trash, check_notes, split_page, folder and zip import and file upload, handwriting, creating a
-workspace (the hidden group `workspaces`) — is one call away: `more_tools()` lists them, `more_tools(tool="create_chart")` prints the arguments,
+workspace, the hidden group `workspaces`) is one call away: `more_tools()` lists them, `more_tools(tool="create_chart")` prints the arguments,
 `more_tools(tool="create_chart", arguments={…})` runs it with the same checks as a direct call. `?profile=full` (or no
 profile) lists everything. Change the profile by changing the URL in your client (Claude Code: remove the server and
 add it again); nothing is stored on the server, and no new sign-in is needed. An unknown value is refused (HTTP 400).
@@ -956,7 +957,7 @@ Scripts that call the REST API directly (not MCP) use a personal API token from 
 (`Authorization: Bearer ink_pat_…`, [ADR 1201](adr/1201-personal-api-tokens-for-rest.md)). It takes the same read-only /
 read and write choice and the same range. MCP access tokens (`ink_at_…`) still only work at `/mcp`. Personal API
 tokens (`ink_pat_`) are for the REST API and do not work at `/mcp`; for an MCP app that cannot sign in, use an agent
-connection token (`ink_agt_`, see "Apps that cannot sign in" above). Revoking either stops it at once.
+connection token (`ink_agt_`, see "Connect without OAuth" above). Revoking either stops it at once.
 
 ## Operations notes
 

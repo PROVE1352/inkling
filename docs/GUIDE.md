@@ -1,10 +1,10 @@
 # Inkling user guide
 
-This guide is for people who use an Inkling server someone else runs. It answers "where is that feature?"
-For installing and running a server, see [README.md](../README.md), [deploy/DEPLOY.md](../deploy/DEPLOY.md) and
+This guide is for people who were invited to an Inkling server that someone else runs. It helps you find where things
+are. If you install and run a server yourself, see [README.md](../README.md), [deploy/DEPLOY.md](../deploy/DEPLOY.md) and
 [OPERATIONS.md](OPERATIONS.md). 한국어: [GUIDE.ko.md](GUIDE.ko.md).
 
-Shortcuts are written for a Mac (⌘). On Windows and Linux use Ctrl; the [shortcut table](#keyboard-shortcuts)
+Shortcuts are written for a Mac (⌘). On Windows and Linux press Ctrl instead; the [shortcut table](#keyboard-shortcuts)
 lists both.
 
 - [Getting started](#getting-started)
@@ -56,12 +56,12 @@ lists both.
 
 ### The intro and the Getting started card
 
-A new account sees a short intro the first time it opens Inkling: writing together, an AI agent reading
-just the sections it needs, an agent's edit that a person accepts, and your own server with offline copies.
-Skip it with **Esc** or the Skip button; ← and → change scenes and Space pauses. At the end it stops on a
-screen with next steps: open (or make) the sample page, **New page**, **Connect an AI agent** and **Close**.
-With "reduce motion" turned on in your system, the intro shows one still picture per scene and the same
-end screen after the last one.
+The first time you open Inkling with a new account, you see a short intro: notes you write together, an AI agent that
+reads only the parts a question needs, an agent's suggestion that a person reviews and accepts, and your own server
+with offline copies. Skip it with **Esc** or the Skip button; ← and → change scenes and Space pauses. At the end it
+stops on a screen with next steps: open (or make) the sample page, **New page**, **Connect an AI agent** and
+**Close**. With "reduce motion" turned on in your system, the intro shows one still picture per scene and the same end
+screen after the last one.
 
 The **Getting started** card on the empty workspace screen (and folded at the bottom of the sidebar)
 lists a few first steps. They tick themselves as you do them, on every device. Press an item to go
@@ -69,8 +69,8 @@ where it is done; a short bubble points at the button. **Connect an AI agent** (
 goes straight to the app picker and the command to paste. Until you have a sample page in a workspace, its empty
 screen leads with **Make a sample page to try things on**, with **New page** beside it. That button creates a page in
 your private pages (only you see it); delete it when you are done, it does not come back.
-A new sample page comes with two suggested edits from an "Example agent", written in advance (no AI is involved),
-so you can try reviewing a suggestion before you connect an agent: press the pencil mark next to "4. Diagrams" or "5. AI agents".
+A new sample page comes with two suggested edits from an "Example agent". No AI wrote them. They are there so you can try
+reviewing a suggestion before you connect an agent: press the pencil mark next to "4. Diagrams" or "5. AI agents".
 **Don't show again** hides the card. Opened in the sidebar, the card takes only the room the menus and the
 page tree leave and scrolls inside when its list is longer; when even that room is too small (a short window
 with **More** open), it stays folded until there is room.
@@ -202,8 +202,8 @@ columns equally wide. The block menu (⋮⋮ beside a block) of anything in a co
 group becomes ordinary blocks again, column after column). Columns cannot go inside columns.
 
 On a narrow screen the columns stack, first column on top. A heading inside a column does not start a section:
-it is not in the outline, does not split presentation slides, and agents patch the section around the group.
-Images inside columns open large like any other (see *Looking at images*).
+it is not in the outline and does not split presentation slides. AI agents edit the whole section the columns are in.
+Images inside columns open large like any other (see [Looking at images](#looking-at-images)).
 
 ### Math
 
@@ -356,48 +356,52 @@ default, and turning it off again takes effect at once.
 Create one with **New database** (sidebar, `⌘P`, a page's **⋯** menu, or `/new database` in a document, which also shows it
 there). Each row is a page; **Open row as a page** opens it in full.
 
-The start screen makes nothing until you press a button, so you can close it at any time. Pick a use (To-dos, Vote, Schedule,
-People, Expenses, Reading list), type the column names, or paste cells copied from Excel or a list with one item per line.
-The table below shows what you get; change a column's type there. If a value does not fit the type, the screen names it
-and waits: nothing you paste is left out. A paste takes up to 2,000 rows; for more, use **Import CSV / Excel…** on the same
-screen. **Ask an AI** gives you a request to copy into a connected AI.
+Nothing is created until you press a button on the start screen, so you can close it at any time. Pick a use (To-dos,
+Vote, Schedule, People, Expenses, Reading list), type the column names, or paste cells copied from Excel or a list
+with one item per line. The table below is a preview of the result, and you can change column types there. If a value
+does not fit its type, the screen shows which one and waits, so nothing you paste is dropped without telling you. A
+paste takes up to 2,000 rows; for more, use **Import CSV / Excel…** on the same screen. **Ask an AI** gives you a
+request to copy into a connected AI.
 
-A database without rows shows the ways to the first one: **Write a row**, **Set up columns**, **Import a file**, and a box to
-paste into. What you paste is shown as a table first; columns the database does not have yet are made. Column names alone are
-enough.
+An empty database shows how to add the first row: **Write a row**, **Set up columns**, **Import a file**, or a box
+where you can paste cells or a list. You see how your paste will look as a table first, and missing columns are
+created. Column names alone are enough.
 
 - **Views:** Table, Board, Calendar, Gallery, Timeline, Chart, Form, List. Add one with **New view** in the view tabs
   (press the open tab to rename or delete it). In a narrow window and on a phone the tabs are one button that lists the views.
   On a phone the calendar marks days with dots and lists the chosen day's rows under the month.
 - **Properties:** Text, Number, Select, Multi-select, Date, Checkbox, Person, URL, Email, Phone, Relation, Rollup,
-  Formula, Votes, and the automatic ones: Created time, Last edited time, Created by, Last edited by and **ID**. Add one with
-  **Add a property**. Automatic properties fill themselves in and cannot be edited; "Last edited by" says "(via
-  Claude)" when an agent made the change. **ID** numbers the rows (`TASK-12` with the prefix `TASK`); a number is never
-  given twice, and existing rows are numbered when you add the property.
-- **Changing a property's type** (**Properties → Add or edit properties…**) takes the values along: text becomes the options of a select,
-  a select becomes its option's name, and text that reads as a number, date or yes/no becomes one. Before you save, the
-  dialog says how many values do not fit and shows some. Their cells will look empty; change the type back and they
-  show again, unless you wrote something else in the cell.
+  Formula, Votes, and the automatic ones: Created time, Last edited time, Created by, Last edited by and **ID**. Add
+  one with **Add a property**. Automatic properties fill themselves in and cannot be edited; "Last edited by" also
+  names the AI app, such as "(via Claude)" or "(via Codex)", when an agent made the change. **ID** numbers the rows
+  (`TASK-12` with the prefix `TASK`); a number is never given twice, and existing rows are numbered when you add the
+  property.
+- **Changing a property's type** (**Properties → Add or edit properties…**) converts the values too: text becomes the
+  options of a select, a select becomes its option's name, and text that reads as a number, date or yes/no becomes
+  one. Before you save, the dialog says how many values do not fit and shows some. Their cells will look empty; change
+  the type back and they show again, unless you wrote something else in the cell.
 - **Sort & filter** sets sorting, filters and visible properties per view. Boards group by a select property.
   **All match / Any matches** decides whether every condition or one of them must hold, **Not** turns a condition around,
   and **Add group** makes a group of conditions with its own All / Any.
 - **Sub-items:** **⋯ → Turn on sub-items** adds a **Parent item** property. Add a sub-item from a row's menu
   (**Add sub-item**) or by picking the parent. Table and list views show the rows as a tree you can fold; **Nested /
   Flat** in the view settings switches it. A row cannot be put under itself or its own sub-items.
-- **Show a database in a page:** type `/database view` and pick the database and the view. The block shows that view
-  with the rows each reader may see and updates with the database. Whoever may edit the database edits it right there:
-  click a cell of a table, or **New row** under a table, a list or a board column (it shows when the pointer is over the
-  block). A new row takes the values the view filters by. **Open** on a row, a card or a line opens it beside the page.
-  ⌘Z in the table takes back the cells you changed there, Esc goes back to the text, and Enter on the selected block goes
-  into the table. A card can be dragged to another column. Sort, filters, properties and the order of cards change on the
-  database's own page (**Open database**); calendar, gallery, timeline and chart only show. Someone who may not edit the
-  database sees its rows and can still vote if they may comment on it; who may not see it reads "Database not available".
-- **Agent task board:** the template of the same name makes a database for AI agents that split work: goals with their
-  tasks, what is blocked, evidence and what was decided. Over the empty board is a text to paste to your agent
-  ([RECIPES.md](RECIPES.md)).
-- **Flow:** a view that shows what comes before what, from left to right. Drag from the right end of a card to the task that comes next; press a
-  line to remove it. The same is in the row's property **Comes after**. A task whose earlier tasks are done reads *Can start*. AI agents cannot
-  start a task before that; people can.
+- **Show a database in a page:** type `/database view` and pick the database and the view. The block shows each reader
+  only the rows they may see, and it updates with the database. If you can edit the database, you can edit it right
+  there: click a cell of a table, or **New row** under a table, a list or a board column (it shows when the pointer is
+  over the block). A new row takes the values the view filters by. **Open** on a row, a card or a line opens it beside
+  the page. ⌘Z in the table takes back the cells you changed there, Esc goes back to the text, and Enter on the
+  selected block goes into the table. A card can be dragged to another column. Sort, filters, properties and the order
+  of cards change on the database's own page (**Open database**); calendar, gallery, timeline and chart views are
+  read-only here. Without edit access you see the rows, and you can still vote if you may comment. Without access to
+  the database you see "Database not available".
+- **Agent task board:** the template of the same name makes a database for several AI agents that share work. You see
+  goals and their tasks, what is blocked, the evidence and the decisions in one place. The empty board has a text to
+  paste to your AI. How to use it: [RECIPES.md](RECIPES.md).
+- **Flow:** shows the order of tasks from left to right, with lines between them. Drag from the right end of a card to
+  the task that comes next, and press a line to remove it. You can also set the order in the row's **Comes after**
+  property. When every earlier task is done, a task is marked *Can start*. AI agents can't start it before that.
+  People can.
 - **Keyboard** in a table: click a cell or Tab into the table, then move with the arrows, Tab / ⇧Tab and Home / End.
   Enter or F2 edits the cell (or opens its list, ticks its checkbox or votes); in a text cell Enter saves and moves down,
   Esc cancels. Space ticks a checkbox or votes, ⌫ clears the selected cells, ⇧+arrows extend the selection for ⌘C / ⌘V,
@@ -529,21 +533,23 @@ sort, group and chart by a formula like by any other property, and exports conta
 
 ### Change history of rows
 
-Open a row and choose **Change history** in its **⋯** menu (top right): it shows what each value was, what it became, who changed it and when. The same entry in the database's **⋯** menu shows all rows. What changed
-together, such as a paste or one call of an AI, is one block, and you can undo a value, a row or the whole block. Rows the AI added go to the trash, rows it trashed come back. A
-value somebody changed since is not touched and says **Changed since**. An undo is in the history too, so it can be undone. The history is kept for 90 days. Changes of properties and views are not in it, and guests do not
-see it.
+Open a row and choose **Change history** in its **⋯** menu (top right): you see what each value was, what it became,
+who changed it and when. **Change history** in the database's **⋯** menu shows every row at once. Things that changed
+together, such as a paste or one call by an AI, are grouped, and you can undo one value, one row or the whole group.
+Rows the AI added go to the trash, and rows it deleted come back. If someone has changed a value since, it is left
+alone and marked **Changed since**. An undo is recorded too, so you can undo it again. The history is kept for 90
+days. It does not cover changes to properties or views, and guests can't see it.
 
 ### Automations
 
-Open a database's **⋯** menu → **Automations** → **New automation**. Choose when it runs (a row is added, a property changes,
-optionally to one value, or a date is N days away), optionally a condition (edited like a view's filter: **all** or
-**any** of the conditions, **not**, and groups), and what it does: set values, assign a
-person, notify people, send to a registered webhook, add a row to another database, or hand the row to a person's
-AI connection (up to five actions, 20 rules per database). A rule runs as the person who last saved or turned it on,
-right after the change; what it changes shows as "<name> via automation: <rule>". The run log shows each run; five
-failures in a row turn a rule off and notify its author. Rules started by guests, public form answers or AI
-connections cannot write to other databases. Connected AI agents see a database's rules but cannot make them.
+Open a database's **⋯** menu → **Automations** → **New automation**. Choose when it runs (a row is added, a property
+changes, optionally to one value, or a date is N days away), optionally a condition (edited like a view's filter:
+**all** or **any** of the conditions, **not**, and groups), and what it does: set values, assign a person, notify
+people, send to a registered webhook, add a row to another database, or hand the row to a person's AI connection (up
+to five actions, 20 rules per database). A rule runs as the person who last saved or turned it on, right after the
+change; what it changes shows as "<name> via automation: <rule>". The run log shows each run; five failures in a row
+turn a rule off and notify its author. When a guest, a public form answer or an AI connection sets off a rule, it
+cannot write to other databases. Connected AI agents can see the rules but cannot make them.
 
 ## Graph, canvas and query blocks
 
@@ -814,16 +820,15 @@ Visitors of a public link see a row of actions above the title (one **⋯** butt
 Charts are not on a public link unless you choose so: a chart shows numbers from a database that the link itself
 usually does not share. The share dialog tells you how many charts of the page (a folder link: of its pages) do not
 show. Turn on **Show charts on the public page** in the link's settings to publish them. Visitors then see each chart
-— its title, the names of its bars or slices and their values — but not the rows behind it, the database's name, or
-anything else from the workspace. The numbers are worked out with the access of the person who turned the setting on:
-if that person leaves the workspace, or can no longer see a chart's database, that chart disappears from the public
-page. Turning the setting on approves the databases (and queries) the charts use at that moment: if someone later adds a
-chart over another database, it stays off the public page and the share dialog says "1 newly added chart is not
-public yet" until an owner or admin presses **Publish these charts too** (from then on, with that person's access).
-New charts over an approved database show at once. Numbers can be up to 10 minutes behind the database; a
-database you make private or trash disappears at once. A folder link
-always shows the charts of databases that are inside the folder. New links start with charts off, and so does a link
-published again after it was stopped.
+with its title, the names of its bars or slices and their values. They do not see the rows behind it, the database's
+name or anything else from the workspace. The numbers are worked out with the access of the person who turned the
+setting on: if that person leaves the workspace, or can no longer see a chart's database, that chart disappears from
+the public page. Turning the setting on approves the databases (and queries) the charts use at that moment: if someone
+later adds a chart over another database, it stays off the public page and the share dialog says "1 newly added chart
+is not public yet" until an owner or admin presses **Publish these charts too** (from then on, with that person's
+access). New charts over an approved database show at once. Numbers can be up to 10 minutes behind the database; a
+database you make private or trash disappears at once. A folder link always shows the charts of databases that are
+inside the folder. New links start with charts off, and so does a link published again after it was stopped.
 
 ## Edit lock
 
@@ -866,17 +871,19 @@ message** checks the setup.
 
 ## Connecting your AI (MCP)
 
-Inkling has a built-in MCP server. An AI app such as Claude Code or claude.ai can read and write your notes as you.
+Inkling has a built-in MCP server. Connect an AI app such as Claude, Codex, Cursor or ChatGPT with your account, and
+it can read and write your notes. Each person connects their own, and the AI works only with pages that person can
+see.
 
 ### Connect
 
 Find your server's address in Settings → Connections → **MCP server** (**Copy URL**). It looks like
 `https://notes.example.com/mcp`. **Manage connections** opens **Connect an AI app**: pick your app (Claude Code,
-claude.ai / Claude Desktop, Cursor, VS Code or another app) and copy what it shows (a command, a JSON file or the
-URL). The screen also gives a first question to ask and where a working connection shows up (**Connected apps**, or
-the last-used time of an agent connection token). **Tools** and **Sign-in** are folded under **Other options**: under
-**Tools**, **Core tools** gives the agent the tools it uses most (a shorter tool list costs fewer tokens
-in every session; the rest stay one call away) and **All tools** gives it everything, for an agent that builds
+claude.ai / Claude Desktop, Cursor, VS Code, or another app such as Codex or ChatGPT) and copy the command, JSON or
+URL it shows. The screen also gives a first question to ask and where a working connection shows up (**Connected
+apps**, or the last-used time of an agent connection token). **Tools** and **Sign-in** are folded under **Other
+options**: under **Tools**, **Core tools** gives the agent the tools it uses most (a shorter tool list costs fewer
+tokens in every session; the rest stay one call away) and **All tools** gives it everything, for an agent that builds
 databases, charts or templates. Core tools add `?profile=core` to the URL.
 
 **Claude Code**
@@ -897,14 +904,14 @@ Customize → Connectors → **+ Add** → **Add custom connector** → URL `htt
 in the window that opens and click **Allow**. Leave the OAuth client ID and secret empty. The server must be reachable
 from the internet: claude.ai connects from Anthropic's servers.
 
-**Apps that cannot sign in**
+**Apps that can't sign in**
 
-If your app cannot sign in here (it does not support sign-in for MCP servers, or your server is on a plain `http://`
-address or uses a certificate the app does not trust), make an **agent connection token** on the same screen
+Some apps don't support OAuth sign-in for MCP servers. Sign-in also fails when your server is on an `http://` address
+or uses a certificate the app does not trust. In those cases, make an **agent connection token** on the same screen
 (**Agent connection tokens** → **New token**): a name, which is shown as "via …" next to its edits, read only or read
 and write, what it may see, and an expiry (7, 30, 90 or 365 days; there is no "never"). Then pick **Agent connection
-token** under **Sign-in** in **Connect an AI app**: the command or file it shows has the token filled in while it is on
-screen. Copy it then; it is not shown again. The token works only for the AI connection, and it counts as an agent
+token** under **Sign-in** in **Connect an AI app**: the command or file it shows has the token filled in while it is
+on screen. Copy it then; it is not shown again. The token works only for the AI connection, and it counts as an agent
 like a signed-in app: agent locks, workspace rules for agents and review of agent edits all apply. **Revoke** stops it
 at once.
 
@@ -944,21 +951,24 @@ a divider, for the pages under it), pick one and press **Apply**. When your choi
 - **Suggest**: nothing changes until a person accepts it. AI doesn't move, rename or delete either.
 - **Edit**: whatever the person who connected it may do. This is the default.
 
-Limits add up: what you set on a page also holds below it, and the stricter one counts. A limit is lifted by the person who
-set it, or by a workspace owner or admin; being the page's owner is not enough. Owners and admins can also open a single page further
-than the page above it allows, and the dialog says that this is an exception. A new
-line drawn in a section opened that way closes what comes after it. As a member, lift your limit above and set it on the
-pages that need it. Nothing opens below a hidden page.
+A limit on a page also covers the pages below it, and where several apply, the strictest one counts. Only the person
+who set a limit and the workspace's owners and admins can lift it. Being the page's owner is not enough. If one page
+has to be more open than the page above it, an owner or admin can open just that page, and the dialog says that this
+is an exception. If you draw a new divider below a divider that was opened this way, the limit from above applies
+again from the new divider on. As a member, you can lift a limit you set further up and set it again only on the pages
+that need it. Nothing below a hidden page can be opened.
 
-People are not affected. A small sign in the sidebar marks what is limited. Moving a page never opens it to AI: when the new
-place allows more, Inkling asks you. If you paste something that looks like keys or passwords, it asks once whether to hide
-the page. An agent can narrow this itself, but asking for more waits above the page list until a person answers.
-What you make from a template of a hidden page is hidden too, and a message with **Open to AI** tells you.
+People are not affected. Limited pages have a small mark in the sidebar. Moving a page never opens it to AI by itself:
+if the new place allows more, Inkling asks you. If you paste something that looks like a key or a password, it asks
+once whether to hide the page. An agent can narrow its own access, but a request for more waits above the page list
+until a person answers. If you use a template made from a hidden page, the new page is hidden too, and the message
+that appears lets you choose **Open to AI**.
 
-What it cannot do: take back what an AI has already read or what was copied elsewhere, hide a page's name that someone typed
-into another page, a public link, a template made before you hid the page or a file that is on no page, or stop an AI that controls your own browser.
-What such an AI changes is recorded under your name and not as an AI's, so it is better to connect an AI over MCP.
-An AI cannot see the title or the text of a hidden page, but it may guess that there is one.
+There are things this cannot stop. It cannot take back what an AI has already read or what was copied somewhere else.
+A page name someone typed into another page, a public link, a template made before you hid the page and a file that
+belongs to no page all stay visible. An AI cannot see the title or the text of a hidden page, but it can guess that
+one is there. An AI that controls your own browser sees what you see, and its changes are recorded under your name
+instead of as an agent's. Connecting your AI over MCP is the safer way.
 
 To see a page the way an agent reads it, open the page's **⋯** menu → **Page tools** → **What an agent reads**. It shows the
 page's estimated size in tokens and each section with its `§anchor`, tokens, share of the page and version;
@@ -1006,12 +1016,14 @@ It can't:
 
 ### "via" labels
 
-Everything an AI does is recorded as **you (via app name)**, for example "Kim (via Claude)". You see it in version
-history, comments and the Activity screen. Pages an AI created show **Written by AI (via …)**, and
-pages it edited show the last AI edit. Before an AI replaces a whole page, a **Before AI edit** snapshot is saved.
+Everything an AI does is recorded as **you (via app name)**, for example "Kim (via Claude)" or "Kim (via Cursor)". You
+see it in version history, comments and the Activity screen. Pages an AI created show **Written by AI (via …)**, and
+pages it edited show the last AI edit. Before an AI replaces a whole page, a **Before AI edit** snapshot is saved, so
+you can go back to it.
 
-Beside a section or a database row that an AI has just changed you read "Your Claude Code, just now" or "Bob's Codex, just now" for a minute.
-What an AI only reads is not shown. The other way round, when you change something an AI has read, it hears what changed with its next answer.
+For a minute after an AI changes a section or a database row, you see "Your Claude Code, just now" or "Bob's Codex,
+just now" next to it. Reading alone is not shown. It works the other way too: when you change something an AI has
+read, its next answer from Inkling tells it what changed.
 
 ### Managing connections
 
@@ -1063,8 +1075,8 @@ Checked changes are applied when you click **Apply selected**; a change marked *
 someone changed after the agent read the section. It is unchecked and shows what is there now; checking it replaces
 that text with the agent's version. Everything else people wrote stays.
 
-When an agent is working on a section, the heading shows "Claude is working on this section". You can keep editing;
-other agents wait until it is done.
+While an agent is working on a section, the heading shows it with the app's name, such as "Claude is working on this
+section". You can keep editing. Only other agents wait until it is done.
 
 The two suggestions "via Example agent" on a new sample page are examples that came with it. Reviewing them works the
 same, but nobody is notified when they are made or decided, and they are not listed among your own suggestions.
@@ -1088,20 +1100,22 @@ page text; renaming, moving and deleting pages follow the lock as before.
 ### Reverting agent edits
 
 In **Activity** or in the page's side panel (**History › Recent changes**), changes made through an agent have
-**Revert**. Choose only that change, everything that agent changed on this page, or (owners and admins) in the whole
-workspace, and a period. The preview shows the text that goes away and the text that comes back, and what stays because someone edited it afterwards.
-When you revert many changes at once, those that may take someone else's text with them are left out, and you tick the ones to revert after all: text that was
-moved there from another place on the page, and changes recorded before Inkling kept a person's typing and an agent's edits apart.
-Reverting is saved as your own change (a "Before revert" version is kept) and can be undone with **Undo revert**.
+**Revert**. Choose whether to revert only that change, everything that agent changed on this page, or (owners and
+admins) everything it changed in the workspace, and pick a period. The preview shows the text that goes away, the text
+that comes back and what stays because someone edited it afterwards. When you revert many changes at once, the ones
+that could remove someone else's text are not ticked. Look at the text that would go and tick only what you want to
+revert. This applies to text that was moved from another place on the page, and to changes from before Inkling
+recorded people's typing and agents' edits separately. Reverting is saved as your own change (a "Before revert"
+version is kept) and can be undone with **Undo revert**.
 
 Next to a section heading, a small mark shows that someone else or an agent changed that section last: the agent sign
-and the app's name when an agent did, the person's initials otherwise. What you typed yourself has no mark. Hover it for the name and the time; click it for what changed and
-**Revert this change**, which opens the same preview. The mark comes from the change history, so it shows up a little
-after a change: up to half a minute for an agent's edit while the page is open, up to about a minute after typing.
-Sections nobody changed in the last 30 days have none. No mark
-does not mean a person wrote the section. One person's or one agent's edits of a section within 10 minutes count as one
-change, and the preview shows everything that revert would take back. An accepted suggestion is the change of the
-person who accepted it.
+and the app's name when an agent did, the person's initials otherwise. What you typed yourself has no mark. Hover it
+for the name and the time; click it for what changed and **Revert this change**, which opens the same preview. The
+mark comes from the change history, so it shows up a little after a change: up to half a minute for an agent's edit
+while the page is open, up to about a minute after typing. Sections nobody changed in the last 30 days have no mark,
+so a missing mark does not mean that a person wrote the section. One person's or one agent's edits of a section within
+10 minutes count as one change, and the preview shows everything that revert would take back. An accepted suggestion
+is the change of the person who accepted it.
 
 ### Team agents
 
@@ -1399,23 +1413,23 @@ screen share and the right panel move into **⋯** too.
 ### Working offline
 
 Turn on Settings → Offline → **Keep offline copies on this device** (it is on by default in the installed app, off in
-a browser tab). Every page and canvas you open is then kept on the device: without a connection the app still starts, shows the
-page list from your last visit, and opens those pages for reading and editing. You can also make pages, folders and
-quick notes; they get their place in the tree at once and go up when the connection is back. If their place is gone by
-then, they stand in your private section and a message says so. A banner says when you are offline; the dot next to
-the page says **Not uploaded yet** while your edits wait on the device. When the connection is back they are uploaded,
-also from pages you no longer have open, and you see **Offline edits uploaded**. If someone restored an older version of the page, reverted
-or split it, moved it to the trash or took away your edit right in the meantime, your offline edits are not mixed
-into it: they are kept under Settings → Offline → **Recovery**. **Bring all back** puts the paragraphs you wrote into
-their pages again and asks only about those that changed on both sides. On a canvas, cards you
-and somebody else changed apart are put together by themselves; only words you both changed on one card are kept there and
-asked about. Where the page cannot be edited any more, you
-get them as a new private page. Offline you cannot move or delete pages the server already has, open or make databases,
-make canvases, open attachments, or search. If the
-browser's storage does not answer, the page opens from the server after about 5 seconds instead of waiting on
-"Connecting…"; that tab then keeps no device copies until you reload it. Logging out deletes everything the device kept, after asking when
-something was not uploaded yet. If your session ends by itself, pages the server never got stay hidden on the device for
-30 days and go up when you sign in there again. The copies are not encrypted, so leave the setting off on a shared computer.
+a browser tab). Every page and canvas you open is then kept on the device: without a connection the app still starts,
+shows the page list from your last visit, and opens those pages for reading and editing. You can also make pages,
+folders and quick notes. They appear in the tree at once and are uploaded when the connection is back. If the place
+you chose is gone by then, they are saved in your private section and you get a message. A banner says when you are
+offline; the dot next to the page says **Not uploaded yet** while your edits wait on the device. When the connection
+is back they are uploaded, also from pages you no longer have open, and you see **Offline edits uploaded**. If someone
+restored an older version of the page, reverted or split it, moved it to the trash or took away your edit right in the
+meantime, your offline edits are not mixed into it: they are kept under Settings → Offline → **Recovery**. **Bring all
+back** puts the paragraphs you wrote into their pages again and asks only about those that changed on both sides. On a
+canvas, changes to different cards are merged automatically. Only when both of you changed the text of the same card
+is it kept there for you to decide. If you can no longer edit the page, your edits are saved as a new private page.
+Offline you cannot move or delete pages the server already has, open or make databases, make canvases, open
+attachments, or search. If the browser's storage does not answer, the page opens from the server after about 5 seconds
+instead of waiting on "Connecting…"; that tab then keeps no device copies until you reload it. Logging out deletes
+everything kept on the device. If something has not been uploaded yet, it asks first. If your session ends by itself,
+pages that never reached the server stay hidden on the device for 30 days and are uploaded when you sign in there
+again. The copies are not encrypted, so turn this off on a shared computer.
 
 ## FAQ
 

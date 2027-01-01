@@ -56,7 +56,7 @@ typing is rejected by the server and merged instead.
 * Frontmatter ⇄ page properties: `tags`, `aliases`, and any `key: value` (text, number, true/false,
   `YYYY-MM-DD` dates, lists). Frontmatter Inkling cannot store (nested maps, `key: |`, `updated`, keys past 50)
   stays in the note and is listed after the run.
-* `[[Wiki links]]` ⇄ page links, kept by page identity — renaming a page updates the link text in
+* `[[Wiki links]]` ⇄ page links, kept by page identity: renaming a page updates the link text in
   other notes (`[[New title|old text]]`). `[[Page#Heading]]` is a link to that heading of the page (written with the
   page's current title), and links to a page whose title contains `#` ("C# notes") work.
 * Page embeds, inline database views, link embeds, plugin blocks and charts are written as one-line

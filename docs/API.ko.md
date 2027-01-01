@@ -1,7 +1,7 @@
 # Inkling API 계약 (M1)
 
 서버 에이전트와 웹 에이전트가 함께 따르는 계약입니다. **이 문서가 기준입니다.** 구현은 이 문서와 달라지면 안 됩니다.
-요청 검증 스키마와 DTO 타입은 `@inkling/shared`(packages/shared/src/index.ts)에 정의되어 있고, 서버와 웹 모두 이것을 가져다 씁니다. English: [API.md](API.md).
+요청 검증 스키마와 DTO 타입은 `@inkling/shared`(packages/shared/src/index.ts)에 정의되어 있고, 서버와 웹 모두 이를 참조합니다. English: [API.md](API.md).
 
 <a id="common-rules"></a>
 ## 공통 규칙
@@ -172,8 +172,6 @@
 - `GET /api/version/latest`(관리자) → `{ enabled, current, latest: { version, url } | null, updateAvailable }`. `UPDATE_CHECK=github`가 아니면 `enabled: false`입니다(docs/adr/0994-*)
 - 운영(Docker): `WEB_DIST`를 정적으로 서빙하고 SPA 폴백을 둡니다(`/api`, `/files`, `/collab` 밖의 GET 요청 → index.html)
 
----
-
 <a id="m2-additional-contract-markdown-round-trip--wiki-links--trash--search"></a>
 # M2 추가 계약(Markdown 왕복 · 위키 링크 · 휴지통 · 검색)
 
@@ -264,8 +262,6 @@ Notion → Settings → Export(또는 페이지의 ⋯ → Export) → **Markdow
 - **canvas**: M3.5에서 구현했습니다(JSON Canvas). M2 서버는 kind를 저장하고 돌려주기만 하면 됩니다.
 - PageMetaDTO에 `kind`가 들어가며, 모든 페이지 응답에서 돌려줍니다.
 
----
-
 <a id="m3-contract--collections-notion-style-databases"></a>
 # M3 계약: 컬렉션(Notion식 데이터베이스)
 
@@ -294,9 +290,7 @@ Notion → Settings → Export(또는 페이지의 ⋯ → Export) → **Markdow
 
 - 권한: 모두 그 워크스페이스의 멤버여야 합니다.
 - `GET /api/pages/:id/collection`의 rows에는 deletedAt=null인 것만 들어갑니다.
-- 컬렉션 페이지 내보내기(.md/zip): 본문 대신 **행을 GFM 표로 씁니다**(머리글은 제목 + 속성 이름이고, 칸은 값을 문자열로 바꾼 것입니다. select는 옵션 이름, person은 사용자 이름, checkbox는 ✅/⬜로 씁니다). 행 페이지는 기존 트리 규칙대로 하위 Markdown 파일로 들어갑니다.
-
----
+- 컬렉션 페이지 내보내기(.md/zip): 본문 대신 **행을 GFM 표로 씁니다**(머리글은 제목 + 속성 이름이고, 셀은 값을 문자열로 변환한 것입니다. select는 옵션 이름, person은 사용자 이름, checkbox는 ✅/⬜로 씁니다). 행 페이지는 기존 트리 규칙대로 하위 Markdown 파일로 들어갑니다.
 
 <a id="m8-contract--invite-links--member-management--version-history"></a>
 # M8 계약: 초대 링크 · 멤버 관리 · 버전 기록
@@ -350,8 +344,6 @@ Notion → Settings → Export(또는 페이지의 ⋯ → Export) → **Markdow
     props를 복사하며, 컬렉션이면 collections/views도 복사합니다. 위키 링크 href는 v1에서 원본을 계속 가리킵니다(다시 쓰지 않음, 보고된 사항).
   - visibleTo 가드를 거치고, 같은 scope를 유지합니다.
   - 본문을 넣을 수도 있습니다(0.29, docs/adr/2913-*): `{ title?, subpages?, parentId?, scope?, workspaceId? }`. 맨 아래 "v0.29.0 변경 사항: 화면에서 하는 일을 토큰으로"를 보세요.
-
----
 
 <a id="mcp-remote-connector--oauth-21"></a>
 # MCP 원격 커넥터 + OAuth 2.1
@@ -425,7 +417,7 @@ Notion → Settings → Export(또는 페이지의 ⋯ → Export) → **Markdow
 | GET | `/api/context` | `q`(1–300자. 여러 번 줄 수 있고, 정규화한 뒤 서로 다른 값 5개까지, ADR 1720), `workspaceId?`(없으면 내가 속한 살아 있는 워크스페이스 전부), `budget?`(≤ 12,000, 기본 3,500) | `{ fragments: [{pageId, workspaceId, title, anchor, headingPath, sections: [{anchor, headingPath, version}], ords, text, tokens, score, truncated}], more: [{pageId, title, anchor, headingPath, tokens}], titleOnly: [{pageId, title, kind}], budget, usedTokens, candidates }`. 살아 있는 워크스페이스의 살아 있고 볼 수 있는 페이지만 나옵니다. 서로 다른 `q`가 2개 이상이면 `queries: string[]`와 `fragments[].matched: string[]`(쿼리 번호 "1".."5")도 붙습니다. 예산은 모두 합쳐 하나이고, 섹션은 한 번씩만 나옵니다. 의미 검색이 켜져 있는 동안에는 `q`가 하나일 때도 결과를 합칩니다(v0.14.0 추가 사항) |
 | GET | `/api/pages/:id/outline` | – | `{ page: {id, title, kind, workspaceId, updatedAt}, sections: [{anchor, headingPath, level, tokens, version}], tokens }`(doc이 아닌 페이지는 `sections`가 비어 있습니다. `tokens`는 섹션의 색인 조각을 더한 값입니다. 섹션 색인이 최신이면 거기서 답합니다, docs/adr/1041-*) |
 | GET | `/api/pages/:id/section` | `ref`(앵커, 제목 글자, 제목 경로 또는 제목 블록 id), `maxChars?` | `{ page, section: {anchor, headingPath, level, version}, markdown, truncated, totalChars }`. 모르는 ref → 유효한 앵커 목록과 함께 404 `SECTION_NOT_FOUND` |
-| GET | `/api/pages/read` | `ids`(쉼표로 구분, ≤ 20), `budget?`(≤ 30,000, 기본 8,000) | `{ pages: [{id, title, workspaceId, kind, updatedAt, markdown, tokens, truncated}], omitted: [{id, title, reason}], missing: [id], budget, usedTokens }`. 볼 수 없는 id는 `missing`에만 나옵니다 |
+| GET | `/api/pages/read` | `ids`(쉼표로 구분, ≤ 20), `budget?`(기본 8,000. 0.29부터 20,000이 넘으면 20,000으로 보고, 30,000이 넘으면 거절) | `{ pages: [{id, title, workspaceId, kind, updatedAt, markdown, tokens, truncated}], omitted: [{id, title, reason}], missing: [id], budget, usedTokens }`. 볼 수 없는 id는 `missing`에만 나옵니다 |
 | POST | `/api/pages/:id/section` | `{ ref, markdown, mode: replace\|append\|prepend\|insert_after\|delete, baseVersion? }` | `{ ok, section: {anchor, headingPath, version} \| null, sections }`. doc 페이지만 됩니다. 버전이 맞지 않으면 → `error.current {anchor, headingPath, version, markdown}`과 함께 409 `SECTION_CONFLICT`이고 아무것도 쓰지 않습니다. replace/delete는 "Before AI edit" 스냅샷을 남깁니다(페이지마다 2분에 최대 1개). `/sections`와 합쳐 분당 120회이고 큰 페이지에서는 더 적습니다. `baseVersion` 앞의 `v=`는 무시합니다. `POST /api/pages/:id/sections`와 `PATCH /api/pages/:id/props`도 같습니다. |
 
 <a id="collection-queries-for-agents-docsadr0934-"></a>
@@ -524,7 +516,7 @@ from-template)에는 `pages.created_via`를 넣습니다. 웹훅 이벤트에 `a
 폴더(`kind='folder'`)를 공개 링크 하나로 공유합니다. 링크를 가진 사람은 로그인하지 않고도 폴더의 **현재 하위 트리**를 둘러보고 읽을 수 있습니다.
 게시와 중지 규칙은 페이지 하나를 공유할 때와 같습니다(워크스페이스 소유자만, `scope='private'` → 400). 기존 단일 페이지 공유 동작은 바뀌지 않습니다.
 
-- **하위 트리 = 요청할 때 계산합니다**(재귀 CTE). 나중에 추가되거나 옮겨 들어온 페이지는 저절로 들어가고, 밖으로 옮겨진 페이지는 저절로 빠집니다.
+- **하위 트리 = 요청할 때 계산합니다**(재귀 CTE). 나중에 추가되거나 옮겨 들어온 페이지는 자동으로 포함되고, 밖으로 옮겨진 페이지는 자동으로 빠집니다.
   휴지통에 있는 페이지(`deleted_at`), 개인 페이지(`scope='private'`), 템플릿 페이지에서는 더 내려가지 않습니다 → 그 하위 트리 전체가 빠집니다. 같은 워크스페이스 안에서만이고, 깊이 제한은 64입니다.
 - **ref(불투명 식별자)**: `ref = base64url(HMAC-SHA256(key=shareToken, msg=pageId))`의 앞 22자. 내부 페이지 UUID는 공개 응답이나 URL에 절대 나오지 않습니다(M15 유출 금지 원칙).
   단방향이라 ref에서 pageId를 거꾸로 알아낼 수 없습니다. 공유를 멈췄다가 다시 하면 토큰이 바뀌므로 모든 ref도 바뀝니다. 서버는 요청마다 하위 트리를 다시 계산해 ref를 찾습니다(매핑 테이블 없음, 마이그레이션 없음).
@@ -645,7 +637,7 @@ from-template)에는 `pages.created_via`를 넣습니다. 웹훅 이벤트에 `a
 | 메서드 | 경로 | 비고 |
 |---|---|---|
 | GET | `/api/pages/:id/collection` | 이제 `refs: Record<rowId, RowRefDTO>`도 돌려줍니다(볼 수 있는 연결된 행만). relation 칸에는 볼 수 있고 살아 있는 링크만 들어가고, rollup 값은 `props`에 넣어 줍니다. `?rows=0` → 정의만(`rows: []`) |
-| PUT | `/api/pages/:id/collection/fields` | relation 대상(같은 워크스페이스의 볼 수 있는 컬렉션)과 rollup(이 컬렉션의 relation이어야 하고, `count`가 아니면 대상이 rollup/relation이면 안 됨)을 검증합니다 → 맞지 않으면 메시지와 함께 400. 새 `twoWay` relation은 대상 컬렉션에 짝 속성을 만듭니다(`pairFieldId`를 채움) |
+| PUT | `/api/pages/:id/collection/fields` | relation 대상(같은 워크스페이스의 볼 수 있는 컬렉션)과 rollup(이 컬렉션의 relation이어야 하고, `count`가 아니면 대상이 rollup/relation이면 안 됨)을 검증합니다 → 맞지 않으면 메시지와 함께 400. 새 `twoWay` relation은 대상 컬렉션에 짝 속성을 만듭니다(`pairFieldId`를 채움). `baseFields`를 주면 다른 사람이 저장한 것과 합칩니다([v0.29.0](#v0290-changes-editing-at-the-same-time)) |
 | PATCH | `/api/pages/:id/props` | rollup 키는 무시합니다. relation 값: 잘못되었거나 숨겨진 id는 버리고, 기존의 숨겨진 링크는 남기며, 양방향 짝에도 똑같이 반영합니다 |
 | GET | `/api/pages/:id/collection/row-options?q=&limit=` | relation 선택기: 컬렉션의 볼 수 있는 행 `{ rows: RowRefDTO[], more }`(limit ≤ 200, 기본 50, title ILIKE) |
 | GET | `/api/pages/:id/collection/covers` | 갤러리 "첫 이미지": `{ covers: { rowId: '/files/<id>' } }`(볼 수 있는 행마다 처음 업로드된 이미지) |
@@ -756,8 +748,6 @@ Hocuspocus `PermissionDenied` 메시지를 이유 `permission-changed`와 함께
 소켓을 닫습니다.
 
 **정적 파일**: 없는 `/assets/*` 파일은 404입니다(SPA 셸을 주지 않습니다).
-
----
 
 <a id="templates"></a>
 # 템플릿
@@ -1045,7 +1035,7 @@ Hocuspocus `PermissionDenied` 메시지를 이유 `permission-changed`와 함께
 - `POST /api/pages/:id/content`는 에이전트 편집이 제안이 되는 곳에서 `202 { suggestion }`을 답합니다(`page_replace` / `page_append`). 다른 연결이 페이지의 섹션을 잡고 있는 동안 `mode: replace`는 409 `SECTION_CLAIMED`를 받습니다.
 - `POST /api/pages/:id/section`, `/sections`, `/content`(replace)로 쓴 뒤 페이지에서 표의 행이 세 줄 이상 줄었거나 표가 통째로 없어졌으면 답에 `tableLoss: { tables: [전, 후], rows: [전, 후] }`가 붙습니다(docs/adr/3122-*).
 - 살아 있는 잡기가 있으면 `GET /api/pages/:id/outline`에 `claims`가, `GET /api/pages/:id/section`에 `claim`이 붙습니다.
-- 행 잡기: 다른 에이전트가 잡은 행에 에이전트가 쓰면(`PATCH /api/pages/:id/props`, 제목·부모·공개 범위를 바꾸는 `PATCH /api/pages/:id`, `DELETE /api/pages/:id`, `PATCH /api/pages/:id/collection/rows/batch`) 409 `ROW_CLAIMED`를 답합니다. 되돌리기는 그 행을 빼고 합니다(`locked`). `RowClaimDTO { pageId, by, mine, samePerson, ended, expiresAt, agent?, run? }`. `SectionClaimDTO`, `SuggestionDTO`, `RowHistoryCallDTO`와 팀 현황판의 잡기에는 `agent?`(일꾼 이름)와 `run?`(일감이 확인됨)이 붙고, 팀 현황판에는 `row?`, `ended?`도 붙습니다(docs/adr/3081).
+- 행 잡기: 다른 에이전트가 잡은 행에 에이전트가 쓰면(`PATCH /api/pages/:id/props`, 제목·부모·공개 범위를 바꾸는 `PATCH /api/pages/:id`, `DELETE /api/pages/:id`, `PATCH /api/pages/:id/collection/rows/batch`) 409 `ROW_CLAIMED`를 답합니다. 되돌리기는 그 행을 빼고 합니다(`locked`). `RowClaimDTO { pageId, by, mine, samePerson, ended, expiresAt, agent?, run? }`. `SectionClaimDTO`, `SuggestionDTO`, `RowHistoryCallDTO`와 팀 현황판의 잡기에는 `agent?`(워커 이름)와 `run?`(작업이 확인됨)이 붙고, 팀 현황판에는 `row?`, `ended?`도 붙습니다(docs/adr/3081).
 - `NotificationType`의 `approval_request`(새 제안이 생기면 페이지 소유자, 없으면 만든 사람에게)와 `approval_result`(결정된 제안을 낸 사람에게. 에이전트 inbox 종류)를 이제 실제로 만들어 보냅니다(docs/adr/1534-*).
 
 <a id="saving-tokens-docsadr15401543"></a>
@@ -1176,7 +1166,7 @@ Hocuspocus `PermissionDenied` 메시지를 이유 `permission-changed`와 함께
 `texts`는 되돌리면 바뀌는 자리들의 글(가벼운 마크다운)입니다. `now`가 지금 있는 글, `then`이 되돌린 뒤의 글이고, 둘 중 하나는 비어 있을 수
 있습니다. 모두 합쳐 1,000,000자를 넘으면 빼고 `textsOmitted`로 알립니다. `caution`은 되돌리면 다른 사람의 글까지 지울 수 있다는
 표시입니다(docs/adr/2936-*). `authors`는 전부 그 사람(에이전트)이 썼다고 기록이 보장하지 못하는 변경(0.29.1 다음 버전보다 먼저 적혔거나
-여러 사람이 함께 고친 것)이고, `moved`는 페이지의 다른 곳에서 글을 옮겨 왔는데 그쪽은 함께 되돌리지 않는 변경입니다. `maybe_moved`는 함께 바뀐 다른 섹션이
+여러 사람이 함께 수정한 변경)이고, `moved`는 페이지의 다른 곳에서 글을 옮겨 왔는데 그쪽은 함께 되돌리지 않는 변경입니다. `maybe_moved`는 함께 바뀐 다른 섹션이
 너무 커서 기록에 글이 없어, 옮겨 온 글인지 확인할 수 없는 변경입니다. `via`로 부르면 이런 변경은
 빼고(`left_out`, 지워질 `texts`는 보여 줍니다) `include`(seq 300개까지)에 적은 것만 되돌립니다. `seqs`나 `/changes/:seq`로 직접 고른 변경은
 `caution`을 붙여 그대로 되돌립니다. 충돌 이유 `in_pieces`는 docs/adr/2938-* 전의 기록이 긴 문단을 조각으로 나눠 담고 있고, 온전한 문단이 남은
@@ -1195,7 +1185,7 @@ at } | null, isRevert }`가 붙습니다.
 (`GET /api/pages/:id/changes`와 같은 행). 가장 최근 변경이 삭제이거나 누가 했는지 모르는 섹션(여러 사람의 실시간 입력)은 빠지고,
 목차에 더는 없는 anchor도 빠집니다. `blockId`는 지금 목차의 제목 블록입니다. `agent`는 `via`가 에이전트 연결일 때 true입니다(공개 폼,
 자동화는 아님). `seq`는 `POST /api/changes/:seq/revert`에 넘길 변경입니다. 행은 30일 동안 남고, 한 사람(또는 한 에이전트)이 한 섹션을
-10분 안에 고친 것은 한 행입니다. 서버 쓰기는 1초쯤, 실시간 입력은 8–30초 뒤에 나타납니다.
+10분 안에 수정한 내용은 한 행으로 묶입니다. 서버 쓰기는 1초쯤, 실시간 입력은 8–30초 뒤에 나타납니다.
 
 <a id="change-feed-docsadr1625-16501653"></a>
 ### 변경 피드 (docs/adr/1625, 1650–1653)
@@ -1374,8 +1364,8 @@ Slack에서 오는 요청(세션 없음. 본문을 v0 서명, 5분 타임스탬�
 
 새 경로(멤버만. 게스트는 403):
 - `GET /api/workspaces/:id/agent-connections` → `{ connections: WorkspaceConnectionDTO[] }`이고, 항목은 `{ ref, key, userId, userName, client, kind: 'grant' | 'token', lastUsedAt }`입니다. 멤버들의 살아 있는 연결(만료되지 않았고, 범위에 이 워크스페이스가 들어 있고, 여기서 막히지 않은 것)만 나옵니다. `ref` = `<userId>/grant:<id>`.
-- `GET /api/workspaces/:id/team-agents?since=<ISO>` → `TeamAgentsDTO { since, now, totals: { claims, openSuggestions, edits, created, suggestions, reverted }, people: [{ userId, name, claims[], suggestions[], agents[] }] }`. `since`의 기본값은 24시간 전이고, 최대 7일 전까지 거슬러 갑니다. 잡아 둔 섹션(claims)은 `{ pageId, pageTitle | null, anchor | null, hidden, connection, client, expiresAt, ttlSeconds }`, 제안(suggestions)은 `{ id, pageId, pageTitle | null, anchor | null, hidden, mode, client, createdAt }`, 에이전트(agents)는 `{ client, connections[], edits, created, suggestions, reverted, recentPages[{ pageId, title | null, hidden, at }], lastAt }`입니다. 호출 제한 60/min. 0.37부터 `runs: TeamRunDTO[]`(docs/adr/3130)가 붙습니다. 작업 보드에 올라온 에이전트의 목표이고, `{ id, taskId, title, boardId, userId, person, client, connection | null, done, tasks, left, blocked, stopped, questions, asked[], lastAt, shown[{ id, title, state: 'todo' | 'doing' | 'blocked' | 'review' | 'done', questions, claim? }] }`입니다. `asked`는 부른 사람에게 온 질문의 스레드 id입니다. 부른 사람이 볼 수 있는 행만 나오고 개수도 그것만 셉니다.
-- 위 응답의 `runs[]`에는 0.43부터 `flow?: [{ id, title, state, after: id[], waitsFor?, changedAt, questions?, claim? }]`가 붙습니다. `waitsFor`는 아직 안 끝난 앞일의 수이고 목표 밖의 행도 셉니다. 서로 순서가 있는 일감이고 60개까지입니다. 부른 사람이 볼 수 있는 행만 나옵니다(docs/adr/3175).
+- `GET /api/workspaces/:id/team-agents?since=<ISO>` → `TeamAgentsDTO { since, now, totals: { claims, openSuggestions, edits, created, suggestions, reverted }, people: [{ userId, name, claims[], suggestions[], agents[] }] }`. `since`의 기본값은 24시간 전이고, 최대 7일 전까지 거슬러 갑니다. 잡아 둔 섹션(claims)은 `{ pageId, pageTitle | null, anchor | null, hidden, connection, client, expiresAt, ttlSeconds }`, 제안(suggestions)은 `{ id, pageId, pageTitle | null, anchor | null, hidden, mode, client, createdAt }`, 에이전트(agents)는 `{ client, connections[], edits, created, suggestions, reverted, recentPages[{ pageId, title | null, hidden, at }], lastAt }`입니다. 호출 제한 60/min. 0.37부터 `runs: TeamRunDTO[]`(docs/adr/3130)가 붙습니다. 태스크 보드에 올라온 에이전트의 목표이고, `{ id, taskId, title, boardId, userId, person, client, connection | null, done, tasks, left, blocked, stopped, questions, asked[], lastAt, shown[{ id, title, state: 'todo' | 'doing' | 'blocked' | 'review' | 'done', questions, claim? }] }`입니다. `asked`는 호출자에게 온 질문의 스레드 id입니다. 호출자가 볼 수 있는 행만 나오고 개수도 그것만 셉니다.
+- 위 응답의 `runs[]`에는 0.43부터 `flow?: [{ id, title, state, after: id[], waitsFor?, changedAt, questions?, claim? }]`가 붙습니다. `waitsFor`는 아직 끝나지 않은 선행 작업의 수이고 목표 밖의 행도 셉니다. 서로 순서가 있는 작업이며 60개까지입니다. 호출자가 볼 수 있는 행만 나옵니다(docs/adr/3175).
 - `PUT /api/pages/:id/run-seen`(웹 앱 전용) → 204. 내 에이전트가 끝낸 목표(행)를 봤다고 적습니다. 그 전까지 위 응답의 `runs[]`에 `unseen: true`가 붙고, 이 값은 본인에게만 나옵니다(docs/adr/3163-*).
 
 바뀐 것(추가만):
@@ -1529,7 +1519,7 @@ Slack에서 오는 요청(세션 없음. 본문을 v0 서명, 5분 타임스탬�
 - `GET /pages/:id/collection/query`: `under`(행 id, `TASK-3` 같은 ID, 또는 정확한 제목)와 `depth`(1–8, 기본값 1)가 생깁니다. 필드 요약에 `prefix`(uniqueId)와 `subItems: true`가 붙습니다. 자동 값은 필터나 정렬이 가리키는 필드만 SQL로 계산하고, 돌려주는 행의 자동 값은 그 행들을 한 번 더 읽어서 채웁니다([ADR 2192](adr/2192-query-rows-computes-automatic-values-only-when-read.md)). 응답 모양은 그대로입니다.
 - 뷰 설정: 예전의 평평한 `filters` 옆에 `filter`가 생깁니다(트리 `{ mode: 'and' | 'or', items: (condition | group)[] }`, 조건은 `{ fieldId, op, value?, not? }`, 그룹은 `{ mode, not?, items: condition[] }`이고, 그룹은 한 단계까지, 단계마다 항목 10개까지). 단순한 AND 필터는 여전히 `filters`로 저장합니다. `subItems: 'nested' | 'flat'`. 뷰 타입 `list`.
 - 기본 제공 템플릿 키 `agentBoard`.
-- 행의 순서(0.43, docs/adr/3172, 3173): `relation.comesAfter: true`는 컬렉션이 자기 자신을 가리키는 한 방향 관계를 "이 행보다 먼저 끝나야 하는 행"으로 표시합니다. 컬렉션마다 하나만 둘 수 있습니다. 순환이 생기면 400 `FLOW_LOOP`입니다. `POST …/collection/rows/many`의 행에는 `after?: number[]`를 적을 수 있습니다. 같은 호출에 든 행을 1부터 센 번호입니다. bearer 연결이 볼 수 있는 앞일이 끝나지 않은 행을 진행 중으로 바꾸거나(`PATCH …/props`, `PATCH …/rows/batch`, 새 행) 잡으려 하면 409 `ROW_WAITS`를 답합니다. 브라우저 세션은 막지 않습니다. `GET …/collection/query`에서 필터 `"먼저 할 일" is done`은 더 기다릴 것이 없는 행만 남기고, `waiting: { ids, filter? }`는 나온 행 가운데 아직 시작할 수 없는 행을 알려 줍니다. 뷰 타입 `flow`.
+- 행의 순서(0.43, docs/adr/3172, 3173): `relation.comesAfter: true`는 컬렉션이 자기 자신을 가리키는 한 방향 관계를 "이 행보다 먼저 끝나야 하는 행"으로 표시합니다. 컬렉션마다 하나만 둘 수 있습니다. 순환이 생기면 400 `FLOW_LOOP`입니다. `POST …/collection/rows/many`의 행에는 `after?: number[]`를 적을 수 있습니다. 같은 호출에 든 행을 1부터 센 번호입니다. bearer 연결이 볼 수 있는 선행 작업이 끝나지 않은 행을 진행 중으로 바꾸거나(`PATCH …/props`, `PATCH …/rows/batch`, 새 행) 잡으려 하면 409 `ROW_WAITS`를 답합니다. 브라우저 세션은 막지 않습니다. `GET …/collection/query`에서 필터 `"먼저 할 일" is done`은 더 기다릴 것이 없는 행만 남기고, `waiting: { ids, filter? }`는 나온 행 가운데 아직 시작할 수 없는 행을 알려 줍니다. 뷰 타입 `flow`.
 
 <a id="first-admin-setup-and-the-local-trial-docsadr21602161"></a>
 ### 첫 관리자 설정과 로컬 체험 (docs/adr/2160–2161)
@@ -1577,9 +1567,10 @@ Slack에서 오는 요청(세션 없음. 본문을 v0 서명, 5분 타임스탬�
 
 | 메서드 | 경로 | 응답 |
 |---|---|---|
-| GET | `/api/pages/:id/sync-check` | `{ gen: number, canEdit: boolean, trashed: boolean, sv: string, needs?: number }`(`needs`와 `?schema=`는 0.20부터, "v0.20.0 추가 사항" 참고). 브라우저가 기기 사본을 동기화하기 전에 부릅니다. `gen`은 페이지의 문서 세대이고, `canEdit`는 부르는 사람이 지금 본문을 편집할 수 있는지입니다(잠금, 사람 행, 게스트 권한을 따지고, 휴지통에 있으면 false). `trashed`는 페이지가 휴지통에 있는지입니다(부르는 사람이 볼 수 있었던 페이지가 휴지통에 있으면 404 대신 200으로 답합니다). `sv`는 살아 있는 문서(또는 `page_docs`)의 base64 Yjs 상태 벡터입니다. 브라우저 세션만 됩니다(토큰은 403). 협업 소켓과 마찬가지로 멤버와 게스트가 부를 수 있습니다. 페이지가 보이지 않거나 문서가 아니면 404, 워크스페이스의 멤버나 게스트가 아니면 403, 또는 `TWO_FACTOR_REQUIRED`. `Cache-Control: no-store` |
+| GET | `/api/pages/:id/sync-check` | `{ gen: number, canEdit: boolean, trashed: boolean, sv: string, needs?: number }`(`needs`와 `?schema=`는 0.20부터, "v0.20.0 추가 사항" 참고). 브라우저가 기기 사본을 동기화하기 전에 부릅니다. `gen`은 페이지의 문서 세대이고, `canEdit`는 부르는 사람이 지금 본문을 편집할 수 있는지입니다(잠금, 사람 행, 게스트 권한을 따지고, 휴지통에 있으면 false). `trashed`는 페이지가 휴지통에 있는지입니다(부르는 사람이 볼 수 있었던 페이지가 휴지통에 있으면 404 대신 200으로 답합니다). `sv`는 살아 있는 문서(또는 `page_docs`)의 base64 Yjs 상태 벡터입니다. 브라우저 세션만 됩니다(토큰은 403). 협업 소켓과 마찬가지로 멤버와 게스트가 부를 수 있습니다. 편집할 수 있는 캔버스에서 `?state=1`을 주면 `state`(base64 Yjs 업데이트로 담은 문서)도 나옵니다(docs/adr/3146-*). 페이지가 보이지 않거나 문서도 캔버스도 아니면(캔버스는 docs/adr/3144-*) 404, 워크스페이스의 멤버나 게스트가 아니면 403, 또는 `TWO_FACTOR_REQUIRED`. `Cache-Control: no-store` |
 
 - 협업 소켓: 인증 직후 서버가 페이지 채널로 상태 없는(stateless) 메시지 `{"t":"gen","gen":<n>}`를 보내고, 세대가 바뀌면 열려 있는 모든 클라이언트에 다시 보냅니다. 클라이언트는 모르는 `t`를 무시합니다.
+- 저장된 편집(docs/adr/3110-*): 연결의 첫 `gen` 메시지에는 `stored`(데이터베이스에 든 문서의 base64 상태 벡터)가 들어 있습니다(뒤에 오는 메시지에는 대신 `bump: true`). 클라이언트가 상태 없는 메시지 `{"t":"stored?","n":<number>}`를 보내면, 물었을 때 문서에 있던 것이 모두 데이터베이스에 들어간 뒤 `{"t":"stored","n","stored"}`가 옵니다. `"now": true`를 붙이면 바로 저장을 요청합니다(페이지마다 1초에 한 번까지). 연결마다 열린 질문은 하나이고 마지막 것이 유효합니다. 열린 문서가 데이터베이스보다 앞서 있는 동안에는 `sync-check`에도 `stored`가 있습니다.
 - 세대는 버전 복원, AI 편집 되돌리기, 분할, 본문 전체 다시 쓰기에서 올라갑니다([ADR 2201](adr/2201-document-generation-and-the-sync-gate.md)).
 
 <a id="web-push-docsadr22202223"></a>
@@ -1633,6 +1624,7 @@ Slack에서 오는 요청(세션 없음. 본문을 v0 서명, 5분 타임스탬�
 - 웹 경로 `/clip?title=&text=&url=`: 저장 화면입니다. 스스로는 아무것도 저장하지 않습니다.
 
 <a id="workspace-groups-and-archive-docsadr23002305"></a>
+<a id="workspace-groups-and-archive-docsadr23002305-3171"></a>
 ### 워크스페이스 묶음과 보관 (docs/adr/2300–2305, 3171)
 
 읽기까지 모두 브라우저 세션만 됩니다. 워크스페이스 id는 부르는 사람이 열 수 있는 것이어야 합니다(살아 있는 워크스페이스의 멤버이거나 게스트). 아니면 404입니다. 다른 사람의 묶음도 404입니다.
@@ -1689,7 +1681,7 @@ Slack에서 오는 요청(세션 없음. 본문을 v0 서명, 5분 타임스탬�
 
 | 메서드 | 경로 | 본문 | 응답 | 비고 |
 | --- | --- | --- | --- | --- |
-| GET | `/api/me/onboarding` | — | `OnboardingDTO` `{ enabled, audience: owner\|member\|guest, intro, checklist: { show, collapsed, dismissed, complete, items: [{ id, done }] }, samples: { [workspaceId]: pageId }, agentConnected }` | 처음 부르면 그 사람의 행을 만듭니다. 새 계정이면 가입할 때 받은 워크스페이스에 샘플 페이지도 만듭니다(0.24부터. 그 전에는 새 서버의 첫 관리자만). 120/min |
+| GET | `/api/me/onboarding` | - | `OnboardingDTO` `{ enabled, audience: owner\|member\|guest, intro, checklist: { show, collapsed, dismissed, complete, items: [{ id, done }] }, samples: { [workspaceId]: pageId }, agentConnected }` | 처음 부르면 그 사람의 행을 만듭니다. 새 계정이면 가입할 때 받은 워크스페이스에 샘플 페이지도 만듭니다(0.24부터. 그 전에는 새 서버의 첫 관리자만). 120/min |
 | PATCH | `/api/me/onboarding` | `{ introSeen: true, collapsed, dismissed, event: slash\|link\|explore\|install }` 중 아무것이나 (strict. 0.24부터 `ai`는 거절합니다) | `OnboardingDTO` | 비었거나 모르는 필드는 400. 60/min |
 | POST | `/api/me/onboarding/sample` | `{ workspaceId }` | `{ pageId, workspaceId, created }` | 그 워크스페이스의 멤버(게스트 제외). 개인 페이지로 만듭니다. 살아 있는 샘플이 있으면 그것을 돌려줍니다(`created: false`). 만드는 중이면 409 `SAMPLE_IN_PROGRESS`, 404 `ONBOARDING_OFF`. 10/min |
 
@@ -1910,28 +1902,28 @@ Slack에서 오는 요청(세션 없음. 본문을 v0 서명, 5분 타임스탬�
 ### 오류 코드
 | 상태 | 코드 | 언제 | `details` |
 |---|---|---|---|
-| 400 | `LOGIN_ID_INVALID` | 아이디 모드: `loginId`가 없거나 규칙에 맞지 않거나 예약어 | — |
-| 409 | `LOGIN_ID_TAKEN` | 아이디 모드: 이미 쓰이는 아이디(이메일 모드는 `EMAIL_TAKEN` 그대로) | — |
-| 403 | `SIGNUP_FULL` | 서버의 계정 수가 `SIGNUP_MAX_USERS`에, 또는 워크스페이스 수가 `LIMIT_WORKSPACES_TOTAL`에 닿음(가입하면 하나 생김) | 트랜잭션 전에는 —. 트랜잭션 안의 워크스페이스 수 검사는 `{ limit, used }` |
-| 429 | `SIGNUP_IP_LIMIT` | 그 주소에서 24시간 동안 `SIGNUP_PER_IP_PER_DAY`개를 만들었거나, 그 설정이 켜진 동안 24시간에 "이미 있음" 답을 10번 받음 | — |
-| 429 | `SIGNUP_RATE_LIMIT` | 서버가 지난 한 시간 동안 `SIGNUP_PER_HOUR`개의 계정을 만듦 | — |
+| 400 | `LOGIN_ID_INVALID` | 아이디 모드: `loginId`가 없거나 규칙에 맞지 않거나 예약어 | - |
+| 409 | `LOGIN_ID_TAKEN` | 아이디 모드: 이미 쓰이는 아이디(이메일 모드는 `EMAIL_TAKEN` 그대로) | - |
+| 403 | `SIGNUP_FULL` | 서버의 계정 수가 `SIGNUP_MAX_USERS`에, 또는 워크스페이스 수가 `LIMIT_WORKSPACES_TOTAL`에 닿음(가입하면 하나 생김) | 트랜잭션 전에는 없음. 트랜잭션 안의 워크스페이스 수 검사는 `{ limit, used }` |
+| 429 | `SIGNUP_IP_LIMIT` | 그 주소에서 24시간 동안 `SIGNUP_PER_IP_PER_DAY`개를 만들었거나, 그 설정이 켜진 동안 24시간에 "이미 있음" 답을 10번 받음 | - |
+| 429 | `SIGNUP_RATE_LIMIT` | 서버가 지난 한 시간 동안 `SIGNUP_PER_HOUR`개의 계정을 만듦 | - |
 | 403 | `LIMIT_WORKSPACES_TOTAL` | 서버의 워크스페이스가 `LIMIT_WORKSPACES_TOTAL`개(삭제했지만 아직 복원할 수 있는 것 포함)일 때의 `POST /api/workspaces` | `{ limit, used }` |
-| 503 | `INSTANCE_FULL` | 인스턴스 저장 공간 퓨즈가 끊김: `OPEN_WHEN_FULL` 밖의 `/api` 아래 POST, PUT, PATCH, 또는 가입 | — |
-| 400 | `SIGNUP_CHECK_FAILED` | 가입 제한이 켜져 있는데 숨은 `website` 칸이 채워졌거나, `formMs`가 없거나 2000보다 작음 | — |
-| 403 | `SETUP_REQUIRED` | 제한 모드, 아직 관리자 없음, 설정 코드 없는 가입 | — |
+| 503 | `INSTANCE_FULL` | 인스턴스 저장 공간 퓨즈가 끊김: `OPEN_WHEN_FULL` 밖의 `/api` 아래 POST, PUT, PATCH, 또는 가입 | - |
+| 400 | `SIGNUP_CHECK_FAILED` | 가입 제한이 켜져 있는데 숨은 `website` 칸이 채워졌거나, `formMs`가 없거나 2000보다 작음 | - |
+| 403 | `SETUP_REQUIRED` | 제한 모드, 아직 관리자 없음, 설정 코드 없는 가입 | - |
 | 400 | `CONSENT_REQUIRED` | 가입이나 `POST /api/legal/consent`: 다른 버전, 모르는 항목, 체크하지 않은 필수 항목 | `{ version }` |
 | 403 | `CONSENT_REQUIRED` | 현재 버전에 동의하기 전의 다른 모든 게이트 대상 요청 | `{ version }` |
 | 404 | `FEATURE_DISABLED` | `DISABLED_FEATURES`에 든 기능의 라우트 | `{ feature }` |
 | 403 | `LIMIT_WORKSPACES` | 만들기, 넘겨받기, 소유자로 승격, 복원이 `LIMIT_WORKSPACES_PER_USER`를 넘음 | `{ limit, used }` |
 | 403 | `LIMIT_MEMBERS` | 참여나 바로 추가가 `LIMIT_MEMBERS_PER_WORKSPACE`를 넘음 | `{ limit, used }` |
 | 403 | `LIMIT_PAGES` | 페이지를 만드는 모든 경로가 `LIMIT_PAGES_PER_WORKSPACE`를 넘음(휴지통 포함) | `{ limit, used }` |
-| 413 | `LIMIT_STORAGE` | 워크스페이스가 `LIMIT_WORKSPACE_STORAGE_MB`에 닿았거나 이 쓰기로 넘음. 또는 페이지 본문이 그 1/4을 넘음 | `{ limit, used, unit: 'bytes' }`. 그 워크스페이스의 페이지 손님에게는 없음(0.22.1부터) |
+| 413 | `LIMIT_STORAGE` | 워크스페이스가 `LIMIT_WORKSPACE_STORAGE_MB`에 닿았거나 이 쓰기로 넘음. 또는 페이지 본문이 그 1/4을 넘음 | `{ limit, used, unit: 'bytes' }`. 그 워크스페이스의 페이지 게스트에게는 없음(0.22.1부터) |
 | 413 | `LIMIT_FILE` | `LIMIT_FILE_MB`보다 큰 업로드 | `{ limit, used, unit: 'bytes' }`. `used`는 `limit` + 1(업로드를 거기서 끊으므로 실제 크기는 모름) |
 | 400 | `LIMIT_TRASH_DAYS` | `trashRetentionDays`가 `LIMIT_TRASH_DAYS`보다 큰 `PATCH /api/workspaces/:id/settings` | `{ limit }` |
-| 409 | `LAST_ADMIN` | 유일한 관리자의 `DELETE /api/me` | — |
-| 401 | `REAUTH_REQUIRED` | 세션이 10분보다 오래된 위임 로그인·OIDC 계정의 `DELETE /api/me` | — |
-| 400 | `CONFIRM_MISMATCH` | `DELETE /api/me`: `confirm`이 로그인 이메일이나 아이디와 다름 | — |
-| 400 | `TOTP_REQUIRED` | `DELETE /api/me`: 2단계 인증이 켜져 있는데 `code`가 없음 | — |
+| 409 | `LAST_ADMIN` | 유일한 관리자의 `DELETE /api/me` | - |
+| 401 | `REAUTH_REQUIRED` | 세션이 10분보다 오래된 위임 로그인·OIDC 계정의 `DELETE /api/me` | - |
+| 400 | `CONFIRM_MISMATCH` | `DELETE /api/me`: `confirm`이 로그인 이메일이나 아이디와 다름 | - |
+| 400 | `TOTP_REQUIRED` | `DELETE /api/me`: 2단계 인증이 켜져 있는데 `code`가 없음 | - |
 
 `details`의 키는 오류 객체 안에 `code`, `message`와 나란히 들어갑니다: `{ "error": { "code", "message", "limit", "used",
 "unit" } }`. `limit`과 `used`는 숫자이고, 웹 앱은 이 값을 자기 문구에 넣어 보여 줍니다. `DELETE /api/me`는 틀린 2단계
@@ -1962,7 +1954,7 @@ OAuth 라우트는 OAuth 오류 형식(`{ error, error_description }`)으로 답
   행도 세고, 파일 하나를 `max(size, 4,096) + 1,024`바이트로 셉니다(`fileBytes`도). 이 값은 캐시해 둔 수치라서, 아직
   재계산이 보지 못한 저장의 추정값이 들어 있을 수 있습니다. 본문이 늘어난 바이트마다 색인 행 몫으로 2바이트이고, 색인
   패스 뒤의 재계산까지 남습니다(docs/adr/2545-*, 2548-*). 이 설정이 없으면 둘 다 0.22.0처럼 셉니다.
-- **페이지 손님에게 가는 413 `LIMIT_STORAGE`**에는 코드와 메시지만 있고 `limit`, `used`, `unit`은 없습니다
+- **페이지 게스트에게 가는 413 `LIMIT_STORAGE`**에는 코드와 메시지만 있고 `limit`, `used`, `unit`은 없습니다
   (docs/adr/2547-*). 멤버는 여전히 받습니다. 협업 소켓은 이 숫자를 보내지 않습니다.
 - **`PATCH /api/pages/:id`**는 저장 한도가 있을 때 멤버십과 편집 권한을 저장 용량보다 먼저 확인합니다. 페이지를 읽기만
   할 수 있는 사람은 413이 아니라 편집 검사의 403을 받습니다(docs/adr/2547-*).
@@ -2064,7 +2056,7 @@ OAuth 라우트는 OAuth 오류 형식(`{ error, error_description }`)으로 답
   - `PUT /api/pages/:id/child-sort { childSort: 'manual' | 'title' }` → `{ page }`. 권한은 고정과 같습니다
     (docs/adr/2591-*).
   - `PUT /api/workspaces/:id/root-sort { section: 'shared' | 'private', childSort }` → `{ rootSort }`. 멤버만 되고
-    게스트는 403입니다. `shared`는 워크스페이스의 맨 위 단계이고, `private`는 부른 사람 자신의 개인 구역입니다.
+    게스트는 403입니다. `shared`는 워크스페이스의 맨 위 단계이고, `private`는 호출자 자신의 개인 구역입니다.
   - `PUT /api/workspaces/:id/settings/agent-default-parent { pageId: uuid | null }` → `{ settings, role, can }`.
     소유자와 관리자만 되고(멤버와 게스트는 403), 감사 로그에 `settings.updated`로 남습니다. 400은 `Page is invalid`(없거나
     다른 워크스페이스의 페이지), `DEFAULT_PARENT_PRIVATE`, `DEFAULT_PARENT_COLLECTION`, `DEFAULT_PARENT_INSTRUCTIONS`(그
@@ -2165,7 +2157,7 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
   `POST /api/workspaces/:id/sync/read`를 읽기 전용 토큰으로도 부를 수 있습니다. `PUT /api/pages/:id/sync/md`는 쓰는 도중에
   페이지 속성이 바뀐 때에도 412로 답하고, 이때 본문은 이미 노트의 내용일 수 있습니다(docs/adr/2851-*). `GET …/sync/changes`의
   `trashed`는 `since`보다 10분 앞까지 담습니다(docs/adr/2853-*).
-- `GET /api/pages/:id/collection/query` 답에 `total`이 늘었습니다. 부른 사람이 볼 수 있고 필터에 맞는 행이 모두 몇 개인지이며, 몇 번째
+- `GET /api/pages/:id/collection/query` 답에 `total`이 늘었습니다. 호출자가 볼 수 있고 필터에 맞는 행이 모두 몇 개인지이며, 몇 번째
   쪽을 읽든 같습니다(`describe`이거나 세는 데 1초가 넘으면 빠집니다). `groupBy`(속성 이름. 날짜는 `Due:day`, `:week`, `:month`)와
   `measure`(`count` 또는 `sum|avg|min|max <숫자 속성>`)를 주면 행 없이 `groups: { group?: { field, name, type, bucket? }, measure:
   { fn, name? }, groups: [{ key, label, special?, rows, value? }], omittedGroups, overlap, rowCount, value? }`를 답합니다. 값이 없는
@@ -2191,7 +2183,7 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 링크 없이 제목만 적힌 곳을 다룹니다(docs/adr/2631-*, 2633-*). 마이그레이션은 없습니다.
 
 - **새 경로**. 멤버만 되고(게스트는 403) 1분에 60번까지입니다. `GET /api/workspaces/:id/graph/mentions` → `{ edges: [{ source,
-  target }] }`. `/graph`의 노드 사이에서 제목만 적힌 연결입니다. 부른 사람이 볼 수 없는 페이지는 나오지 않습니다. ETag → 304.
+  target }] }`. `/graph`의 노드 사이에서 제목만 적힌 연결입니다. 호출자가 볼 수 없는 페이지는 나오지 않습니다. ETag → 304.
 - **새 경로, 브라우저 세션 전용**(토큰은 403): `POST /api/pages/:id/unlinked/:source/link` → `{ ok: true }`. `source`에서 이 페이지의
   제목이나 별칭이 처음 나오는 곳을 링크로 바꿉니다. `source`를 고칠 수 있는 사람만 됩니다. 그 말이 이미 없으면 409
   `MENTION_GONE`입니다. 1분에 60번까지입니다.
@@ -2252,8 +2244,8 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 <a id="v0290-changes-the-bell"></a>
 ## v0.29.0 변경 사항: 종 알림
 
-알림 지우기와 글을 열어서 읽기입니다(docs/adr/2700-* ~ 2702-*). 마이그레이션은 없습니다. 새 길 세 개는 브라우저 세션에서만 되고(토큰은 403)
-부른 사람 자신의 알림만 바꿉니다. 다른 id를 보내면 아무것도 바뀌지 않고 응답에도 나오지 않습니다.
+알림 지우기와 글을 열어서 읽기입니다(docs/adr/2700-* ~ 2702-*). 마이그레이션은 없습니다. 새 경로 세 개는 브라우저 세션에서만 되고(토큰은 403)
+호출자 자신의 알림만 바꿉니다. 다른 id를 보내면 아무것도 바뀌지 않고 응답에도 나오지 않습니다.
 
 - `POST /api/notifications/clear`에 `{ ids: uuid[] }`(1~500개) 또는 `{ read: true }`(이미 읽은 것 전부, 조용한 알림 포함) →
   `{ cleared: uuid[], wasUnread: uuid[], unread }`. 지운 알림은 `GET /api/notifications`에서 빠지고 메일로도 가지 않습니다. `GET /api/inbox`에는
@@ -2287,7 +2279,7 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 - 브라우저에서 부르는 **`POST /api/files?pageId=`**에는 그 페이지를 편집할 권한이 필요합니다(403 `PAGE_LOCKED` 또는
   `PAGE_ACCESS`). 연결과 게스트에는 전부터 필요했습니다.
 - **협업 연결**: 역할이나 권한이 바뀌면 열어 둔 페이지에 바로 적용됩니다. 편집할 수 없게 되면 그 자리에서 읽기 전용이 되고,
-  편집할 수 있게 되면 저절로 다시 연결됩니다.
+  편집할 수 있게 되면 자동으로 다시 연결됩니다.
 
 <a id="v0290-changes-arranging-pages"></a>
 ## v0.29.0 변경 사항: 페이지 배치
@@ -2327,7 +2319,7 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 
 - **속성 종류 `votes`**, 설정은 `votes: { single?, max?(1–1000), anonymous?, closed? }`입니다. 차례로 한 사람 한 표, 한 사람당 최대 표 수, 이름
   숨기기, 마감입니다. 기본값은 저장하지 않고, `single`이면 `max`를 버립니다. `PUT /api/pages/:id/collection/fields`로 정합니다.
-- **`PUT /api/pages/:id/votes/:fieldId`** `{ voted: boolean, anonymous: boolean }`(다른 키는 400, `:id`는 행, `anonymous`는 누를 때 화면에서 이름이 숨겨져 있었는지) → `VoteDTO { count, voted, used, max, movedFrom? }`. 부른 사람의
+- **`PUT /api/pages/:id/votes/:fieldId`** `{ voted: boolean, anonymous: boolean }`(다른 키는 400, `:id`는 행, `anonymous`는 누를 때 화면에서 이름이 숨겨져 있었는지) → `VoteDTO { count, voted, used, max, movedFrom? }`. 호출자의
   표만 넣거나 뺍니다. 같은 요청을 두 번 보내도 결과는 같습니다. `used`는 휴지통에 없는 행에 쓴 내 표 수, `max`는 `single`이면 1이고 제한이
   없으면 null, `movedFrom`은 한 표짜리 투표에서 표가 떠난 행입니다. **브라우저 로그인으로만** 부를 수 있고(토큰은 403), 멤버이면서(게스트는
   403) 행에 댓글을 쓸 수 있어야 합니다(403 `PAGE_ACCESS`). 편집 잠금과는 상관없습니다. 볼 수 없는 행이거나 투표 속성이 아니면 404입니다. 409
@@ -2355,13 +2347,14 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 - **속성 종류 `files`**: `props[<fieldId>]`는 `[{ url: '/files/<id>', mime, name }]`이고 최대 20개입니다. `POST /api/files?workspaceId=&pageId=<행 id>`로 올린 다음
   `PATCH /api/pages/:id/props`에 목록 전체를 보냅니다. 항목은 id, `/files/<id>`, `{ url }` 중 하나로 보내면 되고 이름과 종류는 서버가 채웁니다.
   `[]`나 `null`을 보내면 칸이 비고, 뺀 파일은 행에 남아 있습니다.
-- **거절**: 워크스페이스에 없거나 부른 사람이 볼 수 없는 파일은 400 `FILE_NOT_FOUND`(이미 그 행의 칸에 있던 파일은 통과), 20개를 넘으면 400 `FILES_LIMIT`,
+- **거절**: 워크스페이스에 없거나 호출자가 볼 수 없는 파일은 400 `FILE_NOT_FOUND`(이미 그 행의 칸에 있던 파일은 통과), 20개를 넘으면 400 `FILES_LIMIT`,
   목록이 아니거나 다른 주소면 400 `VALIDATION`, 게스트는 403 `GUEST_FILES`입니다.
 - `PATCH …/collection/rows/batch`도 목록을 똑같이 검사하고, 목록이 아닌 값은 빼고 저장합니다. 새 행(`…/rows`, `…/rows/batch`)과 행 템플릿에는 파일을
   넣을 수 없고, `…/rows/many`는 400 `ROWS_INVALID`로 답합니다.
 - `GET /files/:id`를 읽을 수 있는 사람은 그대로입니다. 파일이 붙은 페이지, 여기서는 그 행을 볼 수 있는 사람입니다.
 - **필터**는 `empty`, `notEmpty`입니다. 파일에 대한 롤업은 개수만 셉니다. `ViewConfig.cardCover`에 `field`가 더해졌고 `coverFieldId`에 파일 속성을 적습니다.
 
+<a id="v0350-changes-history-and-undo-of-database-rows"></a>
 ## v0.35.0 변경: 데이터베이스 행의 이력과 되돌리기
 
 마이그레이션은 하나(`row_changes` 표)이고 추가만 합니다. 기존 응답은 그대로입니다. 결정은 [ADR 2820](adr/2820-old-and-new-values-of-rows-are-kept-in-their-own-table.md)부터
@@ -2372,14 +2365,15 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
   호출의 처음 5행이고, `call=<id>`를 주면 그 호출만 200행까지 나옵니다. 행은 `{ pageId, title, trashed, event: "changed" | "added" | "trashed" | "restored", cells, deletedProperties? }`,
   칸은 `{ fieldId, name, type, before, after, beforeText, afterText, gone?, blocked? }`입니다. `blocked`는 지금 되돌릴 수 없는 이유입니다. 멤버와 멤버의 연결만 읽습니다(게스트 403). 행도 데이터베이스도 아닌 페이지는 400
   `NOT_A_ROW`. 호출자가 지금 볼 수 있는 것만 나오고 셉니다.
-  `agent`는 연결 안의 어느 실행이나 일꾼이 했는지 스스로 밝힌 이름표입니다(80자까지). 신원은 아닙니다(MCP의 `as`, docs/adr/3081).
+  `agent`는 연결 안의 어느 실행이나 워커가 했는지 스스로 밝힌 이름표입니다(80자까지). 신원은 아닙니다(MCP의 `as`, docs/adr/3081).
   `behind: true`이면 가장 최근 변경을 아직 저장하는 중입니다(응답은 2초까지 기다립니다). 몇 초 뒤 다시 부르세요.
 - **`POST /api/pages/:id/row-history/undo`** `{ call: <id> | "last", rowId?, fields? }` → `RowUndoResultDTO { call, undoCall, cells, rowsTrashed, rowsRestored, skippedCount,
   skipped: [{ pageId, title, field?, reason }] }`. 칸은 그 호출이 쓴 값이 그대로 있을 때만 되돌립니다. 나머지는 `skipped`에 이유와 함께 나옵니다(`changed`, `already`, `property_deleted`, `type_changed`, `value_gone`,
-  `too_large`, `locked`, `has_subpages`, 0.43부터 연결에는 앞일이 끝나지 않았다는 `waits`). `undoCall`은 이 되돌리기의 호출 id이고, 쓴 것이 없으면 null입니다. 연결은 자기가 한 호출만 되돌립니다(403 `ROW_CHANGE_NOT_YOURS`). 여기에 없거나 보관이 끝난 호출은 404
+  `too_large`, `locked`, `has_subpages`, 0.43부터 연결에는 선행 작업이 끝나지 않았다는 `waits`). `undoCall`은 이 되돌리기의 호출 id이고, 쓴 것이 없으면 null입니다. 연결은 자기가 한 호출만 되돌립니다(403 `ROW_CHANGE_NOT_YOURS`). 여기에 없거나 보관이 끝난 호출은 404
   `ROW_CHANGE_NOT_FOUND`. 그 변경을 아직 저장하는 중이면 409 `ROW_HISTORY_BEHIND`(Retry-After 3)이고 아무것도 되돌리지 않습니다. 그 뒤에 다른 호출이 쓴 칸은 값이 같아도 `changed`이고, 그 뒤의 변경이 되돌려졌으면 세지 않습니다. 자동화를 시작하지 않고 담당 알림도 보내지 않습니다.
 - 90일(`ROW_HISTORY_RETENTION_DAYS`) 동안, 행 하나에 최근 500건까지 남습니다.
 
+<a id="v0400-changes-what-was-written-from-what"></a>
 ## v0.40.0 변경: 무엇을 보고 썼는지
 
 [ADR 3160](adr/3160-a-write-may-name-the-pages-it-rests-on.md)–[3162](adr/3162-readers-are-told-what-changed-and-what-they-may-open.md).
@@ -2390,6 +2384,7 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 - **`GET /api/pages/:id/basis`** → `BasisDTO { sources: [{ id, workspaceId, title, anchor?, changed, changedAt, changedIn, section }] }`. 행이나 페이지(`section: null`)와 그 섹션을 무엇을 보고 썼는지입니다. 멤버와
   멤버의 연결만 읽습니다(게스트 403). 호출자가 열 수 없는 페이지는 아무 말 없이 빠지고, 나머지에서 행과 섹션마다 최근 열 개가 나옵니다.
 
+<a id="v0350-changes-questions-of-agents"></a>
 ## v0.35.0에서 바뀐 것: 에이전트의 질문
 
 마이그레이션 0075(테이블 `comment_questions`, `user_notification_settings.questions_off`). docs/adr/3070-* ~ 3074-*. 모두 추가만 했습니다.
@@ -2397,14 +2392,15 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 - **`POST /api/pages/:id/comments`** `options?: string[]`(1~4개, 각 40자까지): 그 토큰을 가진 사람에게 묻습니다. 토큰으로만 되고(브라우저 세션이면 400) 새 스레드에서만 됩니다(`threadId`가 있으면 400). `options`가 없어도 `mentionUserIds`에 토큰의 주인이 있으면 똑같이 묻습니다. 답에 `comment.question`이 들어 있습니다. 거절되면 아무것도 쓰지 않습니다. 제안만 하는 연결이거나 질문을 꺼 둔 연결이면 403 `QUESTION_NOT_ALLOWED`, 한 연결의 열린 질문이 5개이거나 24시간에 20개를 물었으면 409 `QUESTION_LIMIT`입니다. `options`가 없으면 이런 때에도 댓글은 올라가고 `notAsked`에 까닭이 나옵니다.
 - **`POST /api/pages/:id/comments`** `choice?: 0~3`과 `threadId`: 보기를 고릅니다. 서버가 그 보기의 글을 답글로 올리고 `body`는 무시합니다. 브라우저 세션만 되고(토큰은 403), 질문받은 사람과 질문에 이름이 적힌 멤버만 됩니다(다른 사람은 403). 이미 답이 있으면 409 `QUESTION_ANSWERED`, 스레드가 해결되었으면 409 `QUESTION_CLOSED`이고 아무것도 쓰지 않습니다. 이 사람들이 `choice` 없이 쓴 답글도 답입니다.
 - **`GET /api/pages/:id/comments`**: 질문의 첫 댓글에 `question: { options, client, answer: { commentId, option | null, byName } | null, mayAnswer }`가 붙습니다.
-- **`GET /api/threads`**: `questions?: [{ threadId, pageId, pageTitle, blockId, text, options, client, ofOther, createdAt }]`. 부른 사람의 답을 기다리는 질문이 오래된 것부터 50개까지 나옵니다. `unread`에 더해지고 `threads`에는 나오지 않습니다.
+- **`GET /api/threads`**: `questions?: [{ threadId, pageId, pageTitle, blockId, text, options, client, ofOther, createdAt }]`. 호출자의 답을 기다리는 질문이 오래된 것부터 50개까지 나옵니다. `unread`에 더해지고 `threads`에는 나오지 않습니다.
 - **`GET /api/pages/:id/collection`**과 `GET /api/pages/:id/row?raw=1`: 그 행에 관한 질문이 답을 기다리는 동안 행에 `openQuestions?: number`가 있습니다. `GET /api/pages/:id/collection/query`에는 그런 행의 id가 `questionOpen?: string[]`로 나옵니다.
-- **`GET /api/pages/:id/collection`**: 1분쯤 안에 AI가 바꾼 행에 `agentEdit?: { at, client?, person?, own? }`가 붙습니다([ADR 3182](adr/3182-the-screen-says-where-an-agent-wrote-a-moment-ago.md)). `own`은 읽는 사람의 AI라는 뜻이고, 아니면 `person`이 누구의 AI인지입니다. 페이지 손님에게는 `at`만 가고, AI 연결에는 아무것도 가지 않습니다.
+- **`GET /api/pages/:id/collection`**: 1분쯤 안에 AI가 바꾼 행에 `agentEdit?: { at, client?, person?, own? }`가 붙습니다([ADR 3182](adr/3182-the-screen-says-where-an-agent-wrote-a-moment-ago.md)). `own`은 읽는 사람의 AI라는 뜻이고, 아니면 `person`이 누구의 AI인지입니다. 페이지 게스트에게는 `at`만 가고, AI 연결에는 아무것도 가지 않습니다.
 - **`GET /api/connections/questions`** → `{ off: string[] }`, `PUT` `{ connection, on }`: 내 연결 중 나에게 질문할 수 없는 것. 브라우저 세션만 됩니다(403). 내 연결이 아니면 404입니다.
 - `NotificationType`에 `agent_question`(벨, 푸시 묶음 `approval`, 메일. 음소거를 통과)과 `question_answer`(inbox 종류 `reply`. `threadId`와 `question`이 있고 `excerpt`가 답 전체)가 생겼습니다.
 - 질문 스레드의 댓글을 토큰으로 `PATCH`하거나 `DELETE`하면 403 `QUESTION_THREAD`입니다. 다만 물은 연결은 그 스레드를 해결로 바꾸거나 답이 없는 동안 지울 수 있고, 답이 달린 뒤에는 어느 연결이든 해결로 바꿀 수 있습니다.
 - 토큰으로 `POST /api/notifications/read`, `/api/threads/:id/read`, `/api/pages/:id/threads/read`를 불러도 `agent_question` 알림은 읽음이 되지 않습니다.
 
+<a id="v0360-changes-roles-and-limited-pages"></a>
 ## v0.36.0 변경: 역할과 볼 수 있는 사람
 
 마이그레이션 0077(`workspace_roles`, `workspace_role_members`, `page_limits`, `page_limit_roles` 테이블, `pages.scope`에 `limited` 추가). docs/adr/3012-*
@@ -2430,6 +2426,7 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 - **`inbox:` 채널**: 워크스페이스에서 볼 수 있는 페이지가 바뀌면 `{"t":"access","workspaceId":"…"}`가 옵니다.
 - 감사 동작 `role.created`, `role.renamed`, `role.deleted`, `role.given`, `role.taken`, `page.limited`, `page.limit_removed`.
 
+<a id="v0360-changes-copies-of-databases-what-changed-in-a-database"></a>
 ## v0.36.0 변경: 데이터베이스의 사본, 데이터베이스에서 바뀐 것만 받기
 
 - `POST /api/pages/:id/duplicate`: 대상까지 함께 복제한 관계는 사본을 가리키고, 연결도 복제된 행으로 바뀝니다. 복제하지 않은 데이터베이스와의 양방향 관계는 사본에서 단방향이 됩니다(docs/adr/3116-*).
@@ -2439,12 +2436,14 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 - `/collab`: awareness 상태의 `user.name`과 `user.id`는 로그인한 사람의 것으로 바뀝니다. 소켓 하나에 문서는 500개까지이고(`too-many-documents`), 1초에 1,000개가 넘는 메시지는 기다렸다
   읽습니다(docs/adr/3117-*).
 
+<a id="v0380-changes-what-changed-in-the-list-of-pages"></a>
 ## v0.38.0 변경: 페이지 목록에서 바뀐 것만 받기
 
 - `GET /api/workspaces/:id/pages?since=0` → 전과 같은 답에 `rev`가 붙습니다. `?since=<rev>`는 서버가 그 답을 아직 기억하면 `{ rootSort?, rev, delta: { base, count, rows, at, gone, order? } }`를,
   아니면 전체를 줍니다. 각 칸의 뜻은 데이터베이스와 같습니다(v0.36.0). `packages/shared`의 `applyListDelta`가 하나로 합칩니다. `since`가 없으면 답이 전과 같습니다(docs/adr/3155-*).
 - `GET /api/workspaces/:id/pages`의 ETag는 답이 바뀔 때만 바뀝니다(docs/adr/3156-*).
 
+<a id="v0470-additions-server-settings"></a>
 ## v0.47.0 추가: 서버 설정
 
 브라우저로 로그인한 서버 관리자만 씁니다. 토큰으로 부르면 403입니다(docs/adr/3210-* ~ 3216-*). 설정의 이름은 환경 변수의 이름이고, 값은 그 변수에 적을 글입니다. `null`은 기본값입니다.
@@ -2463,5 +2462,5 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
   `mail.on`, `oidc.on`, `search.on`이 스위치입니다. 저장할 때 409 `SETTING_NOT_TESTED`와 `service`, `SETTING_SECRET_AGAIN`과 `names`, `SETTING_NEEDS_KEY`, `SETTING_NEEDS_URL`, `SETTING_MAIL_NEEDED`, `SETTING_YOUR_SIGN_IN`, 400 `SETTING_INCOMPLETE`와 `names`도 있습니다(docs/adr/3214-*).
 - `POST /api/admin/settings/test/:service` `{ changes }` → `{ test: { id, state, at, detail, current }, url? }`. `state`는 `waiting | passed | failed`, `detail`은 답한 곳이나 까닭의 코드, `url`은 로그인할 곳(oidc)입니다. 저장하지 않습니다. 429 `TOO_MANY_TESTS`: 10분에 열 번, 그중 메일은 다섯 번.
 - `POST /api/server-test/confirm` `{ token }`(로그인 없이, 시험 메일의 단추) → `{ ok }`. 400 `TEST_LINK_OVER`.
-- `GET /api/admin/setup` → `{ open }`: 처음 설정 안내가 저절로 뜨는지. `POST /api/admin/setup/close`로 끝냅니다(docs/adr/3216-*).
+- `GET /api/admin/setup` → `{ open }`: 처음 설정 안내가 자동으로 뜨는지 여부. `POST /api/admin/setup/close`로 끝냅니다(docs/adr/3216-*).
 - `GET /api/version/latest`에 `notes: string[]`와 `checkedAt`이 붙습니다. `?refresh=1`은 GitHub에 다시 묻습니다. 1분에 한 번까지입니다.

@@ -29,6 +29,7 @@ import { beforeClosing } from './changedSince'
 import { cleanText, wrapUntrusted } from './trust'
 import { loadCollection, viewLines } from './chartTools'
 import { noteAgentRead } from '../basis'
+import { parseTellIf } from '../tellIf'
 import { closedText, resultsText, turnOf } from './orderText'
 import { FROM_ABOUT, fromArg, parseFrom, rowBasisLines, staleLine } from './basisText'
 import { agentPropKey, parseUniqueId, subItemsField } from '@inkling/shared'
@@ -365,31 +366,31 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
     {
       title: 'Query collection rows',
       description:
-        'Rows of a collection (database) filtered, sorted and paged on the server — much cheaper than read_page on large tables. ' +
+        'Rows of a collection (database) filtered, sorted and paged, much cheaper than read_page on large tables. ' +
         'Output: one line per row `rowId | version | Title | …` with only the requested fields, how many match in all, then `next cursor` if more do. ' +
         'To count or add up, use groupBy / measure instead of reading rows. ' +
         'Pass the version to update_row. ' +
-        FILTER_HELP +
-        ' Use describe=true for the field list (types, options) and the operators per type.',
+        FILTER_HELP,
       inputSchema: {
         collectionId: idArg('page').describe('Collection page id (kind "collection" in list_pages / search)'),
         filter: z.string().max(2000).optional().describe('e.g. Status = Done AND Due < today'),
-        sort: z.string().max(300).optional().describe('e.g. "Due desc, Title" (max 3 keys; empty values last). Default: manual order'),
+        sort: z.string().max(300).optional().describe('e.g. "Due desc, Title" (3 keys; empty last). Default: manual order'),
         fields: z
           .array(z.string().max(100))
           .max(200)
           .optional()
-          .describe('Property names to show (Title is always first). ["*"] = all. Default: the first 4 fields + sort fields'),
-        limit: z.number().int().min(1).max(200).optional().describe('Rows per page (default 25, max 200)'),
+          .describe('Properties to show after Title. ["*"] = all. Default: the first 4 + sort fields'),
+        limit: z.number().int().min(1).max(200).optional().describe('Default 25'),
         cursor: z.string().max(8000).optional().describe('`next cursor` from the previous call (same filter and sort)'),
-        describe: z.boolean().optional().describe('Only return the schema (fields, options, operators), no rows'),
+        describe: z.boolean().optional().describe('Only the schema: fields, types, options, operators per type'),
         groupBy: z.string().max(200).optional().describe('Counts per value of a property instead of rows: Status, Owner, "Due:month" (day, week, month)'),
         measure: z.string().max(200).optional().describe('"sum Points" (sum, avg, min, max): over all matches, and per group with groupBy'),
         under: z.string().max(300).optional().describe('Sub-items: only rows under this row (id, ID like TASK-3, or title)'),
         depth: z.number().int().min(1).max(8).optional().describe('Levels under `under` (default 1)'),
+        tellIf: z.string().max(500).optional().describe('Which later changes of these rows you are told of: "Amount 10%; Price 500; Status" (moved that far; changed). Default: all'),
       },
     },
-    wrap(async ({ collectionId, filter, sort, fields, limit, cursor, describe, groupBy, measure, under, depth }) => {
+    wrap(async ({ collectionId, filter, sort, fields, limit, cursor, describe, groupBy, measure, under, depth, tellIf }) => {
       const query: Record<string, string> = {}
       if (groupBy !== undefined) query.groupBy = groupBy
       if (measure !== undefined) query.measure = measure
@@ -447,11 +448,12 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
       const others = (r.people ?? []).filter((id) => id !== ctx.user.id)
       const status = others.length ? await peopleStatusLine(r.workspaceId, others) : null
       const ids = r.rows.map((x) => x.id)
+      const rules = tellIf?.trim() ? parseTellIf(tellIf, r.fields) : undefined
       const [claims, basis] = await Promise.all([
         runAsConnection(ctx, () => rowClaims(ids, ctx.user)),
         rowBasisLines(ctx, ids),
         // docs/adr/3161-*: with all their cells, or with some
-        noteAgentRead(ctx.user, { rows: r.rows.map((x) => ({ id: x.id, version: x.version, only: shownInFull(r.fields, r.columns, x.cells) })) }),
+        noteAgentRead(ctx.user, { rows: r.rows.map((x) => ({ id: x.id, version: x.version, only: shownInFull(r.fields, r.columns, x.cells) })), tellIf: rules ?? [] }),
       ])
       const lines = [
         about,
@@ -460,6 +462,8 @@ export function registerCollectionTools(server: McpServer, ctx: ToolCtx): void {
         `${r.rows.length} row(s)${r.nextCursor ? ', more available' : ''}${r.total !== undefined ? `; total ${Math.max(r.total, r.rows.length)}` : ''}`,
         r.nextCursor ? `next cursor: ${r.nextCursor}` : '(end of results)',
         ...(status ? [status] : []),
+        // docs/adr/3224-*
+        ...(rules === undefined ? [] : [rules ? 'tellIf is set for these rows, until you read them again. Before you close a task you are told of every change.' : `tellIf was not understood, so you are told of every change. Write it as "Number property 10%; Number property 500; Other property"${r.fields.some((f) => f.type === 'number') ? '' : ' (no number property here)'}.`]),
         // who is at work on a row shown, or was and never said it was done (docs/adr/3080-*)
         ...claims.map((c) => `row ${c.pageId.slice(0, 8)} ${rowClaimLine(c)}`),
         // rows an agent wrote from pages it named (docs/adr/3162-*); none = no line

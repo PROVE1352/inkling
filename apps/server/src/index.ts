@@ -77,6 +77,8 @@ import { registerChangeRoutes } from './routes/changes'
 import { registerCatchUpRoutes } from './routes/catchUp'
 import { registerSuggestionRoutes } from './routes/suggestions'
 import { registerAgentPolicyRoutes } from './routes/agentPolicy'
+import { registerAgentRuleRoutes } from './routes/agentRules'
+import { registerHomeRoutes } from './routes/home'
 import { registerTeamAgentRoutes } from './routes/teamAgents'
 import { registerAgentTaintRoutes } from './routes/agentTaint'
 import { registerAgentUploadRoutes } from './routes/agentUploads'
@@ -571,6 +573,8 @@ async function main(): Promise<void> {
       await registerAgentPolicyRoutes(api)
       // Team agents board and member connections for hand-offs (docs/adr/1862-*)
       await registerTeamAgentRoutes(api)
+      await registerHomeRoutes(api) // the first screen of a workspace (docs/adr/3233-*)
+      await registerAgentRuleRoutes(api)
       await registerAgentTaintRoutes(api) // suggest-only connections after flagged content (docs/adr/2040-*)
       await registerAgentUploadRoutes(api) // uploads by AI agents on/off per workspace (docs/adr/2065-*)
       await registerTaskRoutes(api)

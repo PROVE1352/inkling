@@ -46,6 +46,7 @@ import { requireCollectionPage } from './collections'
 import { nonMemberPersonIds } from '../collectionRelations'
 import { writingRows } from '../rowClaims'
 import { connectionKey } from '../leases'
+import { tasksClosed } from '../taskEnds'
 import { assertMayStart, sayWhatCanStart, startsRow } from '../taskOrder'
 import { rowCells } from '../rowHistory/record'
 import { registerSheetSyncRoutes } from './sheetSync'
@@ -421,9 +422,13 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
           if (keys.length) out.push({ pageId: r.id, kind: 'page_props', after: propsEventText(fieldList, keys), keys, cells: rowCells(fieldList, r.oldProps ?? {}, r.props ?? {}, touched) })
           return out
         })
+      // how a task ended goes to who asked for it and to those next to it (docs/adr/3220-*)
+      const closed = (tx: Tx, rows: Awaited<ReturnType<typeof update>>) =>
+        tasksClosed(tx, user, { id, workspaceId: page.workspaceId, fields: fieldList }, rows.map((r) => ({ id: r.id, before: r.oldProps ?? {}, after: r.props ?? {} })))
       if (!personTouched) {
         // The events commit with the update (docs/adr/1150-*).
         let logged = false
+        let told = false
         const n = await sayWhatCanStart(() => writeTx(async (tx) => {
           await gated(tx)
           await keepNewer(tx)
@@ -431,9 +436,10 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
           const ev = events(rows)
           if (ev.length) await recordPageEvents(ev, actorOf(user), tx)
           logged = ev.length > 0
+          told = await closed(tx, rows)
           return rows.length
         }))
-        if (logged) outboxCommitted(['change'])
+        if (logged) outboxCommitted(told ? ['change', 'notify'] : ['change'])
         return answer(n)
       }
       // Assignments commit with the update (docs/adr/1150-*).
@@ -461,6 +467,7 @@ export async function registerCollectionExtRoutes(app: FastifyInstance): Promise
               taskAssignments({ workspaceId: page.workspaceId, rowId: p.id, actorId: user.id, via: user.via ?? null, changes: newAssignees(fieldList, prevById.get(p.id) ?? {}, p.set) }),
             ),
           )),
+          ...((await closed(tx, rows)) ? (['notify'] as const) : []),
         ]
         return rows
       }))

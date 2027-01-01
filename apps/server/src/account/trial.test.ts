@@ -114,6 +114,8 @@ const TRIAL_ALLOWED: Record<string, keyof typeof WHY> = {
   'POST /ai-access-requests/:id/decide': 'CONTENT',
   'PUT /pages/:id/agent-instructions': 'CONTENT',
   'DELETE /pages/:id/agent-instructions': 'CONTENT',
+  'POST /workspaces/:id/agent-rules': 'CONTENT',
+  'PATCH /agent-rules/:id': 'CONTENT',
   'PUT /pages/:id/agent-rules': 'CONTENT',
   'PUT /pages/:id/living': 'CONTENT',
   'PUT /pages/:id/owner': 'CONTENT',

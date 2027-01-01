@@ -1524,6 +1524,18 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [3201](3201-a-one-line-install-and-the-inkling-command.md) | A one-line install and the `inkling` command | Accepted |
 | [3202](3202-server-facts-with-fixed-ids.md) | What the server's state is made of: facts with fixed ids | Accepted |
 
+## 322x What an agent did and how it ended (0.48)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3220](3220-how-a-task-ended-goes-to-those-it-concerns.md) | How a task ended goes to who asked for it and to those next to it | Accepted |
+| [3221](3221-the-timeline-of-an-agent-is-read-from-what-is-kept-anyway.md) | The timeline of an agent is read from what is kept anyway | Accepted |
+| [3222](3222-when-a-row-was-claimed-and-let-go-is-in-its-history.md) | When a row was claimed and how it was let go is in its history | Accepted |
+| [3223](3223-the-timeline-of-one-agent-is-a-screen-of-its-own.md) | The timeline of one agent is a screen of its own | Accepted |
+| [3224](3224-an-agent-says-which-changes-of-rows-it-waits-for.md) | An agent says which changes of rows it waits for | Accepted |
+| [3225](3225-a-correction-becomes-a-rule-when-a-person-approves-it.md) | A correction becomes a rule when a person approves it | Accepted |
+| [3226](3226-what-is-counted-about-a-rule.md) | What is counted about a rule | Accepted |
+
 ## 3155–3157 The list of pages (0.38)
 
 | ADR | Title | Status |
@@ -1613,10 +1625,11 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [3215](3215-settings-of-the-screen-as-lines-for-the-file.md) | What was set on the screen, as lines for the file | Accepted |
 | [3216](3216-what-to-do-next.md) | What to do next: the first steps, what is to be fixed, a new version | Accepted |
 
-## 323x What the team sees of its agents (0.47.2)
+## 323x What the team sees of its agents (0.47.2; 3233: 0.48)
 
 | ADR | Title | Status |
 |---|---|---|
 | [3230](3230-blocked-after-the-answer-waits-for-the-agent.md) | A task whose question was answered waits for the agent, not for a person | Accepted |
 | [3231](3231-long-lines-of-signs.md) | Very long lines of signs are read in one pass | Accepted |
 | [3232](3232-the-list-of-workspaces-follows.md) | The list of workspaces follows in every open window | Accepted |
+| [3233](3233-the-first-screen-says-what-is-due-what-waits-and-what-goes-on.md) | The first screen says what is due, what waits for me and what goes on | Accepted |

@@ -26,6 +26,7 @@ import { AppError } from './errors'
 import { pageInRangeSql } from './tokenRange'
 import { agentViaSql } from './agentVia'
 import { EXAMPLE_CONNECTION, oldSuggestionSql } from './suggestions'
+import { ruleOpenSql } from './ruleFrom'
 import { notLimitedAwaySql, seesPageSql } from './sight'
 
 /**
@@ -286,7 +287,7 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
       FROM section_suggestions s
       JOIN pages p ON p.id = s.page_id
       LEFT JOIN api_tokens t ON s.connection = 'token:' || t.id::text
-     WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${waits} AND ${notHidden(sql`s.page_id`)}
+     WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${waits} AND ${notHidden(sql`s.page_id`)} AND ${ruleOpenSql(viewerId)}
      ORDER BY s.created_at DESC, s.id
      LIMIT ${MAX_SUGGESTIONS}
   `)) as unknown as { id: string; pageId: string; anchor: string; userId: string; mode: string; client: string; createdAt: Date | string; title: string | null; visible: boolean }[]
@@ -294,7 +295,7 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
     SELECT count(*)::int AS n, count(*) FILTER (WHERE ${vis} AND ${oldSuggestionSql})::int AS old
       FROM section_suggestions s
       JOIN pages p ON p.id = s.page_id
-     WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${waits} AND ${notHidden(sql`s.page_id`)}
+     WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${waits} AND ${notHidden(sql`s.page_id`)} AND ${ruleOpenSql(viewerId)}
   `)) as unknown as { n: number; old: number }[]
 
   const activity = (await db.execute(sql`
@@ -327,7 +328,7 @@ export async function readTeamAgents(workspaceId: string, viewerId: string, sinc
     SELECT s.author_id AS "userId", coalesce(s.via, t.name, '') AS client, count(*)::int AS n, max(s.created_at) AS "lastAt"
       FROM section_suggestions s
       LEFT JOIN api_tokens t ON s.connection = 'token:' || t.id::text
-     WHERE s.workspace_id = ${workspaceId} AND s.created_at >= ${sinceSql} AND s.connection <> '' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${notHidden(sql`s.page_id`)}
+     WHERE s.workspace_id = ${workspaceId} AND s.created_at >= ${sinceSql} AND s.connection <> '' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${notHidden(sql`s.page_id`)} AND ${ruleOpenSql(viewerId)}
      GROUP BY 1, 2
   `)) as unknown as { userId: string; client: string; n: number; lastAt: Date | string }[]
 

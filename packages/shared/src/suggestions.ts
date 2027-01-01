@@ -72,6 +72,8 @@ export interface SuggestionDTO {
   author: { id: string; name: string }
   /** OAuth client name of the connection that suggested it. */
   via: string | null
+  /** Added to a page of agent instructions: so many sentences, each decided on by itself (docs/adr/3225-*). It waits beside the others. */
+  rules?: number
   /** The worker's name inside that connection, and whether its task is known (workerTag). */
   agent?: string
   run?: boolean

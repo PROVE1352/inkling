@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { INBOX_KINDS } from '@inkling/shared'
 import type { InboxKind } from '@inkling/shared'
-import { answeredBy } from '../routes/inbox'
+import { answeredBy, endedWord } from '../routes/inbox'
 import type { InboxItem } from '../routes/inbox'
 import { call, estimateTokens, text, ToolError, uuid, wrap, wrapWrite } from './core'
 import type { ToolCtx } from './core'
@@ -93,7 +93,7 @@ export function formatInbox(
       : `workspace ${i.workspaceId ?? '?'}`
     const head =
       // a hand-off to this connection (docs/adr/1863-*) says so; other lines are byte-identical to 0.14
-      `${i.seq} | ${i.kind}${i.type === 'comment_mention' ? ' (comment)' : i.type === 'doc_mention' ? ' (body)' : answer ? ' (answer)' : ''}${i.handoff ? ' → this connection' : ''} | ${where} | ${who}` +
+      `${i.seq} | ${i.kind}${i.type === 'comment_mention' ? ' (comment)' : i.type === 'doc_mention' ? ' (body)' : answer ? ' (answer)' : endedWord(i.ended)}${i.handoff ? ' → this connection' : ''} | ${where} | ${who}` +
       `${i.count > 1 ? ` | ×${i.count}` : ''}${i.threadId ? ` | t:${i.threadId}` : ''} | can: ${i.can ?? 'n/a'} | ${i.read ? 'seen by person' : 'unseen'} | ${minute(i.createdAt)}`
     const said = i.excerpt && i.question ? `${i.excerpt}\n(answers the question: ${i.question})` : i.excerpt
     const block = said ? `${head}\n${wrapUntrusted(said, { source: 'inbox', id: i.seq })}` : head
@@ -158,7 +158,7 @@ export function registerInboxTools(server: McpServer, ctx: ToolCtx): void {
         workspaceId: uuid().optional().describe('Limit to one workspace'),
         cursor: z.string().max(200).optional().describe('Only items after this cursor (from a previous call; it keeps that call\'s filters)'),
         kinds: z.array(z.enum(INBOX_KINDS)).max(INBOX_KINDS.length).optional().describe('Only these kinds'),
-        budget: z.number().int().min(200).max(8000).optional().describe(`Max tokens to return (default ${INBOX_DEFAULT_BUDGET})`),
+        budget: z.number().int().min(200).max(8000).optional().describe(`Max tokens (default ${INBOX_DEFAULT_BUDGET})`),
       },
     },
     wrap(async ({ workspaceId, cursor: cursorRaw, kinds, budget }) => {

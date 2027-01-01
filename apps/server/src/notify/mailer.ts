@@ -1,4 +1,6 @@
 import { sql } from 'drizzle-orm'
+import { taskEndOf } from '@inkling/shared'
+import type { TaskOutcome } from '@inkling/shared'
 import { db } from '../db/index'
 import { mailEnabled } from '../env'
 import { resolveLocale, type Locale } from '../i18n'
@@ -138,6 +140,7 @@ const PHRASES: Record<Locale, Record<string, (a: string, t: string) => string>> 
     later_reminder: (_a, t) => `Reminder: "${t}" (saved for later)`,
     agent_question: (a, t) => `Question from your AI (${a}) on "${t}"`,
     question_answer: (a, t) => `${a} answered your AI's question on "${t}"`,
+    task_ended: (a, t) => `${a} ended "${t}"`,
   },
   ko: {
     doc_mention: (a, t) => `${a}님이 "${t}"에서 회원님을 멘션했습니다`,
@@ -155,12 +158,19 @@ const PHRASES: Record<Locale, Record<string, (a: string, t: string) => string>> 
     later_reminder: (_a, t) => `리마인더: 나중에 보기로 저장한 "${t}"`,
     agent_question: (a, t) => `내 AI의 질문(${a}): "${t}"`,
     question_answer: (a, t) => `${a}님이 "${t}"에서 내 AI의 질문에 답했습니다`,
+    task_ended: (a, t) => `${a}님이 "${t}" 작업의 결과를 알렸습니다`,
   },
 }
 
 const WORDS = {
   en: { someone: 'Someone', untitled: 'Untitled', workspace: 'the workspace', via: 'via', times: (n: number) => ` (${n}×)` },
   ko: { someone: '누군가', untitled: '제목 없음', workspace: '워크스페이스', via: '경유', times: (n: number) => ` (${n}회)` },
+}
+
+/** How a task ended (docs/adr/3220-*). */
+const OUTCOMES: Record<Locale, Record<TaskOutcome, string>> = {
+  en: { done: 'Done', failed: 'Failed', not_needed: 'Not needed' },
+  ko: { done: '완료', failed: '완료하지 못함', not_needed: '필요 없음' },
 }
 
 /** What stands for an address in a question outside the app (docs/adr/3074-*). */
@@ -179,6 +189,8 @@ export function describeItem(i: Pick<MailItem, 'type' | 'actor' | 'via' | 'title
 /** The excerpt outside the app: a question, which comes in the name of the reader's own AI, without addresses (docs/adr/3074-*). */
 export function excerptOf(i: Pick<MailItem, 'type' | 'excerpt'>, L: Locale): string {
   const s = i.excerpt ?? ''
+  const ended = i.type === 'task_ended' ? taskEndOf(s) : null
+  if (ended) return OUTCOMES[L][ended.outcome]
   return i.type === 'agent_question' ? withoutAddresses(s, LINK[L]) : s
 }
 

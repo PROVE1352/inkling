@@ -76,6 +76,7 @@ import { sinceAnswer } from '../collectionDelta'
 import { rowsMark, rowsRead } from '../liveRows'
 import { assertWorkspaceGrowth, jsonBytes } from '../quota/room'
 import { recentEditsMark, rowClaimsMark, rowClaimsShown, rowEditsShown, writingRows } from '../rowClaims'
+import { tasksClosed } from '../taskEnds'
 import { assertMayStart, sayWhatCanStart, startsRow } from '../taskOrder'
 import { openQuestionCounts, openQuestionsMark } from '../questions'
 import { versionArg } from '../versionArg'
@@ -682,6 +683,8 @@ export async function registerCollectionRoutes(app: FastifyInstance): Promise<vo
           await recordPageEvents([{ pageId: id, kind: 'page_props', after: propsEventText(parentFields, changedKeys), keys: changedKeys, cells: rowCells(parentFields, oldProps, (updated?.props ?? {}) as Record<string, unknown>, [...Object.keys(set), ...del]) }], actorOf(user), tx)
           queued.push('change')
         }
+        // how a task ended goes to who asked for it and to those next to it (docs/adr/3220-*)
+        if (target.parentId && (await tasksClosed(tx, user, { id: target.parentId, workspaceId: target.workspaceId, fields: parentFields }, [{ id, before: oldProps, after: (updated?.props ?? {}) as Record<string, unknown> }]))) queued.push('notify')
         return {
           row: r,
           merged: (updated?.props ?? {}) as Record<string, unknown>,

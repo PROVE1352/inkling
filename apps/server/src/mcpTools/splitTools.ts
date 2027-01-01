@@ -57,7 +57,7 @@ export function registerSplitTools(server: McpServer, ctx: ToolCtx): void {
         `Use dry_run=true first to see the sections. At most ${SPLIT_MAX_PAGES} subpages per call.`,
       inputSchema: {
         pageId: idArg('page').describe('Page id (kind=doc)'),
-        level: z.number().int().min(1).max(6).default(2).describe('Heading level to split at (1 = h1, 2 = h2, …); default 2'),
+        level: z.number().int().min(1).max(6).default(2).describe('Heading level to split at'),
         sections: z
           .array(z.string().min(1).max(100))
           .max(SPLIT_MAX_PAGES)

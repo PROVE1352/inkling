@@ -1,14 +1,15 @@
 import { AI_ACCESS_LIMITED } from '@inkling/shared'
+import { goalOfRule } from './agentRun'
 import { assertAiFormatMarkdown } from './aiFormat'
 import { aiRulesFor } from './aiRules'
 import { isAiRequest } from './aiScope'
 import { sql } from 'drizzle-orm'
-import { MAX_OPEN_SUGGESTIONS_PER_PAGE, OLD_SUGGESTION_DAYS, OLD_SUGGESTIONS_LISTED } from '@inkling/shared'
+import { MAX_OPEN_SUGGESTIONS_PER_PAGE, OLD_SUGGESTION_DAYS, OLD_SUGGESTIONS_LISTED, rulesIn } from '@inkling/shared'
 import type { OldSuggestionDTO, SuggestionDTO, SuggestionMode, SuggestionPreviewDTO, SuggestionStatus, SuggestionStatusFilter, WorkspaceAccessRole } from '@inkling/shared'
 import { gateWrite } from './aclVersion'
 import type { CheckedAccess } from './aclVersion'
 import { currentAgent } from './agentAccess'
-import { demotionIn, taintReviewReason } from './agentTaint'
+import { demotionIn, readFlagged, taintReviewReason } from './agentTaint'
 import type { AuthUser } from './auth'
 import { findSection, joinPath } from './context/chunker'
 import { displayOps } from './context/diff'
@@ -23,7 +24,7 @@ import { AppError, badRequest, forbidden, notFound } from './errors'
 import { requireMembershipAcl } from './helpers'
 import type { Locale } from './i18n'
 import { assertNotClaimed, connectionKey, MAX_CLAIMS_PER_CONNECTION } from './leases'
-import { currentWorker, runIn } from './rowHistory/call'
+import { currentAs, currentWorker, runIn } from './rowHistory/call'
 import { applyByRule, effectivePolicy, reviewReasonFor } from './autoAccept'
 import type { EffectivePolicy } from './autoAccept'
 import { blocksToMarkdown, blocksToStateBuffer, markdownToBlocks, stripFrontmatter } from './md/convert'
@@ -36,6 +37,8 @@ import { dropSuggestionBases, mergedBlocks, parsePartial, recordPartial, storeSu
 import { findVisiblePage, visibleTo } from './pageDto'
 import type { PageRow } from './pageDto'
 import { assertWorkspaceGrowth, jsonBytes } from './quota/room'
+import { ruleKeptSql, ruleOpenSql } from './ruleFrom'
+import { seesPageSql } from './sight'
 import { suggestionsChanged } from './suggestionNotice'
 
 /**
@@ -78,6 +81,8 @@ interface Row {
   agent: string | null
   run: boolean
   runId: string | null
+  /** Waits beside the others of its connection; decided on sentence by sentence. */
+  stacks: boolean
   decidedBy: string | null
   deciderName: string | null
   decidedAt: string | null
@@ -94,12 +99,12 @@ interface Row {
 const SELECT = sql`
   SELECT s.id, s.workspace_id AS "workspaceId", s.page_id AS "pageId", s.anchor, s.block_id AS "blockId",
          s.heading_path AS "headingPath", s.base_version AS "baseVersion", s.markdown, s.mode, s.origin, s.status,
-         s.author_id AS "authorId", a.name AS "authorName", s.via, s.connection, s.agent, s.run_id IS NOT NULL AS run, s.run_id AS "runId", s.decided_by AS "decidedBy",
+         s.author_id AS "authorId", a.name AS "authorName", s.via, s.connection, s.agent, s.run_id IS NOT NULL AS run, s.run_id AS "runId", s.stacks, s.decided_by AS "decidedBy",
          d.name AS "deciderName", s.decided_at AS "decidedAt", s.rule, s.review_reason AS "reviewReason", s.auto_at AS "autoAt",
          s.created_at AS "createdAt", CASE WHEN s.status = 'accepted_partial' THEN ps.value END AS "partialValue",
          CASE WHEN s.status = 'superseded' THEN (
            SELECT n.id FROM section_suggestions n
-            WHERE n.page_id = s.page_id AND n.anchor = s.anchor AND n.author_id = s.author_id AND n.connection = s.connection AND n.agent IS NOT DISTINCT FROM s.agent
+            WHERE n.page_id = s.page_id AND n.anchor = s.anchor AND n.author_id = s.author_id AND n.connection = s.connection AND n.agent IS NOT DISTINCT FROM s.agent AND NOT n.stacks
               AND n.created_at > s.created_at
             ORDER BY n.created_at, n.id LIMIT 1) END AS "supersededBy"
     FROM section_suggestions s
@@ -125,6 +130,7 @@ function toDto(r: Row): SuggestionDTO {
     author: { id: r.authorId, name: r.authorName },
     via: r.via,
     ...(r.agent ? { agent: r.agent, run: r.run } : {}),
+    ...(r.stacks ? { rules: rulesIn(r.markdown).length } : {}),
     createdAt: iso(r.createdAt)!,
     decidedBy: r.decidedBy ? { id: r.decidedBy, name: r.deciderName ?? '' } : null,
     decidedAt: iso(r.decidedAt),
@@ -240,7 +246,12 @@ async function prepare(page: PageRow, i: SuggestItem, resolveTitle: Awaited<Retu
   return { anchor, blockId, headingPath, base, markdown: i.markdown, mode: i.mode, baseMarkdown }
 }
 
-/** Creates a suggestion (superseding the same connection's open one for that section). */
+/** What adds and changes nothing that is there. */
+const ADDING: ReadonlySet<string> = new Set<SuggestionMode>(['append', 'prepend', 'insert_after', 'page_append'])
+/** Open additions of one connection to one page of instructions: the page takes 100 from all of them. */
+const MAX_STACKED = 20
+
+/** Creates a suggestion (superseding the same connection's open one for that section, but for what adds to a page of instructions). */
 export async function createSuggestion(i: SuggestInput): Promise<SuggestionDTO> {
   const [one] = await createSuggestions(i.user, i.page, [{ ref: i.ref, markdown: i.markdown, mode: i.mode, baseVersion: i.baseVersion }], i.origin, i.policy ?? null)
   return one
@@ -278,6 +289,17 @@ export async function createSuggestions(
     createdBy: string | null
   }[]
   const reviewer = meta?.ownerId ?? meta?.createdBy ?? null
+  // A rule learned on a goal (docs/adr/3225-*): what it says stays where that goal is looked at, out of the bell
+  const [onRules] = (await db.execute(sql`SELECT EXISTS (SELECT 1 FROM agent_instructions i WHERE i.page_id = ${page.id}::uuid) AS yes`)) as unknown as { yes: boolean }[]
+  // whatever it does to the page: only what adds sentences becomes a rule (agentRules.ts), but the words of any other change tell of the goal as well
+  const goal = onRules.yes && conn ? await goalOfRule(currentAs(), user, conn, page.workspaceId) : runIn(run, page.workspaceId)
+  const learned = onRules.yes && goal !== null
+  const tell =
+    !learned ||
+    ((await db.execute(sql`SELECT 1 FROM pages g WHERE g.id = ${goal}::uuid AND ${seesPageSql(sql`g`, sql`${reviewer}::uuid`)}`)) as unknown as unknown[]).length > 0
+  // what adds to such a page waits beside the others until a person decided on each sentence
+  const stacks = (p: Prepared) => onRules.yes && !!conn && ADDING.has(p.mode)
+  const flagged = onRules.yes && (origin === 'taint' || (!!conn && (await readFlagged(conn, page.workspaceId))))
   const anchors = prepared.map((p) => p.anchor)
   // The agent edit policy (docs/adr/1544-*, 1545-*): what each suggestion becomes. Asking for a
   // suggestion (suggest=true) is never auto-accepted.
@@ -311,46 +333,75 @@ export async function createSuggestions(
       await assertPageEditable(page.id, user.id, { role: fresh.role, acl: fresh.acl, exec: tx })
       throw forbidden('This connection may not edit or suggest changes on this page')
     }
+    // The very same once more is the one that waits, so it takes no room. One at a time for a connection on a page: two calls at once would not see each other.
+    const known = new Map<string, string>()
+    const wordsOf = (p: (typeof prepared)[number]) => JSON.stringify([p.anchor, p.mode, p.markdown])
+    const stacked = prepared.filter(stacks)
+    if (stacked.length) {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`stacks:${page.id}:${user.id}:${conn}`}))`)
+      for (const p of stacked) {
+        const [same] = (await tx.execute(sql`
+          SELECT id FROM section_suggestions
+           WHERE page_id = ${page.id} AND status = 'open' AND stacks AND author_id = ${user.id} AND connection = ${conn} AND anchor = ${p.anchor} AND mode = ${p.mode}
+             AND run_id IS NOT DISTINCT FROM ${goal}::uuid AND markdown = ${p.markdown} LIMIT 1`)) as unknown as { id: string }[]
+        if (same) known.set(wordsOf(p), same.id)
+      }
+    }
+    const more = new Set(stacked.map(wordsOf).filter((w) => !known.has(w))).size
     const [open] = (await tx.execute(sql`
       SELECT count(*)::int AS n FROM section_suggestions
        WHERE page_id = ${page.id} AND status = 'open'
-         AND NOT (anchor IN (SELECT jsonb_array_elements_text(${JSON.stringify(anchors)}::jsonb)) AND author_id = ${user.id} AND connection = ${conn} AND agent IS NOT DISTINCT FROM ${agent}::text)
+         AND NOT (NOT stacks AND anchor IN (SELECT jsonb_array_elements_text(${JSON.stringify(anchors)}::jsonb)) AND author_id = ${user.id} AND connection = ${conn} AND agent IS NOT DISTINCT FROM ${agent}::text)
     `)) as unknown as { n: number }[]
-    if ((open?.n ?? 0) + prepared.length > MAX_OPEN_SUGGESTIONS_PER_PAGE) {
+    if ((open?.n ?? 0) + prepared.length - stacked.length + more > MAX_OPEN_SUGGESTIONS_PER_PAGE) {
       throw new AppError(429, 'TOO_MANY_SUGGESTIONS', `This page would have more than ${MAX_OPEN_SUGGESTIONS_PER_PAGE} open suggestions; wait until people decide on them`)
+    }
+    if (more) {
+      const [own] = (await tx.execute(sql`SELECT count(*)::int AS n FROM section_suggestions WHERE page_id = ${page.id} AND status = 'open' AND stacks AND author_id = ${user.id} AND connection = ${conn}`)) as unknown as { n: number }[]
+      if (own.n + more > MAX_STACKED) throw new AppError(429, 'TOO_MANY_SUGGESTIONS', `This connection has ${own.n} open suggestions on this page of instructions; withdraw some, or wait until people decide on them`)
     }
     if (agent) {
       // names are free: a section takes as many suggestions of one connection as it may hold claims, not one for every name
       const [same] = (await tx.execute(sql`
         SELECT coalesce(max(n), 0)::int AS n FROM (
           SELECT count(*) AS n FROM section_suggestions
-           WHERE page_id = ${page.id} AND status = 'open' AND author_id = ${user.id} AND connection = ${conn} AND agent IS DISTINCT FROM ${agent}::text
+           WHERE page_id = ${page.id} AND status = 'open' AND NOT stacks AND author_id = ${user.id} AND connection = ${conn} AND agent IS DISTINCT FROM ${agent}::text
              AND anchor IN (SELECT jsonb_array_elements_text(${JSON.stringify(anchors)}::jsonb)) GROUP BY anchor) x`)) as unknown as { n: number }[]
       if (same.n >= MAX_CLAIMS_PER_CONNECTION) throw new AppError(429, 'TOO_MANY_SUGGESTIONS', `This connection has ${same.n} open suggestions for one section; withdraw some, or wait until people decide on them`)
     }
     const out: string[] = []
+    const again = new Set<number>()
     for (const [k, p] of prepared.entries()) {
       const f = fates[k]
-      const gone = (await tx.execute(sql`
+      if (stacks(p)) {
+        const same = known.get(wordsOf(p))
+        if (same) {
+          again.add(k)
+          out.push(same)
+          continue
+        }
+      }
+      const gone = stacks(p) ? [] : (await tx.execute(sql`
         UPDATE section_suggestions SET status = 'superseded', decided_at = now()
-         WHERE page_id = ${page.id} AND anchor = ${p.anchor} AND author_id = ${user.id} AND connection = ${conn} AND agent IS NOT DISTINCT FROM ${agent}::text AND status = 'open'
+         WHERE page_id = ${page.id} AND NOT stacks AND anchor = ${p.anchor} AND author_id = ${user.id} AND connection = ${conn} AND agent IS NOT DISTINCT FROM ${agent}::text AND status = 'open'
         RETURNING id
       `)) as unknown as { id: string }[]
       await dropSuggestionBases(tx, gone.map((g) => g.id))
       const [row] = (await tx.execute(sql`
         INSERT INTO section_suggestions (workspace_id, page_id, anchor, block_id, heading_path, base_version, markdown, mode, origin,
-                                         author_id, via, connection, agent, run_id, review_reason, auto_at, rule)
+                                         author_id, via, connection, agent, run_id, from_goal, stacks, flagged, review_reason, auto_at, rule)
         VALUES (${page.workspaceId}, ${page.id}, ${p.anchor}, ${p.blockId}, ${p.headingPath}, ${p.base}, ${p.markdown}, ${p.mode}, ${origin},
-                ${user.id}, ${user.via ?? null}, ${conn}, ${agent}, ${runIn(run, page.workspaceId)}::uuid, ${f.kind === 'review' ? f.reason : null},
+                ${user.id}, ${user.via ?? null}, ${conn}, ${agent}, ${goal}::uuid, ${learned}, ${stacks(p)}, ${flagged && stacks(p)}, ${f.kind === 'review' ? f.reason : null},
                 ${f.kind === 'later' ? sql`now() + make_interval(mins => ${grace})` : null}, ${f.kind === 'later' ? policy!.label : null})
         RETURNING id
       `)) as unknown as { id: string }[]
       out.push(row.id)
+      if (stacks(p)) known.set(wordsOf(p), row.id)
       if (p.baseMarkdown !== null && p.base) await storeSuggestionBase(tx, user.id, row.id, p.base, p.baseMarkdown)
     }
     // Suggestions the rule accepts right now need nobody's approval (docs/adr/1545-*).
-    const told = prepared.filter((_, k) => fates[k].kind !== 'now')
-    if (reviewer && told.length) {
+    const told = prepared.filter((_, k) => fates[k].kind !== 'now' && !again.has(k))
+    if (reviewer && told.length && tell) {
       // The reviewer may be the author (their own agent on their own page): still told, with no actor,
       // because the engine never notifies an event's actor (docs/adr/1534-*). One event per batch.
       const first = told[0]
@@ -362,13 +413,14 @@ export async function createSuggestions(
         via: user.via ?? null,
         recipients: [{ userId: reviewer, kind: 'approval_request', reason: 'direct' }],
         anchor: first.anchor || null,
-        excerpt:
-          later +
-          (told.length > 1
-            ? `${told.length} suggested edits: ${told.map((p) => (p.anchor ? `§${p.anchor}` : 'whole page')).join(', ')}`
-            : first.mode === 'delete'
-              ? `(remove §${first.anchor})`
-              : first.markdown),
+        excerpt: learned
+          ? null // its words are in Team agents, for who may see the goal then
+          : later +
+            (told.length > 1
+              ? `${told.length} suggested edits: ${told.map((p) => (p.anchor ? `§${p.anchor}` : 'whole page')).join(', ')}`
+              : first.mode === 'delete'
+                ? `(remove §${first.anchor})`
+                : first.markdown),
       })
       if (n) await enqueue(tx, [n])
     }
@@ -384,7 +436,7 @@ export async function createSuggestions(
       const row = (await loadRow(id))!
       const r = await applyByRule(row, f.anchor, policy!.label, policy!.setter)
       if (r.ok) applied = r.anchor && r.version ? { anchor: r.anchor, version: r.version } : null
-      else if (reviewer) {
+      else if (reviewer && tell) {
         // Not applied after all (the section moved on): now it needs a person.
         notify({
           workspaceId: page.workspaceId,
@@ -393,7 +445,7 @@ export async function createSuggestions(
           via: user.via ?? null,
           recipients: [{ userId: reviewer, kind: 'approval_request', reason: 'direct' }],
           anchor: prepared[k].anchor || null,
-          excerpt: prepared[k].markdown,
+          excerpt: learned ? null : prepared[k].markdown,
         })
       }
     }
@@ -614,7 +666,7 @@ export async function pageSuggestions(
   const where = opts.status ? statusSql(opts.status) : opts.all ? sql`s.status <> 'superseded'` : sql`s.status = 'open'`
   const rows = (await db.execute(sql`
     ${SELECT}
-     WHERE s.page_id = ${pageId} AND ${where}
+     WHERE s.page_id = ${pageId} AND ${where} AND ${ruleOpenSql(viewerId)}
      ORDER BY s.created_at, s.id
      LIMIT 200
   `)) as unknown as Row[]
@@ -642,7 +694,7 @@ export function statusSql(f: SuggestionStatusFilter) {
 export async function mySuggestions(user: AuthUser, status: SuggestionStatusFilter = 'open'): Promise<SuggestionDTO[]> {
   const rows = (await db.execute(sql`
     ${SELECT}
-     WHERE s.author_id = ${user.id} AND s.connection <> ${EXAMPLE_CONNECTION} AND ${statusSql(status)}
+     WHERE s.author_id = ${user.id} AND s.connection <> ${EXAMPLE_CONNECTION} AND ${statusSql(status)} AND ${ruleOpenSql(user.id)}
      ORDER BY s.created_at DESC, s.id
      LIMIT 50
   `)) as unknown as Row[]
@@ -673,7 +725,7 @@ async function textOf(r: Row): Promise<OldSuggestionDTO['text']> {
 export async function oldSuggestions(workspaceId: string, userId: string, role: WorkspaceAccessRole): Promise<OldSuggestionDTO[]> {
   const rows = (await db.execute(sql`
     SELECT q.*, ${pages.title} AS title
-      FROM (${SELECT} WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${oldSuggestionSql}) q
+      FROM (${SELECT} WHERE s.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${oldSuggestionSql} AND ${ruleOpenSql(userId)}) q
       JOIN pages ON ${pages.id} = q."pageId" AND ${pages.deletedAt} IS NULL AND ${visibleTo(userId)}
      ORDER BY q."createdAt", q.id
      LIMIT ${OLD_SUGGESTIONS_LISTED}
@@ -696,6 +748,13 @@ export async function oldSuggestions(workspaceId: string, userId: string, role: 
     })
   }
   return out
+}
+
+/** `ruleOpenSql` for one that was loaded. */
+async function ruleOpen(row: Row, userId: string): Promise<boolean> {
+  if (!row.runId) return true
+  const [r] = (await db.execute(sql`SELECT ${ruleOpenSql(userId)} AS ok FROM section_suggestions s WHERE s.id = ${row.id}::uuid`)) as unknown as { ok: boolean }[]
+  return r?.ok === true
 }
 
 /** Visible page + membership (2FA, agent blocks, range included); guests are not shown suggestions. */
@@ -740,7 +799,7 @@ async function guardDecision(id: string, user: AuthUser): Promise<{ row: Row; pa
   const row = await loadRow(id)
   if (!row) throw notFound()
   const page = await findVisiblePage(row.pageId, user.id)
-  if (!page) throw notFound()
+  if (!page || !(await ruleOpen(row, user.id))) throw notFound()
   const access = await requireMembershipAcl(page.workspaceId, user.id)
   await assertPageEditable(page.id, user.id, { role: access.role, acl: access.acl })
   if (row.status !== 'open') throw notOpen(row)
@@ -762,6 +821,14 @@ function resultEvent(row: Row, decider: AuthUser, status: 'accepted' | 'rejected
   }
 }
 
+/** Every sentence of a proposal on a page of instructions was decided on by itself (agentRules.ts): `accepted` when one became a rule. The text of the page stays as it is. */
+export async function closeAsRules(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], row: Row, user: AuthUser, status: 'accepted' | 'rejected'): Promise<void> {
+  await tx.execute(sql`UPDATE section_suggestions SET status = ${status}, decided_by = ${user.id}, decided_at = now() WHERE id = ${row.id}`)
+  await dropSuggestionBases(tx, [row.id])
+  const n = notifyOutboxRow(resultEvent(row, user, status))
+  if (n) await enqueue(tx, [n])
+}
+
 export async function rejectSuggestion(id: string, user: AuthUser): Promise<SuggestionDTO> {
   const { row } = await guardDecision(id, user)
   const done = await writeTx(async (tx) => {
@@ -781,6 +848,31 @@ export async function rejectSuggestion(id: string, user: AuthUser): Promise<Sugg
   return toDto((await loadRow(id))!)
 }
 
+/** Accepted as a whole only while that is still one decision: its words would stand on a page that everybody and every agent reads (docs/adr/3225-*). */
+async function assertWhole(ex: Pick<typeof db, 'execute'>, row: Row): Promise<void> {
+  if (!row.stacks && !row.runId) return
+  const [s] = (await ex.execute(sql`
+    SELECT ${ruleKeptSql(row.workspaceId)} AS kept,
+           EXISTS (SELECT 1 FROM agent_rules r WHERE r.suggestion_id = s.id) AS started
+      FROM section_suggestions s WHERE s.id = ${row.id}::uuid`)) as unknown as { kept: boolean; started: boolean }[]
+  if (s?.kept) throw new AppError(409, 'RULE_LIMITED', 'This was learned on a goal that not every agent here may know of. A new rule is approved under Team agents > Lessons, so that it stays with those who may; a change of the text cannot be taken as it is')
+  if (s?.started) throw new AppError(409, 'RULE_STARTED', 'Some sentences of this were decided on by themselves. Decide on the others under Team agents > Lessons')
+}
+
+/**
+ * Takes an open suggestion for `user` before its words are written. The row is locked first, as the
+ * decision on a single sentence does (agentRules.ts decideRule), so that whichever comes second sees
+ * what the first one decided.
+ */
+async function claimSuggestion(row: Row, user: AuthUser, status: 'accepted' | 'accepted_partial'): Promise<void> {
+  await writeTx(async (tx) => {
+    const [held] = (await tx.execute(sql`SELECT status FROM section_suggestions WHERE id = ${row.id}::uuid FOR UPDATE`)) as unknown as { status: string }[]
+    if (held?.status !== 'open') throw new AppError(409, 'SUGGESTION_DECIDED', 'Someone decided on this suggestion just now')
+    await assertWhole(tx, row)
+    await tx.execute(sql`UPDATE section_suggestions SET status = ${status}, decided_by = ${user.id}, decided_at = now() WHERE id = ${row.id}::uuid`)
+  })
+}
+
 /**
  * Accepts a suggestion: applies it to the section as it is NOW (no version check), as `user`, through
  * the same section patch / body write as an agent's direct edit. When the section changed since the
@@ -795,6 +887,7 @@ export async function acceptSuggestion(
   locale: () => Promise<Locale>,
 ): Promise<SuggestionDTO> {
   const { row, page, access } = await guardDecision(id, user)
+  await assertWhole(db, row)
   if (opts.hunks !== undefined) return acceptHunks(row, page, access, user, opts.hunks, opts.mergeKey, locale)
   const preview = await previewOf(row, user.id)
   if (row.anchor !== '' && !preview.found) {
@@ -809,11 +902,7 @@ export async function acceptSuggestion(
       { preview },
     )
   }
-  const claimed = (await db.execute(sql`
-    UPDATE section_suggestions SET status = 'accepted', decided_by = ${user.id}, decided_at = now()
-     WHERE id = ${id} AND status = 'open' RETURNING id
-  `)) as unknown as unknown[]
-  if (!claimed.length) throw new AppError(409, 'SUGGESTION_DECIDED', 'Someone decided on this suggestion just now')
+  await claimSuggestion(row, user, 'accepted')
   try {
     if (row.mode === 'page_replace' || row.mode === 'page_append') {
       await writePageContentAs(user, page, access, { markdown: row.markdown, mode: row.mode === 'page_replace' ? 'replace' : 'append' }, locale)
@@ -867,11 +956,7 @@ async function acceptHunks(
   const applied = effective.filter((h) => chosen.has(h.id)).length
   if (applied === 0) throw badRequest('Choose at least one change to apply, or reject the suggestion')
   const status = applied === effective.length ? 'accepted' : 'accepted_partial'
-  const claimed = (await db.execute(sql`
-    UPDATE section_suggestions SET status = ${status}, decided_by = ${user.id}, decided_at = now()
-     WHERE id = ${row.id} AND status = 'open' RETURNING id
-  `)) as unknown as unknown[]
-  if (!claimed.length) throw new AppError(409, 'SUGGESTION_DECIDED', 'Someone decided on this suggestion just now')
+  await claimSuggestion(row, user, status)
   try {
     const blocks = mergedBlocks(m, chosen)
     const r = await patchSectionAs(user, page, access, { ref: m.section.anchor, markdown: '', blocks, mode: 'replace', baseVersion: m.section.version }, locale)
@@ -894,7 +979,7 @@ async function acceptHunks(
 /** The author withdraws their own open suggestion (agents may; it is their own). */
 export async function withdrawSuggestion(id: string, user: AuthUser): Promise<SuggestionDTO> {
   const row = await loadRow(id)
-  if (!row || row.authorId !== user.id || !(await canSee(row.pageId, user.id))) throw notFound()
+  if (!row || row.authorId !== user.id || !(await canSee(row.pageId, user.id)) || !(await ruleOpen(row, user.id))) throw notFound()
   if (row.status !== 'open') throw notOpen(row)
   await db.execute(sql`
     UPDATE section_suggestions SET status = 'withdrawn', decided_by = ${user.id}, decided_at = now()
@@ -908,7 +993,7 @@ export async function withdrawSuggestion(id: string, user: AuthUser): Promise<Su
 /** A suggestion visible to `user` (for GET /suggestions/:id). */
 export async function suggestionFor(id: string, user: AuthUser, preview: boolean): Promise<SuggestionDTO> {
   const row = await loadRow(id)
-  if (!row || !(await canSee(row.pageId, user.id))) throw notFound()
+  if (!row || !(await canSee(row.pageId, user.id)) || !(await ruleOpen(row, user.id))) throw notFound()
   const dto = toDto(row)
   if (preview && row.status === 'open') dto.preview = await previewWithMerge(row, user.id)
   return dto

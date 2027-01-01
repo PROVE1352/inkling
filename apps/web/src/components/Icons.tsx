@@ -658,6 +658,14 @@ export const AgentIcon = (p: IconProps) => (
   </Svg>
 )
 
+/** Somebody named me. */
+export const MentionIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="3.8" />
+    <path d="M15.8 8.4v4.5a2.4 2.4 0 0 0 4.7.6 8.6 8.6 0 1 0-3.3 5.3" />
+  </Svg>
+)
+
 /** Pinned for the whole workspace (docs/adr/2590-*). */
 export const PinIcon = (p: IconProps) => (
   <Svg {...p}>

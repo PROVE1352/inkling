@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { CLAIM_TTL_MAX_S, SUGGESTION_STATUS_FILTERS, workerTag } from '@inkling/shared'
+import { CLAIM_TTL_MAX_S, RULES_SHOWN, SUGGESTION_STATUS_FILTERS, taskOutcomeSchema, workerTag } from '@inkling/shared'
 import type { PageSuggestionsDTO, RowClaimDTO, SectionClaimDTO, SuggestionDTO } from '@inkling/shared'
 import { claimLine } from '../leases'
 import { rowClaimLine } from '../rowClaims'
@@ -8,7 +8,7 @@ import { ruleText } from '../autoAccept'
 import { AfterWrite, call, text, ToolError, wrap, wrapWrite, idArg } from './core'
 import type { ToolCtx } from './core'
 import { resultsText } from './orderText'
-import { putHereBy } from './overlap'
+import { endedBefore, putHereBy } from './overlap'
 import { attr, cleanText, quoted, wrapUntrusted } from './trust'
 
 /**
@@ -58,7 +58,8 @@ export function suggestionMadeText(s: SuggestionDTO): string {
     `Not written: kept as suggestion ${s.id} for ${where(s)} of page ${s.pageId} (${s.mode}), because ${why}.`,
     ...(s.reviewReason ? [`needs review: ${s.reviewReason}`] : []),
     'A person with edit access accepts or rejects it in the web app; the result arrives in inbox as approval_result.',
-    'list_suggestions(pageId) shows it; withdraw_suggestion(id) takes it back; a new suggestion from this connection for the same section replaces it.',
+    `list_suggestions(pageId) shows it; withdraw_suggestion(id) takes it back; ${s.rules === undefined ? 'a new suggestion from this connection for the same section replaces it.' : 'what you propose next waits beside it.'}`,
+    ...(s.rules !== undefined && s.rules > RULES_SHOWN ? [`It has ${s.rules} sentences, and people are shown ${RULES_SHOWN} at a time. Propose at most ${RULES_SHOWN} in one call, and only what was corrected.`] : []),
   ].join('\n')
 }
 
@@ -81,7 +82,7 @@ export function suggestionsMadeText(list: SuggestionDTO[]): string {
     `Not written: kept as ${list.length} suggestions on page ${s.pageId}, because ${why}:`,
     ...list.map((x) => `- ${x.id} for ${where(x)} (${x.mode}): ${state(x)}`),
     'A person with edit access accepts or rejects each in the web app; results arrive in inbox as approval_result.',
-    'list_suggestions(pageId) shows them; withdraw_suggestion(id) takes one back; a new suggestion from this connection for a section replaces its open one.',
+    `list_suggestions(pageId) shows them; withdraw_suggestion(id) takes one back; ${list.some((x) => x.rules !== undefined) ? 'what you propose next waits beside them.' : 'a new suggestion from this connection for a section replaces its open one.'}`,
   ].join('\n')
 }
 
@@ -188,11 +189,13 @@ export function registerCollabTools(server: McpServer, ctx: ToolCtx): void {
         const { claim, was } = res.json() as { claim: RowClaimDTO; was: RowClaimDTO | null }
         const done = new AfterWrite()
         const from = await done.read('who put it here', () => putHereBy(ctx, pageId), null)
+        const ended = await done.read('how it ended before', () => endedBefore(ctx, pageId), null)
         const results = await resultsText(ctx, done, pageId) // docs/adr/3173-*
         return text(
           [
-            `Claimed row ${pageId} until ${minute(claim.expiresAt)}; each write to it keeps it 10 minutes more. release_section(pageId) when you are done.`,
+            `Claimed row ${pageId} until ${minute(claim.expiresAt)}; each write to it keeps it 10 minutes more. release_section(pageId, outcome=done, failed or not_needed) when you are done: who put it there and who works before or after it is told.`,
             ...(from ? [from] : []),
+            ...(ended ? [ended] : []),
             ...(was ? [`Taken over: ${rowClaimLine(was)}. See what is there already (query_rows, read_page) before you go on.`] : []),
             ...results,
           ].join('\n'),
@@ -211,13 +214,16 @@ export function registerCollabTools(server: McpServer, ctx: ToolCtx): void {
       inputSchema: {
         pageId: idArg('page'),
         section: z.string().trim().min(1).max(500).optional(),
+        outcome: taskOutcomeSchema.optional(),
       },
     },
-    wrapWrite(ctx, async ({ pageId, section }) => {
-      const res = await call(ctx, 'DELETE', `/api/pages/${pageId}/claims`, { query: section ? { section } : {} })
+    wrapWrite(ctx, async ({ pageId, section, outcome }) => {
+      const res = await call(ctx, 'DELETE', `/api/pages/${pageId}/claims`, { query: { ...(section ? { section } : {}), ...(outcome ? { outcome } : {}) } })
       const { released } = res.json() as { released: boolean }
       if (!released) throw new ToolError(`This connection${section ? '' : ' (or worker)'} holds no claim on that ${section ? 'section' : 'row'} (it may have ended already)`)
-      return text(section ? `Released §${attr(section)} of page ${pageId}.` : `Released row ${pageId}.`)
+      // not whom it reached: that would tell of rows this connection may not see (docs/adr/3220-*)
+      const how = outcome ? ` as ${outcome.replace('_', ' ')}` : ''
+      return text(section ? `Released §${attr(section)} of page ${pageId}${how}.` : `Released row ${pageId}${how}.`)
     }),
   )
 }

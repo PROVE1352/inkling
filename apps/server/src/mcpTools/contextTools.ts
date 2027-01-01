@@ -426,7 +426,7 @@ export function registerContextTools(server: McpServer, ctx: ToolCtx): void {
           .optional()
           .describe('Other phrasings, merged ("matched: 1,3" = query numbers)'),
         workspaceId: idArg('workspace').optional().describe('Limit to one workspace, id or name (default: all of yours)'),
-        budget: z.number().int().min(300).max(MAX_BUDGET).optional().describe(`Max tokens to return (default ${DEFAULT_BUDGET})`),
+        budget: z.number().int().min(300).max(MAX_BUDGET).optional().describe(`Max tokens (default ${DEFAULT_BUDGET})`),
       },
     },
     wrap(async ({ query, queries, workspaceId, budget }) => {

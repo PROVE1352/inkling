@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import type { SuggestOnlyDTO, TeamAgentsDTO, TeamClaimDTO, TeamPersonDTO, TeamRunDTO, TeamSuggestionDTO } from '@inkling/shared'
 import { useMe, useWorkspaces } from '../api'
-import { AgentIcon, ClockIcon, EyeOffIcon, RestoreIcon } from '../components/Icons'
+import { AgentIcon, ChevronRightIcon, ClockIcon, EyeOffIcon, RestoreIcon } from '../components/Icons'
 import { RowMenu } from '../components/RowMenu'
 import { Spinner } from '../components/Spinner'
 import { WorkspaceAvatar } from '../components/WorkspaceAvatar'
 import { Button, buttonClass } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
+import { Segmented } from '../components/ui/Field'
 import { HelpButton } from '../components/ui/Help'
 import { Notice } from '../components/ui/Notice'
 import { Screen } from '../components/ui/Screen'
@@ -23,6 +24,7 @@ import { shortcutLabel, useCommand, useShortcutKeys } from '../lib/shortcuts'
 import { useAskedNow } from '../lib/askedNow'
 import { nextStop, questionsByRun, spreadOf, stopKey, waitingStops, withLooked } from '../lib/teamRuns'
 import { markRunSeen, qkTeamAgents, startOfToday, suggestOnlyOf, useReleaseConnectionHere, useReleaseRow, useTeamAgents } from '../teamAgentsApi'
+import { AgentRules } from './AgentRulesView'
 import { OldSuggestions } from './OldSuggestions'
 import { TeamRuns } from './TeamRuns'
 
@@ -103,7 +105,7 @@ function ClaimRow({ wsId, c, named, first, mayFree }: { wsId: string; c: TeamCla
             label={t('teamAgents.actions', { title })}
             disabled={free.isPending}
             testId="team-claim-menu"
-            groups={[[{ id: 'free', label: t('teamAgents.release'), icon: <RestoreIcon size={16} />, onSelect: () => free.mutate(c.pageId), testId: 'team-claim-release' }]]}
+            groups={[[{ id: 'free', label: t('teamAgents.release'), icon: <RestoreIcon size={16} />, onSelect: () => free.mutate({ rowId: c.pageId }), testId: 'team-claim-release' }]]}
           />
         )}
       </span>
@@ -137,7 +139,10 @@ function SuggestOnly({ wsId, connection, state, mayLift, isSelf, person }: { wsI
   )
 }
 
-function Agent({ wsId, a, person, isSelf, manager, states }: { wsId: string; a: AgentAtWork; person: string; isSelf: boolean; manager: boolean; states?: Record<string, SuggestOnlyDTO> }) {
+/** What one AI did, by day (docs/adr/3223-*). */
+const timelineOf = (wsId: string, userId: string, client: string) => `/w/${wsId}/team-agents/${userId}?app=${encodeURIComponent(client)}`
+
+function Agent({ wsId, userId, a, person, isSelf, manager, states }: { wsId: string; userId: string; a: AgentAtWork; person: string; isSelf: boolean; manager: boolean; states?: Record<string, SuggestOnlyDTO> }) {
   const t = useT()
   const did = a.activity
   const only = did && suggestOnlyOf(did.connections, states)
@@ -155,7 +160,7 @@ function Agent({ wsId, a, person, isSelf, manager, states }: { wsId: string; a: 
   const named = a.claims.some((c) => c.agent)
   return (
     <li data-testid="team-agent" className="[&:not(:first-child)]:mt-3">
-      <div className="flex items-center gap-2.5 px-2 py-1.5">
+      <Link to={timelineOf(wsId, userId, a.client)} className="nd-row" title={t('agentTimeline.open', { name: a.client })} data-testid="team-agent-open">
         <span className="grid size-7 shrink-0 place-items-center rounded-md bg-hover text-accent">
           <AgentIcon size={16} />
         </span>
@@ -164,7 +169,8 @@ function Agent({ wsId, a, person, isSelf, manager, states }: { wsId: string; a: 
           <span className="text-xs leading-4 text-sub">{facts.join(' · ')}</span>
         </span>
         {did?.lastAt && <span className="shrink-0 self-start pt-0.5 text-xs leading-4 text-sub">{relativeTime(did.lastAt)}</span>}
-      </div>
+        <ChevronRightIcon size={14} className="shrink-0 text-sub" />
+      </Link>
       {only && <SuggestOnly wsId={wsId} connection={only.key} state={only.state} mayLift={manager || isSelf} isSelf={isSelf} person={person} />}
       {a.suggestions.length > 0 && (
         <>
@@ -236,11 +242,21 @@ function Person({ wsId, p, isSelf, manager, states }: { wsId: string; p: TeamPer
         {busy.length > 0 && (
           <ul>
             {busy.map((a) => (
-              <Agent key={a.client} wsId={wsId} a={a} person={p.name} isSelf={isSelf} manager={manager} states={states} />
+              <Agent key={a.client} wsId={wsId} userId={p.userId} a={a} person={p.name} isSelf={isSelf} manager={manager} states={states} />
             ))}
           </ul>
         )}
-        {resting.length > 0 && <p className={`px-2 py-1.5 text-xs leading-relaxed text-sub ${busy.length ? 'mt-2' : ''}`}>{t('teamAgents.resting', { names: resting.join(', ') })}</p>}
+        {resting.length > 0 && <p className={`px-2 py-1.5 text-xs leading-relaxed text-sub ${busy.length ? 'mt-2' : ''}`}>
+            {t('teamAgents.restingAre')}{' '}
+            {resting.map((name, i) => (
+              <span key={name}>
+                {i > 0 && ', '}
+                <Link to={timelineOf(wsId, p.userId, name)} className="text-ink hover:underline" title={t('agentTimeline.open', { name })} data-testid="team-agent-open">
+                  {name}
+                </Link>
+              </span>
+            ))}
+          </p>}
       </div>
     </section>
   )
@@ -263,7 +279,37 @@ function Totals({ d }: { d: TeamAgentsDTO }) {
 /** What was opened and looked at belongs to one visit of one workspace. */
 export function TeamAgentsView() {
   const ws = useParams().wsId ?? ''
-  return <TeamAgents key={ws} ws={ws} />
+  const rules = useSearchParams()[0].get('view') === 'rules'
+  return rules ? <LearnedRules key={ws} ws={ws} /> : <TeamAgents key={ws} ws={ws} />
+}
+
+/** What goes on now, and what was learned from corrections (docs/adr/3225-*). */
+function Views({ view }: { view: 'now' | 'rules' }) {
+  const t = useT()
+  const setParams = useSearchParams()[1]
+  return (
+    <div data-testid="team-views">
+      <Segmented
+        label={t('agentRules.view')}
+        value={view}
+        onChange={(v) => setParams(v === 'rules' ? { view: v } : {}, { replace: true })}
+        options={[
+          { value: 'now', label: t('agentRules.viewNow') },
+          { value: 'rules', label: t('agentRules.viewRules') },
+        ]}
+      />
+    </div>
+  )
+}
+
+function LearnedRules({ ws }: { ws: string }) {
+  const t = useT()
+  return (
+    <Screen title={t('teamAgents.title')}>
+      <Views view="rules" />
+      <AgentRules wsId={ws} />
+    </Screen>
+  )
 }
 
 function TeamAgents({ ws }: { ws: string }) {
@@ -337,6 +383,7 @@ function TeamAgents({ ws }: { ws: string }) {
         )
       }
     >
+      <Views view="now" />
       {board.isLoading ? (
         <div className="flex justify-center py-8">
           <Spinner />

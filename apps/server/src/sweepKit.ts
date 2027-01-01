@@ -326,8 +326,24 @@ async function everyReference(
     await run(sql`INSERT INTO comment_questions (thread_id, user_id, connection, client, options, others) VALUES (${t}, ${member.id}, 'token:x', 'Bot', ${JSON.stringify([`${word[k]} yes`])}::jsonb, ${`{${other.id}}`}::uuid[])`)
     for (const [type, group] of [['agent_question', `aq:${t}`], ['question_answer', null]]) await run(sql`INSERT INTO notifications (user_id, type, page_id, workspace_id, comment_id, group_key, excerpt) VALUES (${member.id}, ${type}, ${id[k]}, ${ws}, ${t}, ${group}, ${`${word[k]} asked`})`)
   }
+  // what one agent of the member did (docs/adr/3221-*), and how tasks ended (docs/adr/3220-*)
+  for (const [k, of] of [['boardRow', 'board'], ['boardSecret', 'board'], ['staffRow', 'staff']] as [PageKey, PageKey][]) {
+    for (const kind of ['cells', 'claim_taken', 'claim_released', 'claim_taken', 'ended_failed']) {
+      await run(sql`INSERT INTO row_changes (page_id, collection_id, call_id, kind, cells, actor_id, via, conn, source) VALUES (${id[k]}, ${id[of]}, gen_random_uuid(), ${kind}, ${kind === 'cells' ? JSON.stringify({ title: ['x', word[k], 'title'] }) : null}::jsonb, ${member.id}, 'Bot', 'token:x', 'mcp')`)
+    }
+    await run(sql`INSERT INTO notifications (user_id, type, page_id, workspace_id, excerpt) VALUES (${member.id}, 'task_ended', ${id[k]}, ${ws}, 'failed asked')`)
+  }
+  for (const k of ['home', 'pay', 'vault', 'planDeep'] as const) {
+    await run(sql`INSERT INTO page_changes (workspace_id, page_id, anchor, heading_path, kind, scope, actor_id, via_client) VALUES (${ws}, ${id[k]}, 'plan', ${`${word[k]} plan`}, 'modified', 'shared', ${member.id}, 'Bot')`)
+  }
   for (const [k, row] of [['board', 'boardSecret'], ['staff', 'staffRow']] as [PageKey, PageKey][]) await run(sql`INSERT INTO row_votes (page_id, collection_id, field_id, user_id) VALUES (${id[row]}, ${id[k]}, 'ballot', ${owner.id})`)
   await run(sql`INSERT INTO collection_sheet_syncs (page_id, workspace_id, url, key_column, created_by) VALUES (${id.staff}, ${ws}, 'https://docs.google.com/spreadsheets/d/x/edit', 'A', ${owner.id})`)
+
+  // rules learned on goals that are limited later, and one for a place that is; one still proposed (docs/adr/3225-*)
+  for (const [goal, place] of [['boardSecret', null], ['staffRow', 'staff'], ['home', 'vault']] as [PageKey, PageKey | null][]) {
+    await run(sql`INSERT INTO agent_rules (workspace_id, state, text, said, goal_id, scope_page_id, item, author_id, via, decided_by) VALUES (${ws}, 'on', ${`${word[place === 'vault' ? 'vault' : goal]} is a rule`}, ${`${word[place === 'vault' ? 'vault' : goal]} said`}, ${id[goal]}, ${place && id[place]}, 0, ${owner.id}, 'Bot', ${owner.id})`)
+  }
+  await run(sql`INSERT INTO section_suggestions (workspace_id, page_id, anchor, markdown, mode, origin, author_id, via, connection, run_id, from_goal, created_at) VALUES (${ws}, ${id.rules}, '', ${`${word.boardSecret} proposed`}, 'page_append', 'lock', ${owner.id}, 'Bot', 'token:y', ${id.boardSecret}, true, now() - interval '20 days')`)
 
   // written from pages that are limited later, and a page of those written from an open one (docs/adr/3160-*)
   for (const [on, from] of [['boardRow', 'staffRow'], ['boardRow', 'pay'], ['home', 'pay'], ['pay', 'home'], ['boardSecret', 'pay']] as [PageKey, PageKey][]) {
@@ -416,7 +432,7 @@ export const NAMES_NO_HIDDEN_PAGE: Record<string, string> = {
   'templates.content': 'text as it was typed; one made of a limited page is for its maker alone (docs/adr/3012-*)',
   'workspace_audit_events.before': 'for owners and admins',
   'workspace_list_groups.parent_id': 'a group of workspaces in a person\'s own list, inside another of theirs',
-  ...Object.fromEntries(['page_changes', 'row_changes', 'section_leases', 'section_suggestions'].map((t) => [`${t}.run_id`, 'the task a worker works for (docs/adr/3081-*): told as yes or no'])),
+  ...Object.fromEntries(['page_changes', 'row_changes', 'section_leases'].map((t) => [`${t}.run_id`, 'the task a worker works for (docs/adr/3081-*): told as yes or no'])),
   ...Object.fromEntries(
     [
       'agent_edit_policies.connections', 'agent_edit_policies.modes', 'agent_instructions.apply_to', 'ai_access_requests.headings', 'collection_sheet_syncs.last_stats', 'comment_questions.options', 'oauth_clients.redirect_uris', 'page_ink.strokes',
@@ -448,6 +464,7 @@ export async function* reads(apps: { routes: Route[]; app: FastifyInstance; more
     '/catch-up': [`since=${encodeURIComponent(new Date(Date.now() - 7 * 86_400_000).toISOString())}&advance=0`],
     '/workspaces/:id/search': [`q=${word.pay.slice(0, 8)}`, 'q=value', 'q=ta'],
     '/workspaces/:id/calendar': ['from=2026-12-01&to=2026-12-31'],
+    '/workspaces/:id/agent-timeline': [w.people.member, w.people.other].map((u) => `userId=${u.id}&client=Bot&limit=100`),
     '/workspaces/:id/due': ['', 'from=2026-12-01&to=2026-12-31'],
     '/workspaces/:id/sync/changes': ['withheld=1'],
     '/workspaces/:id/tags/:tag/pages': [''],

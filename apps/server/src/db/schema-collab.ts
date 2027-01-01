@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
-import { bigint, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { bigint, boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { pages, users, workspaces } from './schema'
 
 /**
@@ -53,6 +54,12 @@ export const sectionSuggestions = pgTable(
     /** The worker inside the connection, in its own words; the task it named, when this connection made it (docs/adr/3081-*). */
     agent: text('agent'),
     runId: uuid('run_id'),
+    /** A rule learned on the goal `run_id` (docs/adr/3225-*): shown only to who may see that goal, whatever becomes of the page. */
+    fromGoal: boolean('from_goal').notNull().default(false),
+    /** Adds to a page of instructions (docs/adr/3225-*): the next one of the connection does not take its place. */
+    stacks: boolean('stacks').notNull().default(false),
+    /** The connection had read flagged text, also where that does not make it suggest-only (docs/adr/2040-*). Kept for those that stack. */
+    flagged: boolean('flagged').notNull().default(false),
     decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     /** Auto-accept (docs/adr/1544-*): the rule that accepted it ('workspace' or 'page:<id>'). */
@@ -67,7 +74,7 @@ export const sectionSuggestions = pgTable(
     index('section_suggestions_auto_idx').on(t.autoAt).where(sql`status = 'open' AND auto_at IS NOT NULL`),
     index('section_suggestions_page_open_idx').on(t.pageId, t.createdAt).where(sql`status = 'open'`),
     index('section_suggestions_author_idx').on(t.authorId, t.createdAt),
-    uniqueIndex('section_suggestions_open_key').on(t.pageId, t.anchor, t.authorId, t.connection, sql`coalesce(agent, '')`).where(sql`status = 'open'`),
+    uniqueIndex('section_suggestions_open_key').on(t.pageId, t.anchor, t.authorId, t.connection, sql`coalesce(agent, '')`).where(sql`status = 'open' AND NOT stacks`),
   ],
 )
 
@@ -153,4 +160,58 @@ export const agentEditPolicies = pgTable(
     uniqueIndex('agent_edit_policies_ws_key').on(t.workspaceId).where(sql`page_id IS NULL`),
     uniqueIndex('agent_edit_policies_page_key').on(t.pageId).where(sql`page_id IS NOT NULL`),
   ],
+)
+
+/**
+ * Rules learned from corrections (docs/adr/3225-*): what a person decided on each sentence an agent suggested on a page of instructions.
+ * Kept apart from that page: each has a place where it holds, can be turned off, and is given to nobody who may not see the goal it was learned on.
+ *
+ *  - state:       on / off; dropped, or same (as the rule `same_as`): only that it was decided, without its words.
+ *  - suggestion:  the suggestion and the sentence of it (`item`).
+ *  - goal_id, scope_page_id (`same`: goal_id as well, for who may know that it came again): no foreign keys. A goal that is gone for good can be seen by nobody, so the rule is given to nobody; and a
+ *                 rule for a page that is gone must not become one for the whole workspace, which is what null means.
+ *  - goal_state:  hash of the goal when it was approved or looked at last.
+ */
+export const agentRules = pgTable(
+  'agent_rules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    state: text('state', { enum: ['on', 'off', 'dropped', 'same'] }).notNull(),
+    text: text('text').notNull().default(''),
+    said: text('said'),
+    scopePageId: uuid('scope_page_id'),
+    goalId: uuid('goal_id'),
+    goalState: text('goal_state'),
+    suggestionId: uuid('suggestion_id').references(() => sectionSuggestions.id, { onDelete: 'set null' }),
+    item: integer('item').notNull(),
+    /** Of `agent_rule_loads`: those of days that were folded into a number (foldRuleLoads). */
+    loadsBefore: integer('loads_before').notNull().default(0),
+    sameAs: uuid('same_as').references((): AnyPgColumn => agentRules.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    via: text('via'),
+    decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow(),
+    offAt: timestamp('off_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('agent_rules_ws_idx').on(t.workspaceId, t.decidedAt),
+    uniqueIndex('agent_rules_item_key').on(t.suggestionId, t.item),
+    index('agent_rules_same_idx').on(t.sameAs),
+  ],
+)
+
+/** A rule was given to a connection on this day (UTC), however often (docs/adr/3226-*). Of the last month; older days are a number in `loads_before`. Whether the agent followed it is not known. */
+export const agentRuleLoads = pgTable(
+  'agent_rule_loads',
+  {
+    ruleId: uuid('rule_id')
+      .notNull()
+      .references(() => agentRules.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    connection: text('connection').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.ruleId, t.day, t.connection] })],
 )

@@ -4,7 +4,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { clearNotificationsSchema, restoreNotificationsSchema } from '@inkling/shared'
+import { clearNotificationsSchema, restoreNotificationsSchema, taskEndOf } from '@inkling/shared'
 import type { ClearNotificationsResult, NotificationDTO, NotificationType, PageReadType } from '@inkling/shared'
 import { isAgentVia } from '../agentVia'
 import { getUser, requireUser } from '../auth'
@@ -79,7 +79,7 @@ function visibleNotifCond(userId: string): SQL {
 }
 
 /** What opening the page reads: items about the page itself, not its comments, approvals or Later reminders. */
-export const PAGE_READ_TYPES = ['doc_mention', 'task_assigned', 'page_owner', 'reminder', 'page_update', 'agent_digest'] as const satisfies readonly PageReadType[]
+export const PAGE_READ_TYPES = ['doc_mention', 'task_assigned', 'page_owner', 'reminder', 'page_update', 'agent_digest', 'task_ended'] as const satisfies readonly PageReadType[]
 
 /** The block a notification points at: a section's heading, or the anchor itself when that is a block id. */
 function blockOf(type: string, anchor: string | null, sectionBlock: string | null): { blockId?: string } {
@@ -168,7 +168,8 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
         // My own agent asks for my approval: the event has no actor, because nobody is told of what they did
         // (docs/adr/1534-*). My suggestions say that the connection's name is mine (docs/adr/2703-*).
         // A question is always asked by an agent of one's own (docs/adr/3071-*).
-        ownAgent: sql<boolean>`(${notifications.type} = 'agent_question' OR (${notifications.type} = 'question_answer' AND ${notifications.actorId} = ${user.id}::uuid) OR ${notifications.type} = 'approval_request' AND ${notifications.actorId} IS NULL AND EXISTS (
+        // How a task ended is told without an actor when one's own agent ended it (docs/adr/3220-*).
+        ownAgent: sql<boolean>`(${notifications.type} = 'agent_question' OR (${notifications.type} = 'task_ended' AND ${notifications.actorId} IS NULL) OR (${notifications.type} = 'question_answer' AND ${notifications.actorId} = ${user.id}::uuid) OR ${notifications.type} = 'approval_request' AND ${notifications.actorId} IS NULL AND EXISTS (
           SELECT 1 FROM section_suggestions os WHERE os.author_id = ${user.id}::uuid AND os.via = ${notifications.viaClient}))`,
         // docs/adr/2580-*: my agents do not see the workspace I was added to until I include it
         agentsPending: sql<boolean>`(${notifications.type} = 'workspace_added' AND EXISTS (
@@ -196,7 +197,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       // Without its person (their account is gone) the name of someone's connection is not shown.
       via: r.actorId || r.ownAgent || !isAgentVia(r.via) ? r.via : null,
       count: r.count,
-      excerpt: r.excerpt,
+      excerpt: r.type === 'task_ended' ? null : r.excerpt,
       anchor: r.anchor,
       quiet: r.delivery === 'quiet',
       ...(r.forAgent ? { forAgent: r.forAgent } : {}),
@@ -204,6 +205,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       actorId: r.actorId,
       ...(r.ownAgent ? { ownAgent: true } : {}),
       ...(r.threadId ? { threadId: r.threadId } : {}),
+      ...(r.type === 'task_ended' ? { ended: taskEndOf(r.excerpt) ?? undefined } : {}),
       ...blockOf(r.type, r.anchor, r.sectionBlock),
     }))
 

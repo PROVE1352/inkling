@@ -107,7 +107,7 @@ export function registerChangeTools(server: McpServer, ctx: ToolCtx): void {
           .min(FEED_MIN_BUDGET)
           .max(FEED_MAX_BUDGET)
           .optional()
-          .describe('Max tokens to return (default 3000)'),
+          .describe('Max tokens (default 3000)'),
         detail: z
           .enum(['none', 'diff', 'full'])
           .optional()

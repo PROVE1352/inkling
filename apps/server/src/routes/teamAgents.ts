@@ -1,11 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { teamAgentsQuerySchema } from '@inkling/shared'
-import type { OldSuggestionDTO, TeamAgentsDTO, WorkspaceConnectionDTO } from '@inkling/shared'
+import { agentTimelineQuerySchema, teamAgentsQuerySchema } from '@inkling/shared'
+import type { AgentTimelineDTO, OldSuggestionDTO, TeamAgentsDTO, WorkspaceConnectionDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import { forbidden, notFound } from '../errors'
 import { idParam, requireMembership } from '../helpers'
 import { currentConnectionKey } from '../agentAccess'
 import { markRunSeen, readRuns } from '../agentRuns'
+import { readTimeline } from '../agentTimeline'
 import { rowsRead } from '../liveRows'
 import { findVisiblePage } from '../pageDto'
 import { readTeamAgents, workspaceConnections } from '../teamAgents'
@@ -20,6 +21,7 @@ import { oldSuggestions } from '../suggestions'
  *                                           did since `since` (default 24 hours, at most 7 days), by person;
  *                                           titles of pages the caller cannot see are left out
  *   GET /workspaces/:id/old-suggestions     what has waited for a person too long (docs/adr/3140-*): people only
+ *   GET /workspaces/:id/agent-timeline      what one AI of a person did (docs/adr/3221-*): people only
  *   PUT /pages/:id/run-seen                 the caller has looked at a closed goal of their agents (docs/adr/3163-*): people only
  */
 const peopleOnly = (why: string) => [
@@ -69,6 +71,17 @@ export async function registerTeamAgentRoutes(app: FastifyInstance): Promise<voi
       const id = idParam(req.params)
       const role = await requireMembership(id, user.id)
       return { suggestions: await oldSuggestions(id, user.id, role) }
+    },
+  )
+
+  app.get(
+    '/workspaces/:id/agent-timeline',
+    { preHandler: peopleOnly('The timeline of an agent is read in the web app'), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (req): Promise<AgentTimelineDTO> => {
+      const user = getUser(req)
+      const id = idParam(req.params)
+      await requireMembership(id, user.id)
+      return readTimeline(user, { workspaceId: id, ...agentTimelineQuerySchema.parse(req.query) })
     },
   )
 

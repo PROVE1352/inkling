@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { parentOf, taskBoardOf } from '@inkling/shared'
+import { doneSelect, parentOf, taskBoardOf } from '@inkling/shared'
 import type { CollectionField } from '@inkling/shared'
 import { namesOf, runsIn, tasksLeft } from '../agentRuns'
 import type { Run } from '../agentRuns'
@@ -10,6 +10,7 @@ import { connectionKey } from '../leases'
 import { visibleTo } from '../pageDto'
 import { currentWorker, runIn } from '../rowHistory/call'
 import { openToAllCond, seesLogSql } from '../sight'
+import { outcomeOfKind } from '../taskEnds'
 import { runAsConnection } from './agentContext'
 import type { AfterWrite, ToolCtx } from './core'
 import { printedIds } from './contextTools'
@@ -238,5 +239,28 @@ export async function putHereBy(ctx: ToolCtx, rowId: string): Promise<string | n
             : `another person: ${quoted(r.name)}${app}`)
     const later = r.changed ? ` Its title or text was changed later by ${unsigned(r.changedVia) ?? (r.changedBy ? `another person: ${quoted(r.changedName)}` : 'somebody unknown')}.` : r.sheet ? ' This database also takes rows and titles from a Google sheet.' : ''
     return `Put here by ${who}, ${new Date(r.at).toISOString().slice(0, 16)}Z.${later}`
+  })
+}
+
+/**
+ * `Given back before as failed by your person via "Codex", 2026-12-31T05:44Z.`: whoever claims a row next hears that the last one did not get it done, or
+ * found it was not needed (docs/adr/3220-*). Nothing when its status was set since.
+ */
+export async function endedBefore(ctx: ToolCtx, rowId: string): Promise<string | null> {
+  return runAsConnection(ctx, async () => {
+    const me = ctx.user.id
+    const [r] = (await db.execute(sql`
+      SELECT h.kind, h.actor_id AS "userId", h.via, h.at, c.fields, c.page_id AS "collectionId",
+             ARRAY(SELECT k FROM row_changes s CROSS JOIN LATERAL jsonb_object_keys(s.cells) k WHERE s.page_id = h.page_id AND s.id > h.id AND s.kind = 'cells') AS since
+        FROM row_changes h JOIN pages ON ${pages.id} = h.page_id JOIN collections c ON c.page_id = ${pages.parentId}
+       WHERE h.page_id = ${rowId}::uuid AND h.cells IS NULL AND h.kind LIKE 'ended%' AND (h.owner_id IS NULL OR h.owner_id = ${me}::uuid) AND ${visibleTo(me)}
+       ORDER BY h.id DESC LIMIT 1
+    `)) as unknown as { kind: string; userId: string | null; via: string | null; at: Date | string; fields: CollectionField[]; collectionId: string; since: string[] }[]
+    const outcome = r && outcomeOfKind(r.kind)
+    if (!outcome || outcome === 'done') return null
+    const status = doneSelect(r.fields)
+    if (status && r.since.includes(status.id)) return null
+    const who = r.userId === me ? 'your person' : 'another person'
+    return `Given back before as ${outcome.replace('_', ' ')} by ${who}${r.via ? ` via ${quoted(r.via)}` : ''}, ${new Date(r.at).toISOString().slice(0, 16)}Z. See why (read_page, list_comments) before you start.`
   })
 }

@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="#내-컴퓨터에서-써-보기">써 보기</a> ·
+  <a href="https://demo.inkling.kro.kr/">데모</a> ·
+  <a href="#내-컴퓨터에서-써-보기">설치</a> ·
   <a href="docs/GUIDE.ko.md">사용 설명서</a> ·
   <a href="docs/MCP.ko.md">에이전트 연결</a> ·
   <a href="README.md">English</a>
@@ -42,6 +43,8 @@
 MIT 라이선스입니다. 유료 버전이나 호스팅 서비스는 제공하지 않으며, 1인 개발로 유지하고 있습니다.
 
 ## 내 컴퓨터에서 써 보기
+
+설치하기 전에 [데모](https://demo.inkling.kro.kr/)에서 먼저 써 볼 수 있습니다. 가입 없이 바로 들어가며, 체험 계정은 30일 뒤 삭제됩니다.
 
 [Docker](https://docs.docker.com/get-docker/) (Compose 2.24 이상)만 있으면 됩니다. macOS와 Linux에서는 아래 한 줄을 실행합니다.
 

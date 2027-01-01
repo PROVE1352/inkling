@@ -4,7 +4,7 @@ import type { CollectionField } from '@inkling/shared'
 import type { AuthUser } from './auth'
 import { cellLines, cellsHash, cellsNow, cellState, fieldOf, isOwnLine, knownCells, mayOpen, propsHash, readerOf, standsNow } from './basis'
 import type { CellLine, CellsNow } from './basis'
-import { cellPlace, givenCells, marksOf, markTold, missedProps, PROPS_PLACE, toldOf, toldOtherwise, unreadText } from './basisMarks'
+import { cellPlace, givenCells, marksOf, markTold, missedProps, PROPS_PLACE, tellIfOf, toldOf, toldOtherwise, unreadText } from './basisMarks'
 import type { Stands, Unread } from './basisMarks'
 import { wrote } from './changeRing'
 import type { By, Cell } from './changeRing'
@@ -16,6 +16,7 @@ import { pages, users } from './db/schema'
 import { peopleInReach } from './memberReach'
 import { sameCell } from './rowHistory/record'
 import { seesLogSql } from './sight'
+import { baseOf, movedEnough } from './tellIf'
 
 /**
  * What a connection has not seen of the changes the ring points at (docs/adr/3180-*). Asked at the moment it is told, with the rights it has
@@ -168,19 +169,46 @@ function tellCells(user: AuthUser, agent: string | null, row: CellsNow, lines: r
   }
   const touched = by.some((c) => !c.places) ? null : new Set(by.flatMap((c) => c.places!).map(fieldOf))
   const inReach = row.fields.filter((f) => counts(f) && (!touched || touched.has(f.id)))
+  const waits = news ? waitsFor(who, agent, row, given.nth, lines) : null
+  if (waits && !waits.size) return null
+  const wanted = (f: CollectionField) => !waits || waits.has(f.id)
   const knows = knownCells(who, agent, row, given, lines)
   const heard = (f: CollectionField) => knows.get(f.id) === cellState(f.id, now)
   // what it had is not known: the names the ring has
   if (!found) {
-    const names = touched ? inReach.filter((f) => !news || !heard(f)) : []
-    return touched && inReach.length && !names.length ? null : names.map((f) => ({ id: f.id, name: f.name }))
+    const names = touched || waits ? inReach.filter((f) => wanted(f) && (!news || !heard(f))) : []
+    return (touched || waits) && inReach.length && !names.length ? null : names.map((f) => ({ id: f.id, name: f.name }))
   }
   const differs = (f: CollectionField) => !sameIn(f.id, was, now)
-  const changed = (news ? inReach : row.fields.filter(counts)).filter((f) => (differs(f) ? theirs.has(f.id) && !(news && heard(f)) : knows.has(f.id) && !heard(f)))
+  const changed = (news ? inReach.filter(wanted) : row.fields.filter(counts)).filter((f) => (differs(f) ? theirs.has(f.id) && !(news && heard(f)) : knows.has(f.id) && !heard(f)))
   if (!changed.length) return null
   const shown = changed.map((f) => ({ id: f.id, name: f.name, ...(given.only && !given.only.has(f.id) ? {} : valuesOf(f, differs(f) ? was[f.id] : NOTHING, now?.[f.id])) }))
   const quiet = scanChunk('', 0, shown.map((f) => `${f.old ?? ''}\n${f.now ?? ''}`).join('\n')).length > 0
   return quiet ? shown.map(({ id, name }) => ({ id, name })) : shown
+}
+/**
+ * The properties the worker asked to hear of, and that moved as far as it said from what it knows: what it read, was told since, or wrote itself, whichever
+ * was last. So small steps add up. Null: it set no condition with its last read of the row, and hears of everything.
+ */
+function waitsFor(who: ReturnType<typeof readerOf>, agent: string | null, row: CellsNow, after: number, lines: readonly CellLine[]): Set<string> | null {
+  const w = tellIfOf(who, row.id, agent, after)
+  if (!w) return null
+  const out = new Set<string>()
+  for (const r of w.rules.values()) {
+    let base = r.base
+    const then: Record<string, unknown> = { ...row.props }
+    for (const l of lines) {
+      if (new Date(l.at).getTime() < r.at) break
+      const cell = l.cells?.[r.field]
+      if (cell && isOwnLine(l, who.conn, agent)) {
+        base = cell[3] ? null : baseOf(r, cell[1], cellState(r.field, then))
+        break
+      }
+      for (const f of Object.keys(l.cells ?? {})) then[f] = l.cells![f][0]
+    }
+    if (movedEnough(r, base, row.props?.[r.field], cellState(r.field, row.props))) out.add(r.field)
+  }
+  return out
 }
 /** In place of an old value: it is again what the connection read, after it was told of another or wrote one. */
 const NOTHING = Symbol('as it was read')
@@ -264,5 +292,10 @@ export function noteTold(user: AuthUser, agent: string | null, list: readonly Un
     if (x.props) places.push([PROPS_PLACE, x.props])
     for (const f of (x.row && x.fields?.slice(0, MAX_FIELDS)) || []) if (f.id) places.push([cellPlace(f.id), cellState(f.id, x.row!.props)])
     markTold(readerOf(user), x.pageId, agent, places)
+    const rules = x.row && marksOf(readerOf(user), x.pageId)?.tellIf?.get(agent ?? '')?.rules
+    for (const f of (rules && x.fields?.slice(0, MAX_FIELDS)) || []) {
+      const r = f.id ? rules!.get(f.id) : undefined
+      if (r) Object.assign(r, { base: baseOf(r, x.row!.props?.[r.field], cellState(r.field, x.row!.props)), at: Date.now() })
+    }
   }
 }

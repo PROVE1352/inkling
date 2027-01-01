@@ -134,8 +134,10 @@ describe('tools/list (docs/adr/1945-*)', () => {
     // all of these together: 13,361 tok (53,397 chars); core 7,602.
     // list_versions and restore_version on databases and rows (docs/adr/2823-*): 13,361 → 13,443 tok (53,724 chars).
     // as on nine writing tools, rows in claim_section (docs/adr/3080-*, 3081-*), less wording said twice: 13,443 → 13,427 tok (53,663 chars).
+    // what as is for a rule on update_page (docs/adr/3225-*): just under the cap; the next argument has to take words out first.
     // 0.30: options on add_comment, and how to ask the person (docs/adr/3070-*), less what its description said twice: 13,375 tok (53,453 chars).
     // from on four writing tools (docs/adr/3160-*), less what patch_sections said a second time: 13,473 → 13,464 tok (53,813 chars).
+    // tellIf on query_rows (docs/adr/3224-*), less wording elsewhere that said no more than the name: 13,495 → 13,481 tok (53,881 chars).
     assert.ok(tokens < 13_500, `tools/list ~${tokens} tok`)
   })
 

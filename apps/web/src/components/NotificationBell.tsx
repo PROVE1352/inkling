@@ -78,6 +78,12 @@ function describe(n: NotificationDTO, restoreDays: number): string {
     case 'question_answer':
       // mine, kept because the connection that asked is gone (docs/adr/3073-*)
       return n.ownAgent ? t('notifications.questionAnswerKept') : t('notifications.questionAnswer', { actor })
+    case 'task_ended': {
+      const outcome = n.ended ? t(`taskEnd.${n.ended.outcome}`) : ''
+      if (n.ended?.why === 'joined') return t('notifications.taskEndedNext', { outcome })
+      if (n.ended?.outcome === 'done') return n.ownAgent ? t('notifications.taskDoneOwn', { client: n.via ?? t('rowClaim.agent') }) : t('notifications.taskDone', { actor })
+      return n.ownAgent ? t('notifications.taskEndedOwn', { client: n.via ?? t('rowClaim.agent'), outcome }) : t('notifications.taskEnded', { actor, outcome })
+    }
     default: {
       const never: never = n.type
       return String(never)

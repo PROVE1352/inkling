@@ -74,9 +74,9 @@ const uuids = (ids: readonly string[]): SQL => sql`${`{${ids.join(',')}}`}::uuid
 
 /**
  * Goals of agents in the workspace that `userId` sees, touched within a week. `openOnly`: of pages every member may see
- * (for answers that go to an agent, which may repeat them elsewhere).
+ * (for answers that go to an agent, which may repeat them elsewhere). `opened` hears of each board before its rows are read.
  */
-export async function runsIn(workspaceId: string, userId: string, nowMs: number, openOnly = false): Promise<Run[]> {
+export async function runsIn(workspaceId: string, userId: string, nowMs: number, openOnly = false, opened?: (board: string) => void): Promise<Run[]> {
   const door = openOnly ? sql`${visibleTo(userId)} AND ${openToAllCond(pages.scope)}` : visibleTo(userId)
   const quiet = sql`${new Date(nowMs - RUN_QUIET_MS).toISOString()}::timestamptz`
   const boards = (await db.execute(sql`
@@ -91,6 +91,7 @@ export async function runsIn(workspaceId: string, userId: string, nowMs: number,
     const def = taskBoardOf(b.fields, b.id)
     if (!def) continue
     if (left <= 0) break
+    opened?.(b.id)
     const after = comesAfterField(b.fields, b.id)
     // Before it is known that the reader sees something recent on it, a board does not count: a full list must not tell of the rest.
     const rows = (await db.execute(sql`
@@ -173,6 +174,18 @@ async function namedByWorkers(ids: string[], door: SQL): Promise<Set<string>> {
   return new Set(rows.map((r) => r.id))
 }
 
+/** Where a row stands, and in which cell that is written (`value`: the option). */
+export interface StateOfRow {
+  id: string
+  state: TaskState
+  field: string
+  value: string | null
+}
+
+/** The goal and its tasks. */
+export const statesOf = (r: Run): StateOfRow[] =>
+  [{ row: r.row, state: r.state }, ...r.tasks].map((x) => ({ id: x.row.id, state: x.state, field: r.board.def.status.id, value: x.row.status }))
+
 /** Tasks of a run that are not finished; a goal without tasks yet has nothing to count. */
 export const tasksLeft = (r: Pick<Run, 'tasks'>): number => r.tasks.filter((t) => t.state !== 'done').length
 
@@ -183,7 +196,7 @@ export async function namesOf(ids: string[]): Promise<Map<string, string>> {
 }
 
 /** Open questions on these rows. The caller saw the rows. */
-async function questionsOn(ids: string[], viewerId: string): Promise<{ pageId: string; threadId: string; mine: boolean }[]> {
+export async function questionsOn(ids: string[], viewerId: string): Promise<{ pageId: string; threadId: string; mine: boolean }[]> {
   return (await db.execute(sql`
     SELECT c.page_id AS "pageId", q.thread_id AS "threadId", (q.user_id = ${viewerId}::uuid OR q.others @> ARRAY[${viewerId}::uuid]) AS mine
       FROM comment_questions q JOIN comments c ON c.id = q.thread_id
@@ -193,12 +206,13 @@ async function questionsOn(ids: string[], viewerId: string): Promise<{ pageId: s
 }
 
 /**
- * Of these blocked rows, those whose agent got its answer (docs/adr/3230-*): a connection asked on the row and said "blocked", and a person has
+ * Of these rows, the blocked ones whose agent got its answer (docs/adr/3230-*): a connection asked on the row and said "blocked", and a person has
  * answered after that. "Blocked" is a cell, and stays until the agent goes on; only what the screen says of it changes. Whatever a person set to
  * "blocked", or another connection than the one that asked, stays blocked; and so does a task whose connection is gone, for nobody is there who
- * goes on. The caller saw the rows and knows that no question is open on them.
+ * goes on. The caller saw the rows; `asked`: those with an open question.
  */
-async function answeredSince(workspaceId: string, rows: { id: string; field: string; value: string }[]): Promise<Set<string>> {
+export async function answeredSince(workspaceId: string, all: StateOfRow[], asked: { has(id: string): boolean }): Promise<Set<string>> {
+  const rows = all.filter((r) => r.state === 'blocked' && !asked.has(r.id))
   if (!rows.length) return new Set()
   const out = (await db.execute(sql`
     SELECT b.id FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS b(id uuid, field text, value text)
@@ -262,14 +276,7 @@ export async function readRuns(workspaceId: string, user: AuthUser, sinceMs: num
   const claimOf = new Map(claims.map((c) => [c.pageId, c]))
   const askedOn = new Map<string, typeof asked>()
   for (const q of asked) askedOn.set(q.pageId, [...(askedOn.get(q.pageId) ?? []), q])
-  const answered = await answeredSince(
-    workspaceId,
-    runs.flatMap((r) =>
-      r.state === 'done'
-        ? []
-        : [{ row: r.row, state: r.state }, ...r.tasks].filter((x) => x.state === 'blocked' && !askedOn.has(x.row.id)).map((x) => ({ id: x.row.id, field: r.board.def.status.id, value: x.row.status! })),
-    ),
-  )
+  const answered = await answeredSince(workspaceId, runs.flatMap((r) => (r.state === 'done' ? [] : statesOf(r))), askedOn)
 
   const list = runs.map((r): TeamRunDTO => {
     const rows = [{ row: r.row, state: r.state }, ...r.tasks]

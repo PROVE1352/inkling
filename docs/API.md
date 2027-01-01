@@ -417,7 +417,7 @@ commenting away from agents). The collab socket of a member who may not edit is 
 | PUT | `/api/pages/:id/agent-instructions` | `{ mode: always\|match\|manual, applyTo?: ["page:<id>" \| "Title/**"], description?, sortOrder? }` | `PageLockDTO`. Owners/admins, browser only. Shared doc pages only; locks the page if needed; `match` needs a non-empty `applyTo`. Audited `instructions.set` |
 | DELETE | `/api/pages/:id/agent-instructions` | – | `PageLockDTO` (designation removed, lock kept) |
 | GET | `/api/workspaces/:id/agent-instructions` | – | `{ instructions: AgentInstructionDTO[] }` (live, locked, shared doc pages only) |
-| GET | `/api/workspaces/:id/agent-instructions/bundle` | `forPageId?` | `{ workspaceId, forPageId, always: [..dto, markdown, truncated], matching: [...], otherMatch, manual, version }` (MCP `get_instructions`) |
+| GET | `/api/workspaces/:id/agent-instructions/bundle` | `forPageId?` | `{ workspaceId, forPageId, always: [..dto, markdown, truncated], matching: [...], otherMatch, manual, rules, version }` (MCP `get_instructions`) |
 | GET | `/api/pages/agent-context` | `ids` (≤ 50), `read=1?` | `{ pages: [{id, can: "read,comment,edit", createdBy, lastEdit {name, via}\|null, large, suspicious: [{anchor, rules}]}], applies: [{pageId, title, mode}] }` (`large`: state ≥ 1 MiB or ≥ 50k indexed tokens, docs/adr/1043-*). MCP tools compute the same object in process instead of calling this route (docs/adr/1070-*); `read=1` records `oauth_grants.tainted_at` when flagged content is returned to an agent |
 | GET | `/api/pages/:id/suspicious` | – | `SuspiciousSectionsDTO { pageId, sections: [{anchor, headingPath, rules}] }` — injection-like heuristics stored at index time (`page_chunks.suspicious`); a signal only |
 
@@ -458,7 +458,7 @@ document owner, person cells, followed-page edits). `NotificationDTO` adds `via`
 `excerpt` (≤ 200 plain characters), `anchor` and `quiet` (listed without a badge: agent-written mentions and level
 `nothing`). The unread count ignores quiet rows. New types: `comment_reply`, `page_owner`, `task_assigned`,
 `page_update`, `agent_digest`, reserved `approval_request` (passes mute) and `approval_result`; `doc_mention` is now
-produced.
+produced. `task_ended` (docs/adr/3220-*) has `ended { outcome: 'done'|'failed'|'not_needed', why: 'asked'|'joined' }` and no excerpt.
 
 | Method | Path | Body / query | Response |
 |---|---|---|---|
@@ -959,7 +959,7 @@ Migrations `0040_v012_agent_ink_setting` (`workspaces.agent_ink_read`) and `0041
 | POST | `/api/suggestions/:id/reject` | | `{ suggestion }`. People only, edit access |
 | POST | `/api/suggestions/:id/withdraw` | | `{ suggestion }`. The author (agents too) |
 | POST | `/api/pages/:id/claims` | `{ section?, ttlSeconds? }` (30–1800, default 300) | `{ claim: SectionClaimDTO }`. Bearer connections only (400 for browser sessions); doc pages; the caller must be able to edit or suggest there. 409 `SECTION_CLAIMED` when another connection holds it; 429 `TOO_MANY_CLAIMS` above 20 live claims per connection. 60/min Without `section` the page must be a database row (docs/adr/3080): needs edit rights, default 600 s, answers `{ claim: RowClaimDTO, was: RowClaimDTO \| null }` (`was`: the claim that ran out and was taken over); 409 `ROW_CLAIMED { claim }` when another agent holds it, or another person's ran out less than a day ago |
-| DELETE | `/api/pages/:id/claims` | `section?` | `{ released: boolean }`. Without `section`: the claim on the row. A browser session releases any row claim of that person's agents, an owner's or admin's any row claim |
+| DELETE | `/api/pages/:id/claims` | `section?`, `outcome?` (`done`\|`failed`\|`not_needed`) | `{ released: boolean }`. `outcome` is told to who made the row and to agents holding a task right before or after it (docs/adr/3220-*); the answer does not say whether it reached anybody. Without `section`: the claim on the row. A browser session releases any row claim of that person's agents, an owner's or admin's any row claim |
 
 `SuggestionDTO { id, pageId, workspaceId, anchor, headingPath, blockId, mode: replace|append|prepend|insert_after|delete|page_replace|page_append, origin: 'asked'|'lock'|'policy', status: open|accepted|rejected|superseded|withdrawn, markdown, baseVersion, author { id, name }, via, createdAt, decidedBy, decidedAt, rule, reviewReason, autoAt, applied?, preview? }`. `SectionClaimDTO { pageId, anchor, blockId, by, userId, mine, expiresAt }`. At most 100 open suggestions per page.
 
@@ -976,7 +976,7 @@ Changed:
 
 | Method | Path | Request | Response |
 |---|---|---|---|
-| POST | `/api/pages/:id/sections` | `{ edits: [{ ref, markdown, mode: replace\|append\|prepend\|insert_after\|delete, baseVersion? }], suggest? }` (1–20 edits, ≤ 2,000,000 characters of Markdown in total) | `{ ok, results: [{index, section: {anchor, headingPath, version} \| null, movedFrom?}], sections }`. Doc pages only; edits apply in order, all or nothing. Any failure → 409 `SECTIONS_CONFLICT` with `error.conflicts: [{index, ref, anchor?, reason: version\|not_found\|ambiguous\|duplicate\|empty\|claimed\|invalid, message, baseVersion?, version?, markdown?}]` and `error.anchors` (first 50), nothing written. With `suggest`, or where agent edits become suggestions: `202 { suggestions: SuggestionDTO[] }`, all or none (a bad section answers the single error of `POST /section`, e.g. 404 `SECTION_NOT_FOUND`) (docs/adr/1538-*). One "Before AI edit" snapshot when any edit is replace/delete (≤ 1 per page per 2 min). 30/min (docs/adr/1542-*) |
+| POST | `/api/pages/:id/sections` | `{ edits: [{ ref, markdown, mode: replace\|append\|prepend\|insert_after\|delete, baseVersion? }], suggest?, as? }` (1–20 edits, ≤ 2,000,000 characters of Markdown in total) | `{ ok, results: [{index, section: {anchor, headingPath, version} \| null, movedFrom?}], sections }`. Doc pages only; edits apply in order, all or nothing. Any failure → 409 `SECTIONS_CONFLICT` with `error.conflicts: [{index, ref, anchor?, reason: version\|not_found\|ambiguous\|duplicate\|empty\|claimed\|invalid, message, baseVersion?, version?, markdown?}]` and `error.anchors` (first 50), nothing written. With `suggest`, or where agent edits become suggestions: `202 { suggestions: SuggestionDTO[] }`, all or none (a bad section answers the single error of `POST /section`, e.g. 404 `SECTION_NOT_FOUND`) (docs/adr/1538-*). One "Before AI edit" snapshot when any edit is replace/delete (≤ 1 per page per 2 min). 30/min (docs/adr/1542-*). `as` (0.48, at most 40 characters, tokens and AI connections): who writes, as in the MCP tools (docs/adr/3081-*). What is suggested for a page of agent instructions, in any mode, takes only the first 8 characters of the goal's row id, or the whole id, or `no goal` there, and may answer 400 without it; `/section` and `/content` take no `as` and say so (docs/adr/3225-*) |
 
 - `GET /api/pages/read` takes `known?` (`id:version,…`, the page versions the caller has). Each page adds `version` (hash of kind, title, properties and body); with `known`, `unchanged: [{id, title, kind, updatedAt, version}]` lists known pages whose version is the same, without body or budget (docs/adr/1540-*).
 - `GET /api/workspaces` is ordered by creation time, then id (docs/adr/1543-*).
@@ -1316,6 +1316,18 @@ New routes (members only; guests 403):
 - `GET /api/workspaces/:id/agent-connections` → `{ connections: WorkspaceConnectionDTO[] }` with `{ ref, key, userId,
   userName, client, kind: 'grant' | 'token', lastUsedAt }`: live connections of members (not expired, range includes
   the workspace, not blocked there). `ref` = `<userId>/grant:<id>`.
+- `GET /api/workspaces/:id/agent-timeline?userId=&client=&before=&limit=&tz=` (web app only, 60/min) → `AgentTimelineDTO { items, next, since }`: what one AI of a
+  person did in the last 30 days, newest first (docs/adr/3221-*). `kind` of an item: `edited` (a page and day, with `places`), `rowsAdded`, `status`, `ended`, `claimed`, `asked`,
+  `suggested`; `rule: true` on a page of agent instructions. `claimed` has `expiresAt` while it lasts, else `end` (`released`, `revoked`, `lapsed`, `gone`, `demoted`) and `from` when it is known (docs/adr/3222-*). `limit` 1–100 (default 50), `before` = `next` of the answer before, `tz` = minutes ahead of UTC. Only pages the
+  caller may open now; nothing says that something is missing.
+- `GET /api/workspaces/:id/home` (web app only, 120/min) → `HomeDTO { needs, tasks, boards, recent }`: the first screen of a workspace (docs/adr/3233-*). `needs[]`: `kind`
+  `question`, `suggestions` (a page, with `count`) or `mention`, not dealt with yet, at most 50. `tasks[]`: goals and rows AIs have in hand, `{ id, title, client, person?, since,
+  tasks, done, blocked, answered?, asks }` (`answered`: what is blocked got its answer, docs/adr/3230), at most 50, `taskCount` of them in all; `boards`: the databases they stand in. `recent[]`: `{ key, id, updatedAt, line, by? }` for the 24 newest entries of the list of pages, rows of one
+  database that follow each other as one. Guests get `recent` without other people's names, and mentions.
+- `GET /api/workspaces/:id/agent-rules` (web app only, 120/min) → `AgentRulesDTO { hasPage, canDecide, candidates, more, rules, size, limits }`: rules learned from corrections
+  (docs/adr/3225-*, 3226-*). Only what the caller may see: nothing tells of a rule from a goal they cannot open. `POST` on the same address `{ suggestionId, item, decision:
+  'approve' | 'drop' | 'same', text?, scopePageId?, ruleId? }` and `PATCH /api/agent-rules/:id` `{ on?, scopePageId?, checked? }` answer with the same lists; owners and admins
+  only (403), 409 `RULES_FULL` past 200 lines or 25 KB, 409 `SUGGESTION_DECIDED`. Tokens and agents get 403 on all three.
 - `PUT /api/pages/:id/run-seen` (web app only) → 204: the caller has looked at a goal their agent closed. Until then the entry in `runs[]` of the
   next route has `unseen: true`, for that person only (docs/adr/3163-*).
 - `GET /api/workspaces/:id/team-agents?since=<ISO>` → `TeamAgentsDTO { since, now, totals: { claims, openSuggestions,

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import type { TeamRunDTO } from './agentBoard'
+import type { TaskState, TeamRunDTO } from './agentBoard'
+import type { TaskOutcome } from './taskEnds'
 import type { SuggestOnlyDTO } from './taint'
 
 // ---------------------------------------------------------------------------
@@ -176,6 +177,52 @@ export const teamAgentsQuerySchema = z.object({
   /** Start of "today" in the viewer's time zone (ISO); default the last 24 hours, at most 7 days back. */
   since: z.iso.datetime({ offset: true }).optional(),
 })
+
+/**
+ * What one AI of a person did (GET /workspaces/:id/agent-timeline, docs/adr/3221-*), newest first. Only what the server wrote down, on pages the reader
+ * may open now. What the AI thought, read or said elsewhere is not known here.
+ */
+export const agentTimelineQuerySchema = z.object({
+  userId: z.uuid().toLowerCase(),
+  /** As the team page names it. */
+  client: z.string().min(1).max(200),
+  before: z.string().regex(/^\d{1,16}~[a-z]:[\w:-]{1,120}$/).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  /** Minutes the reader's clock is ahead of UTC: where a day ends. */
+  tz: z.coerce.number().int().min(-840).max(840).optional(),
+})
+/**
+ * How a claim on a row ended without a word on how it went (docs/adr/3222-*): the agent gave it back, a person did, its time ran out, the
+ * connection is gone, or may only suggest since.
+ */
+export type ClaimEnd = 'released' | 'revoked' | 'lapsed' | 'gone' | 'demoted'
+
+interface TimelineAt {
+  /** Stable: the same thing has the same id in every answer. */
+  id: string
+  at: string
+  pageId: string
+  pageTitle: string
+  /** The page is one agents take their rules from (docs/adr/1072-*). */
+  rule?: true
+}
+export type TimelineItemDTO = TimelineAt &
+  (
+    | { kind: 'edited'; /** The first one; `at` is the last. */ from: string; count: number; /** Section headings, or properties of a row; at most 5. */ places: string[]; morePlaces: number; created?: true; row?: true; /** Taken back since. */ reverted?: number }
+    | { kind: 'rowsAdded'; /** `pageId` is the database when `count` is more than 1. */ count: number }
+    | { kind: 'status'; state: TaskState; name: string; /** Only of the last closing of a task that is done now. */ evidence?: string; sources?: { id: string; title: string; workspaceId: string; changed: boolean }[] }
+    | { kind: 'ended'; outcome: TaskOutcome; /** When it took the row, where that is written down. */ from?: string }
+    /** `at` is when it ended, or when it was taken while it lasts. Claims on sections are here only while they last (`anchor`). */
+    | { kind: 'claimed'; anchor: string | null; from?: string; /** While it lasts. */ expiresAt?: string; end?: ClaimEnd }
+    | { kind: 'asked'; threadId: string; text: string; answer?: { text: string; by: string | null; at: string } }
+    | { kind: 'suggested'; anchor: string; heading: string; status: 'open' | 'accepted' | 'rejected' | 'superseded' | 'withdrawn'; decidedAt?: string }
+  )
+export interface AgentTimelineDTO {
+  items: TimelineItemDTO[]
+  next: string | null
+  /** Nothing older than this is looked at. */
+  since: string
+}
 
 /** Hand-offs in a comment: connections (`<uuid>/grant:<uuid>` or `grant:<uuid>`) the comment is for. */
 export const mentionConnectionsSchema = z.array(z.string().trim().min(1).max(120)).max(10)

@@ -568,6 +568,13 @@
       "when": 1798708864722,
       "tag": "0081_server_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798775817323,
+      "tag": "0082_agent_rules",
+      "breakpoints": true
     }
   ]
 }

@@ -7,7 +7,7 @@ import { actorFor, assertCan } from './editLock'
 import { bumpAcl } from './aclVersion'
 import { hiddenTreeSql } from './aiScope'
 import { assertPlacementInRange } from './tokenRange'
-import { openToAll } from './sight'
+import { openToAll, openToAllSql } from './sight'
 import type { StoredScope } from './sight'
 import { forgetQueuedLines } from './rowHistory/store'
 
@@ -305,6 +305,11 @@ export async function purgeDeletedSubtrees(
   // cell values of theirs that still wait to be stored (docs/adr/2820-*)
   const going = (await tx.execute(sql`${cte} SELECT id FROM descendants`)) as unknown as { id: string }[]
   await forgetQueuedLines(tx, going.map((g) => g.id))
+  // A rule learned on a goal everybody could see stays in use without it; one learned on a limited goal is seen by nobody from now on (docs/adr/3225-*)
+  const open = sql`(SELECT p.id FROM pages p WHERE p.id = ANY(${uuidArray(going.map((g) => g.id))}::uuid[]) AND ${openToAllSql(sql`p`)}
+                       AND NOT EXISTS (SELECT 1 FROM page_role_hidden_gone g WHERE g.page_id = p.id AND g.role = 'ai'))`
+  await tx.execute(sql`UPDATE agent_rules SET goal_id = NULL, goal_state = NULL WHERE goal_id IN ${open}`)
+  await tx.execute(sql`UPDATE section_suggestions SET run_id = NULL, from_goal = false WHERE run_id IN ${open} AND status = 'open'`)
   const deleted = (await tx.execute(sql`
     ${cte}
     DELETE FROM pages WHERE id IN (SELECT id FROM descendants) RETURNING id

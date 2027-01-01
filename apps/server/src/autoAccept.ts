@@ -17,6 +17,7 @@ import { findVisiblePage } from './pageDto'
 import { dropSuggestionBases } from './suggestionMerge'
 import { suggestionsChanged } from './suggestionNotice'
 import { runAsRowCall } from './rowHistory/call'
+import { ruleKeptSql } from './ruleFrom'
 
 /**
  * Agent edit policy and auto-accept rules (docs/adr/1544-*, 1545-*).
@@ -263,7 +264,9 @@ export async function applyByRule(row: ApplyRow, currentAnchor: string, label: s
   if (!claimed.length) return { ok: false, reason: 'already decided' }
   let reason: string
   try {
+    const [from] = (await db.execute(sql`SELECT ${ruleKeptSql(row.workspaceId)} AS kept FROM section_suggestions s WHERE s.id = ${row.id}::uuid`)) as unknown as { kept: boolean }[]
     const result = await outsideAgent(async (): Promise<ApplyResult> => {
+      if (from?.kept !== false) return { ok: false, reason: 'it was learned on a goal that not everybody may see' }
       const author = await authorUser(row.authorId)
       if (!author) return { ok: false, reason: 'its author is gone' }
       // Seen by the author's person now, not when it was suggested: the page may have become private, or they left.

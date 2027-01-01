@@ -173,6 +173,9 @@ export const AUDIT_ACTIONS = [
   'page.lock_editors_changed',
   'instructions.set',
   'instructions.removed',
+  /** A rule learned from a correction (docs/adr/3225-*): approved, turned on or off, or used in another place. Never its words. */
+  'rule.approved',
+  'rule.changed',
   'content.suspicious',
   'page.access_granted',
   'page.access_changed',

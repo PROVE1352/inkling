@@ -7,21 +7,18 @@ import { RowText } from './ui/Group'
 
 const KIND_ICON = { row: DatabaseIcon, page: FileTextIcon, daily: FileTextIcon, task: CheckSquareIcon }
 
-// One thing that is due, on the due screen and on the workspace home: tick it, or open where it stands.
-// `date` is left out where the group's name already says it (Today, Tomorrow); `short` is one line, with where it
-// stands at the end.
+// One thing that is due, on the due screen: tick it, or open where it stands.
+// `date` is left out where the group's name already says it (Today, Tomorrow).
 export function DueRow({
   item,
   wsId,
   onToggle,
   date = true,
-  short = false,
 }: {
   item: DueItemDTO
   wsId: string
   onToggle: (item: DueItemDTO) => void
   date?: boolean
-  short?: boolean
 }) {
   const navigate = useNavigate()
   const t = useT()
@@ -53,16 +50,13 @@ export function DueRow({
           done={item.done}
           title={`${item.kind !== 'task' && item.icon ? `${item.icon} ` : ''}${item.title || t('common.untitled')}`}
           sub={
-            !short && (
-              <>
-                {completable && <Kind size={12} className="shrink-0" />}
-                <span className="sr-only">{`, ${KIND_LABEL[item.kind]}, `}</span>
-                <span className="truncate">{itemSource(item)}</span>
-              </>
-            )
+            <>
+              {completable && <Kind size={12} className="shrink-0" />}
+              <span className="sr-only">{`, ${KIND_LABEL[item.kind]}, `}</span>
+              <span className="truncate">{itemSource(item)}</span>
+            </>
           }
         />
-        {short && <span className="ml-2 max-w-[35%] shrink-0 truncate text-xs text-sub">{itemSource(item)}</span>}
       </button>
       {date && (
         <span title={item.date} className={`shrink-0 text-xs ${item.section === 'overdue' && !item.done ? 'font-medium text-red-600' : 'text-sub'}`}>

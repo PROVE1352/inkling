@@ -162,6 +162,8 @@ const ROUTES: Record<string, Entry> = {
   'POST /notifications/clear': { open: PERSON },
   'POST /notifications/restore': { open: PERSON },
   'PUT /pages/:id/run-seen': { open: PERSON },
+  'POST /workspaces/:id/agent-rules': { open: 'a sentence of a suggestion that is counted already, at most 600 characters; at most 25 KB of them in use' },
+  'PATCH /agent-rules/:id': { open: SETTING },
   'POST /later': { open: PERSON },
   'PATCH /later/:id': { open: PERSON },
   'PATCH /me/notification-settings': { open: PERSON },

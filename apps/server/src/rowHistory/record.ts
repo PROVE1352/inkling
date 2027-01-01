@@ -60,6 +60,9 @@ export function rowCells(fields: { id: string; type: string }[], before: Record<
 /** Change feed events that leave a history line, and the line's kind. */
 export const HISTORY_KIND: Record<string, string> = { page_props: 'cells', page_renamed: 'cells', page_added: 'added', page_trashed: 'trashed', page_restored: 'restored' }
 
+/** Not a line of a claim: taken, let go (docs/adr/3222-*), or a word on how it ended (3220-*). Those change nothing. Of line `h`. */
+export const isChangeSql = sql`h.kind IN ('cells', 'added', 'trashed', 'restored')`
+
 /** The `cells` of an event as stored, or undefined when the event leaves no line. */
 export function historyCells(e: { kind: string; before?: string | null; after?: string | null; cells?: RowCells }): RowCells | null | undefined {
   if (!(e.kind in HISTORY_KIND)) return undefined
@@ -112,7 +115,7 @@ export function historyOfOp(op: HistoryOp, events: number): SQL {
 
 const PURGE_BATCH = 5_000
 const PURGE_MAX_BATCHES = 40
-/** History lines kept per row, newest first (a row an agent writes every minute). */
+/** History lines kept per row, newest first (a row an agent writes every minute). As many of claims, which do not push out old values (docs/adr/3222-*). */
 export const MAX_LINES_PER_ROW = 500
 /** Only rows with this many lines among the newest RECENT_LINES are looked at for the cap. */
 const BUSY_LINES = 20
@@ -135,16 +138,17 @@ export async function purgeRowHistory(exec: { execute: (q: SQL) => Promise<unkno
   }
   // the busiest rows, PURGE_BATCH lines at a time: a statement may take 15 s at most
   const edges = (await exec.execute(sql`
-    SELECT b.page_id AS "pageId", e.id::text AS id
+    SELECT b.page_id AS "pageId", e.id::text AS id, v.change
       FROM (SELECT page_id FROM (SELECT page_id FROM row_changes ORDER BY id DESC LIMIT ${RECENT_LINES}) r GROUP BY page_id HAVING count(*) >= ${BUSY_LINES}) b
-     CROSS JOIN LATERAL (SELECT h.id FROM row_changes h WHERE h.page_id = b.page_id ORDER BY h.id DESC OFFSET ${MAX_LINES_PER_ROW} LIMIT 1) e`)) as { pageId: string; id: string }[]
+     CROSS JOIN (VALUES (true), (false)) AS v(change)
+     CROSS JOIN LATERAL (SELECT h.id FROM row_changes h WHERE h.page_id = b.page_id AND (${isChangeSql}) = v.change ORDER BY h.id DESC OFFSET ${MAX_LINES_PER_ROW} LIMIT 1) e`)) as { pageId: string; id: string; change: boolean }[]
   if (edges.length) {
-    const data = JSON.stringify(edges.map((e) => ({ p: e.pageId, id: e.id })))
+    const data = JSON.stringify(edges.map((e) => ({ p: e.pageId, id: e.id, change: e.change })))
     for (let i = 0; i < PURGE_MAX_BATCHES; i++) {
       const rows = (await exec.execute(sql`
         DELETE FROM row_changes WHERE id IN (
-          SELECT h.id FROM jsonb_to_recordset(${data}::jsonb) AS e(p uuid, id bigint) CROSS JOIN LATERAL
-                 (SELECT x.id FROM row_changes x WHERE x.page_id = e.p AND x.id <= e.id ORDER BY x.id LIMIT ${PURGE_BATCH}) h LIMIT ${PURGE_BATCH})
+          SELECT x.id FROM jsonb_to_recordset(${data}::jsonb) AS e(p uuid, id bigint, change boolean) CROSS JOIN LATERAL
+                 (SELECT h.id FROM row_changes h WHERE h.page_id = e.p AND h.id <= e.id AND (${isChangeSql}) = e.change ORDER BY h.id LIMIT ${PURGE_BATCH}) x LIMIT ${PURGE_BATCH})
         RETURNING 1 AS z`)) as unknown[]
       total += rows.length
       if (rows.length < PURGE_BATCH) break

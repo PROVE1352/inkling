@@ -7,7 +7,7 @@ import { z } from 'zod'
 /**
  * Kinds of notification a person can push or not, grouped like the bell shows them:
  *  - mention:  @mentions in a page or a comment
- *  - assigned: task assignment, made owner of a page
+ *  - assigned: task assignment, made owner of a page, a task I put there ended (docs/adr/3220-*)
  *  - reply:    replies in a thread I am in or follow
  *  - comment:  new comments on my pages and on pages I follow at "all"
  *  - approval: approval requests and their results, questions of my agents and what others answered (docs/adr/3070-*)
@@ -38,6 +38,7 @@ export const PUSH_GROUP_OF_TYPE: Readonly<Record<string, PushKindGroup>> = {
   approval_result: 'approval',
   agent_question: 'approval',
   question_answer: 'approval',
+  task_ended: 'assigned',
   reminder: 'reminder',
   later_reminder: 'reminder',
   page_update: 'updates',

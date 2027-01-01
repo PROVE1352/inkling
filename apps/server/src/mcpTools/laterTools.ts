@@ -71,7 +71,7 @@ export function registerLaterTools(server: McpServer, ctx: ToolCtx): void {
       inputSchema: {
         workspaceId: idArg('workspace').optional().describe('Limit to one workspace'),
         state: z.enum(['open', 'done']).optional().describe('open (default) or done items'),
-        budget: z.number().int().min(200).max(8000).optional().describe(`Max tokens to return (default ${LATER_DEFAULT_BUDGET})`),
+        budget: z.number().int().min(200).max(8000).optional().describe(`Max tokens (default ${LATER_DEFAULT_BUDGET})`),
       },
     },
     wrap(async ({ workspaceId, state, budget }) => {

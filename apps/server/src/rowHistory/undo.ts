@@ -34,7 +34,7 @@ import { resolveAgentRefs } from '../teamAgents'
 import { currentRowCall, currentWorker, runAsRowCall } from './call'
 import { cellBlocked, fieldsOf, linkIds, netChange, readableLines, seenCell, visibleLinks, writtenSince } from './entries'
 import type { LaterLine, Line, NetChange } from './entries'
-import { rowCells } from './record'
+import { isChangeSql, rowCells } from './record'
 import { historyBehind, waitingLines } from './store'
 
 /**
@@ -407,7 +407,7 @@ interface Maker {
 
 /** Lines `h` of this row written after the call, by another connection or person. */
 const othersSince = (pageId: string, made: Maker, call: string) => sql`
-  h.page_id = ${pageId}::uuid AND h.call_id <> ${call}::uuid AND h.undo_of IS NULL
+  h.page_id = ${pageId}::uuid AND ${isChangeSql} AND h.call_id <> ${call}::uuid AND h.undo_of IS NULL
     AND h.id > (SELECT max(m.id) FROM row_changes m WHERE m.page_id = ${pageId}::uuid AND m.call_id = ${call}::uuid)
     AND (h.conn IS DISTINCT FROM ${made.conn}::text OR h.actor_id IS DISTINCT FROM ${made.actorId}::uuid)`
 

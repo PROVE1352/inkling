@@ -5,6 +5,8 @@ import type { RowAgentEditDTO, RowClaimDTO, WorkspaceAccessRole } from '@inkling
 import { demotionFor } from './agentTaint'
 import type { AuthUser } from './auth'
 import { recentEdit, recentEdits } from './changeRing'
+import { heldColumns, noteClaims } from './claimLines'
+import type { Held } from './claimLines'
 import { db, writeTx } from './db/index'
 import { pages, users } from './db/schema'
 import { AppError, badRequest } from './errors'
@@ -25,6 +27,8 @@ import { connectionLiveSql } from './teamAgents'
  * One that ran out was not given back: whoever held it may be half way. An agent of the same person takes it over at
  * once. Another person's agent does not (nothing is taken from a person who has not been asked): the row stays
  * as it is for a day, unless its person gives it back. A connection that is gone holds nothing.
+ *
+ * That a row was taken, and how it was let go, stays in its history (claimLines.ts, docs/adr/3222-*).
  */
 
 /** No heading has this anchor: slugs have no brackets. */
@@ -194,9 +198,13 @@ export async function writingRows(exec: Exec, user: AuthUser, ids: readonly stri
   if (!live.length) return
   const room = sql`(SELECT count(*) FILTER (WHERE x.connection = ${conn}) < ${MAX_CLAIMS_PER_CONNECTION} AND count(*) < ${MAX_CLAIMS_PER_PERSON}
                       FROM section_leases x WHERE x.user_id = ${user.id} AND x.expires_at > now())`
-  await exec.execute(sql`
-    UPDATE section_leases SET expires_at = greatest(expires_at, now() + make_interval(secs => ${ROW_CLAIM_TTL_DEFAULT_S}))
-     WHERE page_id = ANY(${uuids(live.map((r) => r.pageId))}) AND anchor = ${ROW_ANCHOR} AND connection = ${conn} ${again ? sql`AND ${room}` : sql``}`)
+  const longer = (await exec.execute(sql`
+    UPDATE section_leases l SET expires_at = greatest(l.expires_at, now() + make_interval(secs => ${ROW_CLAIM_TTL_DEFAULT_S}))
+      FROM (SELECT page_id, anchor, expires_at AS was FROM section_leases WHERE page_id = ANY(${uuids(live.map((r) => r.pageId))}) AND anchor = ${ROW_ANCHOR} AND connection = ${conn} FOR UPDATE) o
+     WHERE l.page_id = o.page_id AND l.anchor = o.anchor ${again ? sql`AND ${room}` : sql``}
+    RETURNING ${heldColumns(sql`l`)}, o.was, o.was <= now() AS ended`)) as unknown as (Held & { was: Date | string; ended: boolean })[]
+  // its time was up, and now it holds the row anew
+  await noteClaims(exec, longer.filter((l) => l.ended).flatMap((l) => [{ how: 'lapsed' as const, held: { ...l, expiresAt: l.was } }, { how: 'taken' as const, held: l }]))
 }
 
 /**
@@ -211,6 +219,8 @@ export async function claimRow(user: AuthUser, row: { id: string; workspaceId: s
   const [before] = await toDtos(await claimsOf(db, [row.id], user.id), user)
   const done = await writeTx(async (tx) => {
     await assertClaimRoom(tx, user, row.id, ROW_ANCHOR)
+    const [old] = (await tx.execute(sql`
+      SELECT ${heldColumns(sql`l`)}, l.expires_at <= now() AS ended FROM section_leases l WHERE l.page_id = ${row.id} AND l.anchor = ${ROW_ANCHOR} FOR UPDATE`)) as unknown as (Held & { ended: boolean })[]
     const made = (await tx.execute(sql`
     INSERT INTO section_leases AS l (page_id, anchor, block_id, workspace_id, user_id, connection, via, agent, run_id, expires_at)
     VALUES (${row.id}, ${ROW_ANCHOR}, NULL, ${row.workspaceId}, ${user.id}, ${conn}, ${user.via ?? null}, ${agent ?? null}, ${runIn(run, row.workspaceId)}::uuid,
@@ -224,8 +234,11 @@ export async function claimRow(user: AuthUser, row: { id: string; workspaceId: s
      WHERE (l.connection = EXCLUDED.connection AND (l.agent IS NULL OR EXCLUDED.agent IS NULL OR l.agent = EXCLUDED.agent))
         OR (l.expires_at <= now() AND (l.user_id = EXCLUDED.user_id OR l.expires_at <= now() - ${KEPT}))
         OR NOT ${connectionLiveSql(sql`l.connection`, sql`l.workspace_id`)}
-    RETURNING page_id
-  `)) as unknown as unknown[]
+    RETURNING ${heldColumns(sql`l`)}
+  `)) as unknown as Held[]
+    // made to last longer: nothing new
+    const longer = old && !old.ended && old.connection === conn
+    if (made.length && !longer) await noteClaims(tx, [...(old ? [{ how: old.ended ? ('lapsed' as const) : ('gone' as const), held: old }] : []), { how: 'taken', held: made[0] }])
     if (made.length) await forgetOldest(tx, user.id)
     return made
   })
@@ -236,7 +249,7 @@ export async function claimRow(user: AuthUser, row: { id: string; workspaceId: s
   }
   // Flagged content that another worker of this connection read meanwhile (docs/adr/2041-*): seen here, or dropRowClaims there sees this claim.
   if (await demotionFor(conn, row.workspaceId)) {
-    await dropRowClaims(db, conn)
+    await db.transaction((tx) => dropRowClaims(tx, conn))
     throw new AppError(403, CONNECTION_SUGGEST_ONLY, `Row ${row.id.slice(0, 8)} was not claimed: this connection may only suggest edits for now`)
   }
   suggestionsChanged(row.id)
@@ -245,32 +258,62 @@ export async function claimRow(user: AuthUser, row: { id: string; workspaceId: s
 
 /** One person's claims that ran out keep at most this many rows from other people's agents: the oldest go. */
 async function forgetOldest(tx: Exec, userId: string): Promise<void> {
-  await tx.execute(sql`
+  const gone = (await tx.execute(sql`
     DELETE FROM section_leases l USING (
       SELECT page_id FROM section_leases WHERE user_id = ${userId} AND anchor = ${ROW_ANCHOR} AND expires_at <= now()
        ORDER BY expires_at DESC, page_id OFFSET ${MAX_CLAIMS_PER_PERSON}) old
-     WHERE l.page_id = old.page_id AND l.anchor = ${ROW_ANCHOR} AND l.user_id = ${userId} AND l.expires_at <= now()`)
+     WHERE l.page_id = old.page_id AND l.anchor = ${ROW_ANCHOR} AND l.user_id = ${userId} AND l.expires_at <= now()
+    RETURNING ${heldColumns(sql`l`)}`)) as unknown as Held[]
+  await noteClaims(tx, gone.map((held) => ({ how: 'lapsed', held })))
 }
 
 /**
  * Gives a row back. An agent: its own claim, or one of the same person that ran out. A person in the browser: any claim of
  * their agents, also one that lasts; an owner or admin of the workspace (`manager`): anybody's. Returns whether there was one.
+ * `ended`: in the same transaction, when there was one: the word on how it went, which stands for the line that the holder let go.
  */
-export async function releaseRow(user: AuthUser, rowId: string, manager = false): Promise<boolean> {
+export async function releaseRow(user: AuthUser, rowId: string, manager = false, ended?: (tx: Exec) => Promise<unknown>): Promise<boolean> {
   const conn = connectionKey(user)
   const { agent = null } = currentWorker()
-  const rows = (await db.execute(sql`
-    DELETE FROM section_leases
+  const done = await db.transaction(async (tx) => {
+    const rows = (await tx.execute(sql`
+    DELETE FROM section_leases l
      WHERE page_id = ${rowId} AND anchor = ${ROW_ANCHOR} ${manager && !conn ? sql`` : sql`AND user_id = ${user.id}`}
        ${conn ? sql`AND (expires_at <= now() OR (connection = ${conn} AND (agent IS NULL OR ${agent}::text IS NULL OR agent = ${agent}::text)))` : sql``}
-    RETURNING 1 AS x`)) as unknown as unknown[]
-  if (rows.length) suggestionsChanged(rowId)
-  return rows.length > 0
+    RETURNING ${heldColumns(sql`l`)}, l.expires_at <= now() AS over`)) as unknown as (Held & { over: boolean })[]
+    for (const held of rows) {
+      if (held.over) await noteClaims(tx, [{ how: 'lapsed', held }])
+      else if (!conn) await noteClaims(tx, [{ how: 'revoked', held }])
+      else if (!ended) await noteClaims(tx, [{ how: 'released', held }])
+    }
+    if (rows.length) await ended?.(tx)
+    return rows.length > 0
+  })
+  if (done) suggestionsChanged(rowId)
+  return done
 }
 
 /** A connection that may only suggest cannot finish a row: what it holds is free at once (docs/adr/2040-*). */
 export async function dropRowClaims(exec: Exec, connection: string): Promise<void> {
-  await exec.execute(sql`
+  const rows = (await exec.execute(sql`
     DELETE FROM section_leases l USING workspaces w
-     WHERE l.connection = ${connection} AND l.anchor = ${ROW_ANCHOR} AND w.id = l.workspace_id AND w.agent_taint_demote`)
+     WHERE l.connection = ${connection} AND l.anchor = ${ROW_ANCHOR} AND w.id = l.workspace_id AND w.agent_taint_demote
+    RETURNING ${heldColumns(sql`l`)}, l.expires_at <= now() AS over`)) as unknown as (Held & { over: boolean })[]
+  await noteClaims(exec, rows.map((held) => ({ how: held.over ? 'lapsed' : 'demoted', held })))
+}
+
+/**
+ * Connections that are gone hold nothing (`connectionLiveSql`): their claims on rows end here, so that it is known when. `keys`: these, at once (the
+ * revoke routes, as `handBackConnections`); null: every one that is not live in its workspace any more (housekeeping). One whose time was up
+ * before stays for its day, and ends as that.
+ */
+export async function endClaimsOfGone(keys: string[] | null): Promise<void> {
+  if (keys && !keys.length) return
+  const which = keys ? sql`l.connection = ANY(${`{${keys.map((k) => k.replace(/[^a-z0-9:-]/gi, '')).join(',')}}`}::text[])` : sql`NOT ${connectionLiveSql(sql`l.connection`, sql`l.workspace_id`)}`
+  const rows = await db.transaction(async (tx) => {
+    const ended = (await tx.execute(sql`DELETE FROM section_leases l WHERE l.anchor = ${ROW_ANCHOR} AND l.expires_at > now() AND ${which} RETURNING ${heldColumns(sql`l`)}`)) as unknown as Held[]
+    await noteClaims(tx, ended.map((held) => ({ how: 'gone', held })))
+    return ended
+  })
+  if (rows.length) suggestionsChanged(...rows.map((r) => r.pageId))
 }

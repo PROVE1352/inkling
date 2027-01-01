@@ -23,9 +23,10 @@ import { Group, RowText } from '../components/ui/Group'
 import { Notice } from '../components/ui/Notice'
 import { Screen } from '../components/ui/Screen'
 import { Switch } from '../components/ui/Switch'
-import { groupByDay, groupByPage, relativeDay } from '../lib/activity'
+import { groupByDay, groupByPage } from '../lib/activity'
+import { dayName } from '../lib/dayName'
 import { relativeTime, formatDateTime } from '../lib/time'
-import { fmtDate, parseYmd, tMaybe, useT } from '../i18n'
+import { tMaybe, useT } from '../i18n'
 
 // Workspace activity (/w/:wsId/activity, docs/adr/1003-*): changes by people and AI agents,
 // newest first, grouped by day. `?rootId=` narrows it to a page and everything under it.
@@ -69,14 +70,6 @@ export function ActivityView() {
     if (id) next.set('rootId', id)
     else next.delete('rootId')
     setParams(next, { replace: true })
-  }
-
-  const dayLabel = (day: string) => {
-    const rel = relativeDay(day)
-    if (rel === 'today') return t('common.today')
-    if (rel === 'yesterday') return t('common.yesterday')
-    const d = parseYmd(day)
-    return d ? fmtDate(d, { dateStyle: 'full' }) : day
   }
 
   const rootName = rootTitle || t('common.untitled')
@@ -210,7 +203,7 @@ export function ActivityView() {
       ) : (
         <div className="flex flex-col gap-5" data-testid="activity-list">
           {groups.map((g) => (
-            <Group key={g.day} title={dayLabel(g.day)}>
+            <Group key={g.day} title={dayName(g.day)}>
               <ul>
                 {groupByPage(g.items).map((of) => {
                   const row = (it: ActivityItemDTO, inner = false) => (

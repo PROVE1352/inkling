@@ -69,6 +69,8 @@ export async function buildTestApp(opts: { rateLimit?: boolean } = {}): Promise<
       await (await import('../routes/agentPolicy')).registerAgentPolicyRoutes(api)
       // team agents board and member connections (docs/adr/1862-*)
       await (await import('../routes/teamAgents')).registerTeamAgentRoutes(api)
+      await (await import('../routes/home')).registerHomeRoutes(api)
+      await (await import('../routes/agentRules')).registerAgentRuleRoutes(api)
       // suggest-only connections after flagged content (docs/adr/2040-*)
       await (await import('../routes/agentTaint')).registerAgentTaintRoutes(api)
       await (await import('../routes/agentUploads')).registerAgentUploadRoutes(api)

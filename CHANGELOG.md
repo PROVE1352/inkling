@@ -7,6 +7,26 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.48.0] - 2027-01-01
+
+One migration (0082): two new tables for approved rules, and three columns on suggestions. It runs when the server starts.
+
+### Added
+- **The home of a workspace shows what matters today**: the dates of this week, what waits for you (questions of AIs, mentions, suggested edits), what AIs are working on,
+  and the newest pages with their first line and who edited them. It follows changes without a reload. The box to tick off a task that is due today is gone from it; the task opens instead.
+- **A timeline for each AI.** Press its name in Team agents: rows it took and how it let go of them, pages it changed, questions and answers, and tasks it closed with their
+  evidence, for the last 30 days. Only what Inkling recorded, on pages you can open.
+- **Lessons: what people correct becomes a rule once a person approves it.** An AI that finishes a goal can propose what it was corrected on, in the person's words. An owner or
+  admin approves, edits or rejects it, for one database or for the whole workspace, and can turn it off again. Agents get approved rules with `get_instructions`. A rule learned
+  on a goal that only some people see stays with those people.
+- **An agent can say how a task ended**: `release_section` takes `outcome` = `done`, `failed` or `not_needed`. Whoever put the task there and the agents with a task right before or after it are told, once.
+- **An agent can say which changes of rows it waits for**: `query_rows` takes `tellIf`, for example `Amount 10%; Status`. Small steps add up, and closing a task still asks about every change.
+- `as` takes the first 8 characters of a goal's row id, for when two boards both have a `TASK-1`. A suggestion for a page of agent instructions takes only that id, or `no goal`: an ID such as `TASK-1` is
+  refused there, because it can mean a goal on another board. `POST /api/pages/:id/sections` takes `as` as well.
+
+### Changed
+- Trial accounts land on the sample page at once: the intro no longer opens over it by itself. "Watch the intro" in the getting started list still plays it.
+
 ## [0.47.2] - 2027-01-01
 
 No migration.

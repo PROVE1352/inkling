@@ -104,7 +104,7 @@ export const setWorkspaceNotificationLevelSchema = z.object({
  * Items that opening their page reads (docs/adr/2702-*). Comments are read when their thread was on the
  * screen, an approval request when it was looked at, a Later reminder on the Later list.
  */
-export type PageReadType = 'doc_mention' | 'task_assigned' | 'page_owner' | 'reminder' | 'page_update' | 'agent_digest'
+export type PageReadType = 'doc_mention' | 'task_assigned' | 'page_owner' | 'reminder' | 'page_update' | 'agent_digest' | 'task_ended'
 
 /** Most ids POST /notifications/restore takes: the undo of one "Clear read". */
 export const RESTORE_NOTIFICATIONS_MAX = 5000

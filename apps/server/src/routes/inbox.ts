@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
-import { inboxAckSchema, inboxQuerySchema, INBOX_KINDS } from '@inkling/shared'
-import type { InboxKind, WorkspaceRole } from '@inkling/shared'
+import { inboxAckSchema, inboxQuerySchema, INBOX_KINDS, taskEndOf } from '@inkling/shared'
+import type { InboxKind, TaskEndDTO, WorkspaceRole } from '@inkling/shared'
 import { agentAllowedSql } from '../agentAccess'
 import { getUser, requireUser } from '../auth'
 import { connectionKey } from '../leases'
@@ -50,7 +50,13 @@ export interface InboxItem {
   /** question_answer only (docs/adr/3073-*): the question's thread and text; `excerpt` is the whole answer. Additive. */
   threadId?: string
   question?: string
+  /** task_ended only (docs/adr/3220-*): how it ended, and why this connection is told; no excerpt then. Additive. */
+  ended?: TaskEndDTO
 }
+
+/** ` (ended: failed; you put it there)`: the server's own words. */
+export const endedWord = (e: TaskEndDTO | undefined): string =>
+  e ? ` (ended: ${e.outcome.replace('_', ' ')}; ${e.why === 'asked' ? 'you put it there' : 'it comes before or after a task you hold'})` : ''
 
 /** Who answered, for an agent: a member who is not its person is said to be one. */
 export function answeredBy(i: Pick<InboxItem, 'byOther'>, by: string): string {
@@ -91,6 +97,8 @@ export function inboxWhereSql(
   return sql`
     n.user_id = ${userId} AND n.acked_at IS NULL AND n.type IN (${typeList}) AND ${inboxConnectionSql(connection)}
     ${q.workspaceId ? sql`AND coalesce(n.workspace_id, p.workspace_id) = ${q.workspaceId}` : sql``}
+    -- in the person's bell it is no news for all of their agents (docs/adr/3220-*)
+    AND (n.type <> 'task_ended' OR n.connection IS NOT NULL)
     AND (n.page_id IS NULL OR (p.id IS NOT NULL AND p.deleted_at IS NULL AND ${seesPageSql(sql`p`, userId)}))
     AND (n.page_id IS NULL OR ${pageInRangeSql(sql`p.id`, sql`p.workspace_id`, userId)})
     AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = coalesce(n.workspace_id, p.workspace_id) AND m.user_id = ${userId})
@@ -112,8 +120,8 @@ export async function readInbox(
            p.title AS "pageTitle", n.anchor, a.name AS "actorName", n.via_client AS via,
            -- an answer is read from the thread: as it stands now, and whole
            coalesce(left(ac.body, ${ANSWER_MAX}), n.excerpt) AS excerpt, ac.thread_id AS "threadId", left(aq.body, ${QUESTION_MAX}) AS question, n.count,
-           n.created_at AS "createdAt", n.read, n.connection IS NOT NULL AS handoff,
-           ((n.connection IS NOT NULL OR n.type = 'question_answer') AND n.actor_id IS DISTINCT FROM ${userId}::uuid) AS "byOther"
+           n.created_at AS "createdAt", n.read, n.connection IS NOT NULL AND n.type <> 'task_ended' AS handoff,
+           ((n.connection IS NOT NULL AND n.type <> 'task_ended' OR n.type = 'question_answer') AND n.actor_id IS DISTINCT FROM ${userId}::uuid) AS "byOther"
       FROM notifications n
       LEFT JOIN pages p ON p.id = n.page_id
       LEFT JOIN users a ON a.id = n.actor_id
@@ -141,7 +149,7 @@ export async function readInbox(
     question: string | null
   }[]
   const [{ n: unacked, h: handoffs }] = (await db.execute(sql`
-    SELECT count(*)::int AS n, count(*) FILTER (WHERE n.connection IS NOT NULL)::int AS h
+    SELECT count(*)::int AS n, count(*) FILTER (WHERE n.connection IS NOT NULL AND n.type <> 'task_ended')::int AS h
       FROM notifications n LEFT JOIN pages p ON p.id = n.page_id WHERE ${where}
   `)) as unknown as { n: number; h: number }[]
   const more = rows.length > INBOX_MAX_ITEMS
@@ -179,7 +187,7 @@ export async function readInbox(
       anchor: r.anchor,
       actorName: r.actorName,
       via: r.via,
-      excerpt: r.excerpt,
+      excerpt: r.type === 'task_ended' ? null : r.excerpt,
       count: r.count,
       createdAt: new Date(r.createdAt).toISOString(),
       read: r.read === '1',
@@ -187,6 +195,7 @@ export async function readInbox(
       handoff: r.handoff === true,
       ...(r.byOther === true ? { byOther: true } : {}),
       ...(r.threadId ? { threadId: r.threadId, question: r.question ?? '' } : {}),
+      ...(r.type === 'task_ended' ? { ended: taskEndOf(r.excerpt) ?? undefined } : {}),
     }
   })
   return { items, more, unacked, handoffs }

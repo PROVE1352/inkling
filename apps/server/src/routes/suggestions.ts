@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { acceptSuggestionSchema, CLAIM_TTL_DEFAULT_S, CLAIM_TTL_MAX_S, SUGGESTION_STATUS_FILTERS } from '@inkling/shared'
+import { acceptSuggestionSchema, CLAIM_TTL_DEFAULT_S, CLAIM_TTL_MAX_S, SUGGESTION_STATUS_FILTERS, taskOutcomeSchema } from '@inkling/shared'
 import type { PageSuggestionsDTO } from '@inkling/shared'
 import { currentAgent } from '../agentAccess'
 import { assertNotDemoted } from '../agentTaint'
@@ -14,6 +14,8 @@ import { requestLocale } from '../i18n'
 import { claimSection, pageClaims, releaseSection, sectionForClaim } from '../leases'
 import { findVisiblePage } from '../pageDto'
 import { claimRow, releaseRow, rowClaims } from '../rowClaims'
+import { rowEnded, sectionEnded } from '../taskEnds'
+import { outboxCommitted } from '../outbox'
 import { assertMayClaim, sayWhatCanStart } from '../taskOrder'
 import { isManagerRole } from '../workspaceAdmin'
 import {
@@ -38,7 +40,7 @@ import {
  *   POST   /suggestions/:id/reject                   people only, edit access
  *   POST   /suggestions/:id/withdraw                 the author (agents too)
  *   POST   /pages/:id/claims {section, ttlSeconds}   claim a section for this connection
- *   DELETE /pages/:id/claims?section=                release it
+ *   DELETE /pages/:id/claims?section=&outcome=       release it, and say how it went (docs/adr/3220-*)
  *
  * Suggestions are created by POST /pages/:id/section (suggest=true, or under an "agents: suggestions
  * only" lock) and POST /pages/:id/content (under that lock). Reading needs what reading the page
@@ -54,7 +56,7 @@ const claimSchema = z
     ttlSeconds: z.number().int().min(30).max(CLAIM_TTL_MAX_S).optional(),
   })
   .strict()
-const releaseQuery = z.object({ section: z.string().trim().min(1).max(500).optional() })
+const releaseQuery = z.object({ section: z.string().trim().min(1).max(500).optional(), outcome: taskOutcomeSchema.optional() })
 
 /** Whether the page is a row of a database the caller sees. */
 async function isRow(page: { parentId: string | null }, userId: string): Promise<boolean> {
@@ -154,14 +156,22 @@ export async function registerSuggestionRoutes(app: FastifyInstance): Promise<vo
   app.delete('/pages/:id/claims', { preHandler: requireUser }, async (req) => {
     const user = getUser(req)
     const { page, role } = await guardPageRole(idParam(req.params), user.id)
-    const { section } = releaseQuery.parse(req.query)
-    if (section === undefined) return { released: await releaseRow(user, page.id, isManagerRole(role)) }
+    const { section, outcome } = releaseQuery.parse(req.query)
+    let queued = false
+    const answer = (released: boolean) => {
+      if (queued) outboxCommitted(['notify'])
+      return { released }
+    }
+    if (section === undefined) {
+      return answer(await releaseRow(user, page.id, isManagerRole(role), outcome && (async (tx) => void (queued = await rowEnded(tx, user, page.id, outcome)))))
+    }
+    const give = (anchor: string) => releaseSection(user, page.id, anchor, outcome && (async (tx) => void (queued = await sectionEnded(tx, user, page.id, anchor, outcome))))
     // Release by the anchor or heading as given, else by the section it resolves to now.
-    let released = await releaseSection(user, page.id, section)
+    let released = await give(section)
     if (!released) {
       const s = await sectionForClaim(page.id, section).catch(() => null)
-      if (s) released = await releaseSection(user, page.id, s.anchor)
+      if (s) released = await give(s.anchor)
     }
-    return { released }
+    return answer(released)
   })
 }

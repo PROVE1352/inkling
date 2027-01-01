@@ -83,6 +83,12 @@ export async function demotionFor(key: string, workspaceId: string, exec: Exec =
   return { until: new Date(new Date(r.at).getTime() + TAINT_WINDOW_MS), workspaceId }
 }
 
+/** Whether `key` read flagged text in the window, as it counts in this workspace, also where that does not make it suggest-only. */
+export async function readFlagged(key: string, workspaceId: string): Promise<boolean> {
+  const rows = (await db.execute(sql`SELECT 1 AS yes FROM connection_taints t WHERE t.connection = ${key} AND ${countsSql(key, workspaceId)} AND t.tainted_at > now() - ${WINDOW} LIMIT 1`)) as unknown as unknown[]
+  return rows.length > 0
+}
+
 /** The current request's connection, suggest-only in `workspaceId`? (null outside bearer/agent requests). Memoised per request. */
 export async function demotionIn(workspaceId: string, exec: Exec = db): Promise<Demotion | null> {
   const key = currentConnectionKey()

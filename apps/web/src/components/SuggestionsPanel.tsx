@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import type { SuggestionDTO, SuggestionHunkDTO, SuggestionMergeDTO } from '@inkling/shared'
 import { ApiError } from '../api'
 import { useT } from '../i18n'
@@ -45,6 +46,23 @@ export function SuggestionsNotice({ pageId }: { pageId: string }) {
     window.addEventListener(OPEN_SUGGESTIONS_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_SUGGESTIONS_EVENT, onOpen)
   }, [])
+
+  // `?suggestions=1` (the workspace home): the box opens by itself, once, when there is something to decide on
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('suggestions') === '1'
+  const loaded = q.data
+  useEffect(() => {
+    if (!asked || !loaded) return
+    if (loaded.suggestions.length) setOpen(true)
+    setParams(
+      (now) => {
+        const next = new URLSearchParams(now)
+        next.delete('suggestions')
+        return next
+      },
+      { replace: true },
+    )
+  }, [asked, loaded, setParams])
 
   const list = q.data?.suggestions ?? []
   if (!list.length && !open) return null

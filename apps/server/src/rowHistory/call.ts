@@ -22,6 +22,8 @@ export interface RowCall {
   agent?: string | null
   /** The task the label names, when this connection made it: `<workspace id>/<page id>` (agentRun.ts, runIn). */
   run?: string | null
+  /** `as` of the tool call, as the caller wrote it. */
+  as?: string
 }
 
 /** Longest label kept, in characters. */
@@ -47,6 +49,9 @@ export function currentWorker(): { agent?: string; run?: string } {
   const c = calls.getStore()
   return c?.agent ? { agent: c.agent, ...(c.run ? { run: c.run } : {}) } : {}
 }
+
+/** What the running tool call was given as `as`. */
+export const currentAs = (): string | undefined => calls.getStore()?.as
 
 /** The task's page id for something written in this workspace. A task of another workspace stands for nothing here. */
 export function runIn(run: string | null | undefined, workspaceId: string): string | null {

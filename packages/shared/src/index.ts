@@ -9,6 +9,7 @@ import { formSettingsSchema } from './forms'
 import { mentionConnectionsSchema } from './teamAgents'
 import { QUESTION_OPTIONS_MAX, questionOptionsSchema } from './questions'
 import type { QuestionDTO } from './questions'
+import type { TaskEndDTO } from './taskEnds'
 import { filterOpSchema, uniqueIdConfigSchema, viewFilterSchema, votesConfigSchema } from './collectionFields'
 import type { WorkspaceListingDTO } from './workspaceListing'
 import type { PageAiMark } from './aiAccess'
@@ -1063,6 +1064,8 @@ export type NotificationType =
   | 'agent_question'
   /** The answer to such a question: for the connection that asked; yours when that connection is gone (docs/adr/3073-*). */
   | 'question_answer'
+  /** A task you put there was given back or closed by somebody's agent, or one next to a task of your agent (docs/adr/3220-*). `ended` says how. */
+  | 'task_ended'
 export interface NotificationDTO {
   id: string
   type: NotificationType
@@ -1082,6 +1085,8 @@ export interface NotificationDTO {
   excerpt?: string | null
   /** Section anchor or block id inside the page. Additive. */
   anchor?: string | null
+  /** task_ended only: how it ended, and why I am told (docs/adr/3220-*). Additive. */
+  ended?: TaskEndDTO
   /** Listed without a badge or mail (agent-written mentions, level "nothing"). Additive. */
   quiet?: boolean
   /** Handed to one of my agent connections; I see a copy (docs/adr/1863-*). Client or token name. Additive. */
@@ -1388,6 +1393,10 @@ export * from './slack'
 export * from './teamAgents'
 export * from './agentBoard'
 export * from './taskFlow'
+export * from './taskEnds'
+export * from './agentRules'
+// The first screen of a workspace (docs/adr/3233-*)
+export * from './home'
 // Suggest-only connections after flagged content (docs/adr/2040-*)
 export * from './taint'
 // What AI connections may do on a page (docs/adr/2760-*)

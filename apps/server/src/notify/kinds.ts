@@ -28,6 +28,7 @@ export type NotifyKind =
   | 'later_reminder'
   | 'agent_question'
   | 'question_answer'
+  | 'task_ended'
 
 export interface KindSpec {
   /** Higher wins when one person qualifies for several kinds from one event. */
@@ -52,6 +53,8 @@ export const KINDS: Record<NotifyKind, KindSpec> = {
   comment_mention: { priority: 80, instantMail: true, bypassMute: false, inbox: 'mention', quietWhenAgent: true },
   doc_mention: { priority: 75, instantMail: true, bypassMute: false, inbox: 'mention', quietWhenAgent: true },
   task_assigned: { priority: 70, instantMail: true, bypassMute: false, inbox: 'assigned', quietWhenAgent: false },
+  // for a connection, or in the bell of who put the task there (docs/adr/3220-*); the inboxes of that person's agents leave it out
+  task_ended: { priority: 68, instantMail: false, bypassMute: false, inbox: 'assigned', quietWhenAgent: false },
   page_owner: { priority: 65, instantMail: true, bypassMute: false, inbox: 'assigned', quietWhenAgent: false },
   comment_reply: { priority: 60, instantMail: true, bypassMute: false, inbox: 'reply', quietWhenAgent: false },
   comment: { priority: 40, instantMail: false, bypassMute: false, inbox: 'comment', quietWhenAgent: false },

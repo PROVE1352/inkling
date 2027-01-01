@@ -67,7 +67,7 @@ interface LineRow extends Line {
  * Not a line that changed only links the reader does not see: such a row is not in the list, and counted it would tell of them.
  * Asked in the statement because the count is over rows that are not read.
  */
-function tellsSomething(userId: string) {
+export function tellsSomething(userId: string) {
   const list = (side: 0 | 1) => sql`CASE WHEN jsonb_typeof(e.value->${sql.raw(String(side))}) = 'array' THEN e.value->${sql.raw(String(side))} ELSE '[]' END`
   return sql`(h.kind <> 'cells' OR h.cells IS NULL OR EXISTS (
     SELECT 1 FROM jsonb_each(h.cells) e WHERE e.key NOT LIKE 'agent:%' AND (e.value->>2 IS DISTINCT FROM 'relation' OR e.value->>3 IS NOT NULL OR EXISTS (

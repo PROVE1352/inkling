@@ -15,7 +15,7 @@ workers could both claim one section and both got it, and the history knew the a
   on either side the connection is one, as before.
 - The part before the slash counts as the run when it is the ID of a task that **this connection made** (a row without a parent item, in a database
   with an ID property), and only on what is written in the workspace of that task. The server looks it up; `run_id` keeps the row. Two such tasks with the same ID in different databases
-  name neither.
+  name neither; the first 8 characters of the row's id (`as="1a2b3c4d/2"`) name one of them. A rule proposed on a page of instructions takes only that id (docs/adr/3225-*).
 - Shown as `Ann via Claude Code · TASK-12 · "2"`: person and app come from the server and stand first; what the caller says about
   itself is in quotation marks. A task that is not this connection's stays inside them.
 - **No right hangs on a name.** Access, call limits, suggest-only after flagged content, claim limits and who may undo look at the connection. A name

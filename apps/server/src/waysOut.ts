@@ -164,7 +164,7 @@ export const NO_PAGES: [string, string[]][] = [
   ]],
   ['groups of workspaces', ['PATCH /me/workspace-groups/:id', 'DELETE /me/workspace-groups/:id', 'POST /me/workspace-groups/:id/archive', 'PUT /me/workspace-groups/order']],
   ['owners and admins, who see every shared page', [
-    'POST /ai-access-requests/:id/decide', 'POST /workspaces/:id/shared/unpublish', 'POST /workspaces/:id/webhooks', 'PATCH /webhooks/:id', 'DELETE /webhooks/:id', 'POST /webhooks/:id/deliveries/:deliveryId/resend', 'POST /webhooks/:id/secret',
+    'POST /ai-access-requests/:id/decide', 'POST /workspaces/:id/agent-rules', 'PATCH /agent-rules/:id', 'POST /workspaces/:id/shared/unpublish', 'POST /workspaces/:id/webhooks', 'PATCH /webhooks/:id', 'DELETE /webhooks/:id', 'POST /webhooks/:id/deliveries/:deliveryId/resend', 'POST /webhooks/:id/secret',
     'POST /webhooks/:id/test', 'PUT /workspaces/:id/slack', 'DELETE /workspaces/:id/slack', 'DELETE /workspaces/:id/slack/links/:userId', 'POST /workspaces/:id/slack/test', 'PUT /workspaces/:id/settings/agent-default-parent',
     'POST /workspaces/:id/roles', 'PATCH /roles/:id', 'DELETE /roles/:id', 'PUT /workspaces/:id/members/:userId/roles', 'POST /workspaces/:id/guests/remove', 'DELETE /workspaces/:id/permanent', 'POST /workspaces/:id/restore',
     'POST /workspaces/:id/transfer', 'POST /workspaces/:id/invite/regenerate',

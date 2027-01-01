@@ -1,6 +1,7 @@
 import { authorOfSection } from './context/attribution'
 import { INTRO_ANCHOR, PATH_SEP, sectionVersion } from './context/chunker'
 import { BoundedLru } from './lru'
+import type { TellRule } from './tellIf'
 
 /**
  * What each connection was given of a page or row, as hashes (docs/adr/3161-*). When it names the page as a source, basis.ts compares them
@@ -54,7 +55,14 @@ interface Marks {
   rows?: { all: ReadonlyMap<string, string> | null; at: number; nth: number; part?: boolean }
   /** By worker and place: how it stood when the worker was told of a change there (docs/adr/3180-*). No news any more, and unread still. */
   told?: Map<string, Told>
+  /** By worker: which later changes of the row it wants to hear of, said with the read `nth` (docs/adr/3224-*). */
+  tellIf?: Map<string, Waits>
   bytes: number
+}
+/** `base`: what the worker knows of the property, and since when. */
+export interface Waits {
+  nth: number
+  rules: Map<string, TellRule & { base: unknown; at: number }>
 }
 /** A person's connection; '' = a browser, of which nothing is kept. */
 export interface Reader {
@@ -69,6 +77,8 @@ const MAX_BYTES = 32 * 1024 * 1024
 export const marksLimit = { pageBytes: MAX_BYTES / 4 }
 /** Places one connection was told of in one page. */
 const MAX_TOLD = 200
+/** Workers of one connection with a condition on one row. */
+const MAX_WAITING = 50
 /** Called with the connections of a page that had to go for the memory (changeRing.ts): what they read there is not known any more. */
 export const marksGone: { of?: (conns: Iterable<string>) => void } = {}
 const bytesOf = (all: ReadonlyMap<string, Marks>) => [...all.values()].reduce((n, m) => n + m.bytes, 0)
@@ -91,6 +101,7 @@ function change(user: Reader, pageId: string, f: (m: Marks) => void): void {
 
 function weigh(m: Marks): void {
   m.bytes = 300 + (m.rows?.all?.size ?? 0) * 160 + (m.told?.size ?? 0) * 200 + (m.cells?.only?.size ?? 0) * 60
+  for (const w of m.tellIf?.values() ?? []) m.bytes += 100 + w.rules.size * 160
   for (const [id, k] of m.text) m.bytes += 200 + id.length + k.anchor.length + (k.given?.path?.length ?? 0) + (k.own?.now?.path?.length ?? 0)
 }
 
@@ -147,6 +158,8 @@ export function markWhole(user: Reader, pageId: string, sections: readonly Stand
       untold(m, null)
       m.blurred = false
       m.version = version
+      // the page of a row, read without a condition
+      delete m.tellIf
     }
   })
 }
@@ -197,6 +210,23 @@ export function markTable(user: Reader, collectionId: string, all: ReadonlyMap<s
   change(user, collectionId, (m) => {
     if (!part || !m.rows) m.rows = { all, at, nth: ++count, ...(part ? { part } : {}) }
   })
+}
+
+/** Said with a read of the row, after it was noted. Empty: a read without a condition, which ends those of every worker: the next change is told. */
+export function markTellIf(user: Reader, rowId: string, agent: string | null, rules: readonly (TellRule & { base: unknown })[], at: number): void {
+  if (!rules.length && !marksOf(user, rowId)?.tellIf) return
+  change(user, rowId, (m) => {
+    if (!rules.length) return void delete m.tellIf
+    m.tellIf ??= new Map()
+    m.tellIf.delete(agent ?? '')
+    m.tellIf.set(agent ?? '', { nth: ++count, rules: new Map(rules.map((r) => [r.field, { ...r, at }])) })
+    for (const k of m.tellIf.keys()) if (m.tellIf.size > MAX_WAITING) m.tellIf.delete(k)
+  })
+}
+/** Null: none, or the row was given since without one (`after`, givenCells). */
+export function tellIfOf(user: Reader, rowId: string, agent: string | null, after: number): Waits | null {
+  const w = marksOf(user, rowId)?.tellIf?.get(agent ?? '')
+  return w && w.nth > after ? w : null
 }
 
 /** What was given could not be noted: it counts as changed until it is read again. */

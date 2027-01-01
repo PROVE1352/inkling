@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="#try-it-on-your-computer">Try it</a> ·
+  <a href="https://demo.inkling.kro.kr/">Demo</a> ·
+  <a href="#try-it-on-your-computer">Install</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
   <a href="docs/MCP.md">Connect your AI</a> ·
   <a href="README.ko.md">한국어</a>
@@ -45,6 +46,8 @@ without an agent it is a regular notes app.
 Inkling is MIT licensed and maintained by one developer. There is no paid edition and no hosted service.
 
 ## Try it on your computer
+
+You can look around the [demo](https://demo.inkling.kro.kr/) before you install anything. It needs no sign-up, and a trial account is deleted after 30 days.
 
 All you need is [Docker](https://docs.docker.com/get-docker/) (Compose 2.24 or newer). On macOS and Linux, run:
 

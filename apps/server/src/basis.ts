@@ -6,7 +6,7 @@ import type { BasisSourceDTO, CollectionField, RowCells } from '@inkling/shared'
 import { isAutoFieldType, ROW_TITLE_CELL } from '@inkling/shared'
 import { agentAllowedSql } from './agentAccess'
 import type { AuthUser } from './auth'
-import { cellPlace, forgetSections, givenCells, hasPage, hasSection, lastOf, markCells, marksOf, markSection, markTable, markUnsure, markWhole, missedProps, missedSection, missedText, ownProps, PROPS_PLACE, toldOf, toldOtherwise, UNSURE } from './basisMarks'
+import { cellPlace, forgetSections, givenCells, hasPage, hasSection, lastOf, markCells, marksOf, markSection, markTable, markTellIf, markUnsure, markWhole, missedProps, missedSection, missedText, ownProps, PROPS_PLACE, toldOf, toldOtherwise, UNSURE } from './basisMarks'
 import type { Miss, Reader, Stands } from './basisMarks'
 import { noteChanges, noteRead } from './changeRing'
 import { flushLiveDocuments } from './collab'
@@ -32,6 +32,8 @@ import { catchUp } from './rowHistory/store'
 import { isPrivate, seesLogSql } from './sight'
 import { twoFactorBlockedSql } from './twoFactorPolicy'
 import { liveWorkspace } from './workspaceLive'
+import { baseOf } from './tellIf'
+import type { TellRule } from './tellIf'
 
 /**
  * What a row or a section was written from (docs/adr/3160-* .. 3162-*). An agent names the pages it read (`from`), the server
@@ -339,12 +341,14 @@ export interface Given {
   gone?: { pageId: string; anchors: readonly string[] }
   /** Rows, by their cells. `only`: ids of the properties that were shown in full, where some were left out or cut. */
   rows?: readonly { id: string; version: string; only?: readonly string[] }[]
+  /** Which later changes of these rows are told (docs/adr/3224-*). */
+  tellIf?: readonly TellRule[]
   /** Cut, or a selection: an earlier read in full is not brought up to date by it. */
   part?: boolean
 }
 
 /** Keeps what a connection was given now. What cannot be told for certain counts as changed until it is read again. */
-export async function noteAgentRead(user: Pick<AuthUser, 'id' | 'via' | 'grantId' | 'tokenId'>, { whole = [], versions, known, before, sections = [], gone, rows = [], part }: Given): Promise<void> {
+export async function noteAgentRead(user: Pick<AuthUser, 'id' | 'via' | 'grantId' | 'tokenId'>, { whole = [], versions, known, before, sections = [], gone, rows = [], part, tellIf = [] }: Given): Promise<void> {
   const who = readerOf(user)
   if (gone?.anchors.length) forgetSections(who, gone.pageId, gone.anchors)
   if (!who.conn || !(whole.length || sections.length || rows.length)) return
@@ -380,7 +384,12 @@ export async function noteAgentRead(user: Pick<AuthUser, 'id' | 'via' | 'grantId
       const given = new Map(rows.map((r) => [r.id, r]))
       const found = await cellsNow(sql`id = ANY(${uuids(given.keys())})`)
       noteRead(who.conn, found.map((r) => r.workspaceId), at)
-      for (const r of found) markCells(who, r.id, r.parentId, r.version === given.get(r.id)!.version ? cellsHash(r.props, r.fields) : UNSURE, at, given.get(r.id)!.only)
+      for (const r of found) {
+        const same = r.version === given.get(r.id)!.version
+        markCells(who, r.id, r.parentId, same ? cellsHash(r.props, r.fields) : UNSURE, at, given.get(r.id)!.only)
+        // changed while it was read: what the answer said is not known here, so every change is told
+        markTellIf(who, r.id, worker(), same ? tellIf.map((t) => ({ ...t, base: baseOf(t, r.props?.[t.field], cellState(t.field, r.props)) })) : [], at)
+      }
     }
   } catch (err) {
     console.error('[inkling] what an agent read is not noted', err)

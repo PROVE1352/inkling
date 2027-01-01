@@ -46,27 +46,29 @@ export function Screen({
   back,
   actions,
   width = 'md',
+  over = false,
   spread,
   children,
 }: {
   title: ReactNode
   back?: ReactNode
   actions?: ReactNode
-  /** md: one list; xl: on a very wide window room for two of them */
-  width?: 'md' | 'xl'
+  width?: ScreenWidth
+  /** The name and the actions stand over the column on a phone too: a long name has no room beside them in the bar. */
+  over?: boolean
   /** A Group with `spread` inside may take the width of the window; everything else stays in the column. */
   spread?: boolean
   children: ReactNode
 }) {
-  const wide = useWide()
+  const head = useWide() || over
   return (
     <div className="nd-ground flex h-full min-h-0 flex-col">
-      {wide ? <ScreenHeader title={null} /> : <ScreenHeader title={title} back={back} actions={actions} />}
+      {head ? <ScreenHeader title={null} /> : <ScreenHeader title={title} back={back} actions={actions} />}
       <ScreenBody width={width} spread={spread}>
-        {wide && title && (
+        {head && title && (
           <div className="flex min-h-9 items-center gap-2">
             {back}
-            <h1 className="flex min-w-0 flex-1 items-center gap-2 text-2xl font-semibold text-ink" data-testid="screen-title">
+            <h1 className={`flex min-w-0 flex-1 items-center gap-2 font-semibold text-ink ${over ? 'text-lg sm:text-2xl' : 'text-2xl'}`} data-testid="screen-title">
               {typeof title === 'string' ? <span className="truncate">{title}</span> : title}
             </h1>
             {actions}
@@ -78,12 +80,19 @@ export function Screen({
   )
 }
 
+/** md: one list; lg: several things side by side; xl: on a very wide window room for two lists */
+type ScreenWidth = 'md' | 'lg' | 'xl'
+const WIDTH: Record<ScreenWidth, string> = {
+  md: 'max-w-3xl min-[1700px]:max-w-4xl',
+  lg: 'max-w-[63rem]',
+  xl: 'max-w-3xl min-[1700px]:max-w-[96rem]',
+}
+
 /** The scrolling column under the bar, for a screen that builds its own frame. */
-export function ScreenBody({ width = 'md', spread = false, children, ref }: { width?: 'md' | 'xl'; spread?: boolean; children: ReactNode; ref?: Ref<HTMLDivElement> }) {
-  const room = width === 'xl' ? 'min-[1700px]:max-w-[96rem]' : 'min-[1700px]:max-w-4xl'
+export function ScreenBody({ width = 'md', spread = false, children, ref }: { width?: ScreenWidth; spread?: boolean; children: ReactNode; ref?: Ref<HTMLDivElement> }) {
   return (
     <div ref={ref} className="nd-under-bar min-h-0 flex-1 overflow-y-auto">
-      <div className={`nd-enter mx-auto flex w-full ${spread ? 'nd-spread' : `max-w-3xl ${room}`} flex-col gap-5 px-3 pb-16 pt-2 sm:px-6 sm:pt-6`} data-width={width}>
+      <div className={`nd-enter mx-auto flex w-full ${spread ? 'nd-spread' : WIDTH[width]} flex-col gap-5 px-3 pb-16 pt-2 sm:px-6 sm:pt-6`} data-width={width}>
         {children}
       </div>
     </div>

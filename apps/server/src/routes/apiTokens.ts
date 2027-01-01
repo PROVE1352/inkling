@@ -16,6 +16,7 @@ import {
   revokeAllApiTokens,
 } from '../apiTokens'
 import { rangeToColumns, validateRange } from '../tokenRange'
+import { endClaimsOfGone } from '../rowClaims'
 import { handBackConnections } from '../teamAgents'
 import { suggestOnlyStates } from '../agentTaint'
 import { forgetOwners } from '../rateLimitKey'
@@ -96,6 +97,7 @@ export async function registerApiTokenRoutes(app: FastifyInstance): Promise<void
     // what was handed to this token falls to its person (docs/adr/1863-*)
     forgetOwners(deleted.map((d) => `token:${d.id}`))
     await handBackConnections(deleted.map((d) => `token:${d.id}`))
+    await endClaimsOfGone(deleted.map((d) => `token:${d.id}`))
     return reply.code(204).send()
   })
 
@@ -118,6 +120,7 @@ export async function registerApiTokenRoutes(app: FastifyInstance): Promise<void
     if (deleted.length === 0) throw notFound()
     forgetOwners(deleted.map((d) => `token:${d.id}`))
     await handBackConnections(deleted.map((d) => `token:${d.id}`))
+    await endClaimsOfGone(deleted.map((d) => `token:${d.id}`))
     return reply.code(204).send()
   })
 }

@@ -491,6 +491,12 @@ export async function loadOnboarding(
   return toDTO(user, state)
 }
 
+/** A trial account (docs/adr/2555-*): somebody who pressed one button to look at the app. The intro would stand in front of it. */
+async function isTrialAccount(userId: string): Promise<boolean> {
+  const rows = (await db.execute(sql`SELECT trial FROM users WHERE id = ${userId}`)) as unknown as { trial: boolean }[]
+  return rows[0]?.trial === true
+}
+
 async function toDTO(user: { id: string; isAdmin: boolean }, state0: OnboardingState): Promise<OnboardingDTO> {
   let state = state0
   if (!state.agentAt && (await agentUsedBefore(user.id))) {
@@ -518,12 +524,13 @@ async function toDTO(user: { id: string; isAdmin: boolean }, state0: OnboardingS
   }
   const dtoItems = items.map((id) => ({ id, done: !!state.done?.[id] }))
   const complete = dtoItems.every((i) => i.done || ONBOARDING_OPTIONAL_ITEMS.includes(i.id))
+  // New accounts always, trial accounts only when they ask for it; accounts from before the feature only
+  // while the operator asks for it (ONBOARDING_EXISTING_USERS=once). Either way once: introSeenAt is kept for good.
+  const introDue = !state.introSeenAt && (!(state.legacy || state.off) || existingUsersOnce())
   return {
     enabled: true,
     audience,
-    // New accounts always; accounts from before the feature only while the operator asks for it
-    // (ONBOARDING_EXISTING_USERS=once). Either way once: introSeenAt is kept for good.
-    intro: !state.introSeenAt && (!(state.legacy || state.off) || existingUsersOnce()),
+    intro: introDue && !(await isTrialAccount(user.id)),
     checklist: {
       show: !dismissed && (!complete || !!state.reopened),
       // folded by default in the sidebar (the empty workspace screen always shows it whole)

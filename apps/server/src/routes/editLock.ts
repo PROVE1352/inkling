@@ -27,6 +27,7 @@ import {
   setInstruction,
   toInstructionDTO,
 } from '../agentInstructions'
+import { noteRulesGiven, rulesFor } from '../agentRules'
 
 /**
  * Edit lock and agent instruction routes (docs/adr/0970-*, 0975-*).
@@ -264,7 +265,9 @@ export async function registerEditLockRoutes(app: FastifyInstance): Promise<void
       if (!p || p.workspaceId !== id) throw notFound()
       forPage = { id: p.id, workspaceId: p.workspaceId }
     }
-    return instructionBundle(id, forPage)
+    const rules = await rulesFor(id, user.id, forPage?.id ?? null)
+    await noteRulesGiven(user, rules)
+    return instructionBundle(id, forPage, rules)
   })
 
   app.get('/pages/:id/suspicious', { preHandler: requireUser }, async (req) => {

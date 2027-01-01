@@ -380,6 +380,111 @@ describe('[db] what changed since a connection read it', { skip: !HAS_DB }, asyn
     })
   })
 
+  describe('what it asked to be told of a row (docs/adr/3224-*)', () => {
+    const make = async (props: Record<string, unknown> = {}) => {
+      const title = `Watch ${++n}`
+      const [row] = await addRows([{ title, Amount: 100 }])
+      if (Object.keys(props).length) await setCell(row, props)
+      return { title, row }
+    }
+    const look = (title: string, args: Record<string, unknown> = {}) => cl.say('query_rows', { collectionId: coll, filter: `Title = "${title}"`, fields: ['*'], ...args })
+    const amount = async (row: string, Amount: number | null, u = bob) => setCell(row, { Amount }, u)
+
+    it('a number: not before it has moved that far from what it knows, and small steps add up', async () => {
+      const { title, row } = await make()
+      assert.match(await look(title, { tellIf: 'Amount 10%' }), /^tellIf is set for these rows, until you read them again\./m)
+      for (const v of [104, 109]) {
+        await amount(row, v)
+        assert.equal(await cl.news(), '', `${v}`)
+      }
+      await setCell(row, { Note: 'not asked for' })
+      assert.equal(await cl.news(), '')
+      await amount(row, 112)
+      assert.match(await cl.news(), new RegExp(`row "${title}" \\(${row.slice(0, 8)}\\) by "Bob", [^\\n]*: Amount 100 → 112\\n`))
+      // from here on 112 is what it knows
+      await amount(row, 120)
+      assert.equal(await cl.news(), '')
+      await amount(row, 100)
+      assert.match(await cl.news(), /Amount/)
+      // its own edit as well
+      await cl.say('update_row', { rowId: row, baseVersion: await version(row), properties: { Amount: 200 } })
+      await amount(row, 210)
+      assert.equal(await cl.news(), '')
+      await amount(row, 100)
+      assert.match(await cl.news(), /Amount/)
+    })
+
+    it('an amount, and a choice that is another one', async () => {
+      const { title, row } = await make({ State: null })
+      await look(title, { tellIf: 'Amount 50; State' })
+      await amount(row, 149)
+      assert.equal(await cl.news(), '')
+      await setCell(row, { State: (await req(ada, 'GET', `/pages/${coll}/collection`)).collection.fields.find((f: { name: string }) => f.name === 'State').options[1].id })
+      const said = await cl.news()
+      assert.match(said, /: State empty → Paid\n/)
+      assert.ok(!said.includes('149'), said)
+      await amount(row, null)
+      assert.match(await cl.news(), /Amount 100 → empty/)
+    })
+
+    it('not understood: said so, and everything is told', async () => {
+      for (const tellIf of ['Amount 10%; Price 5', 'State 10%', 'whenever it matters']) {
+        const { title, row } = await make()
+        assert.match(await look(title, { tellIf }), /^tellIf was not understood, so you are told of every change\./m)
+        await amount(row, 101)
+        assert.match(await cl.news(), /Amount 100 → 101/, tellIf)
+      }
+    })
+
+    it('read again without it: everything is told, whichever way it is read', async () => {
+      for (const again of [(t: string) => look(t), (t: string) => look(t, { fields: ['Amount'] }), (_t: string, row: string) => cl.say('read_page', { pageId: row }), () => cl.say('read_page', { pageId: coll })]) {
+        const { title, row } = await make()
+        await look(title, { tellIf: 'Amount 10%' })
+        await again(title, row)
+        await amount(row, 101)
+        assert.match(await cl.news(), /Amount 100 → 101/, String(again))
+      }
+    })
+
+    it('rows of another answer, another worker and another connection hear as ever', async () => {
+      const [a, b] = [await make(), await make()]
+      const other = await agent(ada, 'Codex')
+      await other.say('query_rows', { collectionId: coll, filter: `Title = "${a.title}"`, fields: ['*'] })
+      await look(b.title)
+      await look(a.title, { tellIf: 'Amount 10%' })
+      await amount(a.row, 101)
+      await amount(b.row, 101)
+      const said = await cl.news()
+      assert.ok(said.includes(b.title) && !said.includes(a.title), said)
+      assert.ok((await other.news()).includes(a.title))
+      const scratch = await doc('## S\n\nx')
+      assert.ok((await cl.say('patch_section', { pageId: scratch, section: 's', markdown: 'more', mode: 'append', as: 'T-9/2' })).includes(a.title))
+    })
+
+    it('of a property that was not shown: that it changed, not what it says', async () => {
+      const { title, row } = await make({ Note: 'door code 4711' })
+      await look(title, { fields: ['Amount'], tellIf: 'Note' })
+      await amount(row, 900)
+      assert.equal(await cl.news(), '')
+      await setCell(row, { Note: 'door code 4712' })
+      const said = await cl.news()
+      assert.match(said, /: Note changed\n/)
+      assert.ok(!said.includes('471'), said)
+    })
+
+    it('a row it may not open any more: not a word', async () => {
+      const { title, row } = await make()
+      await look(title, { tellIf: 'Amount 10%' })
+      await amount(row, 500)
+      await req(ada, 'PUT', `/pages/${coll}/ai-access`, { level: 'none' })
+      try {
+        assert.equal(await cl.news(), '')
+      } finally {
+        await req(ada, 'PUT', `/pages/${coll}/ai-access`, { level: null }).catch(() => req(ada, 'DELETE', `/pages/${coll}/ai-access`))
+      }
+    })
+  })
+
   describe('a row of which only some properties were shown', () => {
     const SECRET = 'door code 4711'
     const make = async (note = SECRET) => {
@@ -843,6 +948,18 @@ describe('[db] what changed since a connection read it', { skip: !HAS_DB }, asyn
       assert.equal(second.isError, false, second.list.join('\n'))
       assert.equal(await status(row), 'done')
       assert.doesNotMatch(second.list.join('\n'), /Others changed/)
+    })
+
+    it('a change it asked not to hear of holds the task all the same', async () => {
+      const row = await task('Pay the movers')
+      const [price] = await addRows([{ title: `Price ${++n}`, Amount: 100 }])
+      await cl.say('query_rows', { collectionId: coll, filter: `Title = "Price ${n}"`, fields: ['*'], tellIf: 'Amount 10%' })
+      await setCell(price, { Amount: 101 })
+      assert.equal(await cl.news(), '')
+      const first = await close(row, { from: [price] })
+      assert.equal(first.isError, true)
+      assert.match(first.list.join('\n'), /Amount 100 → 101/)
+      assert.equal((await close(row, { from: [price] })).isError, false)
     })
 
     it('told before at the end of an answer and not read since: still held, once', async () => {

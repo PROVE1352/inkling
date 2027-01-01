@@ -5,7 +5,7 @@ import { ROW_TITLE_CELL } from '@inkling/shared'
 import { db } from '../db/index'
 import { collections, pages } from '../db/schema'
 import { visibleTo } from '../pageDto'
-import { sameCell } from './record'
+import { isChangeSql, sameCell } from './record'
 
 /** What reading (read.ts) and undoing (undo.ts) the row history share: the visibility rule and one row's net change. */
 
@@ -28,7 +28,7 @@ export interface Line {
  * each line (1.2 s for 5,000 lines of 500 rows, 40 ms this way).
  */
 export function readableLines(collectionId: string, userId: string): SQL {
-  return sql`h.collection_id = ${collectionId}::uuid AND ${pages.parentId} IS NOT DISTINCT FROM ${collectionId}::uuid
+  return sql`${isChangeSql} AND h.collection_id = ${collectionId}::uuid AND ${pages.parentId} IS NOT DISTINCT FROM ${collectionId}::uuid
     AND (h.owner_id IS NULL OR h.owner_id = ${userId}::uuid) AND ${visibleTo(userId)}`
 }
 

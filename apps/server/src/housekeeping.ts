@@ -1,5 +1,6 @@
 import { unlink } from 'node:fs/promises'
 import { sweepExpiredLeases } from './leases'
+import { endClaimsOfGone } from './rowClaims'
 import { handBackConnections } from './teamAgents'
 import path from 'node:path'
 import { and, eq, lt, or, sql } from 'drizzle-orm'
@@ -20,6 +21,7 @@ import { purgeStaleSuggestionBases } from './suggestionMerge'
 import { scanReviewDigests, scoreAllWorkspaces } from './review'
 import { flushReads, purgeOldReads } from './pageReads'
 import { runNotificationHousekeeping } from './notify/digest'
+import { foldRuleLoads } from './agentRules'
 import { pruneTaints } from './agentTaint'
 import { pruneQuestions } from './questions'
 
@@ -151,12 +153,15 @@ export async function runHousekeeping(log: (msg: string) => void): Promise<void>
     // Hand-offs to connections that are gone (expired, refresh reuse, blocked, person left) fall to
     // the person (docs/adr/1863-*); the revoke routes do it at once for their connection.
     await handBackConnections(null)
+    await endClaimsOfGone(null)
     // Stored suggestion bases whose suggestion was decided or deleted (docs/adr/1621-*)
     await purgeStaleSuggestionBases()
     // Suggest-only records older than 30 days (docs/adr/2040-*): long past the window
     await pruneTaints()
     // Questions of agents whose thread was deleted (docs/adr/3071-*)
     await pruneQuestions()
+    // On which days a rule was given to which connection: past a month only how often (docs/adr/3226-*)
+    await foldRuleLoads()
     if (s.length || n.length || t || w || o || a || c || rh || e) {
       log(
         `[inkling] cleanup: deleted ${s.length} expired sessions, ${n.length} old read notifications, ${t} trash pages past their workspace's retention, ${w} workspaces deleted more than ${workspaceRestoreDays()} days ago, ${o} expired OAuth items and API tokens, ${a} expired reset/verification tokens, ${c} change feed rows older than ${env.changeFeedRetentionDays} days, ${rh} row history lines past their limits, ${e} audit events past retention`,

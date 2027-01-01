@@ -179,6 +179,9 @@ describe('[db] trial accounts', { skip: !HAS_DB }, async () => {
     const me = (await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: first.cookie } })).json() as { user: Record<string, unknown> }
     assert.ok((me.user.trial as { expiresAt: string }).expiresAt)
     assert.ok(!('expiresAt' in me.user))
+    // nothing stands in front of the sample page: the intro does not open by itself, the list that offers it is there
+    const on = (await app.inject({ method: 'GET', url: '/api/me/onboarding', headers: { cookie: first.cookie } })).json() as { intro: boolean; checklist: { show: boolean } }
+    assert.deepEqual([on.intro, on.checklist.show], [false, true])
     // an ordinary account's /auth/me has no `trial`
     const am = (await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: admin.cookie } })).json() as { user: Record<string, unknown> }
     assert.ok(!('trial' in am.user))

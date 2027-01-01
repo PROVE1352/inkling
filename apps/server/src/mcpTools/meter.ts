@@ -23,8 +23,9 @@ export function meterTools(server: McpServer, ctx: ToolCtx): void {
     const handler = cb as (...a: unknown[]) => Promise<CallToolResult>
     // one tool call = one undoable call in the row history, whatever routes it uses (docs/adr/2821-*)
     const asCall = async (...args: unknown[]) => {
-      const worker = await resolveWorker((args[0] as { as?: unknown } | undefined)?.as, ctx.user, connectionKey(ctx.user) || null)
-      return runAsRowCall({ source: 'mcp', ...worker }, async () => withChanges(ctx, name, await handler(...args)))
+      const as = (args[0] as { as?: unknown } | undefined)?.as
+      const worker = await resolveWorker(as, ctx.user, connectionKey(ctx.user) || null)
+      return runAsRowCall({ source: 'mcp', ...worker, ...(typeof as === 'string' ? { as } : {}) }, async () => withChanges(ctx, name, await handler(...args)))
     }
     return register(name, withWorkerArg(name, config), key ? (...args: unknown[]) => runMetered(key, () => asCall(...args), measure) : asCall)
   }
@@ -33,7 +34,8 @@ export function meterTools(server: McpServer, ctx: ToolCtx): void {
 /** Writing tools that take the name of the worker (docs/adr/3081-*). Told in full once; every byte here is sent with each session. */
 const WORKER_ARG = new Map<unknown, string | null>([
   ['claim_section', 'Your worker name when subagents share this connection, on every write: "TASK-12/2" (your task / worker)'],
-  ...['release_section', 'update_row', 'create_rows', 'patch_section', 'patch_sections', 'update_page', 'create_page', 'restore_version', 'rename_page', 'move_page', 'trash_page'].map((n): [string, null] => [n, null]),
+  ['update_page', 'For a rule: its goal\'s row id, or "no goal"'],
+  ...['release_section', 'update_row', 'create_rows', 'patch_section', 'patch_sections', 'create_page', 'restore_version', 'rename_page', 'move_page', 'trash_page'].map((n): [string, null] => [n, null]),
 ])
 
 function withWorkerArg(name: unknown, config: unknown): unknown {

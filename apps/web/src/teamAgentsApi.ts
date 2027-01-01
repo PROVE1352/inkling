@@ -1,10 +1,12 @@
 import { useEffect } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { agentPropKey, agentRefOfCell } from '@inkling/shared'
-import type { OldSuggestionDTO, SuggestionDTO, SuggestOnlyDTO, TeamAgentsDTO, WorkspaceConnectionDTO } from '@inkling/shared'
+import type { AgentRulesDTO, AgentTimelineDTO, DecideRuleInput, OldSuggestionDTO, SuggestionDTO, SuggestOnlyDTO, TaskOutcome, TeamAgentsDTO, UpdateRuleInput, WorkspaceConnectionDTO } from '@inkling/shared'
 import { api, ApiError, useMemberScope } from './api'
+import { t } from './i18n'
 import { refresh, rowsOf } from './lib/liveNotices'
 import { onPageNotice } from './lib/pageNotices'
+import { toast } from './lib/toast'
 
 // Team agents (docs/adr/1860-* .. 1866-*): the members' live agent connections (mention and assignee
 // pickers) and the workspace board. Kept out of api.ts like suggestionsApi.ts.
@@ -13,6 +15,8 @@ export const qkTeamAgents = {
   connections: (wsId: string) => ['agentConnections', wsId] as const,
   board: (wsId: string, since: string) => ['teamAgents', wsId, since] as const,
   old: (wsId: string) => ['teamAgents', wsId, 'old-suggestions'] as const,
+  rules: (wsId: string) => ['agentRules', wsId] as const,
+  timeline: (wsId: string, userId: string, client: string) => ['agentTimeline', wsId, userId, client] as const,
 }
 
 /** Live connections of the workspace's members ("Bob · Claude Code"). Members only; empty for guests. */
@@ -68,6 +72,44 @@ export function useTeamAgents(wsId: string | undefined, since: string) {
   return board
 }
 
+/** What one AI of a person did here (docs/adr/3221-*), newest first, in parts. */
+export function useAgentTimeline(wsId: string, userId: string, client: string) {
+  const member = useMemberScope(wsId)
+  return useInfiniteQuery({
+    queryKey: qkTeamAgents.timeline(wsId, userId, client),
+    queryFn: ({ pageParam }) => {
+      const q = new URLSearchParams({ userId, client, tz: String(-new Date().getTimezoneOffset()), ...(pageParam ? { before: pageParam } : {}) })
+      return api<AgentTimelineDTO>(`/api/workspaces/${wsId}/agent-timeline?${q}`)
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next,
+    enabled: member && !!userId && !!client,
+    refetchOnWindowFocus: true,
+  })
+}
+
+/** Rules learned from corrections (docs/adr/3225-*): what agents propose, and what was approved. */
+export function useAgentRules(wsId: string) {
+  const member = useMemberScope(wsId)
+  return useQuery({ queryKey: qkTeamAgents.rules(wsId), queryFn: () => api<AgentRulesDTO>(`/api/workspaces/${wsId}/agent-rules`), enabled: !!wsId && member, refetchOnWindowFocus: true })
+}
+
+/** Both answer with the lists as they are then. After a refusal they are read again: somebody else may have decided. */
+function useRuleChange<T>(wsId: string, send: (input: T) => Promise<AgentRulesDTO>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: send,
+    onSuccess: (d) => qc.setQueryData(qkTeamAgents.rules(wsId), d),
+    onError: (err) => {
+      toast({ message: err instanceof ApiError ? err.message : t('agentRules.notSaved') })
+      void qc.invalidateQueries({ queryKey: qkTeamAgents.rules(wsId) })
+    },
+  })
+}
+const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) })
+export const useDecideRule = (wsId: string) => useRuleChange(wsId, (d: DecideRuleInput) => api<AgentRulesDTO>(`/api/workspaces/${wsId}/agent-rules`, json('POST', d)))
+export const useUpdateRule = (wsId: string) => useRuleChange(wsId, ({ id, ...d }: UpdateRuleInput & { id: string }) => api<AgentRulesDTO>(`/api/agent-rules/${id}`, json('PATCH', d)))
+
 /** The reader has looked at a result (docs/adr/3163-*). When it does not arrive the result is new again on the next visit, which is right. */
 export function markRunSeen(rowId: string): void {
   void api<void>(`/api/pages/${rowId}/run-seen`, { method: 'PUT' }).catch(() => {})
@@ -109,11 +151,12 @@ export function useRejectSuggestions(wsId: string) {
   })
 }
 
-/** Give back a row one of the reader's own agents has claimed (docs/adr/3080-*). */
+/** Give back a row one of the reader's own agents has claimed (docs/adr/3080-*), with a word on how it went or without (docs/adr/3220-*). */
 export function useReleaseRow(wsId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (rowId: string) => api<{ released: boolean }>(`/api/pages/${rowId}/claims`, { method: 'DELETE' }),
+    mutationFn: ({ rowId, outcome }: { rowId: string; outcome?: TaskOutcome }) =>
+      api<{ released: boolean }>(`/api/pages/${rowId}/claims${outcome ? `?outcome=${outcome}` : ''}`, { method: 'DELETE' }),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['teamAgents', wsId] })
       qc.invalidateQueries({ queryKey: ['collection'] })

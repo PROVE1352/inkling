@@ -637,7 +637,7 @@ export const notifications = pgTable(
       enum: [
         'comment', 'comment_mention', 'doc_mention', 'reminder', 'workspace_added', 'webhook_disabled', 'backup_failed', 'workspace_deleted',
         'comment_reply', 'page_owner', 'task_assigned', 'page_update', 'agent_digest', 'approval_request', 'approval_result',
-        'large_page', 'later_reminder', 'workspace_owner', 'agent_workspace', 'agent_question', 'question_answer',
+        'large_page', 'later_reminder', 'workspace_owner', 'agent_workspace', 'agent_question', 'question_answer', 'task_ended',
       ],
     }).notNull(),
     pageId: uuid('page_id').references(() => pages.id, { onDelete: 'cascade' }),
@@ -922,7 +922,7 @@ export const rowChanges = pgTable(
     collectionId: uuid('collection_id').notNull(),
     /** Everything one call did: an MCP tool call, one HTTP request, one automation run. */
     callId: uuid('call_id').notNull(),
-    /** cells | added | trashed | restored */
+    /** cells | added | trashed | restored; ended_done | ended_failed | ended_not_needed: a claim given back with a word on how it went (docs/adr/3220-*); claim_*: a claim taken or let go (claimLines.ts). These change nothing in the row */
     kind: text('kind').notNull(),
     /** `{ fieldId: [old, new, type] }` (title: id "title"); a fourth element 1 = too large, values not kept. */
     cells: jsonb('cells'),

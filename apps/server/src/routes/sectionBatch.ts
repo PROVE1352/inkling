@@ -1,6 +1,7 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { pageAccess } from '../aclVersion'
+import { MAX_WORKER_CHARS, resolveWorker } from '../agentRun'
 import { getUser, requireUser } from '../auth'
 import { hocuspocus } from '../collab'
 import { actorOf, withEditActor } from '../context/attribution'
@@ -27,6 +28,7 @@ import { gatedTransact } from '../md/docWrite'
 import { buildTitleResolver } from '../md/importer'
 import { findVisiblePage, storedBytes } from '../pageDto'
 import { chargePage, SECTION_WRITES } from '../requestLimit'
+import { currentRowCall, runAsRowCall } from '../rowHistory/call'
 import { additiveRetryHint, asAgentStep, beforeAgentEditSnapshot, sectionEditDelta, stepSections } from '../context/sectionWrite'
 import { isAgentVia } from '../agentVia'
 import { claimLine, claimOf, connectionKey, pageClaims } from '../leases'
@@ -54,6 +56,8 @@ const editSchema = z.object({
   /** Change only this text, which stands in the section once; `markdown` is the new text (docs/adr/2881-*). */
   find: z.string().min(1).max(100_000).optional(),
 }).refine(findModeOk, FIND_MODE)
+/** Who writes, and for a rule the goal it was learned on: the `as` of the MCP tools (docs/adr/3081-*, 3225-*), for a token or an AI connection. */
+const asSchema = z.object({ as: z.string().trim().max(MAX_WORKER_CHARS).optional() })
 const bodySchema = z.object({
   /** Leave every edit as a suggestion for a person (docs/adr/1538-*). */
   suggest: z.boolean().optional(),
@@ -79,11 +83,20 @@ export interface SectionConflict {
   near?: string[]
 }
 
+/** Runs `write` under the name in the body's `as`. Inside a tool call the tool has taken it already (mcpTools/meter.ts). */
+async function asWorker<T>(req: FastifyRequest, write: () => Promise<T>): Promise<T> {
+  const { as } = asSchema.parse(req.body)
+  const user = getUser(req)
+  const conn = connectionKey(user)
+  if (!as || !conn || currentRowCall()) return write()
+  return runAsRowCall({ source: 'api', ...(await resolveWorker(as, user, conn)), as }, write)
+}
+
 export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/pages/:id/sections',
     { preHandler: requireUser, config: { rateLimit: SECTION_WRITES } },
-    async (req, reply) => {
+    (req, reply) => asWorker(req, async () => {
       const user = getUser(req)
       const id = idParam(req.params)
       const body = bodySchema.parse(req.body)
@@ -298,7 +311,7 @@ export async function registerSectionBatchRoutes(app: FastifyInstance): Promise<
         ...staleSources(sources),
         ...kept,
       }
-    },
+    }),
   )
 }
 

@@ -56,7 +56,7 @@ export function registerCatchUpTools(server: McpServer, ctx: ToolCtx): void {
           .min(CATCH_UP_MIN_BUDGET)
           .max(CATCH_UP_MAX_BUDGET)
           .optional()
-          .describe(`Max tokens to return (default ${CATCH_UP_DEFAULT_BUDGET})`),
+          .describe(`Max tokens (default ${CATCH_UP_DEFAULT_BUDGET})`),
         peek: z.boolean().optional().describe('true: do not move this connection\'s "last catch_up" marker'),
         team: z.boolean().optional().describe("true: also others' section claims and what each person's agents did"),
       },

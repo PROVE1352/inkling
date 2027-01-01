@@ -33,6 +33,7 @@ const PageView = lazyNamed(loadPageView, 'PageView')
 const Admin = lazyNamed(() => import('./pages/Admin'), 'Admin')
 const ActivityView = lazyNamed(() => import('./pages/ActivityView'), 'ActivityView')
 // Team agents board (docs/adr/1862-*)
+const AgentTimelineView = lazyNamed(() => import('./pages/AgentTimelineView'), 'AgentTimelineView')
 const TeamAgentsView = lazyNamed(() => import('./pages/TeamAgentsView'), 'TeamAgentsView')
 const DueView = lazyNamed(() => import('./pages/DueView'), 'DueView')
 const LaterView = lazyNamed(() => import('./pages/LaterView'), 'LaterView')
@@ -154,6 +155,7 @@ export function App() {
         <Route path="admin" element={<Pane><Admin /></Pane>} />
         <Route path="activity" element={<Pane><ActivityView /></Pane>} />
         <Route path="team-agents" element={<Pane><TeamAgentsView /></Pane>} />
+        <Route path="team-agents/:userId" element={<Pane><AgentTimelineView /></Pane>} />
         <Route path="calendar" element={<Pane><GlobalCalendar /></Pane>} />
         <Route path="due" element={<Pane><DueView /></Pane>} />
         <Route path="later" element={<Pane><LaterView /></Pane>} />

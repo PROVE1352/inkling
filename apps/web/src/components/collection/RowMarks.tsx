@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import type { RowAgentEditDTO, RowClaimDTO, RowDTO } from '@inkling/shared'
+import { TASK_OUTCOMES } from '@inkling/shared'
+import type { RowAgentEditDTO, RowClaimDTO, RowDTO, TaskOutcome } from '@inkling/shared'
 import { useRowDetail, useWorkspaces } from '../../api'
 import { fmtDate, useT } from '../../i18n'
 import { isNow, nowText, useNowEnds } from '../../lib/agentNow'
@@ -8,6 +9,7 @@ import { useReleaseRow } from '../../teamAgentsApi'
 import { AgentIcon, ClockIcon, MessageIcon } from '../Icons'
 import { Popover } from '../Popover'
 import { Button } from '../ui/Button'
+import { Segmented } from '../ui/Field'
 
 // What agents have to do with a row, said quietly beside its name (docs/adr/3100-*): who is at work on it, and a question
 // that waits for an answer. Never a lock: people edit the row as before.
@@ -101,6 +103,7 @@ function ClaimButton({ wsId, rowId, claim }: { wsId: string; rowId: string; clai
   const w = useClaimWords(claim)
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const [outcome, setOutcome] = useState<TaskOutcome | ''>('')
   const free = useReleaseRow(wsId)
   const role = useWorkspaces().data?.find((x) => x.id === wsId)?.role
   const mayFree = claim.samePerson || role === 'owner' || role === 'admin'
@@ -120,7 +123,7 @@ function ClaimButton({ wsId, rowId, claim }: { wsId: string; rowId: string; clai
         <span className="hidden max-w-40 truncate sm:block">{w.short}</span>
       </button>
       {open && (
-        <Popover anchorRef={ref} align="end" autoFocus onClose={() => setOpen(false)} className="w-72 p-3!">
+        <Popover anchorRef={ref} align="end" autoFocus onClose={() => setOpen(false)} className="w-80 p-3!">
           <div className="flex flex-col gap-3 text-sm text-ink">
             <div className="flex items-start gap-2.5">
               <span className="grid size-7 shrink-0 place-items-center rounded-md bg-hover text-sub">{ICON(w.ended, 16)}</span>
@@ -131,9 +134,25 @@ function ClaimButton({ wsId, rowId, claim }: { wsId: string; rowId: string; clai
             </div>
             <p className="text-xs leading-relaxed text-sub">{w.ended ? t('rowClaim.stopped') : t('rowClaim.free')}</p>
             {mayFree && (
-              <Button size="sm" busy={free.isPending} onClick={() => free.mutate(rowId, { onSuccess: () => setOpen(false) })} data-testid="row-claim-free">
-                {t('teamAgents.release')}
-              </Button>
+              <>
+                {/* how it went, for those who wait for it (docs/adr/3220-*) */}
+                <div className="flex flex-col gap-1.5" data-testid="row-claim-outcome">
+                  <span aria-hidden className="text-xs font-medium text-sub">
+                    {t('taskEnd.how')}
+                  </span>
+                  <Segmented
+                    label={t('taskEnd.how')}
+                    value={outcome}
+                    onChange={setOutcome}
+                    options={[{ value: '' as const, label: t('taskEnd.none') }, ...TASK_OUTCOMES.map((o) => ({ value: o, label: t(`taskEnd.${o}`) }))]}
+                    className="[&>button]:flex-1 [&>button]:px-2 [&>button]:text-xs"
+                  />
+                  <p className="text-xs leading-relaxed text-sub">{t(outcome ? 'taskEnd.told' : 'taskEnd.untold')}</p>
+                </div>
+                <Button size="sm" busy={free.isPending} onClick={() => free.mutate({ rowId, ...(outcome ? { outcome } : {}) }, { onSuccess: () => setOpen(false) })} data-testid="row-claim-free">
+                  {t('teamAgents.release')}
+                </Button>
+              </>
             )}
           </div>
         </Popover>

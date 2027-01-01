@@ -444,7 +444,8 @@ async function writePlanned(p: Planned, look: Lookup, exec: Exec): Promise<Proce
     // or always when someone else handed it (docs/adr/2576-*): another member puts work on this
     // person's agent, so the person is told whatever the setting says.
     const own = ev.answer === true && ev.actorId === userId
-    const personToo = !!ev.connection && ((s.agentHandoffCopy === true && !ev.answer) || ev.actorId !== userId)
+    // that a task next to one in its hands ended is for the agent alone (docs/adr/3220-*)
+    const personToo = !!ev.connection && w.kind !== 'task_ended' && ((s.agentHandoffCopy === true && !ev.answer) || ev.actorId !== userId)
     const d = ev.answer ? { deliver: true, delivery: own ? ('quiet' as const) : decide(w.kind, w.reason, level, agent).delivery } : ev.connection ? (personToo ? { deliver: true, delivery: decide(w.kind, w.reason, level, agent).delivery } : { deliver: true, delivery: 'now' as const }) : decide(w.kind, w.reason, level, agent)
     if (!d.deliver) continue
     const spec = KINDS[w.kind]

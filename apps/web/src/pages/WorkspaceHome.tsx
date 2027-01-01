@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { usePages, useWorkspaces } from '../api'
+import { useDue, usePages, useWorkspaces } from '../api'
 import { useLayout } from '../components/AppLayout'
 import { HomeLists } from '../components/HomeLists'
+import { HomeWeek } from '../components/HomeWeek'
+import { useHome } from '../homeApi'
 import { consumeAppEntry, getLastPage, getPrefs } from '../lib/prefs'
 import { recentPages } from '../lib/recentPages'
 import { useNewPage } from '../lib/newPage'
@@ -19,8 +21,22 @@ import { useCreateSample, useOnboarding } from '../onboarding/api'
 import { Checklist } from '../onboarding/Checklist'
 import { homeOffersSample } from '../onboarding/firstSteps'
 
-// No page selected: new page and search, then what is due today, the pages edited last and the Later list (HomeLists). In a workspace
-// without pages, the empty state + New page button. A new account without a sample page here gets
+/** How long the lists wait for what stands above them: a list that is there already is not pushed down a moment later. */
+const TOGETHER_MS = 800
+
+/** True once `settled`, or after TOGETHER_MS: an answer that is late, or never comes, does not keep the rest away. Starts anew for each `key`. */
+function useTogether(key: string | undefined, settled: boolean): boolean {
+  const [late, setLate] = useState<string>()
+  useEffect(() => {
+    if (!key || settled) return
+    const timer = window.setTimeout(() => setLate(key), TOGETHER_MS)
+    return () => window.clearTimeout(timer)
+  }, [key, settled])
+  return settled || (!!key && late === key)
+}
+
+// No page selected (docs/adr/3233-*): search and new page beside the name, what is due this week, what waits for the reader, what AIs are at work on, the
+// pages edited last and the Later list. In a workspace without pages, the empty state + New page button. A new account without a sample page here gets
 // "Make a sample page to try things on" as the main button and New page beside it (docs/adr/2380-*).
 export function WorkspaceHome() {
   const { wsId } = useParams()
@@ -59,7 +75,10 @@ export function WorkspaceHome() {
     }
   }, [isEntry, wsId, pages.data, navigate])
 
-  const recent = recentPages(pages.data, 8, true)
+  // asked for at once, next to the list of pages
+  const due = useDue(wsId ?? '')
+  const home = useHome(wsId ?? '')
+  const ready = useTogether(wsId, !due.isLoading && !home.isLoading)
 
   const workspace = useWorkspaces().data?.find((w) => w.id === wsId)
   const below = (
@@ -73,8 +92,11 @@ export function WorkspaceHome() {
     </>
   )
 
+  const some = recentPages(pages.data, 1, true).length > 0
   return (
     <Screen
+      width="lg"
+      over
       title={
         workspace && (
           <>
@@ -83,41 +105,36 @@ export function WorkspaceHome() {
           </>
         )
       }
+      actions={
+        some &&
+        !guest && (
+          <>
+            <Button onClick={() => openSearch()} icon={<SearchIcon size={16} />} aria-label={t('home.search')} title={t('home.search')} data-testid="home-search">
+              <span className="hidden sm:inline">{t('home.search')}</span>
+            </Button>
+            <Button onClick={newPage} busy={isPending} icon={<PlusIcon size={16} />} aria-label={t('home.newPage')} title={t('home.newPage')} data-onboarding="new-page">
+              <span className="hidden sm:inline">{t('home.newPage')}</span>
+            </Button>
+          </>
+        )
+      }
     >
-      {pages.isLoading ? (
+      {pages.isLoading || !ready ? (
         <div className="flex justify-center py-12">
           <Spinner size={20} />
         </div>
-      ) : wsId && recent.length > 0 ? (
-        <>
-          {!guest && (
-            <div className="grid grid-cols-2 gap-2">
-              {offerSample && (
-                <button
-                  type="button"
-                  onClick={makeSample}
-                  disabled={sample.isPending}
-                  title={t('getStarted.sampleHint')}
-                  data-testid="home-sample-create"
-                  className="nd-tile col-span-2"
-                >
-                  {sample.isPending ? <Spinner size={16} /> : <TemplateIcon size={17} className="shrink-0 text-sub" />}
-                  <span className="truncate">{t('getStarted.sampleCreate')}</span>
-                </button>
-              )}
-              <button type="button" onClick={newPage} disabled={isPending} data-onboarding="new-page" className="nd-tile">
-                {isPending ? <Spinner size={16} /> : <PlusIcon size={17} className="shrink-0 text-sub" />}
-                <span className="truncate">{t('home.newPage')}</span>
-              </button>
-              <button type="button" onClick={() => openSearch()} className="nd-tile">
-                <SearchIcon size={17} className="shrink-0 text-sub" />
-                <span className="truncate">{t('home.search')}</span>
-              </button>
-            </div>
+      ) : wsId && some ? (
+        <div className="@container flex flex-col gap-6">
+          {offerSample && (
+            <button type="button" onClick={makeSample} disabled={sample.isPending} title={t('getStarted.sampleHint')} data-testid="home-sample-create" className="nd-tile">
+              {sample.isPending ? <Spinner size={16} /> : <TemplateIcon size={17} className="shrink-0 text-sub" />}
+              <span className="truncate">{t('getStarted.sampleCreate')}</span>
+            </button>
           )}
-          <HomeLists wsId={wsId} recent={recent} />
+          <HomeWeek wsId={wsId} due={due.data} />
+          <HomeLists wsId={wsId} pages={pages.data ?? []} home={home.data} retry={home.isError || home.isPaused ? () => void home.refetch() : undefined} />
           {below}
-        </>
+        </div>
       ) : (
         <>
           <EmptyState

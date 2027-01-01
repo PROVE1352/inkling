@@ -14,6 +14,7 @@ import type { StoredRange } from './tokenRange'
 import { recordAudit } from './workspaceAdmin'
 import type { AuditActor } from './workspaceAdmin'
 import { suggestOnlyStates } from './agentTaint'
+import { endClaimsOfGone } from './rowClaims'
 import { handBackConnections } from './teamAgents'
 import { forgetOwners } from './rateLimitKey'
 
@@ -258,6 +259,7 @@ export async function revokeConnection(actor: AuditActor, id: string): Promise<b
   forgetOwners([`grant:${deleted.id}`]) // the request limit's memory (docs/adr/2660-*)
   // what was handed to this connection falls to its person (docs/adr/1863-*)
   await handBackConnections([`grant:${deleted.id}`])
+  await endClaimsOfGone([`grant:${deleted.id}`])
   return true
 }
 

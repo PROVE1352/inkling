@@ -95,7 +95,7 @@ describe('level rule', () => {
   })
   it('maps inbox kinds to notification types', () => {
     assert.deepEqual(typesForInbox(['mention']).sort(), ['comment_mention', 'doc_mention'])
-    assert.deepEqual(typesForInbox(['assigned']).sort(), ['page_owner', 'task_assigned'])
+    assert.deepEqual(typesForInbox(['assigned']).sort(), ['page_owner', 'task_assigned', 'task_ended'])
   })
 })
 

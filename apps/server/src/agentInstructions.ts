@@ -10,6 +10,7 @@ import { db, writeTx } from './db/index'
 import { aiVisibleOr } from './aiScope'
 import { agentInstructions, pageDocs, pages, workspaces } from './db/schema'
 import { badRequest, forbidden } from './errors'
+import type { GivenRules } from './agentRules'
 import { applyLockChange, loadLockTarget } from './editLock'
 import { refreshPageAccess } from './liveAccess'
 import { liveDocState } from './liveConnections'
@@ -271,11 +272,13 @@ export interface InstructionBundle {
   /** Match instructions not applied (no page given, or not matching it). */
   otherMatch: AgentInstructionDTO[]
   manual: AgentInstructionDTO[]
+  /** Rules people approved one by one (docs/adr/3225-*), as far as the caller may be given them. */
+  rules: GivenRules
   /** Hash of the always part (stable while those pages do not change). */
   version: string
 }
 
-export async function instructionBundle(workspaceId: string, forPage: { id: string; workspaceId: string } | null): Promise<InstructionBundle> {
+export async function instructionBundle(workspaceId: string, forPage: { id: string; workspaceId: string } | null, rules: GivenRules = { groups: [], cut: false }): Promise<InstructionBundle> {
   const rows = await instructionRows([workspaceId])
   const applied = forPage ? await applicableInstructions([forPage]) : rows.filter((r) => r.mode === 'always').map((r) => ({ ...r, rank: null }))
   const appliedIds = new Set(applied.map((r) => r.pageId))
@@ -284,6 +287,7 @@ export async function instructionBundle(workspaceId: string, forPage: { id: stri
   const matching = await Promise.all(applied.filter((r) => r.mode === 'match').map(withBody))
   const hash = createHash('sha256')
   for (const a of always) hash.update(`${a.pageId}\n${a.title}\n${a.markdown}\n`)
+  for (const r of rules.groups.find((g) => g.scope.pageId === null)?.rules ?? []) hash.update(`${r.id}\n${r.text}\n`)
   const [ws] = await db.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1)
   return {
     workspaceId,
@@ -293,6 +297,7 @@ export async function instructionBundle(workspaceId: string, forPage: { id: stri
     matching,
     otherMatch: rows.filter((r) => r.mode === 'match' && !appliedIds.has(r.pageId)).map(toInstructionDTO),
     manual: rows.filter((r) => r.mode === 'manual').map(toInstructionDTO),
+    rules,
     version: hash.digest('hex').slice(0, 12),
   }
 }
@@ -348,6 +353,13 @@ export async function setInstruction(
       .insert(agentInstructions)
       .values({ pageId, ...values })
       .onConflictDoUpdate({ target: agentInstructions.pageId, set: values })
+    // what waits there already is a proposal of rules from now on (docs/adr/3225-*, as migration 0082 did it)
+    await tx.execute(sql`
+      UPDATE section_suggestions s SET from_goal = true
+       WHERE s.page_id = ${pageId}::uuid AND s.status = 'open' AND s.run_id IS NOT NULL AND NOT s.from_goal AND EXISTS (SELECT 1 FROM pages p WHERE p.id = s.run_id)`)
+    await tx.execute(sql`
+      UPDATE section_suggestions s SET stacks = true
+       WHERE s.page_id = ${pageId}::uuid AND s.status = 'open' AND NOT s.stacks AND s.connection NOT IN ('', 'example') AND s.mode IN ('append', 'prepend', 'insert_after', 'page_append')`)
     await recordAudit(tx, {
       workspaceId: target.workspaceId,
       actor,

@@ -67,6 +67,7 @@ const PAGE_READ: Record<PageReadType, true> = {
   reminder: true,
   page_update: true,
   agent_digest: true,
+  task_ended: true,
 }
 
 /** Does opening `pageId` read anything? Its comments do not count: they are read when their thread is seen (docs/adr/2653-*). */

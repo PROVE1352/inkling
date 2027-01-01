@@ -31,7 +31,7 @@ import { estimateTokens, truncateToTokens } from './context/tokens'
 import { archivedNote, defaultSearchScope } from './workspaceListing'
 import { collectDateItems } from './md/dateItems'
 import { readLater } from './later'
-import { answeredBy, readInbox } from './routes/inbox'
+import { answeredBy, endedWord, readInbox } from './routes/inbox'
 import type { InboxItem } from './routes/inbox'
 import { attr, cleanText, wrapUntrusted } from './mcpTools/trust'
 import { readTeamAgents } from './teamAgents'
@@ -654,7 +654,7 @@ export function inboxItems(items: InboxItem[]): Item[] {
     // a hand-off from another member is that member's request, not the person's (docs/adr/2576-*), as in inbox
     const who = i.type === 'question_answer' ? answeredBy(i, by) : i.handoff && i.byOther ? `requested by another person: ${by}` : by
     const where = i.pageId ? `page ${q(i.pageTitle)} ${i.pageId}${i.anchor ? ` §${attr(i.anchor)}` : ''}` : `workspace ${i.workspaceId ?? '?'}`
-    const kind = `${i.kind}${i.type === 'comment_mention' ? ' (comment)' : i.type === 'doc_mention' ? ' (body)' : i.type === 'question_answer' ? ' (answer)' : ''}${i.handoff ? ' → this connection' : ''}`
+    const kind = `${i.kind}${i.type === 'comment_mention' ? ' (comment)' : i.type === 'doc_mention' ? ' (body)' : i.type === 'question_answer' ? ' (answer)' : endedWord(i.ended)}${i.handoff ? ' → this connection' : ''}`
     const head = [`- ${kind} · ${where} · by ${who}${i.count > 1 ? ` ×${i.count}` : ''} · can: ${i.can ?? 'n/a'} · ${minute(i.createdAt)} · inbox ${i.seq}`]
     if (i.excerpt) head.push(`    ${one(i.excerpt)}`)
     if (i.question) head.push(`    to the question: ${one(i.question, 160)}`)

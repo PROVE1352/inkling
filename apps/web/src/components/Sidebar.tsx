@@ -92,7 +92,7 @@ export function Sidebar({
   const dueBadge = dueOverdue + (due.data?.counts.today ?? 0)
   const calendarActive = location.pathname === `/w/${wsId}/calendar`
   const activityActive = location.pathname === `/w/${wsId}/activity`
-  const teamAgentsActive = location.pathname === `/w/${wsId}/team-agents`
+  const teamAgentsActive = location.pathname === `/w/${wsId}/team-agents` || location.pathname.startsWith(`/w/${wsId}/team-agents/`)
   // Later list and followed threads (docs/adr/1410-*, 1412-*): badges = reminders due / threads with new replies.
   const laterActive = location.pathname === `/w/${wsId}/later`
   const threadsActive = location.pathname === `/w/${wsId}/threads`

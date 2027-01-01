@@ -58,6 +58,7 @@ describe('components/ui', () => {
       'pages/Connections.tsx',
       'pages/OAuthAuthorize.tsx',
       'components/HomeLists.tsx',
+      'components/HomeWeek.tsx',
       'components/RightPanel.tsx',
       'components/PageReview.tsx',
       'components/PageChanges.tsx',

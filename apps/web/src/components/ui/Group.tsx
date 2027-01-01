@@ -8,6 +8,7 @@ export function Group({
   title,
   count,
   tone,
+  strong = false,
   action,
   children,
   testId,
@@ -18,6 +19,8 @@ export function Group({
   count?: number
   /** `late`: the name in red (overdue). */
   tone?: 'late'
+  /** The name in the colour of text, a little larger: where a screen is made of different things, not of parts of one list. */
+  strong?: boolean
   /** A quiet button or link at the right of the name ("See all"). */
   action?: ReactNode
   children: ReactNode
@@ -30,12 +33,13 @@ export function Group({
   return (
     <section style={spread ? { maxWidth: `max(var(--nd-column), ${spread}px)` } : undefined} data-testid={testId} data-group={typeof title === 'string' ? title : ''} aria-labelledby={title ? id : undefined} className={className}>
       {title && (
-        <div className="nd-label mb-0.5">
-          <h2 id={id} className={`flex min-w-0 items-center gap-1.5 ${tone === 'late' ? 'text-red-600' : ''}`}>
+        <div className={`nd-label mb-0.5 ${strong ? 'pl-1 pr-0' : ''}`}>
+          <h2 id={id} className={`flex min-w-0 items-center gap-1.5 ${tone === 'late' ? 'text-red-600' : ''} ${strong ? 'text-[0.8125rem] font-semibold text-ink' : ''}`}>
             <span className="truncate">{title}</span>
-            {count !== undefined && <span className="font-normal tabular-nums">{count}</span>}
+            {count !== undefined && <span className={`tabular-nums ${strong ? 'font-medium text-sub' : 'font-normal'}`}>{count}</span>}
           </h2>
-          {action && <span className="ml-auto flex shrink-0 items-center">{action}</span>}
+          {/* as high as a name alone: two of them side by side stand on one line */}
+          {action && <span className={`ml-auto flex shrink-0 items-center ${strong ? '-my-2' : ''}`}>{action}</span>}
         </div>
       )}
       <div className="nd-panel">{children}</div>

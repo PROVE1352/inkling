@@ -204,6 +204,10 @@ docker compose logs --tail 50 app  #    check the migration result and "Server l
   Number first (it keeps the counts) or delete it, before going back.
   Nor does 0.28 know the closing date of a public form: a form that closed on its date takes answers again. Turn off its
   public link before going back.
+  **0.47 does not know rules that come from a limited goal (0.48).** What agents proposed from such a goal on a page of agent
+  instructions can be read there by everybody again, and accepted into the text. Before going back from 0.48, decide on all
+  candidates under Team agents › Lessons, and reject the open suggestions on pages of agent instructions. Approved rules stay in the database, but 0.47 gives
+  them to no agent.
 - Every release is tested for an upgrade from each earlier release, with data, before its image is
   published (`.github/workflows/upgrade.yml`, docs/adr/1052-*).
 - 0.14 → 0.15 applies 4 migrations (43 → 47 rows in `drizzle.__drizzle_migrations`): `0043_v015_slack`,

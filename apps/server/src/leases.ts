@@ -2,6 +2,8 @@ import { sql } from 'drizzle-orm'
 import { CLAIM_TTL_DEFAULT_S, CLAIM_TTL_MAX_S, ROW_CLAIM_KEPT_S, workerTag } from '@inkling/shared'
 import type { SectionClaimDTO } from '@inkling/shared'
 import type { AuthUser } from './auth'
+import { heldColumns, noteClaims } from './claimLines'
+import type { Held } from './claimLines'
 import { findSection } from './context/chunker'
 import { resolveMovedSection, resolveSectionWriteRef } from './context/sectionMoves'
 import { readOutline } from './context/sectionSource'
@@ -169,17 +171,21 @@ export async function claimSection(
   return toDto({ ...rows[0], name: user.name }, conn)
 }
 
-/** Releases the connection's claim on `anchor` (no-op when it holds none). Returns whether one was released. */
-export async function releaseSection(user: AuthUser, pageId: string, anchor: string): Promise<boolean> {
+/** Releases the connection's claim on `anchor` (no-op when it holds none). Returns whether one was released. `ended`: as for a row. */
+export async function releaseSection(user: AuthUser, pageId: string, anchor: string, ended?: (tx: Pick<typeof db, 'execute'>) => Promise<unknown>): Promise<boolean> {
   const conn = connectionKey(user)
   if (!conn) return false
   const { agent = null } = currentWorker()
-  const rows = (await db.execute(sql`
+  const done = await db.transaction(async (tx) => {
+    const rows = (await tx.execute(sql`
     DELETE FROM section_leases WHERE page_id = ${pageId} AND anchor = ${anchor} AND connection = ${conn}
        AND (agent IS NULL OR ${agent}::text IS NULL OR agent = ${agent}::text) RETURNING 1 AS x
   `)) as unknown as unknown[]
-  if (rows.length) suggestionsChanged(pageId)
-  return rows.length > 0
+    if (rows.length) await ended?.(tx)
+    return rows.length > 0
+  })
+  if (done) suggestionsChanged(pageId)
+  return done
 }
 
 export function claimedError(anchor: string, held: SectionClaimDTO | null): AppError {
@@ -228,10 +234,14 @@ export async function assertNotClaimed(user: AuthUser, pageId: string, ref: stri
  * poll, or from this sweep's notice a minute later. A claim on a row is shown for a day after it ended (rowClaims.ts).
  */
 export async function sweepExpiredLeases(): Promise<number> {
-  const rows = (await db.execute(sql`
-    DELETE FROM section_leases
-     WHERE expires_at < now() - CASE WHEN anchor = '(row)' THEN make_interval(secs => ${ROW_CLAIM_KEPT_S}) ELSE interval '1 minute' END RETURNING page_id AS "pageId"
-  `)) as unknown as { pageId: string }[]
+  const rows = await db.transaction(async (tx) => {
+    const gone = (await tx.execute(sql`
+    DELETE FROM section_leases l
+     WHERE l.expires_at < now() - CASE WHEN l.anchor = '(row)' THEN make_interval(secs => ${ROW_CLAIM_KEPT_S}) ELSE interval '1 minute' END RETURNING ${heldColumns(sql`l`)}, l.anchor = '(row)' AS "isRow"
+  `)) as unknown as (Held & { isRow: boolean })[]
+    await noteClaims(tx, gone.filter((r) => r.isRow).map((held) => ({ how: 'lapsed', held })))
+    return gone
+  })
   suggestionsChanged(...rows.map((r) => r.pageId))
   return rows.length
 }

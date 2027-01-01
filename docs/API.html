@@ -645,6 +645,8 @@ fragment header. Values come from stored dates and the daily batch only.</li>
 </ul>
 <h3 id="ink-docsadr1340">Ink (docs/adr/1340)</h3>
 <ul>
+<li>Workspace list notice (0.47.2, docs/adr/3232-*): a person&#39;s <code>inbox:&lt;userId&gt;</code> document gets the stateless message <code>{&quot;t&quot;:&quot;workspaces&quot;}</code> when their <code>GET /api/workspaces</code> or
+<code>GET /api/me/workspace-groups</code> answers differently than before. Clients read both again, spread over some hundred ms.</li>
 <li>Ink notice (0.29, docs/adr/2813-*): after a saved <code>PUT /api/pages/:id/ink</code> the page&#39;s collab document gets the stateless message <code>{&quot;t&quot;:&quot;ink&quot;,&quot;v&quot;:&lt;updatedAt&gt;}</code> (members only). Clients read <code>GET</code> again when <code>v</code> is newer than what they have.</li>
 <li><code>GET /api/pages/:id/ink</code> → <code>{ ink: InkDTO { pageId, strokes, updatedAt | null } }</code>. <code>PUT /api/pages/:id/ink { strokes, expectedUpdatedAt?: ISO | null }</code> → <code>{ ink }</code> (edit lock applies). With <code>expectedUpdatedAt</code> a version mismatch answers 412 <code>INK_CONFLICT</code> with the current ink in <code>error.ink</code> (docs/adr/0815-*). New: a PUT without <code>expectedUpdatedAt</code> that would replace non-empty ink with <code>[]</code> also answers 412 <code>INK_CONFLICT</code> and writes nothing. Versioned clears and unversioned saves of non-empty lists behave as before (last write wins).</li>
 </ul>
@@ -933,7 +935,8 @@ the workspace, not blocked there). <code>ref</code> = <code>&lt;userId&gt;/grant
 next route has <code>unseen: true</code>, for that person only (docs/adr/3163-*).</li>
 <li><code class="long">GET /api/workspaces/:id/team-agents?since=&lt;ISO&gt;</code> → <code>TeamAgentsDTO { since, now, totals: { claims, openSuggestions, edits, created, suggestions, reverted }, people: [{ userId, name, claims[], suggestions[], agents[] }] }</code>; <code>since</code>
 defaults to 24 h, at most 7 days back. Claims <code>{ pageId, pageTitle | null, anchor | null, hidden, connection, client, expiresAt, ttlSeconds }</code>; suggestions <code>{ id, pageId, pageTitle | null, anchor | null, hidden, mode, client, createdAt }</code>; agents <code>{ client, connections[], edits, created, suggestions, reverted, recentPages[{ pageId, title | null, hidden, at }], lastAt }</code>. Rate limit 60/min. Since 0.37 also <code>runs: TeamRunDTO[]</code> (docs/adr/3130): goals of
-agents on task boards, <code>{ id, taskId, title, boardId, userId, person, client, connection | null, done, tasks, left, blocked, stopped, questions, asked[], lastAt, shown[{ id, title, state: &#39;todo&#39; | &#39;doing&#39; | &#39;blocked&#39; | &#39;review&#39; | &#39;done&#39;, questions, claim? }] }</code>; <code>asked</code> holds the thread ids of the questions to the caller. Only of rows the caller sees, the counts too. Since 0.43 <code>flow?: [{ id, title, state, after: id[], waitsFor?, changedAt, questions?, claim? }]</code>: the tasks that have an order among themselves, at most 60 (docs/adr/3175).</li>
+agents on task boards, <code>{ id, taskId, title, boardId, userId, person, client, connection | null, done, tasks, left, blocked, stopped, questions, asked[], lastAt, shown[{ id, title, state: &#39;todo&#39; | &#39;doing&#39; | &#39;blocked&#39; | &#39;review&#39; | &#39;done&#39;, questions, claim? }] }</code>; <code>asked</code> holds the thread ids of the questions to the caller. Only of rows the caller sees, the counts too. Since 0.43 <code>flow?: [{ id, title, state, after: id[], waitsFor?, changedAt, questions?, claim? }]</code>: the tasks that have an order among themselves, at most 60 (docs/adr/3175). Since 0.47.2
+a blocked task whose agent got its answer has <code>answered: true</code> in <code>shown</code> and <code>flow</code>, and is counted in <code>answered?</code> instead of <code>blocked</code> (docs/adr/3230).</li>
 </ul>
 <p>Changed (additive):</p>
 <ul>
@@ -2128,7 +2131,7 @@ the setting changed since.</li>
 </div>
 <footer class="foot">
   <div class="wrap wide">
-    <span>Inkling v0.47.1</span>
+    <span>Inkling v0.47.2</span>
     <nav aria-label="Footer">
       <a href="https://github.com/PROVE1352/inkling">GitHub</a>
       <a href="https://github.com/PROVE1352/inkling/blob/main/CHANGELOG.md">Changelog</a>

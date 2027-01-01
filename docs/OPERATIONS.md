@@ -102,6 +102,8 @@ taken while the instances were idle.
 | Database volume | 352 MB | – | |
 | Data volume (uploads) | 92 MB | – | |
 
+On 2027-01-01 instance A was read again in the same way (0.47.1, 15 accounts, about 2,700 pages, up for about 17 hours, in use): app about 203 MiB, Postgres about 305 MiB, backup about 43 MiB. This server sets a higher memory limit for the app than the default.
+
 - The app image built on that server was 582 MB. The size of the published image `ghcr.io/prove1352/inkling` was not
   measured there.
 - Not measured: peaks while people edit, during an import, a zip export or the weekly restore test, or while an
@@ -1123,7 +1125,7 @@ the number of people, and a demo server that strangers can sign up to. Setting u
 | `LIMIT_WORKSPACES_TOTAL` | whole number ≥ 1 | none | Workspaces on the whole server, deleted ones that can still be restored included, counted under one server-wide lock. Sign-up makes a personal workspace, so it is refused at the limit too (the setup code is not) | 403 `LIMIT_WORKSPACES_TOTAL`; 403 `SIGNUP_FULL` at sign-up |
 | `LIMIT_INSTANCE_STORAGE_MB` | number > 0 (decimals allowed) | none | Storage fuse of the whole server: the database size plus the files under the data folder, measured at most once a minute. At it the server only reads, signs in, exports and deletes (below) | 503 `INSTANCE_FULL`; 503 `temporarily_unavailable` on `/oauth/register` |
 | `TRIAL_ACCOUNTS` | `1` or `0` | off | "Try without an account" on the sign-in and sign-up screens: one click makes a trial account, its workspace and the sample page (0.23, below) | 404 `TRIAL_OFF` |
-| `TRIAL_LIFETIME_HOURS` | whole number 1–168 | 24 | Hours a trial account lives; then it is deleted whatever `ACCOUNT_LIFETIME_DAYS` says | - |
+| `TRIAL_LIFETIME_HOURS` | whole number 1–720 | 24 | Hours a trial account lives, at most 30 days; then it is deleted whatever `ACCOUNT_LIFETIME_DAYS` says | - |
 | `TRIAL_MAX_ACCOUNTS` | whole number ≥ 1 | 30 | Trial accounts at once, expired ones not yet deleted included, counted again under a lock. They do not count toward `SIGNUP_MAX_USERS` | 403 `TRIAL_FULL` |
 | `TRIAL_PER_IP_PER_DAY` | whole number ≥ 1 | 3 | Trial accounts one address (IPv4, or the IPv6 /56) makes in 24 hours, apart from `SIGNUP_PER_IP_PER_DAY`. `SIGNUP_PER_HOUR` applies to trial accounts on a count of their own | 429 `SIGNUP_IP_LIMIT` |
 

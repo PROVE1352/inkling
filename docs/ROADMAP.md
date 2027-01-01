@@ -1,6 +1,6 @@
 # Roadmap
 
-> What Inkling has, what is in development and what it does not do. As of 0.47.1 (1 January 2027). This is a one-developer
+> What Inkling has, what is in development and what it does not do. As of 0.47.2 (1 January 2027). This is a one-developer
 > project, so there are no dates. 한국어: [ROADMAP.ko.md](ROADMAP.ko.md).
 
 Inkling is an open source notes app for teams that you run on your own computer or your team's server. People and AI agents work
@@ -9,11 +9,13 @@ together on the same pages. The current focus is on how the agents of several pe
 ## Being worked on
 
 - **An activity timeline for each agent**, and a review screen for a goal once it is done. Both show only what the server has recorded.
+- **A home screen for each workspace**: the dates of this week, what needs your answer, and what AIs are working on.
 - **Testing mail, SSO and Notion against the real services.** So far these admin settings have been tested only against local stand-in servers.
 - **Testing the install on macOS and Windows.** The one-line installer is tested on Ubuntu for every release. The other two do not have automated tests yet.
 
 ## Later
 
+- Faster saving of very long pages. A page with thousands of blocks takes about 7 seconds to save ([known issues](KNOWN-ISSUES.md#added-in-0472)).
 - Handwriting with a pen on PDFs, without lag on slower computers.
 - Better support for Safari, Firefox and touch devices. Recent screens have been tested mostly in Chrome.
 - Less server load when a database that many people have open changes ([known issues](KNOWN-ISSUES.md)).

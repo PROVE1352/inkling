@@ -1365,7 +1365,7 @@ Slack에서 오는 요청(세션 없음. 본문을 v0 서명, 5분 타임스탬�
 새 경로(멤버만. 게스트는 403):
 - `GET /api/workspaces/:id/agent-connections` → `{ connections: WorkspaceConnectionDTO[] }`이고, 항목은 `{ ref, key, userId, userName, client, kind: 'grant' | 'token', lastUsedAt }`입니다. 멤버들의 살아 있는 연결(만료되지 않았고, 범위에 이 워크스페이스가 들어 있고, 여기서 막히지 않은 것)만 나옵니다. `ref` = `<userId>/grant:<id>`.
 - `GET /api/workspaces/:id/team-agents?since=<ISO>` → `TeamAgentsDTO { since, now, totals: { claims, openSuggestions, edits, created, suggestions, reverted }, people: [{ userId, name, claims[], suggestions[], agents[] }] }`. `since`의 기본값은 24시간 전이고, 최대 7일 전까지 거슬러 갑니다. 잡아 둔 섹션(claims)은 `{ pageId, pageTitle | null, anchor | null, hidden, connection, client, expiresAt, ttlSeconds }`, 제안(suggestions)은 `{ id, pageId, pageTitle | null, anchor | null, hidden, mode, client, createdAt }`, 에이전트(agents)는 `{ client, connections[], edits, created, suggestions, reverted, recentPages[{ pageId, title | null, hidden, at }], lastAt }`입니다. 호출 제한 60/min. 0.37부터 `runs: TeamRunDTO[]`(docs/adr/3130)가 붙습니다. 태스크 보드에 올라온 에이전트의 목표이고, `{ id, taskId, title, boardId, userId, person, client, connection | null, done, tasks, left, blocked, stopped, questions, asked[], lastAt, shown[{ id, title, state: 'todo' | 'doing' | 'blocked' | 'review' | 'done', questions, claim? }] }`입니다. `asked`는 호출자에게 온 질문의 스레드 id입니다. 호출자가 볼 수 있는 행만 나오고 개수도 그것만 셉니다.
-- 위 응답의 `runs[]`에는 0.43부터 `flow?: [{ id, title, state, after: id[], waitsFor?, changedAt, questions?, claim? }]`가 붙습니다. `waitsFor`는 아직 끝나지 않은 선행 작업의 수이고 목표 밖의 행도 셉니다. 서로 순서가 있는 작업이며 60개까지입니다. 호출자가 볼 수 있는 행만 나옵니다(docs/adr/3175).
+- 위 응답의 `runs[]`에는 0.43부터 `flow?: [{ id, title, state, after: id[], waitsFor?, changedAt, questions?, claim? }]`가 붙습니다. `waitsFor`는 아직 끝나지 않은 선행 작업의 수이고 목표 밖의 행도 셉니다. 서로 순서가 있는 작업이며 60개까지입니다. 호출자가 볼 수 있는 행만 나옵니다(docs/adr/3175). 0.47.2부터 막힌 작업 가운데 AI가 답변을 받은 것은 `shown`과 `flow`에서 `answered: true`이고, `blocked`가 아니라 `answered?`에 셉니다(docs/adr/3230).
 - `PUT /api/pages/:id/run-seen`(웹 앱 전용) → 204. 내 에이전트가 끝낸 목표(행)를 봤다고 적습니다. 그 전까지 위 응답의 `runs[]`에 `unseen: true`가 붙고, 이 값은 본인에게만 나옵니다(docs/adr/3163-*).
 
 바뀐 것(추가만):
@@ -2195,7 +2195,7 @@ MCP 결함 수정입니다(docs/adr/2610-*부터 2614-*까지). 마이그레이�
 직후에는 아무것도 정해져 있지 않아서 연결이 보던 것을 그대로 봅니다. 여기서 "AI"는 bearer로 오는 모든 요청입니다(MCP, 개인 API 토큰,
 `inklingctl`). 브라우저 세션에는 영향이 없습니다.
 
-- **수준**: `none`(못 봄), `read`, `append`, `suggest`, `edit`(기본값). 수준은 그 페이지와 하위 전체에 걸립니다. 위에
+- **수준**: `none`(비공개), `read`, `append`, `suggest`, `edit`(기본값). 수준은 그 페이지와 하위 전체에 걸립니다. 위에
   걸린 수준까지 모두 따져 가장 좁은 것이 적용됩니다. 사람은 페이지 하나를 예외로 열 수 있지만(docs/adr/2768-*), 숨긴 페이지
   아래는 전부 숨습니다. `append`에는 `format`을 붙일 수 있습니다. `free`, `dated`, `list`, 그리고 `templateId`와
   함께 쓰는 `template`입니다.

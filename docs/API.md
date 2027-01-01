@@ -887,6 +887,8 @@ All routes below are browser session only.
 - `PUT /api/pages/:id/collection/fields`: 400 `VALIDATION` "Relation target collection not found" when a relation that is new, re-targeted or switched to two-way points at a collection that does not exist or that the caller cannot see (the two cases answer the same), or when a new or changed rollup uses such a relation. Relation fields and rollups sent back unchanged pass even when the caller cannot see their target (docs/adr/1353-*).
 
 ### Ink (docs/adr/1340)
+- Workspace list notice (0.47.2, docs/adr/3232-*): a person's `inbox:<userId>` document gets the stateless message `{"t":"workspaces"}` when their `GET /api/workspaces` or
+  `GET /api/me/workspace-groups` answers differently than before. Clients read both again, spread over some hundred ms.
 - Ink notice (0.29, docs/adr/2813-*): after a saved `PUT /api/pages/:id/ink` the page's collab document gets the stateless message `{"t":"ink","v":<updatedAt>}` (members only). Clients read `GET` again when `v` is newer than what they have.
 - `GET /api/pages/:id/ink` → `{ ink: InkDTO { pageId, strokes, updatedAt | null } }`. `PUT /api/pages/:id/ink { strokes, expectedUpdatedAt?: ISO | null }` → `{ ink }` (edit lock applies). With `expectedUpdatedAt` a version mismatch answers 412 `INK_CONFLICT` with the current ink in `error.ink` (docs/adr/0815-*). New: a PUT without `expectedUpdatedAt` that would replace non-empty ink with `[]` also answers 412 `INK_CONFLICT` and writes nothing. Versioned clears and unversioned saves of non-empty lists behave as before (last write wins).
 
@@ -1325,7 +1327,8 @@ New routes (members only; guests 403):
   agents on task boards, `{ id, taskId, title, boardId, userId, person, client, connection | null, done, tasks, left, blocked,
   stopped, questions, asked[], lastAt, shown[{ id, title, state: 'todo' | 'doing' | 'blocked' | 'review' | 'done', questions,
   claim? }] }`; `asked` holds the thread ids of the questions to the caller. Only of rows the caller sees, the counts too. Since 0.43 `flow?: [{ id, title,
-  state, after: id[], waitsFor?, changedAt, questions?, claim? }]`: the tasks that have an order among themselves, at most 60 (docs/adr/3175).
+  state, after: id[], waitsFor?, changedAt, questions?, claim? }]`: the tasks that have an order among themselves, at most 60 (docs/adr/3175). Since 0.47.2
+  a blocked task whose agent got its answer has `answered: true` in `shown` and `flow`, and is counted in `answered?` instead of `blocked` (docs/adr/3230).
 
 Changed (additive):
 - `POST /api/pages/:id/comments` body: `mentionConnections?: string[]` (≤ 10; `<userId>/grant:<id>`, `grant:<id>`,

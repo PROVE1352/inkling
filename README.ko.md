@@ -5,7 +5,7 @@
 <h1 align="center">Inkling</h1>
 
 <p align="center">
-  Inkling은 직접 설치해 운영하는 오픈소스 팀 노트입니다. 노션과 옵시디언의 대안으로, MCP 서버를 내장해 AI 에이전트와 함께 쓸 수 있습니다.
+  Inkling은 팀원마다 쓰는 AI가 달라도, 한 보드에서 이어서 일하는 팀 노트입니다. 직접 설치해 운영하는 오픈소스이고, MCP 서버가 내장되어 있습니다.
 </p>
 
 <p align="center">

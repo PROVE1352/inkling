@@ -5,7 +5,7 @@
 <h1 align="center">Inkling</h1>
 
 <p align="center">
-  Inkling is an open source, self-hosted notes app for teams. It is an alternative to Notion and Obsidian with a built-in MCP server, so AI agents can work in the same notes as you.
+  Inkling is team notes where everyone's AI picks up work on the same board, even when each person uses a different one. It is open source and self-hosted, with a built-in MCP server.
 </p>
 
 <p align="center">

@@ -34,7 +34,6 @@ export default {
   'tpl.fillTitle': '새로 만들기: {name}',
   'tpl.titleLabel': '제목',
   'tpl.titlePlaceholder': '비우면 템플릿 제목을 씁니다',
-  'tpl.inputsHint': '입력한 내용이 템플릿에 채워집니다.',
   'tpl.import': '가져오기',
   'tpl.importFailed': '템플릿을 가져오지 못했습니다.',
   'tpl.imported': '“{name}” 템플릿을 가져왔습니다',
@@ -43,6 +42,6 @@ export default {
   'saveTemplate.category': '분류',
   'saveTemplate.includeSubpages': '하위 페이지, 데이터베이스, 캔버스도 포함',
   'saveTemplate.includeRows': '데이터베이스 행을 처음 행으로 남기기',
-  'saveTemplate.private': '나만 보기 (다른 멤버에게 숨김)',
+  'saveTemplate.private': '나만 보기',
   'saveTemplate.privateForced': '비공개 페이지라서 이 템플릿은 나에게만 보입니다.',
 } as const

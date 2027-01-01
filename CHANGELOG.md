@@ -7,6 +7,31 @@ automatically on boot). Design decisions are in [`docs/adr/`](docs/adr/README.md
 
 ## [Unreleased]
 
+## [0.48.1] - 2027-01-02
+
+No migration.
+
+### Added
+- **Whoever joins with an invite link connects their AI right there.** The first time, Inkling asks which AI they use and shows the one way to connect it: a command to paste (Claude Code, Codex),
+  a button (Cursor), or the steps in the app (ChatGPT, Claude). An app that cannot reach this server says why. Once the AI has signed in, the screen goes on by itself
+  to a first task to hand over: one nobody has taken from the task board, or a summary of the workspace. On a phone, commands are replaced by a link to open on a computer. It is asked once per person,
+  never of guests, trial accounts, people whose AI is connected already, or where their AIs are blocked.
+- Codex and ChatGPT under Settings → Connections → Connect an AI app.
+
+### Changed
+- **Trying a demo takes one button.** On a server with `TRIAL_ACCOUNTS=1` the sign-in screen opens with "Try it now"; the fields come after "Sign in" or "Sign up". Somebody with an
+  invitation, an ended session or an account of their own in that browser gets the fields at once. With every seat taken, or trials off, the screen is as before.
+- **A trial account starts with something to decide on**: a small example workspace about preparing for a hackathon, with one suggested edit and one question on its first screen. Both
+  work like real ones. The workspace is marked as an example, and nothing in it looks like an AI at work. Every other account gets the sample page as before.
+- The first screen of a trial account has "Connect my AI" at the top right until an AI is connected.
+- **Claude Code is added and signed in with one line** (`… && claude mcp login inkling`, Claude Code 2.1.186 or later) and works in every folder, in the settings, the docs and on the site. Windows gets the form PowerShell takes. Codex: one command as well.
+- **Copy invitation** copies a line that says what the link is for together with the link. **Copy link only** is next to it under Members.
+- Shorter screens: sentences that repeated the name beside them are gone from the settings, sign-in, team agents, share and database screens, in both languages, and the trash says after how many days its pages are deleted for good.
+- The screens that wait for an AI to connect ask the server every 30 seconds instead of every 5 after ten minutes.
+
+### Fixed
+- The menu under your name offered the invite link to members who may not invite, and copied a link that leads nowhere.
+
 ## [0.48.0] - 2027-01-01
 
 One migration (0082): two new tables for approved rules, and three columns on suggestions. It runs when the server starts.

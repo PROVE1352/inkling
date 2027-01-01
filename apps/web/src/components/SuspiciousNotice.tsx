@@ -25,7 +25,6 @@ export function SuspiciousNotice({ pageId }: { pageId: string }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title={t('suspicious.hint')}
         className="flex w-full items-center gap-1.5 text-left font-medium"
       >
         <WarningIcon size={14} className="shrink-0" />

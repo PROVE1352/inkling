@@ -50,6 +50,7 @@ import {
   registerQuestionRoutes,
 } from '../questions'
 import type { Ask } from '../questions'
+import { EXAMPLE_CONNECTION } from '../suggestions'
 
 /** Display name for a removed/deleted author (comments whose author_id was set null), in the viewer's locale. */
 const DELETED_AUTHOR: Record<Locale, string> = { en: '(deleted user)', ko: '(삭제된 사용자)' }
@@ -237,7 +238,8 @@ export async function registerCommentRoutes(app: FastifyInstance): Promise<void>
         // the person asked hears of the answer through its own item, not twice
         exclude: answers && answers.userId !== user.id ? [answers.userId] : [],
       })
-      if (answers) {
+      // nobody waits for the answer to a question that came with the example (docs/adr/3260-*)
+      if (answers && answers.connection !== EXAMPLE_CONNECTION) {
         const row = notifyOutboxRow({
           workspaceId: page.workspaceId,
           pageId: id,

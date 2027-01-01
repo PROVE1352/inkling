@@ -177,7 +177,7 @@ function ButtonBlockView({ editor, block }: { editor: AnyEditor; block: { id: st
       <div contentEditable={false} className="w-full" data-inkling-button data-print-hide>
         {actions.length === 0 && !editing && (
           <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-ink">
-            <ButtonGlyph /> {tt('button.setupTitle')} <span className="font-normal text-sub">— {tt('button.setupHint')}</span>
+            <ButtonGlyph /> {tt('button.setupTitle')}
           </p>
         )}
         <ButtonSettingsForm

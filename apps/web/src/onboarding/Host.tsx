@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { useWorkspaces } from '../api'
+import { useMe, useWorkspaces } from '../api'
 import { useT } from '../i18n'
 import { toast } from '../lib/toast'
 import { markAgentNoticeShown, useAgentNotice } from './agentNotice'
@@ -112,17 +112,18 @@ export function OnboardingHost({ wsId }: { wsId: string }) {
   const t = useT()
   const navigate = useNavigate()
   const agentNotice = useAgentNotice()
+  const trial = !!useMe().data?.trial
   useEffect(() => {
     if (!agentNotice.due || agentNotice.shown || !wsId) return
     markAgentNoticeShown()
     toast({
-      message: t('mcpSetup.connected'),
+      message: t(trial ? 'mcpSetup.connectedTrial' : 'mcpSetup.connected'),
       actionLabel: t('teamAgents.title'),
       onAction: () => navigate(`/w/${wsId}/team-agents`),
       duration: 12_000,
       wrap: true,
     })
-  }, [agentNotice, wsId, t, navigate])
+  }, [agentNotice, wsId, t, navigate, trial])
 
   if (!Intro) return null
   return (

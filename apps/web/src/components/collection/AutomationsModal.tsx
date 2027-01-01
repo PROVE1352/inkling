@@ -181,7 +181,6 @@ export function AutomationsModal({
           />
         ) : (
           <>
-            <p className="text-xs leading-relaxed text-sub">{t('automation.intro')}</p>
             <ul className="-mx-2">
               {rules.map((rule) => (
                 <li key={rule.id} className="nd-row nd-row-press" data-automation-rule={rule.id}>
@@ -190,7 +189,6 @@ export function AutomationsModal({
                     type="button"
                     className="nd-row-main"
                     onClick={() => setScreen(canEdit ? { edit: rule } : { runs: rule })}
-                    title={rule.createdByName ? t('automation.author', { name: rule.createdByName }) : undefined}
                   >
                     <RowText
                       title={

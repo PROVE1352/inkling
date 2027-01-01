@@ -62,7 +62,7 @@ export default {
   'time.justNow': 'just now',
 
   'lang.label': 'Language',
-  'lang.description': 'Language of menus, dialogs and the editor. Saved to your account.',
+  'lang.description': 'Applies to all your devices.',
   'lang.auto': 'Automatic (server or browser default)',
 
   'errors.INTERNAL': 'Something went wrong. Please try again.',

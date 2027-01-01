@@ -43,6 +43,17 @@ describe('the notice over a page load', () => {
     assert.deepEqual(agentNoticeState(), { due: true, shown: true })
   })
 
+  it('said before it is due (the app signed in and asked nothing yet, docs/adr/3270-*): not said again; the next account starts fresh', () => {
+    observeAgentConnected('u1', false)
+    markAgentNoticeShown()
+    assert.deepEqual(agentNoticeState(), { due: false, shown: true })
+    observeAgentConnected('u1', true)
+    assert.deepEqual(agentNoticeState(), { due: true, shown: true })
+    observeAgentConnected('u2', false)
+    observeAgentConnected('u2', true)
+    assert.deepEqual(agentNoticeState(), { due: true, shown: false })
+  })
+
   it('unknown answers (offline, onboarding off) are ignored; another person in the same tab starts fresh', () => {
     observeAgentConnected('u1', undefined)
     observeAgentConnected('u1', true)

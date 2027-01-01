@@ -51,7 +51,42 @@ export function trialErrorKey(code: string): string | null {
   }
 }
 
-/** Where the button goes after the account is made: the sample page, else the workspace. */
-export function trialLandingPath(r: { workspaceId: string; samplePageId: string | null }): string {
-  return r.samplePageId ? `/w/${r.workspaceId}/p/${r.samplePageId}` : `/w/${r.workspaceId}`
+/** Which kind of account this browser used last: kept per device, read when somebody comes to /login signed out. */
+export type LastAccount = 'trial' | 'own'
+const LAST_ACCOUNT = 'inkling:lastAccount'
+
+export function rememberAccount(kind: LastAccount): void {
+  try {
+    localStorage.setItem(LAST_ACCOUNT, kind)
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function lastAccount(): LastAccount | null {
+  try {
+    const v = localStorage.getItem(LAST_ACCOUNT)
+    return v === 'trial' || v === 'own' ? v : null
+  } catch {
+    return null
+  }
+}
+
+/** Router state of a link to /login: `form` asks for the fields, or for the button; nothing leaves it to `opensForm`. */
+export interface LoginState {
+  form?: boolean
+}
+
+/** Query parameters of /login that speak to somebody who signs in: where to go on, a filled-in address, or what just happened. */
+const SIGN_IN_PARAMS = ['next', 'email', 'reset', 'deleted', 'oidc_error']
+
+/**
+ * Whether /login opens with the fields (docs/adr/3260-*) on a server whose trial button can be pressed. Somebody new gets the one button. Whoever was
+ * sent here from inside (an invitation, a page, a session that ended) or had an account of their own in this browser gets the fields at once; a trial
+ * account that is gone has nothing to sign in with. `state.form` is what was pressed, or true for a page that needed a session.
+ */
+export function opensForm(a: { params: URLSearchParams; hash: string; state: LoginState | null; last: LastAccount | null }): boolean {
+  if (a.state?.form === false) return false
+  if (a.hash.startsWith('#totp=') || SIGN_IN_PARAMS.some((k) => a.params.get(k))) return true
+  return a.last === 'own' || a.state?.form === true
 }

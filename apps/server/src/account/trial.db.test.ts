@@ -158,7 +158,7 @@ describe('[db] trial accounts', { skip: !HAS_DB }, async () => {
   })
 
   let first: Made
-  it('a click makes a signed-in trial account: reserved address, no admin, 24 h, its workspace with the invite link off, the sample page with the two example suggestions', async () => {
+  it('a click makes a signed-in trial account: reserved address, no admin, 24 h, its workspace with the invite link off and the example in it', async () => {
     first = await makeTrial({ locale: 'ko' })
     assert.match(first.user.email, /^trial-[0-9a-f-]{36}@trial\.invalid$/)
     assert.match(first.user.name, /^체험 [0-9A-F]{4}$/)
@@ -174,17 +174,55 @@ describe('[db] trial accounts', { skip: !HAS_DB }, async () => {
     assert.equal(ws.invite_link_enabled, false)
     assert.equal(ws.role, 'owner')
     assert.ok(first.samplePageId)
-    assert.equal(await n(sql`SELECT count(*)::int AS n FROM section_suggestions WHERE page_id = ${first.samplePageId} AND status = 'open' AND connection = 'example'`), 2)
+    assert.equal(await n(sql`SELECT count(*)::int AS n FROM section_suggestions WHERE page_id = ${first.samplePageId} AND status = 'open' AND connection = 'example'`), 1)
+    const was = await one<{ name: string; top: string[] }>(sql`
+      SELECT w.name, ARRAY(SELECT title FROM pages p WHERE p.workspace_id = w.id AND p.parent_id IS NULL AND p.scope = 'shared' ORDER BY p.sort_order) AS top FROM workspaces w WHERE w.id = ${first.workspaceId}`)
+    assert.deepEqual(was, { name: '해커톤 준비', top: ['주제 정하기', '심사 기준 정리', '할 일', '발표 대본'] })
     // the session works; /auth/me says trial (and not the account-lifetime date)
     const me = (await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: first.cookie } })).json() as { user: Record<string, unknown> }
     assert.ok((me.user.trial as { expiresAt: string }).expiresAt)
     assert.ok(!('expiresAt' in me.user))
-    // nothing stands in front of the sample page: the intro does not open by itself, the list that offers it is there
+    // nothing stands in front of it: the intro does not open by itself, the list that offers it is there
     const on = (await app.inject({ method: 'GET', url: '/api/me/onboarding', headers: { cookie: first.cookie } })).json() as { intro: boolean; checklist: { show: boolean } }
     assert.deepEqual([on.intro, on.checklist.show], [false, true])
+    // and the sample page every other new account gets is not made beside it
+    assert.equal(await n(sql`SELECT count(*)::int AS n FROM pages WHERE workspace_id = ${first.workspaceId} AND parent_id IS NULL`), 4)
     // an ordinary account's /auth/me has no `trial`
     const am = (await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: admin.cookie } })).json() as { user: Record<string, unknown> }
     assert.ok(!('trial' in am.user))
+  })
+
+  it('in English the example is in English', async () => {
+    const t = await makeTrial({ locale: 'en' })
+    assert.equal((await one<{ name: string }>(sql`SELECT name FROM workspaces WHERE id = ${t.workspaceId}`)).name, 'Hackathon prep')
+    assert.equal(await n(sql`SELECT count(*)::int AS n FROM pages WHERE workspace_id = ${t.workspaceId} AND title ~ '[가-힣]'`), 0)
+  })
+
+  it('the example cannot be made: the account is there and signed in, its workspace is empty, and no sample page takes its place', async () => {
+    const { trialExampleHooks } = await import('../onboarding/trialExample')
+    trialExampleHooks.example = () => {
+      throw new Error('on purpose')
+    }
+    try {
+      const t = await makeTrial({ locale: 'ko' })
+      assert.equal(t.samplePageId, null)
+      const on = (await app.inject({ method: 'GET', url: '/api/me/onboarding', headers: { cookie: t.cookie } })).json() as { enabled: boolean }
+      assert.equal(on.enabled, true)
+      assert.equal(await n(sql`SELECT count(*)::int AS n FROM pages WHERE workspace_id = ${t.workspaceId}`), 0)
+      assert.match((await one<{ name: string }>(sql`SELECT name FROM workspaces WHERE id = ${t.workspaceId}`)).name, /^체험 [0-9A-F]{4}의 워크스페이스$/)
+      assert.equal((await app.inject({ method: 'GET', url: '/api/workspaces', headers: { cookie: t.cookie } })).statusCode, 200)
+    } finally {
+      trialExampleHooks.example = null
+    }
+  })
+
+  it('an ordinary account still gets the sample page, and its workspace keeps its name', async () => {
+    const r = await register(`plain-${ipN}@example.com`)
+    const cookie = kit.cookieOf(r)
+    await app.inject({ method: 'GET', url: '/api/me/onboarding', headers: { cookie } })
+    const id = (r.json() as { user: { id: string } }).user.id
+    const pages = (await db.execute(sql`SELECT p.title, p.scope FROM pages p JOIN workspaces w ON w.id = p.workspace_id WHERE w.created_by = ${id} AND p.parent_id IS NULL`)) as unknown as { title: string; scope: string }[]
+    assert.deepEqual([...pages], [{ title: 'Getting started with Inkling (sample)', scope: 'private' }])
   })
 
   it('a browser already signed in (a real account or a trial one) gets 409 ALREADY_SIGNED_IN and keeps its session', async () => {
@@ -596,7 +634,7 @@ describe('[db] trial accounts', { skip: !HAS_DB }, async () => {
     assert.equal((await tryTrial()).statusCode, 200)
   })
 
-  it('deletion leaves nothing: workspace, pages, example suggestions, the upload\'s row and its file on disk', async () => {
+  it('deletion leaves nothing: workspace, pages, the example suggestion and question, the upload\'s row and its file on disk', async () => {
     const t = await makeTrial()
     const boundary = '----w23trial'
     const up = await app.inject({
@@ -614,15 +652,16 @@ describe('[db] trial accounts', { skip: !HAS_DB }, async () => {
       workspaces: await n(sql`SELECT count(*)::int AS n FROM workspaces WHERE id = ${t.workspaceId}`),
       pages: await n(sql`SELECT count(*)::int AS n FROM pages WHERE workspace_id = ${t.workspaceId}`),
       suggestions: await n(sql`SELECT count(*)::int AS n FROM section_suggestions WHERE page_id = ${t.samplePageId}`),
+      questions: await n(sql`SELECT count(*)::int AS n FROM comment_questions WHERE user_id = ${t.user.id}`),
       files: await n(sql`SELECT count(*)::int AS n FROM files WHERE workspace_id = ${t.workspaceId}`),
       members: await n(sql`SELECT count(*)::int AS n FROM workspace_members WHERE user_id = ${t.user.id}`),
       onboarding: await n(sql`SELECT count(*)::int AS n FROM user_onboarding WHERE user_id = ${t.user.id}`),
     })
     const was = await counts()
-    assert.ok(was.pages > 0 && was.suggestions === 2 && was.files === 1 && was.workspaces === 1, JSON.stringify(was))
+    assert.ok(was.pages > 0 && was.suggestions === 1 && was.questions === 1 && was.files === 1 && was.workspaces === 1, JSON.stringify(was))
     await db.execute(sql`UPDATE users SET expires_at = now() - interval '1 minute' WHERE id = ${t.user.id}`)
     assert.ok((await trial.expireTrialAccounts(() => {})) >= 1)
-    assert.deepEqual(await counts(), { workspaces: 0, pages: 0, suggestions: 0, files: 0, members: 0, onboarding: 0 })
+    assert.deepEqual(await counts(), { workspaces: 0, pages: 0, suggestions: 0, questions: 0, files: 0, members: 0, onboarding: 0 })
     assert.deepEqual(onDisk(), [], 'the uploaded file is gone from DATA_DIR')
     assert.equal(existsSync(path.join(uploads, fileId)), false)
   })

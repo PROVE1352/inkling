@@ -396,7 +396,6 @@ function InstructionsForm({
 
   return (
     <div className="flex flex-col gap-2">
-      {current && <p className="text-xs font-medium text-ink">{t('instructions.designated')}</p>}
       <label className="flex items-center gap-2">
         <span className="w-24 shrink-0 text-xs text-sub">{t('instructions.mode')}</span>
         <select

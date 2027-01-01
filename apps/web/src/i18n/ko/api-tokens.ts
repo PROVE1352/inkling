@@ -4,7 +4,6 @@ export default {
   'range.all': '내가 볼 수 있는 전부',
   'range.allHint': '내가 멤버인 모든 워크스페이스입니다.',
   'range.workspaces': '일부 워크스페이스만',
-  'range.workspacesHint': '워크스페이스를 하나 이상 고르세요.',
   'range.subtree': '페이지 하나와 그 아래 페이지만',
   'range.subtreeHint': '새 페이지도 그 페이지 아래에만 만들 수 있습니다.',
   'range.pickWorkspace': '워크스페이스',
@@ -21,7 +20,6 @@ export default {
   'range.cancel': '취소',
   'range.saved': '범위를 저장했습니다. 다음 요청부터 적용됩니다.',
   'range.incomplete': '워크스페이스나 페이지를 먼저 고르세요.',
-  'oauth.rangeNote': '나중에 설정의 연결 관리에서 바꿀 수 있습니다.',
 
   'tokens.title': 'API 토큰',
   'tokens.intro':

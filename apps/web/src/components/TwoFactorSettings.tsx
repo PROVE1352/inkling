@@ -140,8 +140,7 @@ export function TwoFactorSettings() {
             })
           }}
         >
-          <div className="text-sm text-ink">{t('twofa.passwordPrompt')}</div>
-          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <Input
               type="password"
               value={password}
@@ -273,8 +272,7 @@ export function TwoFactorSettings() {
             }
           }}
         >
-          <div className="text-sm text-ink">{t('twofa.manageDesc')}</div>
-          <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
             <Input
               type="password"
               value={password}

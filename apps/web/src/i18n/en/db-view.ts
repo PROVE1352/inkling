@@ -2,7 +2,6 @@
 export default {
   'dbView.slashTitle': 'Database view',
   'dbView.setupTitle': 'Database view',
-  'dbView.setupHint': 'Pick a database and one of its views.',
   'dbView.database': 'Database',
   'dbView.view': 'View',
   'dbView.choose': 'Choose…',

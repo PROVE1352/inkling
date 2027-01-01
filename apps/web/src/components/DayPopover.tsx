@@ -176,9 +176,6 @@ export function DayPopover({
           </Button>
         </div>
       </form>
-      <p className="mt-1.5 text-xs leading-snug text-sub max-sm:hidden">
-        {tr('day.keyHint', { shortcut: shortcut(MOD, 'Enter') })}
-      </p>
 
       <div className="-mx-1.5 mt-2">
         <button

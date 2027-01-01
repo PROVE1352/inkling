@@ -1,6 +1,6 @@
 import { useFeatureOff } from '../components/quota/features'
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { loginSchema } from '@inkling/shared'
 import { ApiError, useAuthMode, useLogin, useLoginTotp, useMe, useResendVerification } from '../api'
 import { authGate } from '../lib/authGate'
@@ -9,7 +9,8 @@ import { AUTH_LINE, AUTH_LINK, AUTH_PANEL, AuthLinks, AuthScreen } from '../comp
 import { Button, buttonClass } from '../components/ui/Button'
 import { Field, Input } from '../components/ui/Field'
 import { Notice } from '../components/ui/Notice'
-import { TrialButton, TrialFullLine } from '../components/auth/TrialButton'
+import { TrialEnter, TrialFullLine, TrialLink } from '../components/auth/TrialEnter'
+import { lastAccount, opensForm, type LoginState } from '../lib/trial'
 import { t as tr, tMaybe, useT } from '../i18n'
 import { ArrowLeftIcon } from '../components/Icons'
 
@@ -52,6 +53,17 @@ function OidcButton({ name, next }: { name: string; next: string }) {
   )
 }
 
+/** True once `waiting` has lasted long enough to go on without the answer. */
+function useWaited(waiting: boolean): boolean {
+  const [waited, setWaited] = useState(false)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = window.setTimeout(() => setWaited(true), 1_000)
+    return () => window.clearTimeout(timer)
+  }, [waiting])
+  return waited
+}
+
 export function Login() {
   const t = useT()
   const navigate = useNavigate()
@@ -86,6 +98,14 @@ export function Login() {
   const [challenge, setChallenge] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [useRecovery, setUseRecovery] = useState(false)
+  // Where a trial is to be had, somebody new gets one button instead of the fields (docs/adr/3260-*).
+  const at = useLocation()
+  const [last] = useState(lastAccount)
+  const wantsForm = opensForm({ params, hash: at.hash, state: at.state as LoginState | null, last })
+  const waited = useWaited(mode.isPending && !wantsForm)
+  // A slow answer does not take the fields away from somebody who is typing in them.
+  const [typed, setTyped] = useState(false)
+  if (!typed && (email || password)) setTyped(true)
 
   // After an OpenID Connect sign-in into an account with Inkling's own 2FA, the server sends the
   // challenge in the fragment (#totp=…; never sent to a server or put in a Referer). Take it and drop it.
@@ -99,6 +119,12 @@ export function Login() {
   // Already signed in: go to next (e.g. an invite link) or home
   // (not when /auth/me just said 401: the last person's data is still there, and home would send back here)
   if (authGate(me) === 'ok') return <Navigate to={next} replace />
+
+  if (!wantsForm && !challenge) {
+    if (mode.data?.trial?.available && !typed) return <TrialEnter />
+    // which of the two it is comes with the answer: the fields do not show and go away again
+    if (mode.isPending && !waited) return null
+  }
 
   const backToPassword = () => {
     setChallenge(null)
@@ -182,7 +208,6 @@ export function Login() {
       sub={challenge ? undefined : t('intro.tagline')}
       instance
       language
-      above={!challenge && <TrialButton placement="login" />}
       below={
         <>
           {!challenge && <TrialFullLine />}
@@ -202,6 +227,7 @@ export function Login() {
                 </Link>
               </p>
             )}
+            {!challenge && next === '/' && <TrialLink />}
             {mode.data?.setupPending && <p className="mt-2 text-xs leading-relaxed">{t('setup.loginHint')}</p>}
           </AuthLinks>
         </>
@@ -211,7 +237,7 @@ export function Login() {
         <form onSubmit={submitCode} className={AUTH_PANEL} data-testid="totp-step">
           <div>
             <h2 className="text-base font-semibold text-ink">{t('login.totpTitle')}</h2>
-            <p className="mt-1 text-sm leading-relaxed text-sub">{useRecovery ? t('login.totpRecoveryDesc') : t('login.totpDesc')}</p>
+            {!useRecovery && <p className="mt-1 text-sm leading-relaxed text-sub">{t('login.totpDesc')}</p>}
           </div>
           <Field label={useRecovery ? t('twofa.recoveryTitle') : t('twofa.codeLabel')} error={serverError}>
             <Input
@@ -277,7 +303,6 @@ export function Login() {
           <Field
             label={idMode ? t('accountLifecycle.loginId') : delegated ? t('auth.emailOrId', { name: delegatedName }) : t('common.email')}
             error={errors.email}
-            hint={delegated ? t('login.delegatedHint', { name: delegatedName }) : undefined}
           >
             <Input
               type={delegated || idMode ? 'text' : 'email'}

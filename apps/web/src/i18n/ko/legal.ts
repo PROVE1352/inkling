@@ -24,8 +24,6 @@ export default {
   'legal.agree': '동의하고 계속하기',
   'legal.signOut': '동의하지 않고 로그아웃',
   'legal.deleteAccount': '계정 삭제',
-  'legal.settingsTermsDesc': '이 서버의 이용약관입니다.',
-  'legal.settingsPrivacyDesc': '이 서버가 개인정보를 처리하는 방법입니다.',
   'legal.back': '돌아가기',
   'legal.onlyIn': '이 문서는 {language}판만 있습니다.',
   'legal.version': '문서 버전 {version}',
@@ -33,6 +31,5 @@ export default {
   'legal.instanceNotice': '운영자 공지',
   'legal.contact': '문의하기',
   'legal.contactTitle': '운영자에게 문의',
-  'legal.contactDesc': '이 서버를 운영하는 사람에게 연락합니다.',
   'legal.deleteNoExport': '동의하기 전에는 내보내기를 쓸 수 없습니다.',
 } satisfies Partial<Record<keyof typeof en, string>>

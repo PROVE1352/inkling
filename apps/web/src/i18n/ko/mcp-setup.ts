@@ -5,16 +5,20 @@ export default {
   'mcpSetup.clientGeneric': '그 밖의 앱 (mcpServers JSON)',
   'mcpSetup.profile': '도구',
   'mcpSetup.profileFull': '전체 도구',
-  'mcpSetup.profileFullHint': 'Inkling 도구를 모두 씁니다. 기본값입니다.',
   'mcpSetup.profileCore': '핵심 도구',
-  'mcpSetup.profileCoreHint': '에이전트가 자주 쓰는 도구만 씁니다. 도구 목록이 짧아서 세션을 시작할 때마다 드는 토큰이 줄어듭니다. 필요한 도구가 없으면 전체로 바꾸세요.',
+  'mcpSetup.profileCoreHint': '도구 목록이 짧아 토큰이 덜 듭니다. 필요한 도구가 없으면 전체로 바꾸세요.',
   'mcpSetup.auth': '로그인 방식',
   'mcpSetup.authOauth': '이 사이트에서 로그인',
   'mcpSetup.authOauthHint': '앱이 여기 동의 화면을 엽니다. URL만 있으면 됩니다.',
   'mcpSetup.authToken': '에이전트 연결 토큰',
   'mcpSetup.authTokenHint': '로그인용 자동 등록을 못 하는 앱이나 로컬 http, 자체 서명 인증서 환경에서 씁니다. 아래에서 만들면 로그인한 앱과 똑같이 에이전트 연결로 취급되고, 붙인 이름이 에이전트 이름이 됩니다. 토큰을 가진 사람은 누구나 그 에이전트로 내 노트에 접근합니다.',
   'mcpSetup.steps.claudeCode':
-    '터미널에서 실행한 다음 Claude Code에서 /mcp → inkling → Authenticate를 누릅니다.',
+    '터미널에서 실행합니다. 로그인 창이 이어서 열립니다.',
+  'mcpSetup.steps.claudeCodeWindows': 'PowerShell에서 실행합니다. 로그인 창이 이어서 열립니다.',
+  'mcpSetup.steps.codex': '터미널에서 실행합니다. 로그인 창이 이어서 열립니다. Codex에 이미 inkling이 있으면 이 주소로 바뀝니다.',
+  'mcpSetup.steps.codexToken': '터미널에서 실행합니다.',
+  'mcpSetup.steps.chatgpt': 'chatgpt.com/plugins에서 + › Add custom MCP server를 누르고 Server URL에 이 주소를 넣어 플러그인을 만듭니다. 만든 플러그인을 설치하고 로그인합니다.',
+  'mcpSetup.codexEnv': 'Codex는 환경 변수 INKLING_TOKEN에서 토큰을 읽습니다. Codex를 실행하는 곳에 이 변수로 토큰을 넣어 두세요.',
   'mcpSetup.steps.claudeCodeToken': '터미널에서 실행합니다. Claude Code가 요청마다 이 헤더를 보내므로 로그인을 따로 묻지 않습니다.',
   'mcpSetup.steps.cursor':
     '프로젝트의 .cursor/mcp.json에 넣거나, 모든 프로젝트에서 쓰려면 ~/.cursor/mcp.json에 넣습니다. 파일에 이미 서버가 있으면 mcpServers 안에 "inkling" 항목만 추가합니다.',
@@ -34,6 +38,8 @@ export default {
     '서버에 설정한 주소(PUBLIC_URL)로 연결하세요. 로그인은 그 주소에만 발급되므로 같은 서버라도 다른 주소(사설 IP, 다른 포트)로 붙으면 실패합니다.',
   'mcpSetup.helpClaudeAi':
     'claude.ai와 Claude Desktop의 커넥터는 내 컴퓨터가 아니라 Anthropic 서버에서 접속합니다. 인터넷에서 열리는 서버여야 하고, localhost나 사설 주소, VPN 안에만 있는 서버는 붙지 않습니다.',
+  'mcpSetup.helpClaudeCodeLogin':
+    'claude mcp login은 Claude Code 2.1.186부터 있습니다. 옛 버전이면 추가한 다음 Claude Code에서 /mcp → inkling → Authenticate를 누르세요. 이미 inkling이 있다고 나오면 claude mcp login inkling만 실행하면 됩니다. 다른 서버의 inkling이면 명령에서 이름 inkling 두 곳을 바꾸세요.',
   'mcpSetup.helpClaudeCodeHttp':
     'Claude Code는 HTTPS이거나 localhost, 127.0.0.1, ::1일 때만 로그인합니다. 그 밖의 주소에서 http://로 열린 서버(같은 네트워크의 다른 기기 등)는 로그인이 실패합니다.',
   'mcpSetup.helpSelfSigned':
@@ -41,25 +47,22 @@ export default {
   'mcpSetup.helpProfileChange':
     '도구 범위를 바꾸면 URL이 바뀝니다. 앱에서 서버를 지우고 다시 추가하세요(Claude Code: claude mcp remove inkling).',
 
-  // 연결 화면의 안내 세 줄과 접힌 선택(docs/adr/2380-*)
-  'mcpSetup.why':
-    '연결하면 에이전트가 질문에 필요한 섹션만 찾아 읽고, 읽은 버전을 기준으로 수정합니다. 그 사이 다른 사람이 수정했으면 덮어쓰지 않고 알려 줍니다.',
-  'mcpSetup.tryAsking': '연결한 뒤 이렇게 물어보세요: “샘플 페이지에서 남은 할 일을 정리해 줘”',
+  // 연결됐는지 보는 법과 접힌 선택(docs/adr/2380-*)
   'mcpSetup.verifyOauth': '연결되면 아래 \'{apps}\'에 앱 이름이 나옵니다.',
   'mcpSetup.verifyToken': '토큰으로 연결하면 아래 \'{tokens}\' 목록에서 그 토큰의 마지막 사용 시각이 바뀝니다.',
   'mcpSetup.connected': '에이전트가 연결됐습니다. 이렇게 물어보세요: “샘플 페이지에서 남은 할 일을 정리해 줘”',
+  'mcpSetup.connectedTrial': '에이전트가 연결됐습니다. 이렇게 물어보세요: “해커톤 준비에서 남은 할 일을 정리해 줘”',
   'mcpSetup.otherOptions': '다른 방식 (도구, 로그인 방식)',
 
   // 에이전트 연결 토큰(docs/adr/2060-*)과 목록의 제안 전용 표시(docs/adr/2042-*)
   'agentTokens.title': '에이전트 연결 토큰',
-  'agentTokens.intro':
-    '여기서 로그인하지 못하는 AI 앱용입니다(자동 등록을 못 하는 앱, 로컬 http, 자체 서명 인증서). 로그인한 앱과 똑같은 에이전트 연결이라 편집에는 "내 이름 (붙인 이름 경유)"이 남고, 워크스페이스의 에이전트 규칙이 적용되며, 관리자가 막을 수 있습니다. /mcp에서만 쓸 수 있습니다. 스크립트나 inklingctl에는 개인 API 토큰을 쓰세요.',
+  'agentTokens.intro': '이 사이트에서 로그인할 수 없는 AI 앱에 씁니다. 스크립트나 inklingctl에는 API 토큰을 쓰세요.',
   'agentTokens.new': '새 토큰',
   'agentTokens.name': '이름 (편집 옆에 "… 경유"로 보입니다)',
   'agentTokens.namePlaceholder': '예: 노트북의 Claude Code',
   'agentTokens.expiry': '만료',
   'agentTokens.expiryDays': '{days}일',
-  'agentTokens.expiryHint': '기한 없는 토큰은 만들 수 없습니다. 기간이 끝나면 새로 만드세요.',
+  'agentTokens.expiryHint': '기간이 끝나면 새로 만드세요.',
   'agentTokens.create': '토큰 만들기',
   'agentTokens.creating': '만드는 중…',
   'agentTokens.cancel': '취소',
@@ -80,6 +83,5 @@ export default {
 
   'instructionLength.badge': '김 · ~{tokens} 토큰',
   'instructionLength.title': '지침 페이지가 깁니다(~{tokens} 토큰).',
-  'instructionLength.body':
-    '에이전트는 이 워크스페이스에서 일을 시작할 때마다 이 페이지를 통째로 읽습니다. 규칙과 "어디에 무엇이 있는지" 정도의 짧은 색인만 남기고 링크를 거세요. 자세한 내용은 일반 페이지로 옮기면 에이전트가 필요할 때 find_context로 찾아 읽습니다.',
+  'instructionLength.body': 'AI는 일을 시작할 때마다 이 페이지를 전부 읽습니다. 규칙과 링크만 남기고 자세한 내용은 다른 페이지로 옮기세요.',
 }

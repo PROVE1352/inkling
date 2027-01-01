@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { QUESTIONS_DAY_MAX, QUESTIONS_OPEN_MAX, setQuestionsSchema } from '@inkling/shared'
@@ -181,6 +182,22 @@ export async function assertAgentMayChange(user: AuthUser, c: { id: string; thre
         ? 'An agent does not reopen a question; start a new thread to ask again'
         : 'Agents do not change the comments of a question; reply instead',
   )
+}
+
+/**
+ * A question that comes with the example of a trial account (docs/adr/3260-*): the rows of a real one, in one statement, with the connection that marks
+ * an example. Nobody is notified of it, and no connection gets the answer. The caller made the page a moment ago, for this person.
+ */
+export async function seedExampleQuestion(a: { userId: string; pageId: string; blockId: string; connection: string; client: string; body: string; options: string[] }): Promise<string> {
+  const id = randomUUID()
+  await db.execute(sql`
+    WITH written AS (
+      INSERT INTO comments (id, page_id, block_id, thread_id, author_id, body, via_client)
+      VALUES (${id}, ${a.pageId}, ${a.blockId}, ${id}, ${a.userId}, ${a.body}, ${a.client}) RETURNING id)
+    INSERT INTO comment_questions (thread_id, user_id, connection, client, options, others)
+    SELECT id, ${a.userId}, ${a.connection}, ${a.client}, ${JSON.stringify(cleanOptions(a.options))}::jsonb, '{}'::uuid[] FROM written
+  `)
+  return id
 }
 
 // ---------------------------------------------------------------------------

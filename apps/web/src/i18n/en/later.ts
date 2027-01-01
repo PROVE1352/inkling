@@ -30,7 +30,6 @@ export default {
   'later.presetNextWeek': 'Next Monday',
   'later.custom': 'Pick a date and time',
   'later.set': 'Set',
-  'later.timeZone': 'Times are in {zone}.',
   'later.saveNotification': 'Save this notification for later',
   'notifications.laterReminder': 'A reminder you set',
 

@@ -32,7 +32,7 @@ export default {
 
   'notifSettings.title': '알림',
   'notifSettings.emailInstant': '바로 메일 받기',
-  'notifSettings.emailInstantDesc': '멘션, 답글, 담당자 지정을 그때그때 메일로 보냅니다.',
+  'notifSettings.emailInstantDesc': '멘션, 답글, 담당자 지정 등 나에게 온 알림을 보냅니다.',
   'notifSettings.emailDigest': '요약 메일',
   'notifSettings.emailDigestDesc': '바로 보내지 않은 것(조용한 항목, 활동, AI 편집 요약)을 메일 한 통으로 모아 보냅니다.',
   'notifSettings.digestOff': '끔',

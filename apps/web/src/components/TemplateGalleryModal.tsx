@@ -400,7 +400,6 @@ export function TemplateGalleryModal({
       )}
       {selected.inputs.length > 0 && (
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-sub">{tr('tpl.inputsHint')}</p>
           {selected.inputs.map((inp, i) => (
             <div key={inp.name} className="flex flex-col gap-1">
               <label className="text-[12px] font-medium text-ink" htmlFor={`tpl-input-${i}`}>

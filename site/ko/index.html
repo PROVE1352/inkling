@@ -424,10 +424,10 @@ Current §체크리스트 (v=54b8bd8b3ec8):
           <h3>각자의 AI 연결</h3>
           <p>팀원마다 자기 계정으로 AI를 연결합니다. 연결한 AI는 본인이 볼 수 있는 문서만 봅니다.</p>
           <div class="term" data-copy><pre><code><span class="c"># Claude Code</span>
-<span class="k">claude</span> mcp add --transport http inkling https://notes.example.com/mcp
+<span class="k">claude</span> mcp add --scope user --transport http inkling https://notes.example.com/mcp &amp;&amp; <span class="k">claude</span> mcp login inkling
 
 <span class="c"># OpenAI Codex CLI</span>
-<span class="k">codex</span> mcp add inkling --url https://notes.example.com/mcp &amp;&amp; <span class="k">codex</span> mcp login inkling</code></pre></div>
+<span class="k">codex</span> mcp add inkling --url https://notes.example.com/mcp</code></pre></div>
           <p class="after">Cursor, ChatGPT, Gemini CLI, Antigravity 등 다른 앱과 토큰 연결 방법은 <a href="{{DOC:MCP}}">AI 연결 안내</a>{{EN:MCP}}와 <a href="{{DOC:DEPLOY}}">배포 안내</a>{{EN:DEPLOY}}를 참고하세요.</p>
         </div></li>
       </ol>

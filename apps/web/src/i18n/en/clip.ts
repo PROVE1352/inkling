@@ -42,8 +42,6 @@ export default {
   'clip.errEmpty': 'Give an address or some text to save.',
 
   'clipSettings.title': 'Web clipper',
-  'clipSettings.desc':
-    'Save what you see on the web as a page. Nothing to install: use the bookmarklet on a computer, or the share menu on a phone.',
   'clipSettings.bookmarklet': 'Bookmarklet',
   'clipSettings.bookmarkletDesc':
     'Drag the button to your bookmarks bar. On any page, click it to open a small “Save to Inkling” window with the page title, address and the text you selected. It carries no password or token: it uses this browser’s sign-in.',

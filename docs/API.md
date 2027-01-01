@@ -79,7 +79,9 @@ Request validation schemas and DTO types are defined in `@inkling/shared` (packa
   `inviteLinkEnabled: true`, also through API tokens and MCP tools. `SIGNUP_MAX_USERS`, `LIMIT_WORKSPACES_TOTAL` and
   `signupFull` do not count trial accounts, and `SIGNUP_PER_HOUR` counts them apart. Past its `expiresAt` a trial
   account's session, API tokens and MCP grants answer 401 before it is deleted. `DELETE /api/me` from a trial
-  account's browser session needs only `confirm` (`GET /api/me/delete-preview` answers `needs` all false).
+  account's browser session needs only `confirm` (`GET /api/me/delete-preview` answers `needs` all false). `POST
+  /api/auth/trial` answers `{ user, workspaceId, samplePageId }`; `samplePageId` is the first page of the example, or null
+  (docs/adr/3260-*).
 
 ## Sidebar menus (per user, docs/adr/1020-*)
 
@@ -125,7 +127,7 @@ Which top-of-sidebar menus a person shows and in what order, stored on the accou
 |---|---|---|---|
 | GET | `/api/workspaces` | - | `{ workspaces: WorkspaceDTO[] }` (those you are a member of, including role and `can`, docs/adr/0945-*). An MCP connection blocked in a workspace does not see it (docs/adr/0947-*). `inviteCode` is '' unless you are an owner, or an admin while the invite link is on |
 | POST | `/api/workspaces` | `createWorkspaceSchema` | `{ workspace: WorkspaceDTO }` (invite code generated automatically, you are the owner) |
-| POST | `/api/workspaces/join` | `joinWorkspaceSchema` | `{ workspace: WorkspaceDTO }`. Codes are compared after uppercase normalization. Unknown code, or the invite link turned off → 404 `INVALID_CODE`. Already a member → plain 200 (idempotent). Audited as `member.joined`. |
+| POST | `/api/workspaces/join` | `joinWorkspaceSchema` | `{ workspace: WorkspaceDTO, askAi?: true }`. `askAi`: ask this person which AI they use now, once per person (docs/adr/3270-*). Codes are compared after uppercase normalization. Unknown code, or the invite link turned off → 404 `INVALID_CODE`. Already a member → plain 200 (idempotent). Audited as `member.joined`. |
 | GET | `/api/workspaces/:id/members` | - | `{ members: MemberDTO[] }` |
 | PATCH | `/api/workspaces/:id` | `renameWorkspaceSchema { name?, icon? }` (icon ≤ 16 chars, null clears; at least one field) | `{ workspace: WorkspaceDTO }`: **owner only** (otherwise 403). Audited as `workspace.updated` |
 
@@ -1320,10 +1322,11 @@ New routes (members only; guests 403):
   person did in the last 30 days, newest first (docs/adr/3221-*). `kind` of an item: `edited` (a page and day, with `places`), `rowsAdded`, `status`, `ended`, `claimed`, `asked`,
   `suggested`; `rule: true` on a page of agent instructions. `claimed` has `expiresAt` while it lasts, else `end` (`released`, `revoked`, `lapsed`, `gone`, `demoted`) and `from` when it is known (docs/adr/3222-*). `limit` 1–100 (default 50), `before` = `next` of the answer before, `tz` = minutes ahead of UTC. Only pages the
   caller may open now; nothing says that something is missing.
+- `GET /api/workspaces/:id/first-task` (web app only, members, 30/min) → `{ board: { id, title } | null }`: a board with a task to do that nobody has taken and nothing holds up, which the caller and their AI may see (docs/adr/3270-*).
 - `GET /api/workspaces/:id/home` (web app only, 120/min) → `HomeDTO { needs, tasks, boards, recent }`: the first screen of a workspace (docs/adr/3233-*). `needs[]`: `kind`
   `question`, `suggestions` (a page, with `count`) or `mention`, not dealt with yet, at most 50. `tasks[]`: goals and rows AIs have in hand, `{ id, title, client, person?, since,
   tasks, done, blocked, answered?, asks }` (`answered`: what is blocked got its answer, docs/adr/3230), at most 50, `taskCount` of them in all; `boards`: the databases they stand in. `recent[]`: `{ key, id, updatedAt, line, by? }` for the 24 newest entries of the list of pages, rows of one
-  database that follow each other as one. Guests get `recent` without other people's names, and mentions.
+  database that follow each other as one. Guests get `recent` without other people's names, and mentions. A trial account also gets `trial: { example, connected }` (docs/adr/3260-*): whether pages of its example are still there, and whether an AI of theirs was ever connected.
 - `GET /api/workspaces/:id/agent-rules` (web app only, 120/min) → `AgentRulesDTO { hasPage, canDecide, candidates, more, rules, size, limits }`: rules learned from corrections
   (docs/adr/3225-*, 3226-*). Only what the caller may see: nothing tells of a rule from a goal they cannot open. `POST` on the same address `{ suggestionId, item, decision:
   'approve' | 'drop' | 'same', text?, scopePageId?, ruleId? }` and `PATCH /api/agent-rules/:id` `{ on?, scopePageId?, checked? }` answer with the same lists; owners and admins
@@ -1822,7 +1825,7 @@ session only: bearer tokens get 403.
 
 | Method | Path | Body | Answer | Notes |
 | --- | --- | --- | --- | --- |
-| GET | `/api/me/onboarding` | — | `OnboardingDTO` `{ enabled, audience: owner\|member\|guest, intro, checklist: { show, collapsed, dismissed, complete, items: [{ id, done }] }, samples: { [workspaceId]: pageId }, agentConnected }` | The first call makes the person's row; for a new account it also makes the sample page in the workspace it got with its sign-up (since 0.24; before, only the first admin of a new server). 120/min |
+| GET | `/api/me/onboarding` | — | `OnboardingDTO` `{ enabled, audience: owner\|member\|guest, intro, checklist: { show, collapsed, dismissed, complete, items: [{ id, done }] }, samples: { [workspaceId]: pageId }, agentConnected, agentSignedIn? }` (`agentSignedIn: true`: an app has signed in and not asked anything yet) | The first call makes the person's row; for a new account it also makes the sample page in the workspace it got with its sign-up (since 0.24; before, only the first admin of a new server). 120/min |
 | PATCH | `/api/me/onboarding` | any of `{ introSeen: true, collapsed, dismissed, event: slash\|link\|explore\|install }` (strict; `ai` is refused since 0.24) | `OnboardingDTO` | 400 on an empty or unknown field. 60/min |
 | POST | `/api/me/onboarding/sample` | `{ workspaceId }` | `{ pageId, workspaceId, created }` | Members (not guests) of the workspace; private pages; returns the live sample when there is one (`created: false`); 409 `SAMPLE_IN_PROGRESS` while one is being made; 404 `ONBOARDING_OFF`. 10/min |
 

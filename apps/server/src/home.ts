@@ -43,7 +43,8 @@ const seesNow = (p: SQL, person: string): SQL => sql`(${p}.deleted_at IS NULL AN
 /** `opened` hears of each database before its rows are read, so that a change from then on is told (liveRows.ts). */
 export async function readHome(workspaceId: string, user: AuthUser, role: WorkspaceAccessRole, opened: (db: string) => void = () => {}, nowMs = Date.now()): Promise<HomeDTO> {
   const guest = role === 'guest'
-  const [questions, suggestions, mentions, work, recent] = await Promise.all([
+  const [trial, questions, suggestions, mentions, work, recent] = await Promise.all([
+    trialOf(workspaceId, user.id),
     guest ? [] : openQuestions(user.id, workspaceId),
     guest ? [] : suggestionsToDecide(workspaceId, user.id, role),
     mentionsOf(workspaceId, user.id),
@@ -59,9 +60,26 @@ export async function readHome(workspaceId: string, user: AuthUser, role: Worksp
       ...rest,
     ].slice(0, NEEDS),
     ...work,
-    recent,
+    // the pages of the example were put there, and nobody has edited them yet
+    recent: recent.map(({ asMade, ...r }) => (asMade && trial?.pages.includes(r.id) ? { ...r, by: undefined } : r)),
+    ...(trial ? { trial: { example: trial.pages.length > 0, connected: trial.connected } } : {}),
   }
 }
+
+/** A trial account (docs/adr/2555-*, 3260-*): which pages of its example are still there, and whether an AI of theirs was connected. Null for everybody else. */
+async function trialOf(workspaceId: string, userId: string): Promise<{ pages: string[]; connected: boolean } | null> {
+  const [r] = (await db.execute(sql`
+    SELECT ARRAY(SELECT p.id::text FROM pages p WHERE p.workspace_id = ${workspaceId} AND ${seesNow(sql`p`, userId)} AND ${sample(userId, workspaceId)} -> 'ids' ? p.id::text) AS pages,
+           (EXISTS (SELECT 1 FROM user_onboarding o WHERE o.user_id = u.id AND o.state -> 'agentAt' IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM oauth_grants g WHERE g.user_id = u.id AND g.last_used_at IS NOT NULL)) AS connected
+      FROM users u WHERE u.id = ${userId} AND u.trial
+  `)) as unknown as { pages: string[]; connected: boolean }[]
+  return r ?? null
+}
+
+/** SQL: what is kept about the example this person's workspace started with, else null. */
+const sample = (userId: string, workspaceId: string): SQL =>
+  sql`(SELECT o.state -> 'samples' -> ${workspaceId}::text FROM user_onboarding o WHERE o.user_id = ${userId} AND o.state -> 'samples' -> ${workspaceId}::text -> 'home' = 'true'::jsonb)`
 
 /** Pages with open suggestions this person may accept or reject. */
 async function suggestionsToDecide(workspaceId: string, userId: string, role: WorkspaceAccessRole): Promise<HomeNeedDTO[]> {
@@ -72,7 +90,7 @@ async function suggestionsToDecide(workspaceId: string, userId: string, role: Wo
       JOIN pages p ON p.id = s.page_id AND ${seesNow(sql`p`, userId)}
       JOIN users a ON a.id = s.author_id
       LEFT JOIN api_tokens t ON s.connection = 'token:' || t.id::text
-     WHERE s.workspace_id = ${workspaceId} AND p.workspace_id = ${workspaceId} AND s.status = 'open' AND s.connection <> ${EXAMPLE_CONNECTION} AND ${ruleOpenSql(userId)}
+     WHERE s.workspace_id = ${workspaceId} AND p.workspace_id = ${workspaceId} AND s.status = 'open' AND (s.connection <> ${EXAMPLE_CONNECTION} OR ${sample(userId, workspaceId)} IS NOT NULL) AND ${ruleOpenSql(userId)}
      GROUP BY p.id, p.title
      ORDER BY max(s.created_at) DESC, p.id
      LIMIT ${SUGGESTED_PAGES}
@@ -189,7 +207,7 @@ export function firstLine(text: string | null, title: string): string | null {
  * The heads of the list of pages edited last (apps/web recentEntries makes the same list from the pages it has): rows of one database that follow each
  * other count as one, also with the database itself. A database the reader does not see (a guest who was given one row) joins nothing.
  */
-async function recentlyEdited(workspaceId: string, userId: string, guest: boolean): Promise<HomeRecentDTO[]> {
+async function recentlyEdited(workspaceId: string, userId: string, guest: boolean): Promise<(HomeRecentDTO & { asMade: boolean })[]> {
   const rows = (await db.execute(sql`
     WITH seen AS (
       SELECT p.id, p.parent_id, p.kind, p.sort_order AS ord, date_trunc('milliseconds', p.updated_at) AS at
@@ -202,15 +220,15 @@ async function recentlyEdited(workspaceId: string, userId: string, guest: boolea
       SELECT * FROM marked WHERE key IS DISTINCT FROM prev ORDER BY at DESC, ord, id LIMIT ${HEADS}
     )
     SELECT h.key, h.id, h.at, p.title, left(t.text, ${HEAD_MAX}) AS text, u.id AS "userId", u.name,
-           CASE WHEN p.edited_by IS NOT NULL THEN p.edited_via ELSE p.created_via END AS via
+           CASE WHEN p.edited_by IS NOT NULL THEN p.edited_via ELSE p.created_via END AS via, p.edited_by IS NULL AS "asMade"
       FROM heads h JOIN pages p ON p.id = h.id AND ${seesNow(sql`p`, userId)}
       LEFT JOIN page_texts t ON t.page_id = h.id AND p.kind = 'doc'
       LEFT JOIN users u ON u.id = coalesce(p.edited_by, p.created_by)
      ORDER BY h.at DESC, h.ord, h.id
-  `)) as unknown as { key: string; id: string; at: Date | string; title: string; text: string | null; userId: string | null; name: string | null; via: string | null }[]
+  `)) as unknown as { key: string; id: string; at: Date | string; title: string; text: string | null; userId: string | null; name: string | null; via: string | null; asMade: boolean }[]
   return rows.map((r) => {
     const by = editor(r, userId)
-    return { key: r.key, id: r.id, updatedAt: iso(r.at), line: firstLine(r.text, r.title), ...(by && (!guest || by.kind === 'me') ? { by } : {}) }
+    return { key: r.key, id: r.id, updatedAt: iso(r.at), line: firstLine(r.text, r.title), asMade: r.asMade, ...(by && (!guest || by.kind === 'me') ? { by } : {}) }
   })
 }
 

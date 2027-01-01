@@ -16,11 +16,10 @@ export default {
   'slack.commandUrl': 'Slash command URL',
   'slack.eventsUrl': 'Event subscriptions URL',
   'slack.unfurlDomain': 'Link unfurl domain',
-  'slack.noPublicUrl':
-    'PUBLIC_URL is not set on the server, so these URLs follow the address this page was opened on and link previews have no domain. Set PUBLIC_URL (or APP_URL) and restart the server.',
+  'slack.noPublicUrl': 'PUBLIC_URL is not set on the server, so the addresses for Slack follow the one this page was opened on and link previews have no domain. Set PUBLIC_URL (or APP_URL) and restart the server.',
   'slack.scopes': 'Bot scopes',
   'slack.manifest': 'App manifest (JSON)',
-  'slack.manifestHint': 'The URLs above are already filled in.',
+  'slack.manifestHint': 'The URLs are already filled in.',
 
   // Form
   'slack.connectionTitle': 'Connection',
@@ -34,13 +33,11 @@ export default {
   'slack.channelIdDesc': 'The ID (C… or G…), not the #name: names change, IDs do not.',
   'slack.eventsTitle': 'Channel notifications',
   'slack.eventMention': 'Mentions',
-  'slack.eventMentionDesc': 'Someone is @mentioned in a page or a comment.',
   'slack.eventAssigned': 'Assignments',
   'slack.eventAssignedDesc': 'Someone is made a page owner or put in a person field.',
   'slack.eventSuggestion': 'Edit suggestions',
   'slack.eventSuggestionDesc': 'An agent left an edit suggestion waiting for a person.',
   'slack.eventReply': 'Replies',
-  'slack.eventReplyDesc': 'Someone replies in a comment thread.',
   'slack.eventDigest': 'Daily digest',
   'slack.eventDigestDesc': 'Once a day, the shared pages that changed in the last day.',
   'slack.enabled': 'Enabled',

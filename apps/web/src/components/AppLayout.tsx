@@ -21,6 +21,7 @@ import {
   sidebarWidthForKey,
 } from '../lib/sidebarWidth'
 import { usePresence } from '../lib/motion'
+import { rememberAccount } from '../lib/trial'
 import { useT } from '../i18n'
 import { ResizeHandle } from './ResizeHandle'
 import { Sidebar } from './Sidebar'
@@ -238,6 +239,12 @@ export function AppLayout() {
       // ignore storage failures
     }
   }, [wsId, workspaces.data, navigate])
+
+  // for the next time somebody comes to /login signed out (docs/adr/3260-*)
+  const ownAccount = me.data && !me.data.trial
+  useEffect(() => {
+    if (ownAccount !== undefined) rememberAccount(ownAccount ? 'own' : 'trial')
+  }, [ownAccount])
 
   // Close the mobile drawer on route change
   useEffect(() => {

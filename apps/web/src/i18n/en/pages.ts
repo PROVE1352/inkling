@@ -1,7 +1,6 @@
 // English source strings for this area. Keys are 'screen.key' (see i18n/index.ts).
 export default {
   'home.emptyTitle': 'No pages yet',
-  'home.emptyHint': 'Pages you make show up here.',
   'home.newPage': 'New page',
   'home.recent': 'Recently edited',
   'home.week': 'This week',
@@ -25,6 +24,8 @@ export default {
   'home.me': 'me',
   'home.overdue': '{count} overdue',
   'home.seeAll': 'See all',
+  'home.example': 'Example',
+  'home.connect': 'Connect my AI',
 
   'page.statusConnected': 'Connected',
   'page.statusConnecting': 'Connecting',
@@ -97,8 +98,7 @@ export default {
   'calendar.taskAddFailed': 'Couldn\'t add the task',
   'calendar.taskAddFailedWith': "Couldn't add the task. {error}",
   'calendar.pageCreateFailed': "Couldn't create the page. {error}",
-  'calendar.help':
-    'Click an empty day to create a task, page or daily note. Drag items to move them to another day (daily notes stay put, since their title is the date). A checklist item with a date shows up here too, e.g.',
+  'calendar.help': 'Drag items to another day. A checklist item with a date shows up here too, e.g.',
   'calendar.helpExample1': '- [ ] Report 📅 2026-09-30',
   'calendar.helpExample3': '[due:: 2026-09-30]',
 
@@ -108,7 +108,6 @@ export default {
   'day.addTask': 'Add task',
   'day.newPage': 'New page',
   'day.newPageTitle': 'New page on this date ({shortcut})',
-  'day.keyHint': 'Enter to add a task · {shortcut} for a new page on this date',
   'day.openDaily': 'Open daily note',
   'day.createDaily': 'Create daily note',
 

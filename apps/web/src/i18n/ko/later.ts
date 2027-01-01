@@ -30,7 +30,6 @@ export default {
   'later.presetNextWeek': '다음 주 월요일',
   'later.custom': '날짜와 시간 지정',
   'later.set': '설정',
-  'later.timeZone': '시간은 {zone} 기준입니다.',
   'later.saveNotification': '이 알림을 나중에 보기에 저장',
   'notifications.laterReminder': '나중에 보기에서 맞춘 리마인더',
 

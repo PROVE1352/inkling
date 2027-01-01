@@ -7,6 +7,9 @@ import type { OnboardingDTO } from '@inkling/shared'
 /** Where every "Connect an AI agent" button and link goes: the app picker and the command to paste. */
 export const AI_CONNECT_PATH = '/settings/connections'
 
+/** "Which AI do you use?", right after an invite link (docs/adr/3270-*). `app`: the one picked, so that a reload or a link keeps it. */
+export const connectAiPath = (wsId: string, app?: string): string => `/w/${wsId}/connect-ai${app ? `?app=${app}` : ''}`
+
 /** What the connect hint points at on that screen: the app picker together with its command. */
 export const AI_CONNECT_HINT_TARGET = '[data-onboarding="mcp-app"]'
 

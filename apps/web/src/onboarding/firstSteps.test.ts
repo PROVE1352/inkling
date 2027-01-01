@@ -70,7 +70,7 @@ describe('the connect screen the AI agent buttons land on', () => {
     assert.match(render(), /data-onboarding="mcp-app"/)
   })
 
-  it('order: why, then the app picker with its command and copy, then the first question and how to check, then the fold', () => {
+  it('order: the app picker with its command and copy, then how to check, then the fold', () => {
     const html = render()
     const at = (s) => {
       const i = html.indexOf(s)
@@ -78,19 +78,15 @@ describe('the connect screen the AI agent buttons land on', () => {
       return i
     }
     const order = [
-      at('data-testid="mcp-why"'),
       at('data-onboarding="mcp-app"'),
       at('data-testid="mcp-client"'),
       at('data-testid="mcp-config"'),
-      at('data-testid="mcp-try"'),
       at('data-testid="mcp-verify"'),
       at('data-testid="mcp-options"'),
       at('name="mcp-profile"'),
       at('data-testid="mcp-auth"'),
     ]
     assert.deepEqual([...order].sort((a, b) => a - b), order)
-    assert.match(html, /reads only the sections a question needs/)
-    assert.match(html, /List what is left to do on the sample page/)
   })
 
   it('the copy button is beside the command, not over it, and long lines wrap', () => {
@@ -115,8 +111,6 @@ describe('the connect screen the AI agent buttons land on', () => {
     setLocaleChoice('ko')
     try {
       const html = render()
-      assert.match(html, /질문에 필요한 섹션만 찾아 읽고/)
-      assert.match(html, /샘플 페이지에서 남은 할 일을 정리해 줘/)
       assert.match(html, /아래 &#x27;연결된 앱&#x27;에 앱 이름이 나옵니다/)
       assert.match(html, /다른 방식/)
     } finally {

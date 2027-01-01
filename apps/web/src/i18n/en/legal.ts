@@ -24,8 +24,6 @@ export default {
   'legal.agree': 'Agree and continue',
   'legal.signOut': 'Sign out without agreeing',
   'legal.deleteAccount': 'Delete my account',
-  'legal.settingsTermsDesc': 'The terms of this server.',
-  'legal.settingsPrivacyDesc': 'How this server handles your information.',
   'legal.back': 'Back',
   'legal.onlyIn': 'This document is only available in {language}.',
   'legal.version': 'Document version {version}',
@@ -33,6 +31,5 @@ export default {
   'legal.instanceNotice': 'Notice from the operator',
   'legal.contact': 'Contact',
   'legal.contactTitle': 'Contact the operator',
-  'legal.contactDesc': 'Reach the person who runs this server.',
   'legal.deleteNoExport': 'Export is not available before you agree.',
 }

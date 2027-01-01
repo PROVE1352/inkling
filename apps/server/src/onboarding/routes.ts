@@ -1,10 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { createSamplePageSchema, updateOnboardingSchema } from '@inkling/shared'
-import type { OnboardingDTO, SamplePageResultDTO } from '@inkling/shared'
+import type { FirstTaskDTO, OnboardingDTO, SamplePageResultDTO } from '@inkling/shared'
 import { getUser, requireUser } from '../auth'
 import { AppError, forbidden } from '../errors'
-import { requireMembership } from '../helpers'
+import { idParam, requireMembership } from '../helpers'
 import { requestLocale } from '../i18n'
+import { firstTask } from './firstTask'
 import { applyUpdate, createSample, loadOnboarding, onboardingEnabled } from './state'
 
 /**
@@ -14,6 +15,7 @@ import { applyUpdate, createSample, loadOnboarding, onboardingEnabled } from './
  *   PATCH /api/me/onboarding          { introSeen?, collapsed?, dismissed?, event? } → OnboardingDTO
  *   POST  /api/me/onboarding/sample   { workspaceId } → SamplePageResultDTO (the sample in the caller's
  *                                     private pages of that workspace; members only, not guests)
+ *   GET   /api/workspaces/:id/first-task → FirstTaskDTO (docs/adr/3270-*; members only, not guests)
  *
  * Browser sessions only, like /me/sidebar (docs/adr/1020-*): how the web app greets a person is
  * nothing an agent reads or changes, so a bearer token gets 403. ONBOARDING=off: GET and PATCH answer
@@ -55,6 +57,17 @@ export async function registerOnboardingRoutes(app: FastifyInstance): Promise<vo
       const locale = await requestLocale(req, user.id)
       const r = await createSample({ userId: user.id, userName: user.name, workspaceId: body.workspaceId, role, locale })
       return { pageId: r.pageId, workspaceId: body.workspaceId, created: r.created }
+    },
+  )
+
+  app.get(
+    '/workspaces/:id/first-task',
+    { preHandler: requireSessionUser, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (req): Promise<FirstTaskDTO> => {
+      const user = getUser(req)
+      const id = idParam(req.params)
+      await requireMembership(id, user.id)
+      return firstTask(id, user.id)
     },
   )
 }

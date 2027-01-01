@@ -33,6 +33,7 @@ import connect from './ko/connect'
 import teamAgents from './ko/team-agents'
 import agentBoard from './ko/agent-board'
 import mcpSetup from './ko/mcp-setup'
+import connectAi from './ko/connect-ai'
 import dbView from './ko/db-view'
 import newDatabase from './ko/new-database'
 import votes from './ko/votes'
@@ -101,6 +102,7 @@ export const ko: Partial<Record<MessageKey, string>> = {
   ...teamAgents,
   ...agentBoard,
   ...mcpSetup,
+  ...connectAi,
   ...dbView,
   ...newDatabase,
   ...votes,

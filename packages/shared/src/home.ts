@@ -54,6 +54,11 @@ export interface HomeDTO {
   /** Databases `tasks` is read from: a change of one is announced (docs/adr/3183-*). */
   boards: string[]
   recent: HomeRecentDTO[]
+  /**
+   * Only for a trial account (docs/adr/2555-*, 3260-*). `example`: pages of the example it started with are still here. `connected`: an AI of theirs
+   * was connected at some time.
+   */
+  trial?: { example: boolean; connected: boolean }
 }
 
 /** How many entries the list of pages edited last has. */

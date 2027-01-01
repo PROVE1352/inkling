@@ -5,16 +5,20 @@ export default {
   'mcpSetup.clientGeneric': 'Other app (mcpServers JSON)',
   'mcpSetup.profile': 'Tools',
   'mcpSetup.profileFull': 'All tools',
-  'mcpSetup.profileFullHint': 'Every Inkling tool. The default.',
   'mcpSetup.profileCore': 'Core tools',
-  'mcpSetup.profileCoreHint': 'Only the tools agents use most. A shorter tool list costs fewer tokens at the start of every session; switch to all tools when one is missing.',
+  'mcpSetup.profileCoreHint': 'A shorter tool list costs fewer tokens. Switch to all tools when one is missing.',
   'mcpSetup.auth': 'Sign-in',
   'mcpSetup.authOauth': 'Sign in on this site',
   'mcpSetup.authOauthHint': 'The app opens a consent screen here. Only the URL is needed.',
   'mcpSetup.authToken': 'Agent connection token',
   'mcpSetup.authTokenHint': 'For apps that cannot register themselves for sign-in, local http and self-signed setups. Make one below: it is an agent connection like a signed-in app, under the name you give it. Anyone with the token acts as that agent for you.',
   'mcpSetup.steps.claudeCode':
-    'Run this in a terminal, then open /mcp in Claude Code → inkling → Authenticate.',
+    'Run this in a terminal. The sign-in window opens next.',
+  'mcpSetup.steps.claudeCodeWindows': 'Run this in PowerShell. The sign-in window opens next.',
+  'mcpSetup.steps.codex': 'Run this in a terminal. The sign-in window opens next. If Codex already has an inkling, this address replaces it.',
+  'mcpSetup.steps.codexToken': 'Run this in a terminal.',
+  'mcpSetup.steps.chatgpt': 'At chatgpt.com/plugins press + › Add custom MCP server, put this address under Server URL and make the plugin. Then install it and sign in.',
+  'mcpSetup.codexEnv': 'Codex reads the token from the environment variable INKLING_TOKEN. Set it where Codex runs.',
   'mcpSetup.steps.claudeCodeToken': 'Run this in a terminal. Claude Code sends the header with every request and does not ask you to sign in.',
   'mcpSetup.steps.cursor':
     'Put this in .cursor/mcp.json in a project, or in ~/.cursor/mcp.json for every project. If the file already lists servers, add the "inkling" entry inside its mcpServers.',
@@ -34,6 +38,8 @@ export default {
     'Use the address the server is configured with (PUBLIC_URL). Sign-in is issued for that address only, so another address for the same server (a LAN IP, another port) fails.',
   'mcpSetup.helpClaudeAi':
     'claude.ai and Claude Desktop connectors connect from Anthropic’s servers, not from your computer. The server must be reachable from the internet: localhost, a LAN address or a VPN-only server does not work there.',
+  'mcpSetup.helpClaudeCodeLogin':
+    'claude mcp login came with Claude Code 2.1.186. On an older version, add the server and then open /mcp in Claude Code → inkling → Authenticate. If it says that inkling already exists, run only claude mcp login inkling. If that one is another server, use another name in both places of the command.',
   'mcpSetup.helpClaudeCodeHttp':
     'Claude Code signs in only over HTTPS or at localhost, 127.0.0.1 and ::1. On plain http:// at any other address (a server elsewhere on your network) sign-in fails.',
   'mcpSetup.helpSelfSigned':
@@ -41,25 +47,22 @@ export default {
   'mcpSetup.helpProfileChange':
     'Changing the tools changes the URL: remove the server from the app and add it again (Claude Code: claude mcp remove inkling).',
 
-  // The three lines around the command and the folded choices (docs/adr/2380-*)
-  'mcpSetup.why':
-    'Once connected, your agent reads only the sections a question needs and edits against the version it read. If someone changed it in between, the agent is told instead of overwriting.',
-  'mcpSetup.tryAsking': 'Then try asking: “List what is left to do on the sample page.”',
+  // How to see that it is connected, and the folded choices (docs/adr/2380-*)
   'mcpSetup.verifyOauth': 'Once it is connected, the app shows up under "{apps}" below.',
   'mcpSetup.verifyToken': 'With a token, the token\'s last-used time under "{tokens}" below changes once the agent connects.',
   'mcpSetup.connected': 'Your agent is connected. Try asking: “List what is left to do on the sample page.”',
+  'mcpSetup.connectedTrial': 'Your agent is connected. Try asking: “List what is left to do in Hackathon prep.”',
   'mcpSetup.otherOptions': 'Other options (tools, sign-in)',
 
   // Agent connection tokens (docs/adr/2060-*) and suggest-only connections in the lists (docs/adr/2042-*)
   'agentTokens.title': 'Agent connection tokens',
-  'agentTokens.intro':
-    'For AI apps that cannot sign in here: no automatic registration, local http, self-signed certificates. A token is an agent connection like a signed-in app: its edits read "you (via the name)", the workspace\u2019s agent rules apply, and admins can block it. It works only at /mcp; for scripts and inklingctl use a personal API token.',
+  'agentTokens.intro': 'For AI apps that cannot sign in here. For scripts and inklingctl use an API token.',
   'agentTokens.new': 'New token',
   'agentTokens.name': 'Name, shown as "via …" next to its edits',
   'agentTokens.namePlaceholder': 'e.g. Claude Code on my laptop',
   'agentTokens.expiry': 'Expires after',
   'agentTokens.expiryDays': '{days} days',
-  'agentTokens.expiryHint': 'There is no "never": make a new token when it runs out.',
+  'agentTokens.expiryHint': 'Make a new one when it runs out.',
   'agentTokens.create': 'Make token',
   'agentTokens.creating': 'Making…',
   'agentTokens.cancel': 'Cancel',
@@ -80,6 +83,5 @@ export default {
 
   'instructionLength.badge': 'long · ~{tokens} tok',
   'instructionLength.title': 'This instruction page is long (~{tokens} tokens).',
-  'instructionLength.body':
-    'Agents read it in full at the start of their work in this workspace, every session. Keep the rules and a short index of where things are, with links; move the details into normal pages, which agents find with find_context when they need them.',
+  'instructionLength.body': 'Agents read all of it every time they start work. Keep the rules and links, and move the details to other pages.',
 }

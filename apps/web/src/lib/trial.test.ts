@@ -1,8 +1,9 @@
 // Trial accounts (docs/adr/2555-*): the button waits until the screen has been up 2 s before it sends
-// (a quick click must not get 400 SIGNUP_CHECK_FAILED), the badge's hours, the error keys, the landing.
+// (a quick click must not get 400 SIGNUP_CHECK_FAILED), the badge's hours, the error keys, and who
+// gets the fields instead of the button (docs/adr/3260-*).
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { hoursLeft, TRIAL_MIN_FORM_MS, trialDelayMs, trialErrorKey, trialFormMs, trialLandingPath, trialTime } from './trial'
+import { hoursLeft, TRIAL_MIN_FORM_MS, trialDelayMs, trialErrorKey, trialFormMs, opensForm, trialTime, type LastAccount, type LoginState } from './trial'
 
 describe('trial button: waiting for the bot check', () => {
   it('a click before 2 s waits for the rest; after it, at once', () => {
@@ -45,15 +46,36 @@ describe('trial badge: hours left', () => {
   })
 })
 
-describe('trial errors and landing', () => {
+describe('trial errors', () => {
   it('trial codes have their own text; others fall back to the usual error text', () => {
     assert.equal(trialErrorKey('TRIAL_RESTRICTED'), 'errors.TRIAL_RESTRICTED')
     assert.equal(trialErrorKey('TRIAL_FULL'), 'errors.TRIAL_FULL')
     assert.equal(trialErrorKey('ALREADY_SIGNED_IN'), 'errors.ALREADY_SIGNED_IN')
     assert.equal(trialErrorKey('SIGNUP_IP_LIMIT'), null)
   })
-  it('lands on the sample page, or the workspace without one', () => {
-    assert.equal(trialLandingPath({ workspaceId: 'w', samplePageId: 'p' }), '/w/w/p/p')
-    assert.equal(trialLandingPath({ workspaceId: 'w', samplePageId: null }), '/w/w')
+})
+
+describe('what /login opens with where a trial is to be had', () => {
+  const opens = (a: { query?: string; hash?: string; state?: LoginState | null; last?: LastAccount | null } = {}) =>
+    opensForm({ params: new URLSearchParams(a.query ?? ''), hash: a.hash ?? '', state: a.state ?? null, last: a.last ?? null })
+  it('somebody new, and somebody whose trial is over: the one button', () => {
+    assert.equal(opens(), false)
+    assert.equal(opens({ last: 'trial' }), false)
+    assert.equal(opens({ query: 'utm_source=x' }), false)
+    assert.equal(opens({ query: 'next=' }), false)
+  })
+  it('on the way somewhere, back from a reset, a deletion or another sign-in, or with two-step verification to finish: the fields', () => {
+    for (const query of ['next=%2Fjoin%2Fabc', 'email=a%40example.com', 'reset=1', 'deleted=1', 'oidc_error=denied']) assert.equal(opens({ query }), true, query)
+    assert.equal(opens({ hash: '#totp=abc' }), true)
+    assert.equal(opens({ query: 'next=%2Fjoin%2Fabc', last: 'trial' }), true)
+  })
+  it('a page that needed a session, and a browser with an account of its own: the fields', () => {
+    assert.equal(opens({ state: { form: true } }), true)
+    assert.equal(opens({ state: { form: undefined } }), false)
+    assert.equal(opens({ last: 'own' }), true)
+  })
+  it('what was pressed wins', () => {
+    assert.equal(opens({ state: { form: false }, last: 'own' }), false)
+    assert.equal(opens({ state: { form: true }, last: 'trial' }), true)
   })
 })

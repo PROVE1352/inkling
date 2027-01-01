@@ -19,13 +19,12 @@ export default {
 
   'sidebarOrder.group': 'Sidebar order',
   'sidebarOrder.sharedTitle': 'Sort the shared section by title',
-  'sidebarOrder.sharedDesc': 'Top-level shared pages in title order for everyone, numbers counted as numbers ("2" before "10"). Pinned pages stay on top.',
+  'sidebarOrder.sharedDesc': 'Applies to everyone. Pinned pages stay on top.',
   'sidebarOrder.privateTitle': 'Sort my private section by title',
   'sidebarOrder.privateDesc': 'Only for you. Pinned pages stay on top.',
 
   'agentDefault.title': 'Where agents put new pages',
-  'agentDefault.desc':
-    'When an agent or API token creates a shared page without naming a parent, it goes under this page. An agent that names a parent, or may not write here, works as before. Pick the page with "New agent pages go here" in its sidebar menu.',
+  'agentDefault.desc': 'Shared pages that an agent or API token creates without naming a parent go under this page. Pick it with "New agent pages go here" in its sidebar menu.',
   'agentDefault.none': 'Top level (not set)',
   'agentDefault.clear': 'Clear',
 

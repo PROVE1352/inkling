@@ -81,7 +81,7 @@ export function LegalSettingsRows() {
   return (
     <>
       {docs.map((d) => (
-        <Row key={d} title={t(LABEL[d])} desc={t(d === 'terms' ? 'legal.settingsTermsDesc' : 'legal.settingsPrivacyDesc')}>
+        <Row key={d} title={t(LABEL[d])}>
           <Link
             to={DOC_PATH[d]}
             className={ROW_BUTTON}
@@ -91,7 +91,7 @@ export function LegalSettingsRows() {
         </Row>
       ))}
       {contact && (
-        <Row title={t('legal.contactTitle')} desc={t('legal.contactDesc')}>
+        <Row title={t('legal.contactTitle')}>
           <a
             {...contactLinkAttrs(contact)}
             className={ROW_BUTTON}

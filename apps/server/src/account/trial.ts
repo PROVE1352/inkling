@@ -5,13 +5,15 @@ import { z } from 'zod'
 import { TRIAL_EMAIL_SUFFIX, type RegisterInput, type TrialModeDTO, type UserDTO } from '@inkling/shared'
 import { createSession, getSessionUser, hashPassword, SESSION_COOKIE, setSessionCookie } from '../auth'
 import { db } from '../db/index'
-import { users, workspaceMembers, workspaces } from '../db/schema'
+import { userOnboarding, users, workspaceMembers, workspaces } from '../db/schema'
 import { AppError, logSafeError } from '../errors'
 import { generateInviteCodeColumns } from '../helpers'
 import { requestLocale, type Locale } from '../i18n'
 import { activeLegal } from '../legal/consent'
 import { limits, TRIAL_DEFAULTS } from '../limits'
-import { createSample, onboardingEnabled } from '../onboarding/state'
+import { onboardingEnabled } from '../onboarding/state'
+import type { OnboardingState } from '../onboarding/state'
+import { createTrialExample } from '../onboarding/trialExample'
 import type { Tx } from '../pageTree'
 import { ipPrefixKey } from '../ipPrefix'
 import { isInstanceFull } from '../quota/instance'
@@ -21,8 +23,8 @@ import { deleteAccount, type DeleteAccountResult } from './deletion'
 
 /**
  * Trial accounts (TRIAL_ACCOUNTS, docs/adr/2555-*): "Try without an account" on the sign-in and
- * sign-up screens makes an account, its workspace and the sample page in one click and signs the
- * browser in.
+ * sign-up screens makes an account and its workspace with an example in it (docs/adr/3260-*) in one
+ * click and signs the browser in.
  *
  * What a trial account is:
  *   - users.trial = true, an address in the reserved domain `@trial.invalid` (also with
@@ -156,10 +158,11 @@ export async function expireTrialAccounts(log: (msg: string) => void = (m) => co
 }
 
 /**
- * Make the account, its workspace (invite link off) and, with onboarding on, the sample page. The
+ * Make the account, its workspace (invite link off) and, with onboarding on, the example in it. The
  * caller ran the refusals that need the request (off, signed in, no admin, consent) and
  * runBeforeSignup. Everything up to the membership is one transaction with the sign-up hooks' `on`
- * part; the sample page comes after the commit and a failure there leaves a working account.
+ * part; the example comes after the commit and a failure there leaves a working account with an empty
+ * workspace. `samplePageId` is the first page of the example (the app before 0.48.1 opened it).
  */
 export async function createTrialAccount(
   ctx: SignupContext,
@@ -209,6 +212,8 @@ export async function createTrialAccount(
       createdBy: u.id,
     })
     await tx.insert(workspaceMembers).values({ workspaceId: wsId, userId: u.id, role: 'owner' })
+    // the example takes the place of the sample page every other new account gets (onboarding/state.ts): also when it could not be made
+    if (onboardingEnabled()) await tx.insert(userOnboarding).values({ userId: u.id, state: { autoSample: 'none' } satisfies OnboardingState })
     await runOnSignup(tx, { ...u, isAdmin: false, workspaceId: wsId }, ctx)
     return { user: { ...u, isAdmin: false }, workspaceId: wsId }
   })
@@ -216,10 +221,9 @@ export async function createTrialAccount(
   let samplePageId: string | null = null
   if (onboardingEnabled()) {
     try {
-      const r = await createSample({ userId: created.user.id, userName: name, workspaceId: created.workspaceId, role: 'owner', locale: ctx.locale })
-      samplePageId = r.pageId
+      samplePageId = await createTrialExample({ userId: created.user.id, userName: name, workspaceId: created.workspaceId, locale: ctx.locale })
     } catch (err) {
-      ctx.req.log.error({ err: logSafeError(err) }, '[inkling] trial accounts: sample page failed')
+      ctx.req.log.error({ err: logSafeError(err) }, '[inkling] trial accounts: example failed')
     }
   }
   return { ...created, samplePageId }

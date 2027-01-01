@@ -2,7 +2,6 @@ import { useState } from 'react'
 import type { MemberStatusDTO } from '@inkling/shared'
 import { MEMBER_STATUS_EMOJI_MAX, MEMBER_STATUS_TEXT_MAX } from '@inkling/shared'
 import { ApiError } from '../api'
-import { deviceTimeZone } from '../laterApi'
 import { fromLocalInput, toLocalInput } from '../lib/laterPresets'
 import { liveStatus, statusLabel, useMyStatus, useSetMyStatus } from '../memberStatusApi'
 import { fmtDate, useT } from '../i18n'
@@ -57,7 +56,6 @@ export function StatusModal({ open, onClose }: { open: boolean; onClose: () => v
   const [choice, setChoice] = useState<ClearChoice>(current?.clearAt ? 'custom' : 'never')
   const [custom, setCustom] = useState(current?.clearAt ? toLocalInput(new Date(current.clearAt)) : '')
   const [error, setError] = useState<string | null>(null)
-  const zone = deviceTimeZone()
   const clearAt = clearInstant(choice, custom)
   const canSave = (emoji.trim() !== '' || text.trim() !== '') && clearAt !== undefined && !set.isPending
 
@@ -82,7 +80,6 @@ export function StatusModal({ open, onClose }: { open: boolean; onClose: () => v
           if (canSave) save()
         }}
       >
-        {!current && <p className="text-sm text-sub">{t('status.none')}</p>}
         <div className="flex flex-wrap gap-1" role="group" aria-label={t('status.emoji')}>
           {QUICK_EMOJI.map((e) => (
             <button
@@ -136,7 +133,6 @@ export function StatusModal({ open, onClose }: { open: boolean; onClose: () => v
             />
           )}
         </label>
-        {zone && <p className="text-xs text-sub">{t('status.timeZone', { zone })}</p>}
         <p className="text-xs text-sub">{t('status.hint')}</p>
         {error && <p className="text-xs text-red-600">{error}</p>}
         <div className="flex justify-end gap-2">

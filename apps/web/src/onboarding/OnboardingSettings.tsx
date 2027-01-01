@@ -19,7 +19,7 @@ export function OnboardingSettings() {
           {t('getStarted.settings.play')}
         </Button>
       </Row>
-      <Row id="onboarding-checklist" title={t('getStarted.settings.checklist')} help={t('getStarted.settings.checklistDesc')}>
+      <Row id="onboarding-checklist" title={t('getStarted.settings.checklist')}>
         <Toggle checked={on} onChange={(v) => update.mutate({ dismissed: !v })} label={t('getStarted.settings.checklist')} />
       </Row>
     </Group>

@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type {
+  FirstTaskDTO,
   OnboardingClientEvent,
   OnboardingDTO,
   OnboardingItemId,
@@ -26,14 +27,18 @@ const sent = new Set<string>()
 
 /** How often the connections screen asks again while no agent has connected yet (docs/adr/2390-*). */
 export const AGENT_WAIT_POLL_MS = 5_000
+/** After ten minutes the person is doing something else: twice a minute. A window in the back asks nothing, and at once when it comes to the front. */
+export const AGENT_WAIT_LONG_MS = 30_000
+export const agentWaitMs = (waitedMs: number): number => (waitedMs < 10 * 60_000 ? AGENT_WAIT_POLL_MS : AGENT_WAIT_LONG_MS)
 
 /**
  * The person's onboarding, or null while unknown, offline, turned off by the server or failed.
- * `waitForAgent` (the connections screen only): ask again every few seconds while the answer says no
- * agent has connected yet, so the "connected" line shows soon after the agent's first request.
+ * `waitForAgent` (the screens where an AI is connected): ask again every few seconds while the answer says no
+ * agent has connected yet, so the "connected" line shows soon after the agent's first request. `'signIn'`: until an app has signed in.
  */
-export function useOnboarding(opts: { waitForAgent?: boolean } = {}): OnboardingDTO | null {
+export function useOnboarding(opts: { waitForAgent?: boolean | 'signIn' } = {}): OnboardingDTO | null {
   const qc = useQueryClient()
+  const [since] = useState(Date.now)
   const userId = useMe().data?.id ?? ''
   const key = qkOnboarding(userId)
   const q = useQuery({
@@ -44,7 +49,13 @@ export function useOnboarding(opts: { waitForAgent?: boolean } = {}): Onboarding
     retry: false,
     networkMode: 'always',
     refetchOnWindowFocus: 'always',
-    refetchInterval: opts.waitForAgent ? (query) => (query.state.data?.enabled && !query.state.data.agentConnected ? AGENT_WAIT_POLL_MS : false) : false,
+    refetchInterval: opts.waitForAgent
+      ? (query) => {
+          const d = query.state.data
+          const waits = !!d?.enabled && !d.agentConnected && !(opts.waitForAgent === 'signIn' && d.agentSignedIn)
+          return waits ? agentWaitMs(Date.now() - since) : false
+        }
+      : false,
   })
   useEffect(() => {
     client = qc
@@ -61,6 +72,18 @@ export function useOnboarding(opts: { waitForAgent?: boolean } = {}): Onboarding
 /** The sidebar's default hidden menus for the signed-in person (docs/adr/2390-*; unknown or off = no agent). */
 export function useSidebarDefaultHidden(): readonly SidebarMenuId[] {
   return sidebarDefaultHidden(useOnboarding()?.agentConnected)
+}
+
+/** For the sentence that hands a new AI its first task (docs/adr/3270-*). Asked once, when it is shown; without an answer the other sentence is. */
+export function useFirstTask(wsId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['first-task', wsId],
+    queryFn: () => api<FirstTaskDTO>(`/api/workspaces/${wsId}/first-task`),
+    enabled,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  })
 }
 
 export function useUpdateOnboarding() {

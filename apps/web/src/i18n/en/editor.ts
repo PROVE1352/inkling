@@ -172,6 +172,7 @@ export default {
   'trash.title': 'Trash',
   'trash.empty': 'Trash is empty.',
   'trash.deletedAt': 'Deleted {when}',
+  'trash.keptDays': 'Pages are deleted forever {days} days after they go to the trash.',
   'trash.purgeConfirm': 'Pages deleted forever can\'t be restored. Continue?',
   'trash.purge': 'Delete forever',
 
@@ -181,7 +182,7 @@ export default {
   'move.shared': 'Shared',
   'move.private': 'Private',
   'move.toRoot': 'Top level of {section}',
-  'move.hint': 'Moves the page under the one you pick. Moving to another section moves its subpages too. You can\'t pick the page itself or its subpages.',
+  'move.hint': 'Moves the page, with its subpages, under the one you pick.',
 
   // Page cover
   'cover.uploadFailed': 'Couldn\'t upload the cover.',

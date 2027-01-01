@@ -33,8 +33,10 @@ lists both.
 
 - **New account:** you need a signup key from the person who runs the server. Open the sign-in page, choose
   **Sign up with a signup key**, paste the key, and fill in your name, email and password (8+ characters).
-- **Try without an account.** Some servers show **Try without an account** above the sign-in form. One click opens a
-  workspace of your own with the sample page, under a name like "Trial 4F2A". The sidebar shows "Trial account ·
+- **Try it without an account.** Some servers open with **Try it now**; **Sign in** and **Sign up** are below it. One
+  click opens a workspace of your own, under a name like "Trial 4F2A", with an example in it: a few pages about
+  preparing for a hackathon, one suggested edit to accept or reject and one question to answer. They were written in
+  advance, and no AI is involved until you connect yours with **Connect my AI**. The sidebar shows "Trial account ·
   deleted in N h"; open it to see what a trial account cannot do (publishing to the web, inviting people, joining
   workspaces, webhooks, Slack, a second workspace). There is no password: you cannot come back from another browser,
   and everything is deleted when the time is up, so export what you want to keep. To leave earlier, Settings ›
@@ -689,7 +691,9 @@ app, member, page or kind of change, and open **Show changes** to see a diff. Ch
 ### Members
 
 Workspace menu → **Members** to see members, add people you already share another workspace with, and copy or
-regenerate the invite link. **Copy invite link** is also in the menu under your name, at the bottom of the sidebar.
+regenerate the invite link. **Copy invitation** copies a line that says what the link is for, and the link; **Copy link only** the
+link. **Copy invitation** is also in the menu under your name, at the bottom of the sidebar. Whoever joins with the link and has not
+connected an AI yet is asked once which one they use, and gets the one way to connect it.
 
 ### Your status
 
@@ -889,10 +893,10 @@ databases, charts or templates. Core tools add `?profile=core` to the URL.
 **Claude Code**
 
 ```bash
-claude mcp add --transport http inkling https://notes.example.com/mcp
+claude mcp add --scope user --transport http inkling https://notes.example.com/mcp && claude mcp login inkling
 ```
 
-Then run `/mcp` in Claude Code, choose `inkling` and authenticate. Your browser opens Inkling's consent screen.
+Your browser opens Inkling's consent screen.
 Sign in if asked, pick the access level and click **Allow**.
 
 If Claude Code runs on another machine over SSH, the "return to the app" button can't reach it. Use

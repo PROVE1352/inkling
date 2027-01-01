@@ -69,7 +69,7 @@ export function OfflineSettings() {
           title={t('offline.settingTitle')}
           help={
             <span>
-              {t('offline.settingHint')} {t(isInstalledApp() ? 'offline.defaultInstalled' : 'offline.defaultBrowser')}
+              {t('offline.settingHint')}{!isInstalledApp() && ` ${t('offline.defaultBrowser')}`}
             </span>
           }
           desc={

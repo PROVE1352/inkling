@@ -38,7 +38,7 @@ export default {
   // Settings → Notifications
   'notifSettings.title': 'Notifications',
   'notifSettings.emailInstant': 'Email right away',
-  'notifSettings.emailInstantDesc': 'Mentions, replies and assignments are mailed as they happen.',
+  'notifSettings.emailInstantDesc': 'Mentions, replies, assignments and other things addressed to you.',
   'notifSettings.emailDigest': 'Summary email',
   'notifSettings.emailDigestDesc':
     'One mail with everything not mailed right away: quiet items, activity and AI edit summaries.',

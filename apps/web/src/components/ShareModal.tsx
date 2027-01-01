@@ -198,7 +198,7 @@ export function ShareModal({
             type="button"
             onClick={doShare}
             disabled={!canPublish || busy || !options.body}
-            title={!canPublish ? t(isOwner ? 'share.publishDisabled' : 'share.publishOwnerOnly') : undefined}
+            aria-describedby={canPublish ? undefined : 'share-publish-why'}
             className="nd-btn nd-btn-primary"
           >
             {share.isPending && (
@@ -207,7 +207,7 @@ export function ShareModal({
             {t('share.publish')}
           </button>
           {!canPublish && (
-            <p className="text-xs text-sub">{t(isOwner ? 'share.publishDisabled' : 'share.publishOwnerOnly')}</p>
+            <p id="share-publish-why" className="text-xs text-sub">{t(isOwner ? 'share.publishDisabled' : 'share.publishOwnerOnly')}</p>
           )}
           {error && <p className="text-xs text-red-600">{error}</p>}
         </div>

@@ -388,10 +388,10 @@ Current §checklist (v=96198f73e6eb):
           <h3>Connect your AI</h3>
           <p>Everyone connects an AI with their own account, and it sees only what they can see.</p>
           <div class="term" data-copy><pre><code><span class="c"># Claude Code</span>
-<span class="k">claude</span> mcp add --transport http inkling https://notes.example.com/mcp
+<span class="k">claude</span> mcp add --scope user --transport http inkling https://notes.example.com/mcp &amp;&amp; <span class="k">claude</span> mcp login inkling
 
 <span class="c"># OpenAI Codex CLI</span>
-<span class="k">codex</span> mcp add inkling --url https://notes.example.com/mcp &amp;&amp; <span class="k">codex</span> mcp login inkling</code></pre></div>
+<span class="k">codex</span> mcp add inkling --url https://notes.example.com/mcp</code></pre></div>
           <p class="after">For Cursor, ChatGPT, Gemini CLI, Antigravity and other apps, or to connect with a token, see <a href="{{DOC:MCP}}">Connect your AI</a> and <a href="{{DOC:DEPLOY}}">Deployment</a>.</p>
         </div></li>
       </ol>

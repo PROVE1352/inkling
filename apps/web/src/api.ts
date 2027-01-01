@@ -1093,8 +1093,9 @@ export function useJoinWorkspace() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: JoinWorkspaceInput) =>
-      api<{ workspace: WorkspaceDTO }>('/api/workspaces/join', jsonBody(input)).then(
-        (r) => r.workspace,
+      // `askAi`: ask which AI they use now (docs/adr/3270-*)
+      api<{ workspace: WorkspaceDTO; askAi?: true }>('/api/workspaces/join', jsonBody(input)).then(
+        (r) => ({ ...r.workspace, askAi: r.askAi === true }),
       ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.workspaces })

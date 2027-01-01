@@ -61,7 +61,7 @@ export default {
   'time.justNow': '방금 전',
 
   'lang.label': '언어',
-  'lang.description': '메뉴·대화상자·에디터의 언어. 계정에 저장됩니다.',
+  'lang.description': '모든 기기에 적용됩니다.',
   'lang.auto': '자동(서버 또는 브라우저 기본값)',
 
   'errors.INTERNAL': '요청을 처리하지 못했습니다. 다시 시도해 주세요.',

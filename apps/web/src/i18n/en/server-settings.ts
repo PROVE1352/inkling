@@ -81,7 +81,6 @@ export default {
   'serverSettings.usersFull': 'There are as many people already: saving this closes sign-up.',
   'serverSettings.perIpHint': 'Leave room if a whole office shares one IP',
   'serverSettings.failuresHint': 'This many within {minutes} minutes block the IP',
-  'serverSettings.windowHint': 'Older failures are forgotten',
   'serverSettings.banHint': 'Longer each time after that, up to {hours} hours',
   'serverSettings.accountHint': 'Past this, each new try waits longer. The account is never locked',
   'serverSettings.nowUsed': '{amount} used now',

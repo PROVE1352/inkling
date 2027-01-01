@@ -4,7 +4,6 @@ export default {
   'range.all': 'Everything I can see',
   'range.allHint': 'Every workspace you are a member of.',
   'range.workspaces': 'Only some workspaces',
-  'range.workspacesHint': 'Pick one or more workspaces.',
   'range.subtree': 'Only one page and the pages under it',
   'range.subtreeHint': 'New pages can only be made under that page.',
   'range.pickWorkspace': 'Workspace',
@@ -21,7 +20,6 @@ export default {
   'range.cancel': 'Cancel',
   'range.saved': 'Range saved. It applies from the next request.',
   'range.incomplete': 'Choose at least one workspace or a page first.',
-  'oauth.rangeNote': 'You can change this later in Settings › Connections.',
 
   'tokens.title': 'API tokens',
   'tokens.intro':

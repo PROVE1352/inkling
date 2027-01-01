@@ -189,9 +189,7 @@ export function OAuthAuthorize() {
           {readOnlyRequested && <p className="text-xs text-sub">{t('oauth.accessReadRequested')}</p>}
         </fieldset>
         <RangePicker name="oauth-range" onChange={setRange} />
-        <p className="-mt-1 text-xs text-sub">{t('oauth.rangeNote')}</p>
         <ul className="list-disc space-y-1 pl-5 text-xs text-sub">
-          <li>{access === 'write' ? t('oauth.scopeRead') : t('oauth.scopeReadOnly')}</li>
           <li>{t('oauth.scopePrivate')}</li>
           {access === 'write' && <li>{t('oauth.scopeTrash')}</li>}
           <li>{t('oauth.scopeRevoke')}</li>

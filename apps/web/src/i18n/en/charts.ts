@@ -3,7 +3,6 @@ export default {
   'chart.slashTitle': 'Chart',
   'chart.viewType': 'Chart',
   'chart.setupTitle': 'New chart',
-  'chart.setupHint': 'Pick the data, then what to count.',
   'chart.source': 'Data',
   'chart.sourceCollection': 'Database',
   'chart.sourceQuery': 'Query',

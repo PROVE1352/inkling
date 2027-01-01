@@ -8,7 +8,10 @@ import {
   MCP_TOKEN_AUTH_ENABLED,
   TOKEN_PLACEHOLDER,
   buildMcpConfig,
+  cursorInstallLink,
   isAgentConnectionToken,
+  isPublicHost,
+  mcpObstacle,
   mcpServerUrl,
   shellQuote,
 } from './mcpConfig'
@@ -25,20 +28,46 @@ describe('mcpServerUrl', () => {
 })
 
 describe('buildMcpConfig', () => {
-  it('Claude Code: one command; the core URL is quoted so zsh does not glob the ?', () => {
+  it('Claude Code: one line adds and signs in; the core URL is quoted so zsh does not glob the ?', () => {
     assert.equal(
       buildMcpConfig({ client: 'claude-code', auth: 'oauth', profile: 'full', origin }).text,
-      'claude mcp add --transport http inkling https://notes.example.com/mcp',
+      'claude mcp add --scope user --transport http inkling https://notes.example.com/mcp && claude mcp login inkling',
     )
     assert.equal(
       buildMcpConfig({ client: 'claude-code', auth: 'oauth', profile: 'core', origin }).text,
-      "claude mcp add --transport http inkling 'https://notes.example.com/mcp?profile=core'",
+      "claude mcp add --scope user --transport http inkling 'https://notes.example.com/mcp?profile=core' && claude mcp login inkling",
     )
+  })
+
+  it('Claude Code on Windows: PowerShell 5.1 has no &&, and signs in only when adding worked', () => {
+    const on = (auth) => buildMcpConfig({ client: 'claude-code', auth, profile: 'full', origin, shell: 'powershell', token: secret }).text
+    assert.equal(on('oauth'), 'claude mcp add --scope user --transport http inkling https://notes.example.com/mcp; if ($?) { claude mcp login inkling }')
+    assert.equal(on('token'), `claude mcp add --scope user --transport http inkling https://notes.example.com/mcp --header 'Authorization: Bearer ${secret}'`)
+  })
+
+  it('Codex: `codex mcp add` signs in by itself, so the same line on every system; a token comes from a variable, never in the line', () => {
+    for (const shell of ['posix', 'powershell'] as const)
+      assert.equal(buildMcpConfig({ client: 'codex', auth: 'oauth', profile: 'full', origin, shell }).text, 'codex mcp add inkling --url https://notes.example.com/mcp')
+    const t = buildMcpConfig({ client: 'codex', auth: 'token', profile: 'full', origin, token: secret })
+    assert.equal(t.text, 'codex mcp add inkling --url https://notes.example.com/mcp --bearer-token-env-var INKLING_TOKEN')
+    assert.equal(t.usesPlaceholder, false)
+  })
+
+  it('ChatGPT: the address', () => {
+    const r = buildMcpConfig({ client: 'chatgpt', auth: 'oauth', profile: 'full', origin })
+    assert.deepEqual([r.kind, r.text, r.headerValue], ['url', 'https://notes.example.com/mcp', undefined])
+  })
+
+  it('the Cursor link carries the entry of its file', () => {
+    const u = new URL(cursorInstallLink(origin))
+    assert.equal(u.protocol, 'cursor:')
+    assert.equal(u.searchParams.get('name'), 'inkling')
+    assert.deepEqual(JSON.parse(atob(u.searchParams.get('config'))), { url: 'https://notes.example.com/mcp' })
   })
 
   it('Claude Code with a token: --header with the placeholder, or the token just created', () => {
     const ph = buildMcpConfig({ client: 'claude-code', auth: 'token', profile: 'full', origin })
-    assert.equal(ph.text, `claude mcp add --transport http inkling https://notes.example.com/mcp --header 'Authorization: Bearer ${TOKEN_PLACEHOLDER}'`)
+    assert.equal(ph.text, `claude mcp add --scope user --transport http inkling https://notes.example.com/mcp --header 'Authorization: Bearer ${TOKEN_PLACEHOLDER}'`)
     assert.equal(ph.usesPlaceholder, true)
     const filled = buildMcpConfig({ client: 'claude-code', auth: 'token', profile: 'full', origin, token: secret })
     assert.match(filled.text, new RegExp(`--header 'Authorization: Bearer ${secret}'$`))
@@ -99,6 +128,25 @@ describe('buildMcpConfig', () => {
           }
           assert.equal(r.text.includes('profile=core'), profile === 'core', `${client} ${profile}`)
         }
+  })
+})
+
+describe('what cannot connect to this address', () => {
+  const all = (o) => Object.fromEntries(MCP_CLIENTS.map((c) => [c, mcpObstacle(c, o)]).filter(([, v]) => v))
+  it('a public https address: everything', () => assert.deepEqual(all(origin), {}))
+  it('this computer: not the apps that connect from their own servers', () => {
+    for (const o of ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000']) assert.deepEqual(all(o), { 'claude-ai': 'internet', chatgpt: 'internet' }, o)
+  })
+  it('http elsewhere on the network: nor Claude Code, which sends no sign-in over http', () => {
+    assert.deepEqual(all('http://192.168.0.7:3000'), { 'claude-code': 'https', 'claude-ai': 'internet', chatgpt: 'internet' })
+  })
+  it('public without https, and https on another port', () => {
+    assert.deepEqual(all('http://notes.example.com'), { 'claude-code': 'https', 'claude-ai': 'https', chatgpt: 'https' })
+    assert.deepEqual(all('https://notes.example.com:8443'), { 'claude-ai': 'port' })
+  })
+  it('names and addresses of a network', () => {
+    for (const h of ['localhost', 'nas', 'nas.local', 'x.lan', 'x.internal', 'x.home.arpa', '10.0.0.1', '172.20.1.1', '192.168.1.1', '169.254.1.1', '100.100.1.1', '[::1]', '[fd00::1]', '[fe80::1]']) assert.equal(isPublicHost(h), false, h)
+    for (const h of ['notes.example.com', 'localhost.example.com', '8.8.8.8', '172.32.0.1', '100.128.0.1', '[2001:db8::1]']) assert.equal(isPublicHost(h), true, h)
   })
 })
 

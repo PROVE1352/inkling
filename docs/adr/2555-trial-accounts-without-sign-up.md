@@ -1,6 +1,6 @@
 # 2555. Trial accounts without sign-up (TRIAL_ACCOUNTS)
 
-- Status: Accepted
+- Status: Accepted (the screen with the button, and what the workspace starts with: [3260](3260-a-visitor-decides-on-something-in-the-first-minute.md))
 - Date: 2026-11-24
 
 ## Context

@@ -198,7 +198,7 @@ export function ActivityView() {
             }
           />
         ) : (
-          <EmptyState icon={<HistoryIcon size={20} />} title={t('activity.none')} hint={t('activity.noneHint')} />
+          <EmptyState icon={<HistoryIcon size={20} />} title={t('activity.none')} />
         )
       ) : (
         <div className="flex flex-col gap-5" data-testid="activity-list">

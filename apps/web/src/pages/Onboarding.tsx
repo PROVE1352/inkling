@@ -71,7 +71,6 @@ export function Onboarding() {
     <AuthScreen
       width="lg"
       title={t('onboarding.title')}
-      sub={t('onboarding.subtitle')}
       below={
         <div className="mt-6 flex flex-col items-center gap-6">
           {/* Owners who deleted their last workspace can bring it back from here (docs/adr/0910-*). */}

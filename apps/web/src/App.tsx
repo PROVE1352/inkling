@@ -41,6 +41,7 @@ const ThreadsView = lazyNamed(() => import('./pages/ThreadsView'), 'ThreadsView'
 const GlobalCalendar = lazyNamed(() => import('./pages/GlobalCalendar'), 'GlobalCalendar')
 const GraphView = lazyNamed(() => import('./pages/GraphView'), 'GraphView')
 const JoinWorkspace = lazyNamed(() => import('./pages/JoinWorkspace'), 'JoinWorkspace')
+const ConnectAi = lazyNamed(() => import('./pages/ConnectAi'), 'ConnectAi')
 const PageInvite = lazyNamed(() => import('./pages/PageInvite'), 'PageInvite')
 const OAuthAuthorize = lazyNamed(() => import('./pages/OAuthAuthorize'), 'OAuthAuthorize')
 const Connections = lazyNamed(() => import('./pages/Connections'), 'Connections')
@@ -116,6 +117,8 @@ export function App() {
       <Route path="/terms" element={<Page><TermsPage /></Page>} />
       <Route path="/privacy" element={<Page><PrivacyPage /></Page>} />
       <Route path="/join/:code" element={<Page><JoinWorkspace /></Page>} />
+      {/* which AI do you use, right after the link above (docs/adr/3270-*); signs in with next= itself, for the link taken to a computer */}
+      <Route path="/w/:wsId/connect-ai" element={<Page><ConnectAi /></Page>} />
       {/* Invitation to one page tree as a guest (docs/adr/1253-*); sends signed-out visitors to /login?next= */}
       <Route path="/invite/page/:token" element={<Page><PageInvite /></Page>} />
       {/* Public read-only viewer — outside RequireAuth/AppLayout (no sign-in needed) */}

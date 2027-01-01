@@ -8,7 +8,7 @@ import {
   API_TOKEN_NAME_MAX,
 } from '@inkling/shared'
 import type { AccessRange, AgentTokenDTO, AgentTokenExpiryDays, ApiTokenDTO, SuggestOnlyDTO } from '@inkling/shared'
-import { ApiError, useOAuthGrants, useRevokeOAuthGrant, useWorkspaces } from '../api'
+import { ApiError, useMe, useOAuthGrants, useRevokeOAuthGrant, useWorkspaces } from '../api'
 import type { OAuthGrantDTO } from '../api'
 import { useApiTokens, useCreateApiToken, useRevokeApiToken, useUpdateApiToken, useUpdateGrantRange } from '../apiTokens'
 import {
@@ -61,6 +61,7 @@ export function Connections() {
   // asked again every few seconds, so "connected" shows here soon after (this screen has no toasts).
   useOnboarding({ waitForAgent: true })
   const agentNotice = useAgentNotice()
+  const trial = !!useMe().data?.trial
   const workspaces = useWorkspaces()
   useEffect(() => {
     if (agentNotice.due) markAgentNoticeShown()
@@ -85,7 +86,7 @@ export function Connections() {
           connected={
             agentNotice.due ? (
               <>
-                {t('mcpSetup.connected')}{' '}
+                {t(trial ? 'mcpSetup.connectedTrial' : 'mcpSetup.connected')}{' '}
                 {boardWs && (
                   <Link to={`/w/${boardWs}/team-agents`} className="text-accent hover:underline" data-testid="mcp-connected-board">
                     {t('teamAgents.title')}

@@ -15,11 +15,11 @@ and pages they can open on the web. 한국어: [MCP.ko.md](MCP.ko.md).
 
 | App | Sign-in | Where it goes |
 |---|---|---|
-| **Claude Code** | OAuth or token | `claude mcp add --transport http inkling https://notes.example.com/mcp` |
+| **Claude Code** | OAuth or token | `claude mcp add --scope user --transport http inkling https://notes.example.com/mcp && claude mcp login inkling` |
 | **claude.ai and Claude Desktop** | OAuth | Connectors → Add custom connector |
 | **ChatGPT** | OAuth | Plugins → + → Add custom MCP server, on the web |
 | **Cursor** | OAuth or token | `.cursor/mcp.json` or `~/.cursor/mcp.json` |
-| **OpenAI Codex CLI** | OAuth or token | `~/.codex/config.toml` → `codex mcp login inkling` |
+| **OpenAI Codex CLI** | OAuth or token | `codex mcp add inkling --url https://notes.example.com/mcp` |
 | **Gemini CLI** | OAuth or token | `gemini mcp add --transport http inkling …` → `/mcp auth inkling` |
 | **Google Antigravity** | OAuth or token | `~/.gemini/config/mcp_config.json` (`"serverUrl"`) |
 | **VS Code (Copilot)** | OAuth or token | `~/.copilot/mcp-config.json` or `.mcp.json` |
@@ -34,12 +34,14 @@ address, or an app that can't sign in, put an **agent connection token** in the 
 ### Claude Code
 
 ```bash
-claude mcp add --transport http inkling https://notes.example.com/mcp
+claude mcp add --scope user --transport http inkling https://notes.example.com/mcp && claude mcp login inkling
 # with the 32 core tools only:
-claude mcp add --transport http inkling "https://notes.example.com/mcp?profile=core"
+claude mcp add --scope user --transport http inkling "https://notes.example.com/mcp?profile=core" && claude mcp login inkling
 ```
 
-Then run `/mcp` in Claude Code, choose `inkling` and **Authenticate**. Sign in to Inkling in the browser and click
+In PowerShell, use `; if ($?) { claude mcp login inkling }` in place of `&& claude mcp login inkling`. Claude Code before
+2.1.186 has no `login`: run `/mcp` in Claude Code, choose `inkling` and **Authenticate**. `--scope user` connects it in
+every folder. Sign in to Inkling in the browser and click
 **Allow**. Access tokens renew themselves (the refresh token lasts 60 days).
 
 <a id="claudeai"></a>
@@ -75,11 +77,11 @@ To use a token, add `"headers": {"Authorization": "Bearer ${env:INKLING_TOKEN}"}
 
 ### OpenAI Codex CLI
 
-Add the server with a command, then sign in:
+One command adds the server and opens the sign-in. If you already have an `inkling`, this address replaces it.
+`codex mcp login inkling` signs in again.
 
 ```bash
 codex mcp add inkling --url https://notes.example.com/mcp
-codex mcp login inkling
 ```
 
 Or write it in `~/.codex/config.toml` (or `.codex/config.toml` in a project):
@@ -190,7 +192,7 @@ token** (`ink_agt_…`) in **Settings › Connections** and send it in the `Auth
   agents board.
 
 ```bash
-claude mcp add --transport http inkling https://notes.example.com/mcp --header "Authorization: Bearer ink_agt_…"
+claude mcp add --scope user --transport http inkling https://notes.example.com/mcp --header "Authorization: Bearer ink_agt_…"
 ```
 
 A token works only at `/mcp`. An account can have up to 20 live tokens. Revoke one in **Settings › Connections** and it
@@ -1124,7 +1126,7 @@ is no box and the server log has a `POST /oauth/register` just before the consen
 | 2 | same, URL `/mcp?profile=core` | unset | DCR; `tools/list` shows the core set (32 tools) |
 | 3 | claude.ai, URL `/mcp` (Advanced: leave the client ID empty, or "use Claude's published ID") | `OAUTH_CIMD=1` | "Identified by claude.ai", name "Claude", returns to `claude.ai`; no localhost warning; connect; a tool call works |
 | 4 | same, URL `/mcp?profile=core` | `OAUTH_CIMD=1` | as 3, core tools. If Claude refuses with a resource mismatch, note it under AGT-4 |
-| 5 | Claude Code: `claude mcp add --transport http inkling https://<host>/mcp`, then `/mcp` → authenticate | unset | DCR, loopback callback page ("Return to the app on this computer") |
+| 5 | Claude Code: `claude mcp add --scope user --transport http inkling https://<host>/mcp && claude mcp login inkling` | unset | DCR, loopback callback page ("Return to the app on this computer") |
 | 6 | same with `/mcp?profile=core` | unset | DCR, core tools |
 | 7 | Claude Code, `/mcp` | `OAUTH_CIMD=1` | "Identified by claude.ai", name "Claude Code", amber localhost warning; returns to `http://localhost:<port>/callback` |
 | 8 | Claude Code, `/mcp?profile=core` | `OAUTH_CIMD=1` | as 7, core tools |

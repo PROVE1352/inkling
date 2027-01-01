@@ -12,7 +12,7 @@ import {
   useRemoveMember,
   useUpdateMemberRole,
 } from '../api'
-import { copyText, inviteLink } from '../lib/clipboard'
+import { copyText, inviteLink, inviteMessage } from '../lib/clipboard'
 import { t, useT } from '../i18n'
 import { askConfirm } from '../lib/confirm'
 import { ConfirmPopover } from './ConfirmPopover'
@@ -202,7 +202,7 @@ function InviteDialog({
   const regenerate = useRegenerateInvite(wsId)
   const addMember = useAddMember(wsId)
   const [error, setError] = useState<string | null>(null)
-  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
+  const [copied, setCopied] = useState<{ what: 'message' | 'link'; ok: boolean } | null>(null)
   const [confirmRegen, setConfirmRegen] = useState(false)
   // Search existing users — input debounced by 250ms
   const [query, setQuery] = useState('')
@@ -214,11 +214,17 @@ function InviteDialog({
   const candidates = useMemberCandidates(open && canAdd ? wsId : '', debounced)
   const found = candidates.data ?? []
 
-  const copyLink = async () => {
-    const ok = await copyText(inviteLink(workspace.inviteCode))
-    setCopied(ok ? 'ok' : 'fail')
+  const copy = async (what: 'message' | 'link') => {
+    const code = workspace.inviteCode
+    const ok = await copyText(what === 'link' ? inviteLink(code) : inviteMessage(t('members.inviteMessage', { name: workspace.name }), code))
+    setCopied({ what, ok })
     window.setTimeout(() => setCopied(null), 1500)
   }
+  const copyLabel = (what: 'message' | 'link') => (
+    <span key={copied?.what === what ? String(copied.ok) : 'idle'} className="nd-fade">
+      {copied?.what === what ? t(copied.ok ? 'members.copied' : 'members.copyFailed') : t(what === 'link' ? 'members.copyLinkOnly' : 'members.copyInvite')}
+    </span>
+  )
   const regen = () => {
     setConfirmRegen(false)
     setError(null)
@@ -241,10 +247,9 @@ function InviteDialog({
             <>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <code className="nd-code min-w-0 flex-1 select-all truncate">{inviteLink(workspace.inviteCode)}</code>
-                <Button variant="primary" icon={<CopyIcon size={14} />} onClick={() => void copyLink()}>
-                  <span key={copied ?? 'idle'} className="nd-fade">
-                    {copied === 'ok' ? t('members.copied') : copied === 'fail' ? t('members.copyFailed') : t('members.copyInvite')}
-                  </span>
+                <Button onClick={() => void copy('link')}>{copyLabel('link')}</Button>
+                <Button variant="primary" icon={<CopyIcon size={14} />} onClick={() => void copy('message')}>
+                  {copyLabel('message')}
                 </Button>
               </div>
               <div className="flex items-center gap-2">

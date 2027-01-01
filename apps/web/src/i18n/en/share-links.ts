@@ -20,7 +20,7 @@ export default {
   'shareLink.changePassword': 'Change',
   'shareLink.removePassword': 'Remove',
   'shareLink.save': 'Save',
-  'shareLink.passwordHint': 'Only people who know the password can open the link. Give it to them separately.',
+  'shareLink.passwordHint': 'Send the password separately from the link.',
   'shareLink.policyPassword': 'This workspace requires a password on public links.',
   'shareLink.policyDefault_one': 'New links expire after {count} day by default.',
   'shareLink.policyDefault_other': 'New links expire after {count} days by default.',

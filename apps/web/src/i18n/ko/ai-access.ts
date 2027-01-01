@@ -13,7 +13,7 @@ export default {
   'aiAccess.read': '읽기 전용',
   'aiAccess.readDesc': '읽을 수만 있고 수정하지 못합니다',
   'aiAccess.append': '덧붙이기',
-  'aiAccess.appendDesc': '새 페이지를 만들고 글 끝에 덧붙입니다. 기존 내용은 그대로 유지됩니다',
+  'aiAccess.appendDesc': '새 페이지를 만들고 글 끝에 덧붙입니다',
   'aiAccess.suggest': '제안',
   'aiAccess.suggestDesc': '수정을 제안하고, 사람이 수락하면 반영됩니다',
   'aiAccess.edit': '편집',

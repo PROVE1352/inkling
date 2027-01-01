@@ -83,7 +83,6 @@ export default {
   'serverSettings.usersFull': '이미 그만큼 있어서 저장하면 가입이 닫힙니다.',
   'serverSettings.perIpHint': '회사처럼 여러 사람이 한 IP를 쓰면 넉넉하게 잡으세요',
   'serverSettings.failuresHint': '{minutes}분 안에 이만큼 틀리면 그 IP를 막습니다',
-  'serverSettings.windowHint': '이보다 오래된 실패는 세지 않습니다',
   'serverSettings.banHint': '다시 막힐 때마다 길어져 {hours}시간까지',
   'serverSettings.accountHint': '이만큼 틀리면 다음 시도까지 점점 오래 기다립니다. 계정은 잠기지 않습니다',
   'serverSettings.nowUsed': '지금 {amount}',

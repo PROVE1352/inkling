@@ -124,7 +124,7 @@ function Login({ get, d }: PartProps) {
       <SettingRow s={get('AUTH_GUARD_MAX_FAILURES')} sub={t('serverSettings.failuresHint', { minutes })}>
         <Num s={get('AUTH_GUARD_MAX_FAILURES')} />
       </SettingRow>
-      <SettingRow s={get('AUTH_GUARD_WINDOW_MINUTES')} sub={t('serverSettings.windowHint')}>
+      <SettingRow s={get('AUTH_GUARD_WINDOW_MINUTES')}>
         <Num s={get('AUTH_GUARD_WINDOW_MINUTES')} />
       </SettingRow>
       <SettingRow s={get('AUTH_GUARD_BAN_MINUTES')} sub={t('serverSettings.banHint', { hours })}>

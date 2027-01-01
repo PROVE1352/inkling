@@ -2,8 +2,7 @@
 export default {
   'wsGroups.organize': '워크스페이스 정리…',
   'wsGroups.title': '워크스페이스 목록',
-  'wsGroups.desc':
-    '나에게만 적용됩니다. 워크스페이스를 묶음으로 나누고 끝난 것은 보관합니다. 보관한 워크스페이스도 나와 다른 멤버 모두 그대로 열고 편집할 수 있고, 내 전환 목록에서 "보관됨" 아래로 내려가며 나와 내 에이전트가 모든 워크스페이스를 한꺼번에 검색할 때 빠집니다.',
+  'wsGroups.desc': '나에게만 적용됩니다. 보관한 워크스페이스도 그대로 열고 편집할 수 있고, 나와 내 AI가 모든 워크스페이스를 한꺼번에 검색할 때는 빠집니다.',
   'wsGroups.archived': '보관됨',
   'wsGroups.archivedCount_other': '보관됨 ({count})',
   'wsGroups.ungrouped': '묶음 없음',

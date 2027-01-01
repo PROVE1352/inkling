@@ -2,7 +2,6 @@
 export default {
   'dbView.slashTitle': '데이터베이스 보기',
   'dbView.setupTitle': '데이터베이스 보기',
-  'dbView.setupHint': '데이터베이스와 보기를 고르세요.',
   'dbView.database': '데이터베이스',
   'dbView.view': '보기',
   'dbView.choose': '선택…',

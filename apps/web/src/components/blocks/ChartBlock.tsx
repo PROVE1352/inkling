@@ -38,7 +38,7 @@ function ChartBlockView({ editor, block }: { editor: AnyEditor; block: { id: str
       <div contentEditable={false} className="w-full" data-chart-setup>
         {!config && (
           <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-ink">
-            <ChartGlyph /> {t('chart.setupTitle')} <span className="font-normal text-sub">— {t('chart.setupHint')}</span>
+            <ChartGlyph /> {t('chart.setupTitle')}
           </p>
         )}
         <ChartSettingsForm

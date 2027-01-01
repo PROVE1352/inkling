@@ -9,7 +9,6 @@ import { WorkspaceAvatar } from '../components/WorkspaceAvatar'
 import { Button, buttonClass } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Segmented } from '../components/ui/Field'
-import { HelpButton } from '../components/ui/Help'
 import { Notice } from '../components/ui/Notice'
 import { Screen } from '../components/ui/Screen'
 import { fmtDate, useT } from '../i18n'
@@ -264,15 +263,10 @@ function Person({ wsId, p, isSelf, manager, states }: { wsId: string; p: TeamPer
 
 function Totals({ d }: { d: TeamAgentsDTO }) {
   const t = useT()
-  const [help, setHelp] = useState(false)
   return (
-    <div className="px-2">
-      <p className="flex items-center gap-1 text-sm text-ink" data-testid="team-totals">
-        {t('teamAgents.totals', { claims: d.totals.claims, open: d.totals.openSuggestions, edits: d.totals.edits })}
-        <HelpButton open={help} onToggle={() => setHelp((v) => !v)} about={t('teamAgents.title')} />
-      </p>
-      {help && <p className="mt-1 text-sm leading-relaxed text-sub">{t('teamAgents.subtitle')}</p>}
-    </div>
+    <p className="px-2 text-sm text-ink" data-testid="team-totals">
+      {t('teamAgents.totals', { claims: d.totals.claims, open: d.totals.openSuggestions, edits: d.totals.edits })}
+    </p>
   )
 }
 

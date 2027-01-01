@@ -1633,3 +1633,15 @@ Files are numbered `NNNN-short-title.md`; the first two digits group them by are
 | [3231](3231-long-lines-of-signs.md) | Very long lines of signs are read in one pass | Accepted |
 | [3232](3232-the-list-of-workspaces-follows.md) | The list of workspaces follows in every open window | Accepted |
 | [3233](3233-the-first-screen-says-what-is-due-what-waits-and-what-goes-on.md) | The first screen says what is due, what waits for me and what goes on | Accepted |
+
+## 326x The demo (0.48.1)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3260](3260-a-visitor-decides-on-something-in-the-first-minute.md) | A visitor of a demo decides on something in the first minute | Accepted |
+
+## 327x Coming in with an AI (0.48.1)
+
+| ADR | Title | Status |
+|---|---|---|
+| [3270](3270-an-invite-link-leads-to-connecting-an-ai.md) | An invite link leads to connecting an AI | Accepted |

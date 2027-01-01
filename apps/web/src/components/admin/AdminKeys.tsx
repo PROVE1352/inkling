@@ -126,7 +126,6 @@ export function AdminKeys() {
             {view.items.length ? <ul>{view.items.map(row)}</ul> : <p className="px-2 py-4 text-center text-sm text-sub">{t('admin.noSearchResults')}</p>}
           </Group>
           <Pager page={view.page} pageCount={view.pageCount} onChange={setPage} />
-          <Foot>{t('admin.revokeHint')}</Foot>
         </>
       )}
       {making && <NewKeyDialog onClose={() => setMaking(false)} />}

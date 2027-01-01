@@ -95,7 +95,7 @@ export async function readTimeline(reader: AuthUser, a: Asked, nowMs = Date.now(
       SELECT q.id, q.thread_id AS "threadId", c.page_id AS "pageId", ${title}, q.created_at AS at, c.body AS text, r.body AS answer, r.created_at AS "answeredAt", u.name AS "answeredBy"
         FROM comment_questions q JOIN comments c ON c.id = q.thread_id JOIN pages ON ${pages.id} = c.page_id
         LEFT JOIN comments r ON r.id = q.answer_id LEFT JOIN users u ON u.id = r.author_id
-       WHERE q.user_id = ${a.userId}::uuid AND q.created_at >= ${from} AND coalesce(q.client, '') = ${a.client} AND ${here}`) as unknown as Promise<{ id: string; threadId: string; pageId: string; title: string; at: At; text: string; answer: string | null; answeredAt: At | null; answeredBy: string | null }[]>,
+       WHERE q.user_id = ${a.userId}::uuid AND q.created_at >= ${from} AND coalesce(q.client, '') = ${a.client} AND q.connection <> ${EXAMPLE_CONNECTION} AND ${here}`) as unknown as Promise<{ id: string; threadId: string; pageId: string; title: string; at: At; text: string; answer: string | null; answeredAt: At | null; answeredBy: string | null }[]>,
     db.execute(sql`
       SELECT s.id, s.page_id AS "pageId", ${title}, s.anchor, s.heading_path AS heading, s.status, s.created_at AS at, s.decided_at AS "decidedAt"
         FROM section_suggestions s JOIN pages ON ${pages.id} = s.page_id

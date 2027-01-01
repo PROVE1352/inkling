@@ -18,11 +18,10 @@ export default {
   'slack.commandUrl': '슬래시 명령 URL',
   'slack.eventsUrl': '이벤트 구독 URL',
   'slack.unfurlDomain': '링크 미리보기 도메인',
-  'slack.noPublicUrl':
-    '서버에 PUBLIC_URL이 설정되지 않아, 위 주소는 지금 이 페이지를 연 주소를 따르고 링크 미리보기에 쓸 도메인도 없습니다. PUBLIC_URL(또는 APP_URL)을 설정하고 서버를 다시 시작하세요.',
+  'slack.noPublicUrl': '서버에 PUBLIC_URL이 설정되지 않아, Slack에 넣을 주소가 지금 이 페이지를 연 주소를 따르고 링크 미리보기에 쓸 도메인도 없습니다. PUBLIC_URL(또는 APP_URL)을 설정하고 서버를 다시 시작하세요.',
   'slack.scopes': '봇 권한(scope)',
   'slack.manifest': '앱 매니페스트 (JSON)',
-  'slack.manifestHint': '위 주소들이 이미 채워져 있습니다.',
+  'slack.manifestHint': '주소가 이미 채워져 있습니다.',
 
   // 입력 폼
   'slack.connectionTitle': '연결',
@@ -36,13 +35,11 @@ export default {
   'slack.channelIdDesc': '#채널이름 말고 ID(C… 또는 G…)를 넣으세요. 이름은 바뀌어도 ID는 그대로입니다.',
   'slack.eventsTitle': '채널 알림',
   'slack.eventMention': '멘션',
-  'slack.eventMentionDesc': '페이지나 댓글에서 누군가 @멘션되었을 때',
   'slack.eventAssigned': '담당 지정',
   'slack.eventAssignedDesc': '페이지 담당자로 지정되거나 사람 속성에 들어갔을 때',
   'slack.eventSuggestion': '수정 제안',
   'slack.eventSuggestionDesc': '에이전트가 남긴 수정 제안이 검토를 기다릴 때',
   'slack.eventReply': '답글',
-  'slack.eventReplyDesc': '댓글 스레드에 답글이 달렸을 때',
   'slack.eventDigest': '하루 요약',
   'slack.eventDigestDesc': '하루에 한 번, 지난 하루 동안 바뀐 공유 페이지를 모아서',
   'slack.enabled': '사용',

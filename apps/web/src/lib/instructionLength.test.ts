@@ -57,11 +57,11 @@ describe('InstructionLengthWarning', () => {
     assert.equal(html(instructionLengthOf(lengths, 'p-short')), '')
   })
 
-  it('full form says the size and asks for a short index', () => {
+  it('full form says the size and what to keep on the page', () => {
     const out = html(instructionLengthOf(lengths, 'p-long'))
     assert.match(out, /data-testid="instruction-long"/)
     assert.match(out, /4,200/)
-    assert.match(out, /index/i)
+    assert.match(out, /rules and links/i)
   })
 
   it('compact form is one badge', () => {

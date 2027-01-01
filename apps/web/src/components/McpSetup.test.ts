@@ -10,7 +10,7 @@ import { MCP_TOKEN_AUTH_ENABLED, TOKEN_PLACEHOLDER } from '../lib/mcpConfig'
 
 const origin = 'https://notes.example.com'
 const secret = 'ink_agt_' + 'B'.repeat(43)
-const render = (props) => renderToStaticMarkup(createElement(McpSetup, { origin, secret: null, ...props }))
+const render = (props) => renderToStaticMarkup(createElement(McpSetup, { origin, secret: null, windows: false, ...props }))
 const unescape = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 const configText = (html: string) => unescape(html.match(/data-testid="mcp-config">([\s\S]*?)<\/pre>/)?.[1] ?? '')
 
@@ -19,11 +19,33 @@ describe('McpSetup', () => {
 
   it('defaults to Claude Code, all tools, sign-in: the one-line command', () => {
     const html = render({})
-    assert.equal(configText(html), 'claude mcp add --transport http inkling https://notes.example.com/mcp')
+    assert.equal(configText(html), 'claude mcp add --scope user --transport http inkling https://notes.example.com/mcp && claude mcp login inkling')
+    // for a version without `login`: folded
+    assert.match(html, /\/mcp in Claude Code → inkling → Authenticate/)
     assert.match(html, /data-testid="mcp-url">https:\/\/notes\.example\.com\/mcp</)
     // every client of the list is offered, Windsurf is not
     for (const name of ['Claude Code', 'Claude Desktop · claude.ai', 'Cursor', 'VS Code', 'Other app']) assert.match(html, new RegExp(name))
     assert.doesNotMatch(html, /Windsurf/)
+  })
+
+  it('Windows gets the command for PowerShell', () => {
+    const html = render({ windows: true })
+    assert.equal(configText(html), 'claude mcp add --scope user --transport http inkling https://notes.example.com/mcp; if ($?) { claude mcp login inkling }')
+    assert.match(html, /Run this in PowerShell/)
+  })
+
+  it('Codex, with sign-in and with a token', () => {
+    assert.equal(configText(render({ initial: { client: 'codex' } })), 'codex mcp add inkling --url https://notes.example.com/mcp')
+    const html = render({ secret, initial: { client: 'codex', auth: 'token' } })
+    assert.match(configText(html), /--bearer-token-env-var INKLING_TOKEN$/)
+    assert.match(html, /environment variable INKLING_TOKEN/)
+    assert.doesNotMatch(configText(html), /ink_agt_/)
+  })
+
+  it('ChatGPT signs in only: no token to choose', () => {
+    const html = render({ secret, initial: { client: 'chatgpt', auth: 'token' } })
+    assert.equal(configText(html), 'https://notes.example.com/mcp')
+    assert.doesNotMatch(html, /data-testid="mcp-auth"|ink_agt_/)
   })
 
   it('token sign-in is offered: agent connection tokens work at /mcp (docs/adr/2060-*)', () => {

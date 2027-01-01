@@ -33,12 +33,11 @@ export default {
   'access.pending': '초대 대기 중',
   'access.cancelInvite': '초대 취소',
   'access.membersNote': '다른 멤버는 기본으로 편집할 수 있고, 소유자와 관리자는 항상 전체 권한입니다. 하위 페이지도 이 페이지를 따릅니다.',
-  'access.databaseGuestNote': '게스트는 이 데이터베이스의 행과 속성을 모두 볼 수 있고, 보기에서 숨긴 속성과 행에 적힌 멤버의 이름도 볼 수 있습니다. ‘편집 가능’이면 행을 추가하고 값을 수정할 수 있습니다. 투표, 사람 지정, 속성과 보기 변경은 멤버만 할 수 있습니다.',
+  'access.databaseGuestNote': '게스트는 숨긴 속성과 멤버 이름을 포함해 모든 행을 볼 수 있습니다. ‘편집 가능’이면 행을 추가하고 값을 수정할 수 있지만, 투표, 사람 지정, 속성과 보기 변경은 할 수 없습니다.',
   'access.yourLevel': '내 권한: {level}',
 
   'guest.badge': '게스트',
   'guest.workspaceNote': '게스트로 들어와 있습니다. 공유받은 페이지만 보입니다.',
-  'guest.homeHint': '사이드바에서 공유받은 페이지를 여세요.',
   'guest.noPages': '이 워크스페이스에서 공유받은 페이지가 없습니다.',
 
   'guests.title': '게스트',
@@ -53,7 +52,7 @@ export default {
   'members.roleGuest': '게스트',
 
   'wsSettings.guestPolicy': '게스트를 초대할 수 있는 사람',
-  'wsSettings.guestPolicyDesc': '공유 대화상자에서 워크스페이스 밖의 사람을 페이지에 추가하는 기능입니다. 그 사람은 해당 페이지와 하위 페이지만 봅니다.',
+  'wsSettings.guestPolicyDesc': '게스트는 워크스페이스 밖의 사람이며, 초대받은 페이지와 하위 페이지만 봅니다.',
   'wsSettings.guestPolicyOff': '아무도 안 됨',
   'wsSettings.guestPolicyMembers': '페이지를 편집할 수 있는 멤버',
 

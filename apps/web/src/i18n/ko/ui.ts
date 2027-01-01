@@ -6,7 +6,7 @@ export default {
 
   'home.search': '검색',
 
-  'due.emptyHint': '위에 할 일을 추가하거나, 아무 페이지의 체크리스트에 날짜를 적으면 여기에 모입니다.',
+  'due.emptyHint': '아무 페이지의 체크리스트에 날짜를 적어도 여기에 모입니다.',
   'due.showEarlier': '{count}개 더 보기',
   'due.helpTitle': '할 일이 모이는 곳',
 
@@ -16,7 +16,6 @@ export default {
   'activity.openPage': '페이지 열기',
   'activity.details': '{title}, {who}: {what}',
   'activity.none': '아직 변경이 없습니다',
-  'activity.noneHint': '사람과 AI가 수정한 내용이 여기에 모입니다.',
 
   'settings.signIn': '로그인',
   'settings.change': '변경',

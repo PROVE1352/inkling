@@ -380,8 +380,6 @@ export function Sidebar({
   }
   const menuTitle: Partial<Record<SidebarMenuId, string>> = {
     shared: t('sidebar.webSharesTitle'),
-    due: t('sidebar.dueTitle'),
-    calendar: t('sidebar.calendarTitle'),
     templates: t('sidebar.fromTemplate'),
     activity: t('activity.sidebarTitle'),
     'team-agents': t('teamAgents.sidebarTitle'),
@@ -576,7 +574,6 @@ export function Sidebar({
               data-testid="sidebar-menus-more"
               aria-expanded={menusExpanded}
               onClick={toggleMenusExpanded}
-              title={t('sidebar.moreMenusTitle')}
               className={`nd-side-row bg-transparent! hover:bg-hover! ${
                 !menusExpanded && foldedMenus.some((id) => menuActive[id]) ? 'font-medium' : 'text-sub'
               }`}

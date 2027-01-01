@@ -337,7 +337,7 @@ export function DbViewSetup({ wsId, onPick }: { wsId: string; onPick: (collectio
   return (
     <div contentEditable={false} className="my-1.5 w-full rounded-lg border border-dashed border-line px-3 py-3" data-dbview-setup>
       <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-ink">
-        <DatabaseIcon size={15} /> {tr('dbView.setupTitle')} <span className="font-normal text-sub">— {tr('dbView.setupHint')}</span>
+        <DatabaseIcon size={15} /> {tr('dbView.setupTitle')}
       </p>
       {pages.data && databases.length === 0 ? (
         <p className="text-xs text-sub">{tr('dbView.noDatabases')}</p>

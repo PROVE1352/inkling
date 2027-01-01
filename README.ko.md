@@ -172,8 +172,7 @@ claude mcp add --transport http inkling http://localhost:3000/mcp --header "Auth
 MCP 서버가 앱에 내장되어 있으며 엔드포인트는 `https://<도메인>/mcp`입니다.
 
 ```bash
-claude mcp add --transport http inkling https://notes.example.com/mcp
-# Claude Code에서 /mcp → inkling → Authenticate
+claude mcp add --scope user --transport http inkling https://notes.example.com/mcp && claude mcp login inkling
 ```
 
 연결마다 읽기 전용으로 제한하거나, 특정 워크스페이스·페이지 트리로 범위를 좁힐 수 있습니다. 영구 삭제 도구는 의도적으로 제공하지 않습니다.

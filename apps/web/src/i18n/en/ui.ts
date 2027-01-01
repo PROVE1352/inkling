@@ -4,7 +4,7 @@ export default {
 
   'home.search': 'Search',
 
-  'due.emptyHint': 'Add a task above, or write a date after a checklist item in any page.',
+  'due.emptyHint': 'Dated checklist items from any page show up here too.',
   'due.showEarlier': 'Show {count} more',
   'due.helpTitle': 'Where tasks come from',
 
@@ -14,7 +14,6 @@ export default {
   'activity.openPage': 'Open page',
   'activity.details': '{title}, {who}: {what}',
   'activity.none': 'No changes yet',
-  'activity.noneHint': 'Edits by people and AI show up here.',
 
   'settings.signIn': 'Signing in',
   'settings.change': 'Change',

@@ -249,7 +249,6 @@ function SuggestionItem({ s, pageId, canDecide, onDone }: { s: SuggestionDTO; pa
           {s.via ? t('suggestions.by', { name: s.author.name, client: s.via }) : s.author.name} · {relativeTime(s.createdAt)}
         </p>
       </header>
-      {s.origin === 'lock' && !s.reviewReason && !s.autoAt && <p className="text-xs text-sub">{t('suggestions.origin.lock')}</p>}
       {s.origin === 'taint' && (
         <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="suggestion-origin-taint">
           {t('suggestions.origin.taint')}

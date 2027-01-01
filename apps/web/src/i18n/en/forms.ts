@@ -61,7 +61,6 @@ export default {
   'form.deadlineDate': 'Closing date',
   'form.deadlineTime': 'Closing time',
   'form.deadlineClear': 'Remove the date',
-  'form.deadlineNone': 'No date: the link stays open until you turn it off.',
   'form.deadlineSet': 'The public link closes by itself after {date}. Members can still add answers here.',
   'form.deadlineManagers': 'Only owners and admins can change the date while the public link is on.',
   'form.publicPast': 'The closing date has passed: the link no longer takes answers. Pick a later date to open it again.',

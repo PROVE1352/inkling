@@ -3,7 +3,6 @@ import type en from '../en/pages'
 // Korean translations. Keys must exist in ../en/pages.ts; missing ones fall back to English.
 export default {
   'home.emptyTitle': '아직 페이지가 없습니다',
-  'home.emptyHint': '새 페이지를 만들면 여기에서 이어 쓸 수 있습니다.',
   'home.newPage': '새 페이지',
   'home.recent': '최근에 수정한 페이지',
   'home.week': '이번 주 일정',
@@ -26,6 +25,8 @@ export default {
   'home.me': '나',
   'home.overdue': '지난 마감 {count}개',
   'home.seeAll': '전체 보기',
+  'home.example': '예시',
+  'home.connect': '내 AI 연결',
 
   'page.statusConnected': '연결됨',
   'page.statusConnecting': '연결 중',
@@ -93,8 +94,7 @@ export default {
   'calendar.taskAddFailed': '할 일을 추가하지 못했습니다',
   'calendar.taskAddFailedWith': '할 일을 추가하지 못했습니다. {error}',
   'calendar.pageCreateFailed': '페이지를 만들지 못했습니다. {error}',
-  'calendar.help':
-    '빈 날짜를 누르면 할 일, 새 페이지, 데일리 노트를 만들 수 있습니다. 항목은 끌어서 다른 날로 옮깁니다(데일리 노트는 제목이 날짜라 옮기지 않습니다). 문서의 체크리스트에 날짜를 적어도 여기에 나옵니다. 예:',
+  'calendar.help': '항목을 끌어서 다른 날로 옮길 수 있습니다. 문서의 체크리스트에 날짜를 적어도 여기에 나옵니다. 예:',
   'calendar.helpExample1': '- [ ] 보고서 📅 2026-09-30',
   'calendar.helpExample3': '9월 30일',
   'day.dialogLabel': '{date}에 추가',
@@ -103,7 +103,6 @@ export default {
   'day.addTask': '할 일 추가',
   'day.newPage': '새 페이지',
   'day.newPageTitle': '이 날짜로 새 페이지 ({shortcut})',
-  'day.keyHint': 'Enter 할 일 추가 · {shortcut} 이 날짜로 새 페이지',
   'day.openDaily': '데일리 노트 열기',
   'day.createDaily': '데일리 노트 만들기',
 

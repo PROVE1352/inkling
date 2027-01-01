@@ -360,7 +360,7 @@ function EditorSection() {
       <Row id="spellcheck" title={t('settings.spellcheck')}>
         <Toggle label={t('settings.spellcheck')} checked={prefs.spellcheck} onChange={(v) => setPref('spellcheck', v)} />
       </Row>
-      <Row id="wordCount" title={t('settings.wordCount')} help={t('settings.wordCountDesc')}>
+      <Row id="wordCount" title={t('settings.wordCount')}>
         <Toggle label={t('settings.wordCount')} checked={prefs.wordCount} onChange={(v) => setPref('wordCount', v)} />
       </Row>
       <Row id="miniToc" title={t('settings.miniToc')} help={t('settings.miniTocDesc')}>
@@ -375,7 +375,7 @@ function FilesSection() {
   const prefs = usePrefs()
   return (
     <Group title={t('settings.filesLinks')} desc={t('settings.deviceOnlyAll')}>
-      <Row id="launchPage" title={t('settings.launchPage')} help={t('settings.launchPageDesc')} stack>
+      <Row id="launchPage" title={t('settings.launchPage')} stack>
         <Select<LaunchPage>
           label={t('settings.launchPage')}
           value={prefs.launchPage}
@@ -386,13 +386,7 @@ function FilesSection() {
           ]}
         />
       </Row>
-      <Row
-        id="newPageLocation"
-        title={t('settings.newPageLocation')}
-        help={t('settings.newPageLocationDesc', { key: shortcutLabel('app.newPage') ?? '' })}
-       
-        stack
-      >
+      <Row id="newPageLocation" title={t('settings.newPageLocation')} stack>
         <Select<NewPageLocation>
           label={t('settings.newPageLocation')}
           value={prefs.newPageLocation}
@@ -427,7 +421,7 @@ function AppearanceSection() {
         <Row id="language" title={t('lang.label')} help={t('lang.description')} stack>
           <LanguageSelect />
         </Row>
-        <Row id="theme" title={t('settings.theme')} help={t('settings.themeDesc')} deviceOnly stack>
+        <Row id="theme" title={t('settings.theme')} deviceOnly stack>
           <Segmented<Theme>
             label={t('settings.theme')}
             value={theme}
@@ -436,7 +430,7 @@ function AppearanceSection() {
             className="max-sm:w-full max-sm:*:flex-1"
           />
         </Row>
-        <Row id="zoom" title={t('settings.zoom')} help={t('settings.zoomDesc')} deviceOnly stack>
+        <Row id="zoom" title={t('settings.zoom')} deviceOnly stack>
           <RangeControl
             label={t('settings.zoom')}
             value={prefs.zoom}
@@ -524,7 +518,7 @@ function AboutSection() {
       <div className="px-4 py-3">
         <VersionInfo />
       </div>
-      <Row title={t('settings.guide')} help={t('settings.guideDesc')}>
+      <Row title={t('settings.guide')}>
         {link(guide)}
       </Row>
       <Row title={t('settings.github')} help={t('settings.githubDesc')}>

@@ -628,6 +628,10 @@ export interface InstantiateArgs {
   aiHidden?: boolean
   /** The client the pages are made through (pages.created_via, docs/adr/1005-*). */
   via?: string | null
+  /** The pages under `root` are made, `root` itself is not: they stand beside each other at the top (docs/adr/3260-*). */
+  rootless?: boolean
+  /** Not in the activity: nobody wrote these pages. They are like pages from before there was a change log. */
+  unlogged?: boolean
 }
 
 export interface InstantiateResult {
@@ -675,9 +679,11 @@ export async function instantiateTree(a: InstantiateArgs): Promise<InstantiateRe
 
   const prepared: Prepared[] = []
   let cursor: TemplateCursorDTO | undefined
-  for (const { node, parent } of walk(a.root)) {
+  for (const { node, parent: above } of walk(a.root)) {
+    if (a.rootless && above === null) continue
+    const parent = a.rootless && above === a.root ? null : above
     const id = idMap.get(node.id)!
-    const isRoot = parent === null
+    const isRoot = above === null
     const p: Prepared = {
       id,
       parentId: parent ? idMap.get(parent.id)! : null,
@@ -686,7 +692,7 @@ export async function instantiateTree(a: InstantiateArgs): Promise<InstantiateRe
       icon: node.icon,
       props: {},
       properties: structuredClone(node.properties ?? []),
-      sortOrder: isRoot ? 0 : (parent!.children.indexOf(node) + 1) * 1000,
+      sortOrder: isRoot ? 0 : (above.children.indexOf(node) + 1) * 1000,
     }
     if (isRoot && a.rootProperty) {
       p.properties = [...p.properties.filter((x) => x.id !== a.rootProperty!.id), a.rootProperty]
@@ -782,7 +788,7 @@ export async function instantiateTree(a: InstantiateArgs): Promise<InstantiateRe
               icon: p.icon,
               props: p.props,
               properties: p.properties,
-              sortOrder: p.parentId === null ? rootSort : p.sortOrder,
+              sortOrder: p.parentId === null ? rootSort + p.sortOrder : p.sortOrder,
               createdBy: a.userId,
               createdVia: a.via?.slice(0, 100) ?? null,
             })),
@@ -820,7 +826,7 @@ export async function instantiateTree(a: InstantiateArgs): Promise<InstantiateRe
     try {
       const blocks = stateToBlocks(p.state)
       await reindexPageText(p.id, blocks)
-      await reindexPageChunks(p.id, blocks)
+      await reindexPageChunks(p.id, blocks, { log: !a.unlogged })
       await reindexPageTags(p.id, blocks)
       await reindexPageTasks(p.id, blocks)
       await reindexPageLinks(p.id, blocks)

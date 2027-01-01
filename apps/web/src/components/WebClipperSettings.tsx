@@ -56,7 +56,6 @@ export function WebClipperSettings() {
         title={t('clipSettings.bookmarklet')}
         help={
           <>
-            <span>{t('clipSettings.desc')}</span>
             <span>{t('clipSettings.bookmarkletDesc')}</span>
             <span>{t('clipSettings.copyCodeDesc')}</span>
             <span>{t('clipSettings.csp', { path: `${origin}/clip?url=…` })}</span>

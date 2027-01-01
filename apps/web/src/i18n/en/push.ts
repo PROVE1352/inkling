@@ -1,7 +1,6 @@
 // Web push: Settings → Notifications → "Push notifications" (docs/adr/2220-* .. 2223-*).
 export default {
   'push.title': 'Push notifications',
-  'push.desc': 'Get your notifications on this device even when Inkling is closed.',
   'push.thisDevice': 'This device',
   'push.state.unsupported': 'This browser cannot receive push notifications.',
   'push.state.iosHome': 'On iPhone and iPad, add Inkling to the Home Screen first (Share → Add to Home Screen), then open it from there and turn this on.',
@@ -14,7 +13,7 @@ export default {
   'push.disable': 'Turn off',
   'push.enableFailed': 'Could not turn on push notifications.',
   'push.enabled': 'Send push notifications',
-  'push.enabledDesc': 'Pauses push on all your devices without removing them.',
+  'push.enabledDesc': 'When off, push stops on all your devices. The devices stay listed.',
   'push.kinds': 'What to push',
   'push.kind.mention': 'Mentions',
   'push.kind.assigned': 'Assignments',

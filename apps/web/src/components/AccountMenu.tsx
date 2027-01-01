@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useLogout, useMe, useWorkspaces } from '../api'
 import { useT } from '../i18n'
-import { copyText, inviteLink } from '../lib/clipboard'
+import { copyText, inviteMessage } from '../lib/clipboard'
 import { askConfirm } from '../lib/confirm'
 import { offlineStatus } from '../lib/offline/runtime'
 import { CopyIcon, KeyIcon, KeyboardIcon, LogOutIcon, MoreHorizontalIcon, UserIcon } from './Icons'
@@ -29,7 +29,7 @@ export function AccountMenu({ wsId, guest, onOpenHelp, compact = false }: { wsId
 
   const copyLink = async () => {
     if (!current) return
-    const ok = await copyText(inviteLink(current.inviteCode))
+    const ok = await copyText(inviteMessage(t('members.inviteMessage', { name: current.name }), current.inviteCode))
     setCopied(ok ? 'ok' : 'fail')
     window.setTimeout(() => setCopied(null), 1500)
   }
@@ -118,6 +118,8 @@ export function AccountMenu({ wsId, guest, onOpenHelp, compact = false }: { wsId
             <div>
               {me.data?.isAdmin && item(<KeyIcon size={16} />, t('sidebar.admin'), () => navigate(`/w/${wsId}/admin`), { end: resetCount })}
               {!guest &&
+                // empty for those who may not invite: there is no link to copy
+                !!current?.inviteCode &&
                 item(
                   <CopyIcon size={15} />,
                   <span key={copied ?? 'idle'} className="nd-fade">

@@ -4,9 +4,7 @@ export default {
   'offline.settingTitle': 'Keep offline copies on this device',
   'offline.settingHint': 'Pages you open are kept on this device, so they open and can be edited without a connection; edits are uploaded when it is back. Logging out deletes them.',
   'offline.shared': 'Leave this off on a shared computer.',
-  'offline.defaultInstalled': 'On by default in the installed app.',
-  'offline.defaultBrowser':
-    'Off by default in a browser tab. The page you are editing is still kept here until the server has stored it, and then deleted. To keep nothing at all, turn this on and off again.',
+  'offline.defaultBrowser': 'Even when off, the page you are editing is kept here until the server has stored it, and then deleted. To keep nothing at all, turn this on and off again.',
   'offline.usage_one': '{count} page · {size}',
   'offline.usage_other': '{count} pages · {size}',
   'offline.usageNone': 'Nothing stored on this device.',

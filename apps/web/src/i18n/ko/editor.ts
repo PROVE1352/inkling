@@ -170,6 +170,7 @@ export default {
   'trash.title': '휴지통',
   'trash.empty': '휴지통이 비어 있습니다.',
   'trash.deletedAt': '삭제 {when}',
+  'trash.keptDays': '삭제하고 {days}일이 지나면 영구 삭제됩니다.',
   'trash.purgeConfirm': '영구 삭제하면 복구할 수 없습니다. 계속할까요?',
   'trash.purge': '영구 삭제',
 
@@ -179,7 +180,7 @@ export default {
   'move.shared': '공유',
   'move.private': '개인',
   'move.toRoot': '{section} 맨 위 단계로',
-  'move.hint': '선택한 페이지의 하위로 이동합니다. 다른 섹션으로 옮기면 하위 페이지까지 함께 이동합니다. 자기 자신과 하위 페이지는 선택할 수 없습니다.',
+  'move.hint': '고른 페이지의 하위로 이동하며, 하위 페이지도 함께 이동합니다.',
 
   // Page cover
   'cover.uploadFailed': '커버 업로드에 실패했습니다.',

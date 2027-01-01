@@ -2,8 +2,7 @@
 export default {
   'wsGroups.organize': 'Organize workspaces…',
   'wsGroups.title': 'Workspace list',
-  'wsGroups.desc':
-    'Only for you: put workspaces in groups and archive the ones you are done with. Archived workspaces stay open to you and to everyone else; they move to "Archived" in your switcher and are left out when you or your agents search all workspaces at once.',
+  'wsGroups.desc': 'Only for you. Archived workspaces still open and can be edited; they are left out when you or your agents search all workspaces at once.',
   'wsGroups.archived': 'Archived',
   'wsGroups.archivedCount_one': 'Archived ({count})',
   'wsGroups.archivedCount_other': 'Archived ({count})',

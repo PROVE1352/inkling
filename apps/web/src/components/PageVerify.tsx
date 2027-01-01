@@ -3,7 +3,6 @@ import { Link } from 'react-router'
 import type { PageVerificationDTO, VerifiedPageItemDTO } from '@inkling/shared'
 import { VERIFY_NOTE_MAX, VERIFY_PRESET_DAYS } from '@inkling/shared'
 import { ApiError } from '../api'
-import { deviceTimeZone } from '../laterApi'
 import { PageIconGlyph } from './PageIconGlyph'
 import { todayISODate } from '../lib/time'
 import { usePageVerification, useVerifiedList, useVerifyPage } from '../verifyApi'
@@ -105,7 +104,6 @@ export function VerifyModal({
       onError: (err) => setError(err instanceof ApiError ? err.message : t('pageVerify.failed')),
     })
   }
-  const zone = deviceTimeZone()
 
   return (
     <Modal open={open} onClose={onClose} title={t('pageVerify.title')}>
@@ -171,7 +169,6 @@ export function VerifyModal({
               aria-label={t('pageVerify.note')}
               className="nd-field w-full"
             />
-            {duration === 'date' && zone && <p className="text-xs text-sub">{t('pageVerify.timeZone', { zone })}</p>}
             {error && <p className="text-xs text-red-600">{error}</p>}
             <div className="flex flex-wrap justify-end gap-2">
               {v && (

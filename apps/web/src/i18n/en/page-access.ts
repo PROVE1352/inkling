@@ -31,12 +31,11 @@ export default {
   'access.pending': 'Invitation pending',
   'access.cancelInvite': 'Cancel invitation',
   'access.membersNote': 'Other members can edit by default, and owners and admins always have full access. Subpages follow this page.',
-  'access.databaseGuestNote': 'Guests see all rows and properties of this database, also properties a view hides and the names of members in the rows. With Can edit they add rows and change values. Voting, assigning people and changing properties or views are for members.',
+  'access.databaseGuestNote': 'Guests see every row, including hidden properties and member names. With Can edit they add rows and change values, but cannot vote, assign people or change properties and views.',
   'access.yourLevel': 'Your access: {level}',
 
   'guest.badge': 'Guest',
   'guest.workspaceNote': 'You are a guest here. Only the pages shared with you are shown.',
-  'guest.homeHint': 'Open a page shared with you from the sidebar.',
   'guest.noPages': 'No pages are shared with you in this workspace.',
 
   'guests.title': 'Guests',
@@ -54,7 +53,7 @@ export default {
   'members.roleGuest': 'Guest',
 
   'wsSettings.guestPolicy': 'Who can invite guests',
-  'wsSettings.guestPolicyDesc': 'Adding people from outside the workspace to a page in its share dialog. They see only that page and its subpages.',
+  'wsSettings.guestPolicyDesc': 'Guests are people outside the workspace. They see only the page they are invited to and its subpages.',
   'wsSettings.guestPolicyOff': 'Nobody',
   'wsSettings.guestPolicyMembers': 'Members who can edit the page',
 

@@ -4,7 +4,7 @@ export default {
   'newDb.blank': '빈 표로 시작',
   'newDb.uses': '용도 고르기',
   'newDb.paste': '직접 적거나 붙여 넣기',
-  'newDb.pastePlaceholder': '열 이름만 적어도 됩니다: 이름, 날짜, 금액, 완료\n엑셀이나 목록을 복사해서 그대로 붙여 넣어도 됩니다',
+  'newDb.pastePlaceholder': '열 이름만 적어도 됩니다: 이름, 날짜, 금액, 완료',
   'newDb.trySheet': '엑셀 붙여 넣은 모습 보기',
   'newDb.tryNames': '열 이름만 적은 모습 보기',
   'newDb.sampleSheet': '이름\t납부일\t회비\t납부\n하늘\t2026-12-20\t20,000\tO\n도윤\t2026-12-21\t20,000\tO\n서아\t\t20,000\tX',

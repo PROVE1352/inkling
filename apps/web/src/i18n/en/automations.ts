@@ -3,7 +3,6 @@ export default {
   // button block
   'button.slashTitle': 'Button',
   'button.setupTitle': 'New button',
-  'button.setupHint': 'Name it and pick what it does.',
   'button.notSetUp': 'This button is not set up yet.',
   'button.defaultLabel': 'Button',
   'button.settings': 'Button settings',

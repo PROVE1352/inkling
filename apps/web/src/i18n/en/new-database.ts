@@ -4,7 +4,7 @@ export default {
   'newDb.blank': 'Start with an empty table',
   'newDb.uses': 'Pick a use',
   'newDb.paste': 'Type or paste it',
-  'newDb.pastePlaceholder': 'Column names are enough: Name, Date, Amount, Done\nOr copy a sheet or a list and paste it as it is',
+  'newDb.pastePlaceholder': 'Column names are enough: Name, Date, Amount, Done',
   'newDb.trySheet': 'See a pasted sheet',
   'newDb.tryNames': 'See column names only',
   'newDb.sampleSheet': 'Name\tPayment date\tFee\tPaid\nAva\t2026-12-20\t20\tyes\nNoah\t2026-12-21\t20\tyes\nMia\t\t20\tno',

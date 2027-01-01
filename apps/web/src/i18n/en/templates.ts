@@ -35,7 +35,6 @@ export default {
   'tpl.fillTitle': 'New from “{name}”',
   'tpl.titleLabel': 'Title',
   'tpl.titlePlaceholder': 'Leave empty to use the template’s title',
-  'tpl.inputsHint': 'These answers are filled into the template.',
   'tpl.import': 'Import',
   'tpl.importFailed': 'Couldn’t import the template.',
   'tpl.imported': 'Imported template “{name}”',
@@ -44,6 +43,6 @@ export default {
   'saveTemplate.category': 'Category',
   'saveTemplate.includeSubpages': 'Include sub-pages, databases and canvases',
   'saveTemplate.includeRows': 'Keep database rows as starter rows',
-  'saveTemplate.private': 'Only me (hide from other members)',
+  'saveTemplate.private': 'Only me',
   'saveTemplate.privateForced': 'This page is private, so the template is visible only to you.',
 } as const

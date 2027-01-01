@@ -24,3 +24,8 @@ export async function copyText(text: string): Promise<boolean> {
 export function inviteLink(code: string): string {
   return `${location.origin}/join/${code}`
 }
+
+/** What is sent to somebody: a line that says what the link is for, and the link on a line of its own. */
+export function inviteMessage(text: string, code: string): string {
+  return `${text}\n${inviteLink(code)}`
+}

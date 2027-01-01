@@ -117,7 +117,7 @@ function PushSection() {
   const deviceOn = state === 'on' && !!current
 
   return (
-    <Group title={t('push.title')} help={t('push.desc')}>
+    <Group title={t('push.title')}>
       <Row
         id="pushDevice"
         title={t('push.thisDevice')}

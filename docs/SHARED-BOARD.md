@@ -44,13 +44,13 @@ Ana and Ben each connect on their own computer, for example with Claude Code or 
 
 ```bash
 # Claude Code
-claude mcp add --transport http inkling https://notes.example.com/mcp
+claude mcp add --scope user --transport http inkling https://notes.example.com/mcp && claude mcp login inkling
 
 # OpenAI Codex CLI
-codex mcp add inkling --url https://notes.example.com/mcp && codex mcp login inkling
+codex mcp add inkling --url https://notes.example.com/mcp
 ```
 
-In Claude Code, choose `/mcp` → `inkling` → **Authenticate**, then **read and write** and **Allow** in the browser. OAuth sign-in does not work on an `http://` address, such as a trial
+When the sign-in window opens, choose **read and write** and **Allow**. Claude Code before 2.1.186 has no `login`: add the server, then choose `/mcp` → `inkling` → **Authenticate**. OAuth sign-in does not work on an `http://` address, such as a trial
 on your own computer. In that case, create a token in **Settings › Connections** and use the command shown there.
 
 ## 4. Make the board

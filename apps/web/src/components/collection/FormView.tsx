@@ -454,7 +454,6 @@ function FormLinkPanel({ viewId, closesAt, onClosesAt }: { viewId: string; close
       )}
       {/* Opening it longer is publishing it: owners and admins only while the link is on (docs/adr/2811-*). */}
       <DeadlineField key={viewId} value={closesAt} locked={!!token && !!closesAt && !d?.canPublish} onChange={onClosesAt} />
-      <p className="text-xs text-sub">{t('form.publicNote')}</p>
     </div>
   )
 }
@@ -497,7 +496,7 @@ function DeadlineField({ value, locked, onChange }: { value?: string; locked: bo
           </>
         )}
       </div>
-      <p className="text-xs text-sub">{locked ? t('form.deadlineManagers') : value ? t('form.deadlineSet', { date: deadlineText(value, intlLocale()) }) : t('form.deadlineNone')}</p>
+      {(locked || value) && <p className="text-xs text-sub">{locked ? t('form.deadlineManagers') : t('form.deadlineSet', { date: deadlineText(value!, intlLocale()) })}</p>}
     </fieldset>
   )
 }

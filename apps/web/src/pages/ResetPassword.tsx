@@ -7,6 +7,7 @@ import { Button, buttonClass } from '../components/ui/Button'
 import { Field, Input, Segmented } from '../components/ui/Field'
 import { Notice } from '../components/ui/Notice'
 import { useFeatureOff } from '../components/quota/features'
+import type { LoginState } from '../lib/trial'
 import { useT } from '../i18n'
 import { delegatedDisplayName } from './Login'
 
@@ -95,7 +96,7 @@ export function ResetPassword() {
         <AuthMessage
           title={t('reset.title')}
           action={
-            <Link to="/login" className={buttonClass()}>
+            <Link to="/login" state={{ form: true } satisfies LoginState} className={buttonClass()}>
               {t('auth.toLogin')}
             </Link>
           }
@@ -144,14 +145,14 @@ export function ResetPassword() {
               >
                 {t('reset.enterCode')}
               </Button>
-              <Link to="/login" className={buttonClass('quiet')}>
+              <Link to="/login" state={{ form: true } satisfies LoginState} className={buttonClass('quiet')}>
                 {t('auth.toLogin')}
               </Link>
             </>
           }
         >
-          <p>{t('reset.requested')}</p>
-          <p className="mt-1">{mode.data?.mailEnabled ? t('reset.requestedMail') : t('reset.requestedNoMail')}</p>
+          {mode.data?.mailEnabled && <p className="mb-1">{t('reset.requested')}</p>}
+          <p>{mode.data?.mailEnabled ? t('reset.requestedMail') : t('reset.requestedNoMail')}</p>
         </AuthMessage>
       </AuthScreen>
     )
@@ -163,7 +164,7 @@ export function ResetPassword() {
       below={
         <AuthLinks>
           <p className={AUTH_LINE}>
-            <Link to="/login" className={AUTH_LINK}>
+            <Link to="/login" state={{ form: true } satisfies LoginState} className={AUTH_LINK}>
               {t('auth.toLogin')}
             </Link>
           </p>

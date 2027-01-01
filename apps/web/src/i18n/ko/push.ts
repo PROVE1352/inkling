@@ -1,7 +1,6 @@
 // 웹 푸시: 설정 → 알림 → "푸시 알림" (docs/adr/2220-* .. 2223-*).
 export default {
   'push.title': '푸시 알림',
-  'push.desc': 'Inkling을 닫아 두어도 이 기기에서 알림을 받습니다.',
   'push.thisDevice': '이 기기',
   'push.state.unsupported': '이 브라우저는 푸시 알림을 받을 수 없습니다.',
   'push.state.iosHome': 'iPhone·iPad에서는 먼저 Inkling을 홈 화면에 추가하고(공유 → 홈 화면에 추가) 그 아이콘으로 열어서 켜야 합니다.',
@@ -14,7 +13,7 @@ export default {
   'push.disable': '끄기',
   'push.enableFailed': '푸시 알림을 켜지 못했습니다.',
   'push.enabled': '푸시 알림 보내기',
-  'push.enabledDesc': '기기를 지우지 않고 모든 기기의 푸시를 잠시 멈춥니다.',
+  'push.enabledDesc': '끄면 모든 기기의 푸시가 멈춥니다. 기기 목록은 남습니다.',
   'push.kinds': '푸시할 알림',
   'push.kind.mention': '멘션',
   'push.kind.assigned': '담당자 지정',

@@ -23,6 +23,7 @@ import { instantiateTree } from '../templates/structure'
 import { wallClock } from '../templates/variables'
 import { sampleSpec, sampleTitle } from './sample'
 import { seedSampleSuggestions } from './exampleSuggestions'
+import { EXAMPLE_CONNECTION } from '../suggestions'
 
 /**
  * Onboarding state per person (docs/adr/2380-*).
@@ -46,6 +47,8 @@ export interface SampleRecord {
   ids: string[]
   at: string
   auto?: boolean
+  /** The example a trial account starts with (docs/adr/3260-*): its suggestion is listed on the first screen. */
+  home?: true
 }
 
 export interface OnboardingState {
@@ -72,6 +75,8 @@ export interface OnboardingState {
    * made before 0.24, a grant that has been used. Set once (docs/adr/2390-*).
    */
   agentAt?: string
+  /** When the app asked this person which AI they use, after an invite link. Once per person (onboarding/askAi.ts). */
+  aiAskedAt?: string
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -118,7 +123,7 @@ export function parseState(raw: unknown): OnboardingState {
       const s = v as Partial<SampleRecord> | null
       if (!UUID_RE.test(ws) || !s || typeof s.root !== 'string' || !UUID_RE.test(s.root)) continue
       const ids = Array.isArray(s.ids) ? s.ids.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)) : []
-      samples[ws] = { root: s.root, ids: ids.includes(s.root) ? ids : [s.root, ...ids], at: typeof s.at === 'string' ? s.at : '', ...(s.auto ? { auto: true } : {}) }
+      samples[ws] = { root: s.root, ids: ids.includes(s.root) ? ids : [s.root, ...ids], at: typeof s.at === 'string' ? s.at : '', ...(s.auto ? { auto: true } : {}), ...(s.home ? { home: true } : {}) }
     }
     out.samples = samples
   }
@@ -130,6 +135,7 @@ export function parseState(raw: unknown): OnboardingState {
     out.creating = creating
   }
   if (typeof r.agentAt === 'string') out.agentAt = r.agentAt
+  if (typeof r.aiAskedAt === 'string') out.aiAskedAt = r.aiAskedAt
   return out
 }
 
@@ -220,7 +226,10 @@ export async function serverFacts(userId: string, sampleIds: string[], want: Onb
         SELECT 1 FROM page_links l JOIN pages p ON p.id = l.source_page_id
          WHERE p.created_by = ${userId} AND p.deleted_at IS NULL AND NOT (p.id = ANY(${ids}::uuid[]))
       )` : sql`false`} AS "link",
-      ${w.has('comment') ? sql`EXISTS (SELECT 1 FROM comments c WHERE c.author_id = ${userId})` : sql`false`} AS "comment",
+      ${w.has('comment') ? sql`EXISTS (
+        SELECT 1 FROM comments c WHERE c.author_id = ${userId}
+           AND NOT EXISTS (SELECT 1 FROM comment_questions q WHERE q.thread_id = c.id AND q.connection = ${EXAMPLE_CONNECTION})
+      )` : sql`false`} AS "comment",
       ${w.has('share') ? sql`(
         EXISTS (SELECT 1 FROM workspace_audit_events e WHERE e.actor_id = ${userId}
                   AND e.action IN ('share.published', 'member.added'))
@@ -467,13 +476,15 @@ export function withAgentConnected(s: OnboardingState, at: string): OnboardingSt
 /**
  * Connections made before 0.24 (or a first request whose record failed): one of the person's OAuth
  * grants or agent connection tokens has been used. `last_used_at` is written only by the bearer check
- * (`getBearerUser`), which only /mcp and its internal calls reach.
+ * (`getBearerUser`), which only /mcp and its internal calls reach. `signedIn`: an app has its key, used or not; a token made by
+ * hand says nothing about an app.
  */
-async function agentUsedBefore(userId: string): Promise<boolean> {
+async function agentsBefore(userId: string): Promise<{ used: boolean; signedIn: boolean }> {
   const rows = (await db.execute(sql`
-    SELECT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.user_id = ${userId} AND g.last_used_at IS NOT NULL) AS "used"
-  `)) as unknown as { used: boolean }[]
-  return rows[0]?.used === true
+    SELECT coalesce(bool_or(g.last_used_at IS NOT NULL), false) AS "used", coalesce(bool_or(g.kind = 'oauth'), false) AS "signedIn"
+      FROM oauth_grants g WHERE g.user_id = ${userId}
+  `)) as unknown as { used: boolean; signedIn: boolean }[]
+  return rows[0] ?? { used: false, signedIn: false }
 }
 
 export async function loadOnboarding(
@@ -499,15 +510,17 @@ async function isTrialAccount(userId: string): Promise<boolean> {
 
 async function toDTO(user: { id: string; isAdmin: boolean }, state0: OnboardingState): Promise<OnboardingDTO> {
   let state = state0
-  if (!state.agentAt && (await agentUsedBefore(user.id))) {
+  const before = state.agentAt ? null : await agentsBefore(user.id)
+  if (before?.used) {
     const at = new Date().toISOString()
     state = await updateState(user.id, (s) => withAgentConnected(s, at))
   }
   const agentConnected = !!state.agentAt
+  const signedIn = !agentConnected && before?.signedIn ? { agentSignedIn: true as const } : {}
   const audience = await audienceOf(user.id, user.isAdmin)
   const samples = await liveSamples(state, user.id)
   if (audience === 'guest') {
-    return { enabled: true, audience, intro: false, checklist: { show: false, collapsed: false, dismissed: true, complete: false, items: [] }, samples, agentConnected }
+    return { enabled: true, audience, intro: false, checklist: { show: false, collapsed: false, dismissed: true, complete: false, items: [] }, samples, agentConnected, ...signedIn }
   }
   const items = itemsFor(audience)
   const dismissed = state.dismissed ?? !!(state.legacy || state.off)
@@ -541,6 +554,7 @@ async function toDTO(user: { id: string; isAdmin: boolean }, state0: OnboardingS
     },
     samples,
     agentConnected,
+    ...signedIn,
   }
 }
 

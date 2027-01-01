@@ -62,6 +62,16 @@ export interface OnboardingDTO {
    * grants or agent connection tokens was seen (docs/adr/2390-*). Sticky; false while onboarding is off.
    */
   agentConnected: boolean
+  /** An app of this person's finished signing in and holds a key, though none has asked anything yet (docs/adr/3270-*). Absent once `agentConnected`. */
+  agentSignedIn?: true
+}
+
+/**
+ * GET /workspaces/:id/first-task (docs/adr/3270-*): a board with a task nobody has taken, for the sentence that hands a new AI its first
+ * task. Only a board that the person's AI may see; null when there is none.
+ */
+export interface FirstTaskDTO {
+  board: { id: string; title: string } | null
 }
 
 /** PATCH /me/onboarding — any subset; at least one field. */

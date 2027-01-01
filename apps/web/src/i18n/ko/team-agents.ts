@@ -2,11 +2,10 @@
 export default {
   'teamAgents.title': '팀 에이전트',
   'teamAgents.sidebarTitle': '누구의 AI가 지금 무엇을 맡고 있는지',
-  'teamAgents.subtitle': '사람마다 연결한 AI가 지금 맡은 글과 행, 사람의 확인을 기다리는 제안, 오늘 한 일이 나옵니다.',
   'teamAgents.toggleSidebar': '사이드바 접기/펼치기',
   'teamAgents.totals': '맡은 일 {claims}개 · 기다리는 제안 {open}개 · 오늘 편집 {edits}건',
-  'teamAgents.empty': '이 워크스페이스에 연결된 에이전트가 아직 없고, 오늘 한 일도 없습니다.',
-  'teamAgents.emptyNext': '에이전트를 연결하면 맡은 일, 사람을 기다리는 제안, 오늘 한 편집이 여기 나옵니다.',
+  'teamAgents.empty': '아직 연결된 AI가 없습니다',
+  'teamAgents.emptyNext': '연결하면 진행 중인 일과 확인할 제안이 여기에 나옵니다.',
   'teamAgents.claims': '맡은 일',
   'teamAgents.claimLeft': '{min}분 남음',
   'teamAgents.claimEnded': '{time}에 멈춤',

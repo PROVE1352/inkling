@@ -11,7 +11,7 @@ export default {
   'aiAccess.read': 'Read only',
   'aiAccess.readDesc': 'Reads it and changes nothing',
   'aiAccess.append': 'Add at the end',
-  'aiAccess.appendDesc': 'New pages, and text at the end. What is there stays',
+  'aiAccess.appendDesc': 'Makes new pages and adds text at the end',
   'aiAccess.suggest': 'Suggest',
   'aiAccess.suggestDesc': 'Leaves suggestions that a person accepts',
   'aiAccess.edit': 'Edit',

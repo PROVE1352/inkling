@@ -33,6 +33,10 @@ deploy/demo/demo.sh config
 deploy/demo/demo.sh up
 ```
 
+With `TRIAL_ACCOUNTS=1` a visitor gets in with one button, "Try it now", and lands on an example workspace with one
+suggested edit and one question to decide on ([ADR 3260](../../docs/adr/3260-a-visitor-decides-on-something-in-the-first-minute.md)).
+Up to 0.48.0 the button stood above the sign-in form and led to the sample page. Nothing has to be changed in `demo.env`.
+
 Never run `docker compose` with `compose.demo.yaml` yourself: the overlay stops without the script, and a
 shell with production's `COMPOSE_PROJECT_NAME` would still name the project. `demo.env` holds secrets; keep
 it out of version control.

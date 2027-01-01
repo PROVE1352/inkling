@@ -88,7 +88,7 @@ export function LinkedLogins() {
       {canConnect && (
         <Row
           title={logins.length === 0 ? t('settings.logins') : t('settings.loginConnect', { name: oidcName })}
-          desc={error ?? (logins.length === 0 ? t('settings.loginConnectHint', { name: oidcName }) : undefined)}
+          desc={error}
         >
           <button type="button" className={smallBtn} onClick={() => { setError(null); setAsking({ what: 'connect' }) }}>
             {t('settings.loginConnect', { name: oidcName })}

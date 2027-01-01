@@ -263,7 +263,6 @@ export function Checklist({
               </li>
             ))}
           </ul>
-          {dto.checklist.complete && <p className="mt-1 px-2 text-xs text-sub">{t('getStarted.allDone')}</p>}
           <div className="mt-1 flex flex-wrap items-center">
             {canSample &&
               (samplePage ? (

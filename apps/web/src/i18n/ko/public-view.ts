@@ -15,6 +15,6 @@ export default {
   'shareLink.allowDownload': '방문자가 Markdown으로 내려받을 수 있게',
   'shareLink.downloadOn': '방문자가 Markdown을 내려받을 수 있음',
   'shareLink.downloadOff': '꺼짐',
-  'shareLink.downloadHint': '공개 페이지에 "Markdown 내려받기" 버튼이 생깁니다. 파일에는 페이지에 보이는 내용만 들어갑니다.',
+  'shareLink.downloadHint': '파일에는 페이지에 보이는 내용만 들어갑니다.',
   'audit.action.share.download_changed': '웹 공개 링크 내려받기 변경',
 } satisfies Partial<Record<keyof typeof en, string>>

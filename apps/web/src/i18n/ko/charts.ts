@@ -3,7 +3,6 @@ export default {
   'chart.slashTitle': '차트',
   'chart.viewType': '차트',
   'chart.setupTitle': '새 차트',
-  'chart.setupHint': '데이터를 고르고 무엇을 셀지 정하세요.',
   'chart.source': '데이터',
   'chart.sourceCollection': '데이터베이스',
   'chart.sourceQuery': '쿼리',

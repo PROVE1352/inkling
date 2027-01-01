@@ -21,7 +21,7 @@ export default {
   'shareLink.changePassword': '변경',
   'shareLink.removePassword': '해제',
   'shareLink.save': '저장',
-  'shareLink.passwordHint': '비밀번호를 아는 사람만 링크를 열 수 있습니다. 비밀번호는 링크와 따로 전해 주세요.',
+  'shareLink.passwordHint': '비밀번호는 링크와 따로 전해 주세요.',
   'shareLink.policyPassword': '이 워크스페이스는 웹 공개 링크에 비밀번호를 걸어야 합니다.',
   'shareLink.policyDefault_other': '새 링크는 기본으로 {count}일 뒤에 만료됩니다.',
   'shareLink.updateFailed': '링크를 바꾸지 못했습니다.',

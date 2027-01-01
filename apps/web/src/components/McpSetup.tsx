@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useT, type TKey } from '../i18n'
+import { isWindows } from '../lib/platform'
 import { mcpOptionsOpen } from '../onboarding/firstSteps'
 import {
   MCP_CLIENTS,
@@ -25,20 +26,26 @@ import { Choice, Field, SelectInput } from './ui/Field'
 
 const CLIENT_LABEL: Record<McpClient, string> = {
   'claude-code': 'Claude Code',
+  codex: 'Codex',
   'claude-ai': 'Claude Desktop · claude.ai',
+  chatgpt: 'ChatGPT',
   cursor: 'Cursor',
   vscode: 'VS Code',
   generic: '',
 }
 const CLIENT_STEPS: Record<McpClient, TKey> = {
   'claude-code': 'mcpSetup.steps.claudeCode',
+  codex: 'mcpSetup.steps.codex',
   'claude-ai': 'connections.claudeAiHint',
+  chatgpt: 'mcpSetup.steps.chatgpt',
   cursor: 'mcpSetup.steps.cursor',
   vscode: 'mcpSetup.steps.vscode',
   generic: 'mcpSetup.steps.generic',
 }
-const PROFILE_LABEL: Record<McpProfile, { name: TKey; hint: TKey }> = {
-  full: { name: 'mcpSetup.profileFull', hint: 'mcpSetup.profileFullHint' },
+/** With a token the command does not sign in. */
+const TOKEN_STEPS: Partial<Record<McpClient, TKey>> = { 'claude-code': 'mcpSetup.steps.claudeCodeToken', codex: 'mcpSetup.steps.codexToken' }
+const PROFILE_LABEL: Record<McpProfile, { name: TKey; hint?: TKey }> = {
+  full: { name: 'mcpSetup.profileFull' },
   core: { name: 'mcpSetup.profileCore', hint: 'mcpSetup.profileCoreHint' },
 }
 
@@ -48,6 +55,7 @@ export function McpSetup({
   tokenAuthEnabled = MCP_TOKEN_AUTH_ENABLED,
   initial,
   connected,
+  windows = isWindows,
 }: {
   origin: string
   /** The agent connection token made on this screen a moment ago, while it is still shown; else null. */
@@ -60,6 +68,8 @@ export function McpSetup({
    * line the app shows as a toast, docs/adr/2390-*). Copying no longer ticks anything.
    */
   connected?: ReactNode
+  /** Commands for PowerShell (tests). */
+  windows?: boolean
 }) {
   const t = useT()
   const [client, setClient] = useState<McpClient>(initial?.client ?? 'claude-code')
@@ -80,10 +90,12 @@ export function McpSetup({
     }
   }
   const [copied, setCopied] = useState<'config' | 'url' | 'header' | null>(null)
-  const auth: McpAuth = tokenAuthEnabled ? authChoice : 'oauth'
+  // ChatGPT has no place for a token
+  const tokens = tokenAuthEnabled && client !== 'chatgpt'
+  const auth: McpAuth = tokens ? authChoice : 'oauth'
   // only an agent connection token is ever filled in (buildMcpConfig checks the prefix too)
   const token = isAgentConnectionToken(secret) ? secret : null
-  const config = buildMcpConfig({ client, auth, profile, origin, token })
+  const config = buildMcpConfig({ client, auth, profile, origin, token, shell: windows ? 'powershell' : 'posix' })
   const url = mcpServerUrl(origin, profile)
   const isLocalHttp = /^http:\/\//.test(origin)
 
@@ -102,10 +114,6 @@ export function McpSetup({
     <section className="min-w-0" data-testid="mcp-setup">
       <h2 className="mb-1.5 px-4 text-xs font-medium text-sub">{t('mcpSetup.title')}</h2>
       <div className="nd-panel flex min-w-0 flex-col gap-4 p-4!">
-      <p className="text-xs leading-relaxed text-sub" data-testid="mcp-why">
-        {t('mcpSetup.why')}
-      </p>
-
       <div className="flex min-w-0 flex-col gap-1.5">
         <span className="text-xs font-medium text-sub">{t('connections.serverUrl')}</span>
         <div className="flex min-w-0 items-center gap-2">
@@ -129,7 +137,7 @@ export function McpSetup({
           </SelectInput>
         </Field>
         <p className="text-xs leading-relaxed text-sub" data-testid="mcp-steps">
-          {t(client === 'claude-code' && auth === 'token' ? 'mcpSetup.steps.claudeCodeToken' : CLIENT_STEPS[client])}
+          {t((auth === 'token' && TOKEN_STEPS[client]) || (windows && client === 'claude-code' && 'mcpSetup.steps.claudeCodeWindows') || CLIENT_STEPS[client])}
         </p>
         {config.where.length > 0 && (
           <ul className="flex min-w-0 flex-col gap-0.5" data-testid="mcp-where">
@@ -166,7 +174,7 @@ export function McpSetup({
         )}
         {auth === 'token' && (
           <p className="text-xs leading-relaxed text-sub" data-testid="mcp-token-note">
-            {client === 'vscode' ? t('mcpSetup.vscodeInput') : token ? t('mcpSetup.tokenFilled') : t('mcpSetup.tokenPlaceholder')}{' '}
+            {client === 'vscode' ? t('mcpSetup.vscodeInput') : client === 'codex' ? t('mcpSetup.codexEnv') : token ? t('mcpSetup.tokenFilled') : t('mcpSetup.tokenPlaceholder')}{' '}
             {!token && (
               <a href="#agent-tokens" className="text-accent hover:underline">
                 {t('mcpSetup.tokenCreate')}
@@ -177,7 +185,6 @@ export function McpSetup({
       </div>
 
       <div className="flex min-w-0 flex-col gap-1 text-xs leading-relaxed text-sub">
-        <p data-testid="mcp-try">{t('mcpSetup.tryAsking')}</p>
         <p data-testid="mcp-verify">
           {auth === 'token'
             ? t('mcpSetup.verifyToken', { tokens: t('agentTokens.title') })
@@ -200,21 +207,15 @@ export function McpSetup({
         <div className="mt-2 flex min-w-0 flex-col gap-3">
           <fieldset className="flex min-w-0 flex-col gap-1.5">
             <legend className="mb-1.5 text-xs font-medium text-sub">{t('mcpSetup.profile')}</legend>
-            <div className="grid min-w-0 gap-1.5 sm:grid-cols-2">
-              {MCP_PROFILES.map((p) => (
-                <Choice
-                  key={p}
-                  name="mcp-profile"
-                  checked={profile === p}
-                  onChange={() => setProfile(p)}
-                  title={t(PROFILE_LABEL[p].name)}
-                  hint={t(PROFILE_LABEL[p].hint)}
-                />
-              ))}
+            <div className="grid min-w-0 items-start gap-1.5 sm:grid-cols-2">
+              {MCP_PROFILES.map((p) => {
+                const { name, hint } = PROFILE_LABEL[p]
+                return <Choice key={p} name="mcp-profile" checked={profile === p} onChange={() => setProfile(p)} title={t(name)} hint={hint && t(hint)} />
+              })}
             </div>
           </fieldset>
 
-          {tokenAuthEnabled && (
+          {tokens && (
             <fieldset className="flex min-w-0 flex-col gap-1.5" data-testid="mcp-auth">
               <legend className="mb-1.5 text-xs font-medium text-sub">{t('mcpSetup.auth')}</legend>
               <div className="grid min-w-0 gap-1.5 sm:grid-cols-2">
@@ -239,6 +240,7 @@ export function McpSetup({
         <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-4 leading-relaxed">
           <li>{t('mcpSetup.helpPublicUrl')}</li>
           <li>{t('mcpSetup.helpClaudeAi')}</li>
+          <li>{t('mcpSetup.helpClaudeCodeLogin')}</li>
           <li>{t('mcpSetup.helpClaudeCodeHttp')}</li>
           <li>{t('mcpSetup.helpSelfSigned')}</li>
           <li>{t('mcpSetup.helpProfileChange')}</li>

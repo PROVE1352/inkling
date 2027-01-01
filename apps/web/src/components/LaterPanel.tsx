@@ -78,7 +78,6 @@ export function LaterPanel({ target, onDone }: { target: LaterTarget; onDone?: (
   }
 
   const presets = laterPresets()
-  const zone = deviceTimeZone()
   return (
     <div className="flex flex-col gap-3" data-testid="later-panel">
       <div className="flex items-center gap-2">
@@ -180,7 +179,6 @@ export function LaterPanel({ target, onDone }: { target: LaterTarget; onDone?: (
             {t('later.set')}
           </Button>
         </form>
-        {zone && <p className="mt-1.5 text-xs text-sub">{t('later.timeZone', { zone })}</p>}
       </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>

@@ -14,6 +14,14 @@ function detect(): boolean {
 
 export const isMac = detect()
 
+/** Windows: a command to paste is written for PowerShell, where `&&` is an error before version 7. */
+export const isWindows = typeof navigator !== 'undefined' && /^Win/.test(navigator.platform || '')
+
+/** A phone or a tablet: no terminal to paste a command into. An iPad calls itself a Mac, but no Mac has a touch screen. */
+export const isHandheld =
+  typeof navigator !== 'undefined' &&
+  (/Android|iPhone|iPad|iPod/.test(navigator.userAgent || '') || (/^Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1))
+
 // Display symbols for modifiers/special keys (Mac vs others)
 export const MOD = isMac ? '⌘' : 'Ctrl'
 export const DEL = isMac ? '⌫' : 'Del'

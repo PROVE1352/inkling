@@ -3,7 +3,6 @@ export default {
   // 버튼 블록
   'button.slashTitle': '버튼',
   'button.setupTitle': '새 버튼',
-  'button.setupHint': '이름을 붙이고 무엇을 할지 고르세요.',
   'button.notSetUp': '아직 설정되지 않은 버튼입니다.',
   'button.defaultLabel': '버튼',
   'button.settings': '버튼 설정',

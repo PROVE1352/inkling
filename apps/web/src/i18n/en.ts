@@ -32,6 +32,7 @@ import connect from './en/connect'
 import teamAgents from './en/team-agents'
 import agentBoard from './en/agent-board'
 import mcpSetup from './en/mcp-setup'
+import connectAi from './en/connect-ai'
 import dbView from './en/db-view'
 import newDatabase from './en/new-database'
 import votes from './en/votes'
@@ -101,6 +102,7 @@ export const en = {
   ...teamAgents,
   ...agentBoard,
   ...mcpSetup,
+  ...connectAi,
   ...dbView,
   ...newDatabase,
   ...votes,

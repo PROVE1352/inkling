@@ -13,6 +13,6 @@ export default {
   'shareLink.allowDownload': 'Let visitors download it as Markdown',
   'shareLink.downloadOn': 'Visitors can download Markdown',
   'shareLink.downloadOff': 'Off',
-  'shareLink.downloadHint': 'Adds a "Download Markdown" button to the public page. The file holds only what the page shows.',
+  'shareLink.downloadHint': 'The file holds only what the page shows.',
   'audit.action.share.download_changed': 'Public link download changed',
 }

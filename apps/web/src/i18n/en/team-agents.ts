@@ -3,11 +3,10 @@
 export default {
   'teamAgents.title': 'Team agents',
   'teamAgents.sidebarTitle': "What everybody's AI is working on now",
-  'teamAgents.subtitle': "What each person's AI connections are working on: sections and rows they claimed, suggestions waiting for a person, and what they did today.",
   'teamAgents.toggleSidebar': 'Toggle sidebar',
   'teamAgents.totals': 'Claimed {claims} · Suggestions waiting {open} · Edits today {edits}',
-  'teamAgents.empty': 'No agent is connected to this workspace yet, and none worked here today.',
-  'teamAgents.emptyNext': 'Once an agent is connected, the sections it claimed, its suggestions waiting for a person and its edits today show up here.',
+  'teamAgents.empty': 'No AI is connected yet',
+  'teamAgents.emptyNext': 'Once connected, its work and the suggestions waiting for you show up here.',
   'teamAgents.claims': 'Working on',
   'teamAgents.claimLeft': '{min} min left',
   'teamAgents.claimEnded': 'stopped at {time}',

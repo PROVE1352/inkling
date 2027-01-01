@@ -202,8 +202,7 @@ In November 2026 we measured question answering on sample notes of about 5,000 p
 The MCP server is built into the app. Its endpoint is `https://<your domain>/mcp`.
 
 ```bash
-claude mcp add --transport http inkling https://notes.example.com/mcp
-# then in Claude Code: /mcp → inkling → Authenticate
+claude mcp add --scope user --transport http inkling https://notes.example.com/mcp && claude mcp login inkling
 ```
 
 You can make a connection read-only, or limit it to certain workspaces or a page tree. There is deliberately no tool for permanent

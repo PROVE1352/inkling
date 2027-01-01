@@ -29,11 +29,11 @@ export function observeAgentConnected(userId: string, connected: boolean | undef
   if (!userId || connected === undefined) return
   if (stateUser !== userId) {
     stateUser = userId
-    if (state.due) set({ due: false, shown: false })
+    if (state.due || state.shown) set({ due: false, shown: false })
   }
   const prev = lastSeen.get(userId)
   lastSeen.set(userId, connected)
-  if (agentJustConnected(prev, connected) && !state.due) set({ due: true, shown: false })
+  if (agentJustConnected(prev, connected) && !state.due) set({ due: true, shown: state.shown })
 }
 
 /** Whether the notice became due in this load, and whether a place already showed it. */
@@ -53,9 +53,12 @@ export function useAgentNotice(): NoticeState {
   )
 }
 
-/** A place showed it (the toast, or the line on the connections screen): the other does not repeat it. */
+/**
+ * A place showed it (the toast, the line on the connections screen, the screen after an invite link): the others do not repeat it.
+ * That last one may say so before it is due, when the app has signed in and asked nothing yet (docs/adr/3270-*).
+ */
 export function markAgentNoticeShown(): void {
-  if (state.due && !state.shown) set({ due: true, shown: true })
+  if (!state.shown) set({ due: state.due, shown: true })
 }
 
 /** Tests: a fresh page load. */

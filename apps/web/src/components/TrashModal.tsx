@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { usePurgePage, useRestorePage, useTrash } from '../api'
+import { useAuthMode, usePurgePage, useRestorePage, useTrash, useWorkspaceSettings } from '../api'
 import { PageIconGlyph } from './PageIconGlyph'
 import { relativeTime } from '../lib/time'
 import { ConfirmPopover } from './ConfirmPopover'
@@ -27,6 +27,10 @@ export function TrashModal({
   const trash = useTrash(wsId, open)
   const restore = useRestorePage(wsId)
   const purge = usePurgePage(wsId)
+  // how long the workspace keeps them, and at most as long as the server does (docs/adr/2525-*)
+  const settings = useWorkspaceSettings(open ? wsId : '').data?.settings
+  const mode = useAuthMode().data
+  const days = settings && mode && Math.min(settings.trashRetentionDays, mode.limits?.trashDays ?? Infinity)
   const [confirmId, setConfirmId] = useState<string | null>(null)
 
   const currentPageId = location.pathname.match(/\/p\/([^/]+)/)?.[1]
@@ -44,6 +48,7 @@ export function TrashModal({
 
   return (
     <Modal open={open} onClose={onClose} title={t('trash.title')} size="md">
+      {items.length > 0 && days && <p className="mb-2 text-xs text-sub">{t('trash.keptDays', { days })}</p>}
       {trash.isLoading ? (
         <div className="flex justify-center py-8">
           <Spinner size={20} />

@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import en from './en/auth-admin'
 import ko from './ko/auth-admin'
 
-const KEYS = ['login.oidc', 'login.delegatedHint', 'reset.delegatedHint', 'settings.delegatedAccount', 'settings.loginConnectHint', 'admin.introDelegated', 'auth.emailOrId', 'login.emailOrIdRequired']
+const KEYS = ['login.oidc', 'reset.delegatedHint', 'settings.delegatedAccount', 'admin.introDelegated', 'auth.emailOrId', 'login.emailOrIdRequired']
 
 test('ko: no particle stands right after the name', () => {
   for (const k of KEYS) if (ko[k]?.includes('{name}')) assert.doesNotMatch(ko[k], /\{name\}[가-힣]/, k)

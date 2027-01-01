@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { useDue, usePages, useWorkspaces } from '../api'
 import { useLayout } from '../components/AppLayout'
 import { HomeLists } from '../components/HomeLists'
@@ -9,9 +9,9 @@ import { consumeAppEntry, getLastPage, getPrefs } from '../lib/prefs'
 import { recentPages } from '../lib/recentPages'
 import { useNewPage } from '../lib/newPage'
 import { Spinner } from '../components/Spinner'
-import { FileTextIcon, PlusIcon, SearchIcon, TemplateIcon } from '../components/Icons'
+import { FileTextIcon, PlugIcon, PlusIcon, SearchIcon, TemplateIcon } from '../components/Icons'
 import { WorkspaceAvatar } from '../components/WorkspaceAvatar'
-import { Button } from '../components/ui/Button'
+import { Button, buttonClass } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Notice } from '../components/ui/Notice'
 import { Screen } from '../components/ui/Screen'
@@ -19,7 +19,7 @@ import { useT } from '../i18n'
 import { useIsGuest } from '../lib/useGuest'
 import { useCreateSample, useOnboarding } from '../onboarding/api'
 import { Checklist } from '../onboarding/Checklist'
-import { homeOffersSample } from '../onboarding/firstSteps'
+import { AI_CONNECT_PATH, homeOffersSample } from '../onboarding/firstSteps'
 
 /** How long the lists wait for what stands above them: a list that is there already is not pushed down a moment later. */
 const TOGETHER_MS = 800
@@ -80,11 +80,17 @@ export function WorkspaceHome() {
   const home = useHome(wsId ?? '')
   const ready = useTogether(wsId, !due.isLoading && !home.isLoading)
 
+  // a trial account (docs/adr/3260-*): what it started with is marked as an example, and the way to an AI of one's own stands beside it
+  const trial = home.data?.trial
+  const connect = !!trial && !trial.connected
+  // on a phone there is room for one of the three beside the name; the other two are in the sidebar as well
+  const beside = connect ? 'max-sm:hidden' : ''
+
   const workspace = useWorkspaces().data?.find((w) => w.id === wsId)
   const below = (
     <>
       {sampleFailed && <Notice tone="danger">{t('getStarted.sampleFailed')}</Notice>}
-      {!guest && wsId && onboarding?.checklist.show && (
+      {!guest && wsId && onboarding?.checklist.show && !trial?.example && (
         <div className="flex w-full justify-center">
           <Checklist wsId={wsId} dto={onboarding} variant="home" />
         </div>
@@ -102,21 +108,33 @@ export function WorkspaceHome() {
           <>
             <WorkspaceAvatar name={workspace.name} icon={workspace.icon} size={24} />
             <span className="truncate">{workspace.name}</span>
+            {trial?.example && (
+              <span className="shrink-0 rounded-sm bg-hover px-1.5 py-0.5 text-xs font-medium text-sub" data-testid="home-example">
+                {t('home.example')}
+              </span>
+            )}
           </>
         )
       }
       actions={
-        some &&
-        !guest && (
-          <>
-            <Button onClick={() => openSearch()} icon={<SearchIcon size={16} />} aria-label={t('home.search')} title={t('home.search')} data-testid="home-search">
-              <span className="hidden sm:inline">{t('home.search')}</span>
-            </Button>
-            <Button onClick={newPage} busy={isPending} icon={<PlusIcon size={16} />} aria-label={t('home.newPage')} title={t('home.newPage')} data-onboarding="new-page">
-              <span className="hidden sm:inline">{t('home.newPage')}</span>
-            </Button>
-          </>
-        )
+        <>
+          {some && !guest && (
+            <>
+              <Button onClick={() => openSearch()} icon={<SearchIcon size={16} />} aria-label={t('home.search')} title={t('home.search')} data-testid="home-search" className={beside}>
+                <span className="hidden sm:inline">{t('home.search')}</span>
+              </Button>
+              <Button onClick={newPage} busy={isPending} icon={<PlusIcon size={16} />} aria-label={t('home.newPage')} title={t('home.newPage')} data-onboarding="new-page" className={beside}>
+                <span className="hidden sm:inline">{t('home.newPage')}</span>
+              </Button>
+            </>
+          )}
+          {connect && (
+            <Link to={AI_CONNECT_PATH} className={buttonClass()} data-testid="home-connect">
+              <PlugIcon size={16} />
+              {t('home.connect')}
+            </Link>
+          )}
+        </>
       }
     >
       {pages.isLoading || !ready ? (
@@ -140,15 +158,7 @@ export function WorkspaceHome() {
           <EmptyState
             icon={<FileTextIcon size={20} />}
             title={t('home.emptyTitle')}
-            hint={
-              guest ? (
-                t('guest.homeHint')
-              ) : offerSample ? (
-                t('getStarted.homeSampleHint')
-              ) : (
-                t('home.emptyHint')
-              )
-            }
+            hint={offerSample ? t('getStarted.homeSampleHint') : undefined}
             action={
               !guest && (
                 <div className="flex flex-wrap items-center justify-center gap-2">

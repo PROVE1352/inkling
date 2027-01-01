@@ -43,7 +43,7 @@ export function RangePicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, wsIds, pageId])
 
-  const option = (k: AccessRange['kind'], label: string, hint: string) => (
+  const option = (k: AccessRange['kind'], label: string, hint?: string) => (
     <Choice name={name} checked={kind === k} onChange={() => setKind(k)} title={label} hint={hint} />
   )
 
@@ -51,7 +51,7 @@ export function RangePicker({
     <fieldset className="flex min-w-0 flex-col gap-0.5" data-testid="range-picker">
       <legend className="mb-1.5 text-xs font-medium text-sub">{t('range.label')}</legend>
       {option('all', t('range.all'), t('range.allHint'))}
-      {option('workspaces', t('range.workspaces'), t('range.workspacesHint'))}
+      {option('workspaces', t('range.workspaces'))}
       {kind === 'workspaces' && (
         <div className="ml-6 flex min-w-0 flex-col gap-1">
           {list.map((w) => (

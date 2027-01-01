@@ -14,6 +14,7 @@ import { AUTH_PANEL, AuthMessage, AuthScreen } from '../components/auth/AuthScre
 import { Button } from '../components/ui/Button'
 import { Notice } from '../components/ui/Notice'
 import { useT } from '../i18n'
+import { connectAiPath } from '../onboarding/firstSteps'
 
 // /join/:code — outside RequireAuth. Signed-out visitors go to /login carrying next.
 export function JoinWorkspace() {
@@ -37,7 +38,7 @@ export function JoinWorkspace() {
     join.mutate(
       { inviteCode: code },
       {
-        onSuccess: (ws) => navigate(`/w/${ws.id}`, { replace: true }),
+        onSuccess: (ws) => navigate(ws.askAi ? connectAiPath(ws.id) : `/w/${ws.id}`, { replace: true }),
         onError: (err) => {
           if (err instanceof ApiError && err.code === 'INVALID_CODE') {
             setError(t('join.invalidLink'))
@@ -67,7 +68,6 @@ export function JoinWorkspace() {
             <h2 className="text-base font-semibold text-ink [overflow-wrap:anywhere]">{preview.data.name}</h2>
             <p className="text-sm text-sub">{t('join.members', { count: preview.data.memberCount })}</p>
           </div>
-          <p className="text-sm text-ink">{t('join.confirm')}</p>
           {error && <Notice tone="danger">{error}</Notice>}
           <div className="flex w-full gap-2">
             <Button className="flex-1" onClick={home}>

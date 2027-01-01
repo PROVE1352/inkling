@@ -40,7 +40,6 @@ export default {
   'clip.errEmpty': '저장할 주소나 텍스트를 넣으세요.',
 
   'clipSettings.title': '웹 클리퍼',
-  'clipSettings.desc': '웹에서 본 것을 페이지로 저장합니다. 따로 설치할 것은 없습니다. 컴퓨터에서는 북마클릿을, 휴대폰에서는 공유 메뉴를 쓰세요.',
   'clipSettings.bookmarklet': '북마클릿',
   'clipSettings.bookmarkletDesc':
     '아래 버튼을 북마크바로 끌어다 놓으세요. 어느 페이지에서든 누르면 페이지 제목, 주소, 선택한 텍스트가 채워진 "Inkling에 저장" 창이 작게 열립니다. 비밀번호나 토큰은 들어 있지 않고, 이 브라우저의 로그인을 그대로 씁니다.',

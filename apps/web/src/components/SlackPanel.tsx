@@ -29,11 +29,11 @@ import { askConfirm } from '../lib/confirm'
 // secret are write-only: the server never returns them, the inputs start empty, are cleared after a
 // save, and nothing here renders or logs what was typed.
 
-const EVENT_LABEL: Record<SlackEventKind, { label: TKey; desc: TKey }> = {
-  mention: { label: 'slack.eventMention', desc: 'slack.eventMentionDesc' },
+const EVENT_LABEL: Record<SlackEventKind, { label: TKey; desc?: TKey }> = {
+  mention: { label: 'slack.eventMention' },
   assigned: { label: 'slack.eventAssigned', desc: 'slack.eventAssignedDesc' },
   suggestion: { label: 'slack.eventSuggestion', desc: 'slack.eventSuggestionDesc' },
-  reply: { label: 'slack.eventReply', desc: 'slack.eventReplyDesc' },
+  reply: { label: 'slack.eventReply' },
   digest: { label: 'slack.eventDigest', desc: 'slack.eventDigestDesc' },
 }
 
@@ -272,16 +272,19 @@ function SlackForm({
       </Group>
 
       <Group title={t('slack.eventsTitle')}>
-        {SLACK_EVENT_KINDS.map((k) => (
-          <Row key={k} title={t(EVENT_LABEL[k].label)} desc={t(EVENT_LABEL[k].desc)}>
-            <Toggle
-              checked={events.includes(k)}
-              onChange={(on) => setEvents((v) => (on ? [...v.filter((x) => x !== k), k] : v.filter((x) => x !== k)))}
-              label={t(EVENT_LABEL[k].label)}
-              disabled={busy}
-            />
-          </Row>
-        ))}
+        {SLACK_EVENT_KINDS.map((k) => {
+          const { label, desc } = EVENT_LABEL[k]
+          return (
+            <Row key={k} title={t(label)} desc={desc && t(desc)}>
+              <Toggle
+                checked={events.includes(k)}
+                onChange={(on) => setEvents((v) => (on ? [...v.filter((x) => x !== k), k] : v.filter((x) => x !== k)))}
+                label={t(label)}
+                disabled={busy}
+              />
+            </Row>
+          )
+        })}
       </Group>
 
       <div className="mb-6 flex flex-col gap-3">

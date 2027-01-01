@@ -6,9 +6,7 @@ export default {
   'offline.settingTitle': '이 기기에 오프라인 사본 보관',
   'offline.settingHint': '연 페이지를 이 기기에 보관해 연결 없이도 열고 편집할 수 있습니다. 편집은 다시 연결되면 올라갑니다. 로그아웃하면 지워집니다.',
   'offline.shared': '여러 사람이 쓰는 컴퓨터에서는 끄세요.',
-  'offline.defaultInstalled': '설치한 앱에서는 기본으로 켜져 있습니다.',
-  'offline.defaultBrowser':
-    '브라우저 탭에서는 기본으로 꺼져 있습니다. 그래도 편집 중인 페이지는 서버에 저장될 때까지만 이 기기에 두었다가 지웁니다. 그것도 두지 않으려면 한 번 켰다가 끄세요.',
+  'offline.defaultBrowser': '꺼 두어도 편집 중인 페이지는 서버에 저장될 때까지 이 기기에 두었다가 지웁니다. 그것도 원하지 않으면 한 번 켰다가 끄세요.',
   'offline.usage_other': '페이지 {count}개 · {size}',
   'offline.usageNone': '이 기기에 보관된 것이 없습니다.',
   'offline.clearNow': '지금 지우기',

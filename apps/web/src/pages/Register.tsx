@@ -13,7 +13,8 @@ import { SignupAgreementLine, SignupConsent, useSignupSubmitKey, type SignupCons
 import { BotCheckField, SignupFullNotice, signupBody, useSignupShownAt } from '../components/account/SignupExtras'
 import { restrictedSignup, SetupOnlyNotice } from '../components/SetupOnlyNotice'
 import { useT } from '../i18n'
-import { TrialButton, TrialFullLine } from '../components/auth/TrialButton'
+import { TrialFullLine, TrialLink } from '../components/auth/TrialEnter'
+import type { LoginState } from '../lib/trial'
 
 export function Register() {
   const t = useT()
@@ -173,17 +174,17 @@ export function Register() {
       sub={setupMode ? t('setup.hint') : undefined}
       instance
       language
-      above={!setupMode && <TrialButton placement="register" />}
       below={
         <>
           {!setupMode && <TrialFullLine />}
           <AuthLinks>
             <p className={AUTH_LINE}>
               {t('register.haveAccount')}
-              <Link to={loginTo} className={AUTH_LINK}>
+              <Link to={loginTo} state={{ form: true } satisfies LoginState} className={AUTH_LINK}>
                 {t('auth.signIn')}
               </Link>
             </p>
+            {!setupMode && next === '/' && <TrialLink />}
           </AuthLinks>
         </>
       }

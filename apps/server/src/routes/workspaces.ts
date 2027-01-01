@@ -56,6 +56,7 @@ import {
   ownerCountTx,
   requireMembership,
 } from '../helpers'
+import { askAboutAi } from '../onboarding/askAi'
 import { hashInviteCode } from '../secretsAtRest'
 import { twoFactorBlockedSql, twoFactorStatus, userSatisfiesTwoFactor } from '../twoFactorPolicy'
 import { bumpAcl } from '../aclVersion'
@@ -371,7 +372,15 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
       ws,
       twoFactorStatus(ws.twoFactorRequiredAt, ws.twoFactorGraceDays, satisfied),
     )
-    return { workspace: dto }
+    // "Which AI do you use?" right after the link, once per person (docs/adr/3270-*). Not where two-step verification comes first.
+    const askAi =
+      joined &&
+      dto.twoFactor?.state !== 'blocked' &&
+      (await askAboutAi(user.id, ws.id).catch((err: unknown) => {
+        req.log.error({ err }, 'asking about the AI failed') // the person has joined; only the question is lost
+        return false
+      }))
+    return { workspace: dto, ...(askAi ? { askAi: true as const } : {}) }
   })
 
   // Invite preview — login required, membership not. Exposes only the workspace name / member count.

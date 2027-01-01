@@ -108,6 +108,7 @@ describe('components/ui', () => {
       'components/DayPopover.tsx',
       'components/graph/GraphControls.tsx',
       'pages/Admin.tsx',
+      'pages/ConnectAi.tsx',
       'pages/JoinWorkspace.tsx',
       'pages/Login.tsx',
       'pages/Onboarding.tsx',

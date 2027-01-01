@@ -102,6 +102,8 @@ taken while the instances were idle.
 | Database volume | 352 MB | – | |
 | Data volume (uploads) | 92 MB | – | |
 
+On 2027-01-01 instance A was read again in the same way (0.47.1, 15 accounts, about 2,700 pages, up for about 17 hours, in use): app about 203 MiB, Postgres about 305 MiB, backup about 43 MiB. This server sets a higher memory limit for the app than the default.
+
 - The app image built on that server was 582 MB. The size of the published image `ghcr.io/prove1352/inkling` was not
   measured there.
 - Not measured: peaks while people edit, during an import, a zip export or the weekly restore test, or while an

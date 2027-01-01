@@ -55,7 +55,7 @@ Windows에서는 Docker Desktop을 켠 뒤 PowerShell에 붙여 넣습니다.
 irm https://prove1352.github.io/inkling/install.ps1 | iex
 ```
 
-설치 중 질문은 하나뿐입니다. 이 컴퓨터에서만 쓸지(Enter), 도메인이 연결된 서버에 올릴지, 이 컴퓨터에서 실행하되 외부에서도 접속할지 고릅니다. 비밀번호와 키는 자동으로 생성됩니다. 완료 후 출력되는 일회용 링크로 계정을 만들면 그 계정이 관리자가 되며, 다른 사용자를 위한 가입 키는 관리자 페이지에서 발급할 수 있습니다.
+설치할 때는 어디에서 쓸지만 고르면 됩니다. 이 컴퓨터에서만 쓰기(Enter), 도메인이 연결된 서버에 올리기(도메인 입력), 이 컴퓨터에서 실행하고 외부에서도 접속하기 중 하나입니다. 비밀번호와 키는 자동으로 생성됩니다. 완료 후 출력되는 일회용 링크로 계정을 만들면 그 계정이 관리자가 되며, 다른 사용자를 위한 가입 키는 관리자 페이지에서 발급할 수 있습니다.
 
 - **서버에 올릴 때:** 도메인이 서버를 가리키도록 설정하고 80, 443 포트를 먼저 열어 둡니다. 설치 스크립트가 둘 다 확인하며, TLS 인증서는 Caddy가 자동으로 발급합니다. 질문 없이 설치하려면 `curl -fsSL https://prove1352.github.io/inkling/install.sh | bash -s -- --domain notes.example.com --yes`를 실행합니다.
 - **서버와 도메인이 없을 때:** 세 번째 옵션을 고르면 Tailscale Funnel을 통해 내 컴퓨터에 고정 HTTPS 주소가 붙습니다. 컴퓨터가 켜져 있는 동안 외부에서 접속할 수 있습니다([docs/OPERATIONS.ko.md](docs/OPERATIONS.ko.md#21-a-tunnel-from-your-own-computer-045)).
@@ -121,11 +121,11 @@ claude mcp add --transport http inkling http://localhost:3000/mcp --header "Auth
 
 | AI 권한 | AI가 할 수 있는 일 |
 |---|---|
-| **못 봄** | 제목과 내용이 AI에게 전달되지 않습니다. 검색, 목록, 내보내기에서도 제외됩니다 |
-| **읽기만** | 열람만 가능하고 어떤 내용도 수정하지 못합니다 |
-| **아래에 더하기만** | 새 페이지를 만들거나 글 끝에 내용을 덧붙일 수 있습니다. 기존 내용은 그대로 유지됩니다 |
-| **제안만** | 수정 내용이 바로 반영되지 않고 사람이 수락할 때까지 대기합니다 |
-| **고치기** | 에이전트를 연결한 사용자의 권한 범위 안에서 모든 편집을 수행합니다 |
+| **비공개** | 제목과 내용이 AI에게 전달되지 않습니다. 검색, 목록, 내보내기에서도 제외됩니다 |
+| **읽기 전용** | 열람만 가능하고 어떤 내용도 수정하지 못합니다 |
+| **덧붙이기** | 새 페이지를 만들거나 글 끝에 내용을 덧붙일 수 있습니다. 기존 내용은 그대로 유지됩니다 |
+| **제안** | 수정 내용이 바로 반영되지 않고 사람이 수락할 때까지 대기합니다 |
+| **편집** | 에이전트를 연결한 사용자의 권한 범위 안에서 모든 편집을 수행합니다 |
 
 <p>
   <picture>
@@ -134,13 +134,13 @@ claude mcp add --transport http inkling http://localhost:3000/mcp --header "Auth
   </picture>
   <picture>
     <source srcset="docs/images/ko/access-dark.webp" media="(prefers-color-scheme: dark)">
-    <img src="docs/images/ko/access-light.webp" width="46%" align="top" alt="한 페이지의 AI 권한 창. 못 봄, 읽기만, 아래에 더하기만, 제안만, 고치기 중에서 '제안만'이 선택되어 있습니다">
+    <img src="docs/images/ko/access-light.webp" width="46%" align="top" alt="한 페이지의 AI 권한 창. 비공개, 읽기 전용, 덧붙이기, 제안, 편집 중에서 '제안'이 선택되어 있습니다">
   </picture>
 </p>
 
 여러 페이지의 권한을 한꺼번에 정하려면 사이드바에서 두 페이지 사이의 <b>+</b>를 누릅니다. 구분선이 생기며, 그 아래 페이지들의 AI 권한을 일괄 지정할 수 있습니다. AI 권한이 더 넓은 위치로 페이지를 옮기면 기존 제한을 유지할지 물어봅니다. 에이전트가 권한 확대를 요청할 수는 있지만 승인 여부는 사람이 결정합니다.
 
-한계도 있습니다. AI가 이미 읽은 내용은 되돌릴 수 없습니다. 다른 페이지에 적힌 제목, 공개 링크, 숨기기 전에 만든 템플릿, 어느 페이지에도 속하지 않은 파일은 가려지지 않습니다. 또한 AI의 거절 응답을 통해 숨겨진 페이지가 존재한다는 사실 자체를 짐작할 수는 있습니다. 자세한 내용은 [사용 설명서](docs/GUIDE.ko.md)를 참고합니다.
+한계도 있습니다. AI가 이미 읽은 내용은 되돌릴 수 없습니다. 다른 페이지에 적힌 제목, 공개 링크, 숨기기 전에 만든 템플릿, 어느 페이지에도 속하지 않은 파일은 가려지지 않습니다. 요청이 거절되면 AI가 숨겨진 페이지가 있다는 사실을 짐작할 수도 있습니다. 자세한 내용은 [사용 설명서](docs/GUIDE.ko.md)를 참고합니다.
 
 ## 에이전트가 노트를 고칠 때
 
@@ -211,7 +211,9 @@ UI는 한국어와 영어를 지원합니다. 각 기능의 위치와 사용법�
 
 ## 서버에 설치하기
 
-도메인이 서버를 가리키도록 설정하고 80, 443 포트를 열어 둡니다. TLS 인증서는 Caddy가 자동으로 발급합니다.
+도메인이 서버를 가리키도록 설정하고 80, 443 포트를 연 뒤, 서버에서 [설치 명령](#내-컴퓨터에서-써-보기)을 실행하고 두 번째 옵션을 고릅니다. 업데이트와 백업은 `inkling` 명령으로 관리합니다.
+
+compose 파일을 직접 관리하려면 아래처럼 설치합니다. TLS 인증서는 두 방법 모두 Caddy가 자동으로 발급합니다.
 
 ```bash
 git clone https://github.com/PROVE1352/inkling.git && cd inkling
@@ -220,11 +222,11 @@ docker compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
 ./deploy/signup-key.sh new "first admin"     # 첫 계정을 만들 링크와 가입 키가 출력됩니다
 ```
 
-앱, PostgreSQL, Caddy, 백업 컨테이너가 함께 실행되며 이미지는 amd64와 arm64를 모두 지원합니다. 계정 13개, 페이지 485개 규모의 서버(arm64, 4코어)에서 유휴 상태로 측정했을 때 앱은 약 127 MiB, PostgreSQL은 약 182 MiB의 메모리를 사용했습니다(2026년 11월 기준).
+앱, PostgreSQL, Caddy, 백업 컨테이너가 함께 실행되며 이미지는 amd64와 arm64를 모두 지원합니다. 계정 15개, 페이지 약 2,700개 규모의 서버(arm64, 4코어)에서 앱은 약 203 MiB, PostgreSQL은 약 305 MiB의 메모리를 사용했습니다(2027년 1월 기준).
 
 백업은 매일 자동 실행되며, 가장 최근 백업을 주 1회 실제로 복원해 검증합니다. 다만 같은 서버 안에 저장되므로 [외부 저장소 복사](docs/BACKUP.ko.md)를 반드시 설정해 두세요.
 
-업그레이드할 때는 릴리스 노트를 먼저 확인하고 백업한 뒤 새 이미지로 다시 띄웁니다. DB 마이그레이션은 앱 시작 시 자동으로 적용됩니다.
+Git으로 설치했다면 릴리스 노트를 먼저 확인하고 백업한 뒤 새 이미지로 다시 띄웁니다. DB 마이그레이션은 앱 시작 시 자동으로 적용됩니다.
 
 ```bash
 ./deploy/backup.sh
@@ -235,7 +237,7 @@ docker compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
 
 가입 정책, 한도, 메일, SSO, 의미 검색은 관리자 화면에서 바꿀 수 있으며, 저장 즉시 재시작 없이 적용됩니다. `.env`에 설정된 값이 있으면 그 값이 우선합니다. 서버에 문제가 생기면 원인과 해결 방법도 같은 화면에 표시됩니다.
 
-이전 버전으로 되돌리는 방법은 백업 복원뿐입니다. 0.18 이하에서 업그레이드할 때는 추가 설정이 필요하므로 [docs/OPERATIONS.ko.md](docs/OPERATIONS.ko.md#upgrades)를 먼저 확인하세요.
+이전 버전으로 되돌리려면 업그레이드 전에 받은 백업을 복원해야 하며, 그 뒤에 쓴 내용은 사라집니다. 업데이트가 실패했을 때 쓰는 `inkling rollback`도 같은 방식입니다. 0.18 이하에서 업그레이드할 때는 추가 설정이 필요하므로 [docs/OPERATIONS.ko.md](docs/OPERATIONS.ko.md#upgrades)를 먼저 확인하세요.
 
 메일, 싱글 사인온, 의미 검색, 기존 리버스 프록시 연동 방법은 [deploy/DEPLOY.ko.md](deploy/DEPLOY.ko.md)에, Portainer와 Coolify 설치 방법은 [docs/OPERATIONS.ko.md](docs/OPERATIONS.ko.md#installing-from-a-panel-portainer-coolify)에 정리되어 있습니다.
 

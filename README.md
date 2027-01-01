@@ -58,8 +58,8 @@ On Windows, start Docker Desktop and paste this into PowerShell:
 irm https://prove1352.github.io/inkling/install.ps1 | iex
 ```
 
-The installer asks one question: use Inkling only on this computer (press Enter), put it on a server with a domain, or run it on this
-computer and make it reachable from outside. Passwords and keys are generated for you. When it finishes, it prints a one-time link.
+The installer asks where you will use Inkling: only on this computer (press Enter), on a server with a domain (it asks for the domain), or on this
+computer but reachable from outside. Passwords and keys are generated for you. When it finishes, it prints a one-time link.
 The account you create there is the administrator, and can issue signup keys for other people on the **Admin** page.
 
 - **On a server:** first point your domain at the server and open ports 80 and 443. The installer checks both, and Caddy gets the TLS certificate. To install without questions, run
@@ -122,7 +122,7 @@ a task until the ones before it are done.
   Until the claim ends, other agents cannot change that row. People always can.
 - **Agents know what the others are doing.** An agent that adds a goal gets a list of the other goals in progress. When it creates a page or a
   database, it is told if another agent made something similar in the last 24 hours. Only pages that every member can see are mentioned.
-- **Agents hear about changes to what they read.** If someone edits a paragraph or a row an agent has read, its next response ends with a
+- **Agents hear about changes to what they read.** If someone edits a section or a row an agent has read, its next response ends with a
   one-time note of what changed. If the agent tries to mark a task done without having seen the change, Inkling stops it once and shows the
   current content first.
 - **Agents ask you when they can't decide.** The question stays on the task, with up to four answers to choose from. Your answer goes back
@@ -251,7 +251,10 @@ you were invited to someone else's server, start there.
 
 ## Run it on a server
 
-Point your domain at the server and open ports 80 and 443. Caddy gets the TLS certificate automatically.
+Point your domain at the server, open ports 80 and 443, run the [install command](#try-it-on-your-computer) on the server and choose the second
+option. The `inkling` command then takes care of updates and backups.
+
+To manage the compose files yourself, install it like this instead. Either way, Caddy gets the TLS certificate automatically.
 
 ```bash
 git clone https://github.com/PROVE1352/inkling.git && cd inkling
@@ -260,13 +263,13 @@ docker compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
 ./deploy/signup-key.sh new "first admin"     # prints the link and the key for the first account
 ```
 
-This starts the app, PostgreSQL, Caddy and a backup container. Images are available for amd64 and arm64. On a server with 13 accounts and 485 pages
-(arm64, 4 cores), the idle app used about 127 MiB of memory and PostgreSQL about 182 MiB (November 2026).
+This starts the app, PostgreSQL, Caddy and a backup container. Images are available for amd64 and arm64. On a server with 15 accounts and about
+2,700 pages (arm64, 4 cores), the app used about 203 MiB of memory and PostgreSQL about 305 MiB (January 2027).
 
 Backups run daily, and once a week the latest one is restored as a test. They are stored on the same server, so make sure to
 [set up a copy elsewhere](docs/BACKUP.md).
 
-To upgrade, read the release notes, make a backup and restart with the new image. Database migrations run when the app starts.
+If you installed with Git, upgrade by reading the release notes, making a backup and restarting with the new image. Database migrations run when the app starts.
 
 ```bash
 ./deploy/backup.sh
@@ -278,7 +281,7 @@ docker compose -f compose.yaml -f deploy/compose.caddy.yaml up -d
 You can change sign-up rules, limits, mail, SSO and semantic search on the admin screen. Changes apply as soon as you save them, without a
 restart. Values set in `.env` take priority. If something is wrong with the server, the same screen shows the cause and how to fix it.
 
-The only way back to an older version is to restore a backup. Upgrading from 0.18 or older needs one more setting, so read
+To go back to an older version, restore the backup you made before the upgrade; anything written since then is lost. `inkling rollback`, for an update that failed, does the same. Upgrading from 0.18 or older needs one more setting, so read
 [docs/OPERATIONS.md](docs/OPERATIONS.md#upgrades) first.
 
 [deploy/DEPLOY.md](deploy/DEPLOY.md) covers mail, single sign-on, semantic search and running behind your own reverse proxy. For Portainer and
